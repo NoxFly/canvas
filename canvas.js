@@ -6,7 +6,7 @@
  * @package		NoxFly/canvas
  * @see			https://github.com/NoxFly/canvas
  * @since		30 Dec 2019
- * @version		{1.3.0}
+ * @version		{1.3.5}
 */
 
 
@@ -155,7 +155,11 @@ const moveTo = (x, y) => {
 	ctx.moveTo(x, y);
 }
 
-
+/**
+ * draw a line from the last point to given x,y
+ * @param {number} x line end X
+ * @param {number} y line end y
+ */
 const lineTo = (x, y) => {
 	ctx.lineTo(x, y);
 };
@@ -185,7 +189,7 @@ const line = (x1, y1, x2, y2) => {
 
 /**
  * Draw a polyline with given arguments
- * @argument {Array} values Array of point's positions. Need to be even number
+ * @argument {Array<number>} values Array of point's positions. Need to be even number
  */
 const polyline = (...values) => {
 	// got an odd number of argument
@@ -215,7 +219,15 @@ const polyline = (...values) => {
 
 
 
-
+/**
+ * Draw an arc
+ * @param {number} x arc's X
+ * @param {number} y arc's Y
+ * @param {number} r arc's radius
+ * @param {number} start angle start
+ * @param {number} end angle end
+ * @param {boolean} antiClockwise 
+ */
 const arc = (x, y, r, start, end, antiClockwise=false) => {
 	ctx.beginPath();
 		ctx.arc(x, y, r, start, end, antiClockwise);
@@ -258,7 +270,7 @@ const fillRect = (x, y, w, h) => {
 
 
 /**
- * 
+ * Draw a strokeRect
  * @param {number} x rectangle's X (top-left corner)
  * @param {number} y rectangle's Y (top-left corner)
  * @param {number} w rectangle's width
@@ -600,6 +612,7 @@ const push = 		() 		=> {ctx.save();};
 const pop = 		() 		=> {ctx.restore();};
 const translate =	(x,y) 	=> {ctx.translate(x,y);};
 const rotate =		degree	=> {ctx.rotate(radian(degree));};
+const clip =         ()      => {ctx.clipPath();};
 
 
 
@@ -738,7 +751,7 @@ const dist = (a, b) =>  Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 
 /**
  * range mapping of a value
- * @param {Array|number} val value - can be either an array or a number
+ * @param {Array<number>|number} val value - can be either an array or a number
  * @param {number} start1 start of the current interval
  * @param {number} end1 end of the current interval
  * @param {number} start2 start of the new interval
@@ -1358,7 +1371,7 @@ const enablePCswipe = bool => {
  * @param {number} w width
  * @param {number} h height
  */
-function setPixelResolution(w, h) {
+const setPixelResolution = (w, h) => {
 	if(w <= 0 || h <= 0) return;
 
 	if(canvas && ctx) {
@@ -1375,15 +1388,19 @@ function setPixelResolution(w, h) {
 	else {
 		console.warn("No canvas created yet, so cannot apply changes for its size.");
 	}
-}
+};
 
 
 
 
 
 
-
-function setCanvasSize(newWidth, newHeight) {
+/**
+ * Resize the canvas
+ * @param {number} newWidth canvas width
+ * @param {number} newHeight canvas height
+ */
+const setCanvasSize = (newWidth, newHeight) => {
 	if(canvas && ctx) {
 		canvas.style.width = newWidth + 'px';
 		canvas.style.height = newHeight + 'px';
@@ -1398,7 +1415,7 @@ function setCanvasSize(newWidth, newHeight) {
 	else {
 		console.warn("No canvas created yet, so cannot apply changes for its size.");
 	}
-}
+};
 
 
 
@@ -1418,7 +1435,7 @@ function setCanvasSize(newWidth, newHeight) {
  * @param {Color} bg canvas background color
  * @param {Boolean} requestPointerLock request or not the pointer lock
  */
-function createCanvas(w, h, bg="#000", requestPointerLock=false) {
+const createCanvas = (w, h, bg="#000", requestPointerLock=false) => {
 	if(w <= 0 || h <= 0) {
 		console.warn('Canvas size must be higher than 0');
 		return;
@@ -1474,7 +1491,7 @@ function createCanvas(w, h, bg="#000", requestPointerLock=false) {
 	
 	return canvas;
 
-}
+};
 
 
 
@@ -1484,9 +1501,9 @@ function createCanvas(w, h, bg="#000", requestPointerLock=false) {
  * Shows cyan guidelines that are following the mouse on the canvas, telling the pixels x,y
  * @param {Boolean} bool either it show or not
  */
-function showGuideLines(bool) {
+const showGuideLines = bool => {
 	NOX_PV.bGuideLines = typeof bool == 'boolean'? bool : false;
-}
+};
 
 
 
@@ -1501,9 +1518,9 @@ let drawCond = () => true;
  * Set the condition on when the draw function has to be executed (pause it if not)
  * @param {Function} condition condition in function
  */
-function setDrawCondition(condition = null) {
+const setDrawCondition = (condition = null) => {
 	if(condition) drawCond = condition;
-}
+};
 
 
 
@@ -1514,7 +1531,7 @@ function setDrawCondition(condition = null) {
 /**
  * The draw loop. If drawCond returns true, then execute the draw function of the user that uses the framework
  */
-function drawLoop() {
+const drawLoop = () => {
 	requestAnimationFrame(drawLoop);
 
 	NOX_PV.now = Date.now();
@@ -1541,7 +1558,7 @@ function drawLoop() {
 		}
 
 	}
-}
+};
 
 
 
@@ -1554,7 +1571,7 @@ function drawLoop() {
  * Handled when the user starts to press screen with his finger / mouse
  * @param {Object} e event default object
  */
-function handleTouchStart(e) {
+const handleTouchStart = e => {
 	NOX_PV.isMouseDown = true;
 
 	if(typeof mouseDown != "undefined") mouseDown(e);
@@ -1565,13 +1582,13 @@ function handleTouchStart(e) {
 
 	NOX_PV.swipexDown = firstTouch.clientX;
 	NOX_PV.swipeyDown = firstTouch.clientY;
-}
+};
 
 /**
  * Handled when the user moves his finger / mouse on the screen, while he is pressing it
  * @param {Object} e event default object
  */
-function handleTouchMove(e) {
+const handleTouchMove = e => {
 
 	if(typeof mouseDown != "undefined" && NOX_PV.isMouseDown) mouseDown(e);
 
@@ -1619,7 +1636,7 @@ function handleTouchMove(e) {
 	
 	NOX_PV.swipexDown = null;
 	NOX_PV.swipeyDown = null;
-}
+};
 
 
 
@@ -1627,7 +1644,7 @@ function handleTouchMove(e) {
  * Returns the vector from center to origin of the shape
  * @param {Shape} shape shape instance
  */
-function getOffsetVector(shape) {
+const getOffsetVector = shape => {
 	if(!(shape instanceof Shape)) {
 		console.error('Argument must be a Shape type');
 		return new Vector(0, 0);
@@ -1662,7 +1679,7 @@ function getOffsetVector(shape) {
 	}
 
 	return vec;
-}
+};
 
 
 
@@ -1688,14 +1705,14 @@ const initializeCanvasWorld = () => {
              * Calculate the {top, left} offset of a DOM element
              * @param {DOMElement} elt the dom Element
              */
-            function offset(elt) {
+            const offset = elt => {
                 let rect = elt.getBoundingClientRect();
 
                 return {
                     top: rect.top + document.body.scrollTop,
                     left: rect.left + document.body.scrollLeft
                 };
-            }
+            };
 
 
 
@@ -1854,7 +1871,7 @@ initializeCanvasWorld();
  * @param {Shape} shape1 first shape
  * @param {Shape} shape2 second shape
  */
-function collision(shape1, shape2) {
+const collision = (shape1, shape2) => {
 	// must be 2 instances of shape
 	if(!(shape1 instanceof Shape && shape2 instanceof Shape)) {
 		console.error('Collision is only for 2 Shape types');
@@ -1862,14 +1879,14 @@ function collision(shape1, shape2) {
 	}
 
 	// collision: Rectangle & Rectangle
-	function colRaR(a, b) {
+	const colRaR = (a, b) => {
 		let x2 = x1 + a.width, y2 = y1 + a.height,
 			x4 = x3 + b.width, y4 = y3 + b.height;
 		return 	x1 < x4 && x2 > x3 && y1 < y4 && y2 > y3;
-	}
+	};
 
 	// collision: Rectangle & Circle
-	function colRaC(r, c) {
+	const colRaC = (r, c) => {
 		offset1 = getOffsetVector(r);
 		offset2 = getOffsetVector(c);
 
@@ -1880,15 +1897,15 @@ function collision(shape1, shape2) {
 			testY = (cy < ry)? ry : (cy > ry+r.height)? ry + r.height : cy;
 
 		return sqrt(pow(cx - testX) + pow(cy - testY)) <= c.r;
-	}
+	};
 
 	// collision: Circle & Circle
-	function colCaC(c1, c2) {
+	const colCaC = (c1, c2) => {
 		let dx = x1 - x3,
 			dy = y1 - y3;
 
 		return sqrt(dx * dx + dy * dy) < c1.r + c2.r;
-	}
+	};
 
 	
 	
@@ -1921,7 +1938,7 @@ function collision(shape1, shape2) {
 
 	// default return if previous code bugs
 	return false;
-}
+};
 
 
 
@@ -2263,7 +2280,7 @@ class Vector {
 
 	/**
 	 * Returns an array [x, y, z]
-	 * @returns {Array}
+	 * @returns {Array<number>}
 	 */
 	array() {
 		let arr = [this.x];
