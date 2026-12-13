@@ -6,7 +6,7 @@
  * @package		NoxFly/canvas
  * @see			https://github.com/NoxFly/canvas
  * @since		30 Dec 2019
- * @version		{1.6.10}
+ * @version		{1.7.0}
  */
 
 
@@ -242,6 +242,7 @@ const strokeRect = (x, y, w, h) => {
  * rect(0, 0, 100, 150)
  */
 const rect = (x, y, w, h) => {
+	beginPath();
 	ctx.rect(x, y, w, h);
 
 	if(NOX_PV.bFill)
@@ -373,7 +374,7 @@ const path = p => {
 
 
 	// regex to verify if each point is okay
-	const reg = new RegExp(`^[${Object.keys(modes).join('')}]|(\-?\d+(\.\d+)?)$`, 'i');
+	const reg = new RegExp(`^[${Object.keys(modes).join('')}]|(\\-?\\d+(\\.\\d+)?)$`, 'i');
 
 	// if a point isn't well written, then stop
 	if(p.filter(point => reg.test(point)).length === 0) {
@@ -507,8 +508,8 @@ const path = p => {
 				// arr = ['A', x, y, r, start, end, acw]
 				const angle = radian(arr[5]);
 
-				const x = arr[1] + cos(angle) * arr[3]
-				y = arr[2] + sin(angle) * arr[3];
+				const x = arr[1] + cos(angle) * arr[3];
+				const y = arr[2] + sin(angle) * arr[3];
 
 				d.push(['M', x, y]);
 			}
@@ -695,7 +696,10 @@ const removeShadow = () => {
  * @example
  * push()
  */
-const push = () => ctx.save();
+const push = () => {
+	NOX_PV.stateStack.push(NOX_PV.bFill, NOX_PV.bStroke, NOX_PV.fontSize, NOX_PV.fontFamily, NOX_PV.offsetLineBlur);
+	ctx.save();
+};
 
 /**
  * restores the most recently saved canvas state by popping the top entry in the drawing state stack.
@@ -703,7 +707,18 @@ const push = () => ctx.save();
  * @example
  * pop()
  */
-const pop = () => ctx.restore();
+const pop = () => {
+	// flat stack (5 values per entry) : no allocation per push/pop
+	if(NOX_PV.stateStack.length >= 5) {
+		NOX_PV.offsetLineBlur = NOX_PV.stateStack.pop();
+		NOX_PV.fontFamily = NOX_PV.stateStack.pop();
+		NOX_PV.fontSize = NOX_PV.stateStack.pop();
+		NOX_PV.bStroke = NOX_PV.stateStack.pop();
+		NOX_PV.bFill = NOX_PV.stateStack.pop();
+	}
+
+	ctx.restore();
+};
 
 /**
  * Adds a translation transformation to the current matrix.
@@ -1060,7 +1075,7 @@ const setTransform = (...transform) => ctx.setTransform(...transform);
  * };
  */
 const createPattern = (image, repetition='repeat') => {
-	ctx.createPattern(image, repetition);
+	return ctx.createPattern(image, repetition);
 };
 
 /**
@@ -1210,7 +1225,13 @@ const vectorToAngle = vec => {
 const angleBetweenVectors = (a, b) => {
 	const ab = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
 
-	const cosO = ab / (a.mag * b.mag) || 1;
+	const magProduct = a.mag * b.mag;
+
+	if(magProduct === 0) {
+		return 0;
+	}
+
+	const cosO = clamp(-1, ab / magProduct, 1);
 	const O = acos(cosO);
 
 	return O;
@@ -1500,7 +1521,7 @@ const log10 = x => Math.log10(x);
  * @example
  * sum(1, 2, 3); // 1+2+3 = 6
  */
-const sum = (...values) => values.reduce((a, b) => a + b);
+const sum = (...values) => values.reduce((a, b) => a + b, 0);
 
 /**
  * Returns the mean of the values in a list
@@ -1544,7 +1565,16 @@ const mode = (...values) => values.reduce((a, b, i, arr) => (arr.filter(v => v =
  * @example
  * variance(1, 2, 3)
  */
-const variance = (...values) => values.reduce((a, b) => a + pow((b - mean(...values))), 0);
+const variance = (...values) => {
+	if(values.length === 0) {
+		return 0;
+	}
+
+	// population variance, mean computed once : O(n)
+	const m = mean(...values);
+
+	return values.reduce((a, b) => a + pow(b - m), 0) / values.length;
+};
 
 /**
  * Returns the standard deviation of the values in a list
@@ -1984,6 +2014,10 @@ const setCanvasSize = (newWidth, newHeight) => {
 		canvas.width = newWidth * PIXEL_RATIO;
 		canvas.height = newHeight * PIXEL_RATIO;
 
+		// resizing the canvas resets its context : restore the HiDPI transform
+		ctx.setTransform(PIXEL_RATIO, 0, 0, PIXEL_RATIO, 0, 0);
+		ctx.fontKerning = 'normal';
+
 		width = newWidth;
 		height = newHeight;
 
@@ -2378,7 +2412,6 @@ const loadPixels = () => {
  */
 const updatePixels = () => {
 	if(typeof pixels !== 'undefined' && ctx instanceof CanvasRenderingContext2D) {
-		NOX_PV.pixels.data = pixels;
 		ctx.putImageData(NOX_PV.pixels, 0, 0);
 	}
 };
@@ -2626,9 +2659,9 @@ class RGB {
 	 * console.info(color.toHEX()); // '#F00'
 	 */
 	toHEX() {
-		let r = Number(this.r).toString()(16); if(r.length < 2) r = '0' + r;
-		let g = Number(this.g).toString()(16); if(g.length < 2) g = '0' + g;
-		let b = Number(this.b).toString()(16); if(b.length < 2) b = '0' + b;
+		let r = Math.round(this.r).toString(16).padStart(2, '0');
+		let g = Math.round(this.g).toString(16).padStart(2, '0');
+		let b = Math.round(this.b).toString(16).padStart(2, '0');
 		const rgb = '#' + r + g + b;
 
 		return new HEX(rgb);
@@ -2665,10 +2698,10 @@ class RGB {
 				case b: h = (r - g) / d + 4; break;
 			}
 
-			h /= 6;
+			h *= 60;
 		}
 
-		return new HSL(round(h * 10) / 10, round(s * 10) / 10, round(l * 10) / 10);
+		return new HSL(h, s, l);
 	}
 
 }
@@ -2714,8 +2747,7 @@ class HEX {
 	set(hexaColor) {
 		if(typeof hexaColor === 'number') {
 			this.color.int = hexaColor;
-			const h = hexaColor.toString()(16) + '';
-			this.color.str = '#' + (h.length === 4 ? '00' : '') + h;
+			this.color.str = '#' + hexaColor.toString(16).padStart(6, '0');
 		}
 
 		else if(typeof hexaColor === 'string' && /^#?([0-9a-f]{3}){1,2}$/i.test(hexaColor)) {
@@ -3128,11 +3160,11 @@ class PerlinNoise {
 class Time {
 	static units = {
 		// unit => milliseconds to unit
-		nano: ms => ms * 100000000,
+		nano: ms => ms * 1000000,
 		micro: ms => ms * 1000,
 		milli: (t, unit = 'milli') => {
 			switch (unit) {
-				case 'nano': return t / 100000000 // nano to ms
+				case 'nano': return t / 1000000 // nano to ms
 				case 'micro': return t / 1000 // micro to ms
 				case 'seconds': return t * 1000 // seconds to ms
 				case 'minutes': return t * 60000 // minutes to ms
@@ -3371,7 +3403,7 @@ class Vector {
 	 * v.w = 10;
 	 */
 	set w(w) {
-		if(this.dimension > 2) {
+		if(this.dimension > 3) {
 			this.coords.w = w;
 		} else {
 			throw new Error(`Cannot modify the W of a ${this.dimension}D vector`);
@@ -3411,12 +3443,12 @@ class Vector {
 			if(this.dimension > 1) {
 				this.y /= norm;
 
-				if(this.dimension === 3) {
+				if(this.dimension > 2) {
 					this.z /= norm;
+				}
 
-					if(this.dimension === 4) {
-						this.w /= norm;
-					}
+				if(this.dimension > 3) {
+					this.w /= norm;
 				}
 			}
 		}
@@ -3469,9 +3501,9 @@ class Vector {
 	set(x, y=null, z=null, w=null) {
 		if(x instanceof Vector) {
 			this.x = x.x;
-			if(this.dimension === 2) this.y = x.y;
-			if(this.dimension === 3) this.z = x.z;
-			if(this.dimension === 4) this.w = x.w;
+			if(this.dimension > 1) this.y = x.y;
+			if(this.dimension > 2) this.z = x.z;
+			if(this.dimension > 3) this.w = x.w;
 		}
 
 		else if(typeof x !== 'number') {
@@ -3693,10 +3725,18 @@ class Vector {
 	 * v.setMag(2); // does not change the sens of the vector, but changes its length
 	 */
 	setMag(newMag) {
-		this.x = this.x * newMag / this.mag;
-		if(this.dimension > 1) this.y = this.y * newMag / this.mag;
-		if(this.dimension > 2) this.z = this.z * newMag / this.mag;
-		if(this.dimension > 3) this.w = this.w * newMag / this.mag;
+		const mag = this.mag;
+
+		if(mag === 0) {
+			return this;
+		}
+
+		const factor = newMag / mag;
+
+		this.x *= factor;
+		if(this.dimension > 1) this.y *= factor;
+		if(this.dimension > 2) this.z *= factor;
+		if(this.dimension > 3) this.w *= factor;
 
 		return this;
 	}
@@ -3728,18 +3768,14 @@ class Vector {
 		const cosius = cos(radians);
 		const sinus = sin(radians);
 
-		this.x = this.x * cosius - this.y * sinus;
+		// rotation in the XY plane : z and w are unchanged
+		const x = this.x;
+		const y = this.y;
+
+		this.x = x * cosius - y * sinus;
 
 		if(this.dimension > 1) {
-			this.y = this.x * sinus + this.y * cosius;
-			
-			if(this.dimension > 2) {
-				this.z = this.z * sinus + this.z * cosius;
-
-				if(this.dimension > 3) {
-					this.w = this.w * sinus + this.w * cosius;
-				}
-			}
+			this.y = x * sinus + y * cosius;
 		}
 	
 		return this;
@@ -3831,7 +3867,7 @@ class Vector {
 
 
 		// calculate the vector's rotation from the horizontal
-		const rotation = degree(vectorToAngle(this));
+		const rotation = vectorToAngle(this); // already in degrees
 
 		push();
 			// trunk
@@ -4157,7 +4193,7 @@ class Matrix {
 	get isTriangular() {
 		const a = this.isLowerTri;
 		const b = this.isUpperTri;
-		return a ? !b : b;
+		return a || b;
 	}
 
 	/**
@@ -4173,7 +4209,7 @@ class Matrix {
 		for(let i=0; i < this.height; i++) {
 			for(let j=0; j < this.width; j++) {
 				const e = this.at(j, i);
-				if(j >= i && e !== 0)
+				if(j > i && e !== 0)
 					return false;
 			}
 		}
@@ -4194,7 +4230,7 @@ class Matrix {
 		for(let i=0; i < this.height; i++) {
 			for(let j=0; j < this.width; j++) {
 				const e = this.at(j, i);
-				if(j <= i && e !== 0)
+				if(j < i && e !== 0)
 					return false;
 			}
 		}
@@ -4331,15 +4367,15 @@ class Matrix {
 
 		// matrices multiplication
 		else if(m instanceof Matrix) {
-			if(m.height !== this.width || m.width !== this.height) {
-				throw new Error('[Error] Matrix::mult : matrices must have same transposed size.');
+			if(m.height !== this.width) {
+				throw new Error('[Error] Matrix::mult : the given matrix\'s height must equal this matrix\'s width.');
 			}
 
 			else {
-				result = new Matrix(this.height);
+				result = new Matrix(m.width, this.height);
 
 				for(let i=0; i < this.height; i++) {
-					for(let j=0; j < this.height; j++) {
+					for(let j=0; j < m.width; j++) {
 						let s = 0;
 						for(let k=0; k < this.width; k++) {
 							s += this.at(k, i) * m.at(j, k);
@@ -4401,7 +4437,7 @@ class Matrix {
 	 * @returns {number[]} The column
 	 */
 	getColumn(x) {
-		if(x < 0 || x > this.width)
+		if(x < 0 || x >= this.width)
 			return [];
 
 		const column = [];
@@ -4418,7 +4454,7 @@ class Matrix {
 	 * @returns {number[]} The row
 	 */
 	getRow(y) {
-		if(y < 0 || y > this.height)
+		if(y < 0 || y >= this.height)
 			return [];
 
 		return this.properties.array[y];
@@ -4431,7 +4467,7 @@ class Matrix {
 	 * @returns {Matrix} 'this'
 	 */
 	setColumn(x, column) {
-		if(x < 0 || x > this.width)
+		if(x < 0 || x >= this.width)
 			throw new Error('[Error] Matrix::setColumn : wrong index given.');
 
 		if(column.length !== this.height)
@@ -4450,10 +4486,10 @@ class Matrix {
 	 * @returns {Matrix} 'this'
 	 */
 	setRow(y, row) {
-		if(y < 0 || y > this.height)
+		if(y < 0 || y >= this.height)
 			throw new Error('[Error] Matrix::setRow : wrong index given.');
 
-		if(row.length !== this.height)
+		if(row.length !== this.width)
 			throw new Error('[Error] Matrix::setRow : row must have the same length as the matrix\'s width.');
 
 		this.properties.array[y] = row;
@@ -4679,7 +4715,7 @@ class Path {
 		this.d = null;
 		this.isClosed = false;
 
-		if(x && y) {
+		if(x !== null && y !== null) {
 			this.MoveTo(x, y);
 		}
 	}
@@ -4879,6 +4915,8 @@ class Quadtree {
     /**
      * A Quadtree's Point has a position and a pointer to an object
      */
+    static MAX_DEPTH = 16;
+
     static Point = class Point {
         /**
          * A Quadtree's Point that has a position and a pointer to an object
@@ -4956,13 +4994,14 @@ class Quadtree {
      * @param {Quadtree.Rectangle} boundary The region covered by the Quadtree
      * @param {number} capacity The max capacity of Points that can supports this Quadtree
      */
-    constructor(boundary, capacity=5) {
+    constructor(boundary, capacity = 5, depth = 0) {
 		if(!(boundary instanceof Quadtree.Rectangle)) {
 			throw new Error('[Quadtree::constructor] boundary must be a Quadtree.Rectangle');
 		}
 
         this.boundary = boundary;
         this.capacity = capacity;
+        this.depth = depth;
         this.points = [];
         this.divided = false;
     }
@@ -5002,10 +5041,10 @@ class Quadtree {
             const se = new Quadtree.Rectangle(x + w/2, y + h/2, w/2, h/2);
             const sw = new Quadtree.Rectangle(x, y + h/2, w/2, h/2);
 
-            this.northwest = new Quadtree(nw);
-            this.northeast = new Quadtree(ne);
-            this.southwest = new Quadtree(sw);
-            this.southeast = new Quadtree(se);
+            this.northwest = new Quadtree(nw, this.capacity, this.depth + 1);
+            this.northeast = new Quadtree(ne, this.capacity, this.depth + 1);
+            this.southwest = new Quadtree(sw, this.capacity, this.depth + 1);
+            this.southeast = new Quadtree(se, this.capacity, this.depth + 1);
 
             this.divided = true;
 
@@ -5027,26 +5066,39 @@ class Quadtree {
      * @returns Either the Point is well inserted or not in the Quadtree
      */
     insert(...points) {
-		for(const point of points) {
-			if(!this.boundary.contains(point)) {
-				return false;
-			}
+		let inserted = points.length > 0;
 
-			if(this.divided) {
-				return this.northeast.insert(point)
-					|| this.northwest.insert(point)
-					|| this.southeast.insert(point)
-					|| this.southwest.insert(point);
-			}
-			else if(this.points.length < this.capacity) {
+		for(const point of points) {
+			inserted = this.#insertPoint(point) && inserted;
+		}
+
+		return inserted;
+    }
+
+    /**
+     * Inserts a single point, subdividing if needed.
+     * @param {Quadtree.Point} point
+     * @returns {boolean} either the point has been inserted or not
+     */
+    #insertPoint(point) {
+		if(!this.boundary.contains(point)) {
+			return false;
+		}
+
+		if(!this.divided) {
+			// max depth reached : many points at the same place would subdivide forever
+			if(this.points.length < this.capacity || this.depth >= Quadtree.MAX_DEPTH) {
 				this.points.push(point);
 				return true;
 			}
-			else {
-				this.subdivide();
-				this.insert(point);
-			}
+
+			this.subdivide();
 		}
+
+		return this.northeast.insert(point)
+			|| this.northwest.insert(point)
+			|| this.southeast.insert(point)
+			|| this.southwest.insert(point);
     }
 
 	/**
@@ -5074,30 +5126,27 @@ class Quadtree {
 			throw new Error('[Quadtree::getNeighboringRegions] region must be a Quadtree');
 		}
 
+		// leaves touching or overlapping the given region, except the region itself
 		const neighbors = [];
-	  
-		const left = region.x < this.x;
-		const right = region.x + region.width > this.x + this.width;
-		const top = region.y < this.y;
-		const bottom = region.y + region.height > this.y + this.height;
-	  
-		if (left && top) {
-		  neighbors.push(this.children[0]);
-		}
 
-		if (right && top) {
-		  neighbors.push(this.children[1]);
-		}
+		const visit = node => {
+			if(node === region || !node.boundary.intersect(region.boundary)) {
+				return;
+			}
 
-		if (left && bottom) {
-		  neighbors.push(this.children[2]);
-		}
+			if(node.divided) {
+				for(const child of node.children) {
+					visit(child);
+				}
+			}
+			else {
+				neighbors.push(node);
+			}
+		};
 
-		if (right && bottom) {
-		  neighbors.push(this.children[3]);
-		}
-	  
-		return neighbors.filter(neighbor => neighbor && neighbor.boundary.intersect(region));
+		visit(this);
+
+		return neighbors;
 	}
 
     /**
@@ -5276,6 +5325,8 @@ const NOX_PV = {
 
 	// either the fill | stroke is enable
 	bFill: true, bStroke: true,
+	// saved library state for push()/pop()
+	stateStack: [],
 
 	// pressed keys
 	keys: {},
@@ -5372,7 +5423,15 @@ const NOX_PV = {
 		gradient: [],
 		seed: [],
 		generateSeed: () => {
-			return Array(255).fill(0).map((i, j) => j).sort(() => Math.random() - 0.5);
+			// Fisher-Yates shuffle of [0..255], duplicated to 512 entries so lookups never overflow
+			const p = Array.from({ length: 256 }, (_, i) => i);
+
+			for(let i = 255; i > 0; i--) {
+				const j = Math.floor(Math.random() * (i + 1));
+				[p[i], p[j]] = [p[j], p[i]];
+			}
+
+			return p.concat(p);
 		},
 		get: (x, y, lod=NOX_PV.perlin.lod, seed=NOX_PV.perlin.seed) => {
 			// adapt the resolution
@@ -5388,7 +5447,7 @@ const NOX_PV = {
 			// recover vectors
 			const stuv = [];
 			for(let i=0; i < 4; i++) {
-				const v = seed[(ii + i % 2 + seed[jj + floor(i / 2)]) % 255] % NOX_PV.perlin.gradient.length;
+				const v = seed[ii + i % 2 + seed[jj + floor(i / 2)]] % NOX_PV.perlin.gradient.length;
 				stuv.push(NOX_PV.perlin.gradient[v][0] * (dx - i % 2) + NOX_PV.perlin.gradient[v][1] * (dy - floor(i / 2)));
 			}
 
@@ -5469,9 +5528,6 @@ const mouseWorldPos = new Vector(0, 0);
 			setup();
 			delete NOX_PV.notSetup;
 
-			if(pixels === undefined) {
-				delete pixels;
-			}
 		}
 
 		window.addEventListener('error', e => {
@@ -5498,14 +5554,6 @@ const mouseWorldPos = new Vector(0, 0);
 		 * Calculate the {top, left} offset of a DOM element
 		 * @param {Element} elt the dom Element
 		 */
-		const offset = (elt) => {
-			const rect = elt.getBoundingClientRect();
-
-			return {
-				top: rect.top + document.body.scrollTop,
-				left: rect.left + document.body.scrollLeft
-			};
-		};
 
 		// if the user created the canvas on the setup function
 		if(canvas) {
@@ -5514,9 +5562,11 @@ const mouseWorldPos = new Vector(0, 0);
 
 				NOX_PV.isMouseDown = true;
 
+				const rect = canvas.getBoundingClientRect();
+
 				dragPoint = {
-					x: e.clientX - offset(canvas).left,
-					y: e.clientY - offset(canvas).top
+					x: e.clientX - rect.left,
+					y: e.clientY - rect.top
 				};
 
 				if(typeof mouseDown === 'function')
@@ -5545,8 +5595,9 @@ const mouseWorldPos = new Vector(0, 0);
 				mouseDirection.y = e.movementY;
 
 				if(NOX_PV.isMouseDown) {
-					const xUp = e.clientX;
-					const yUp = e.clientY;
+					// same frame of reference as dragPoint (canvas-relative)
+					const xUp = mouseX;
+					const yUp = mouseY;
 
 					const xDiff = dragPoint.x - xUp;
 					const yDiff = dragPoint.y - yUp;
@@ -5611,6 +5662,11 @@ const mouseWorldPos = new Vector(0, 0);
 				keyUp(e);
 		});
 
+		// release every key when the window loses focus (keyup would never be received)
+		window.addEventListener('blur', () => {
+			NOX_PV.keys = {};
+		});
+
 		// when user resize window or document
 		window.addEventListener('resize', () => {
 			const newWidth = document.documentElement.clientWidth,
@@ -5628,7 +5684,7 @@ const mouseWorldPos = new Vector(0, 0);
 					setCanvasSize(newWidth, newHeight);
 				}
 
-				if(typeof onResizeEnded === 'function')
+				if(typeof onResizeEnd === 'function')
 					onResizeEnd(newWidth, newHeight);
 			}, 100);
 
