@@ -1,6 +1,6 @@
 /**
  * @copyright   Copyright (C) 2019 - 2024 Dorian Thivolle All rights reserved.
- * @license     GNU General Public License version 3 or later; see LICENSE.txt
+ * @license     GNU Affero General Public License version 3 or later; see LICENSE.txt
  * @author		Dorian Thivolle
  * @name		canvas
  * @package		NoxFly/canvas
