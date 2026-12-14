@@ -1,20 +1,25 @@
-// PI
+/**
+ * Angles are in radians everywhere in the library. World space is Y-up, so a positive
+ * angle turns anticlockwise.
+ */
+
 export const PI = Math.PI;
+/** A full turn, 2π. */
+export const TAU = 2 * Math.PI;
+export const HALF_PI = Math.PI / 2;
 
-/** MATHEMATICAL FUNCTIONS SECTION */
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
 
-/**
- * Convert from degrees to radians
- * @param {number} deg degree value
- * @example
- * radian(45)
- */
-export const radian = (deg: number) => deg * (PI / 180);
+export const toRadians = (degrees: number): number => degrees * DEG_TO_RAD;
 
-/**
- * Convert from radians to degrees
- * @param {number} rad radian value
- * @example
- * degree(0.3)
- */
-export const degree = (rad: number) => rad * (180 / PI);
+export const toDegrees = (radians: number): number => radians * RAD_TO_DEG;
+
+/** The same angle, in (-π, π]. */
+export const normalizeAngle = (angle: number): number => {
+	const a = angle - TAU * Math.floor((angle + PI) / TAU);
+	return a === -PI ? PI : a;
+};
+
+/** Shortest signed turn from `from` to `to`, in (-π, π]: positive is anticlockwise. */
+export const angleDifference = (from: number, to: number): number => normalizeAngle(to - from);

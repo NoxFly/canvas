@@ -54,7 +54,9 @@
 			// module by module when the v2 core rewrites them: v2 modules are excluded below.
 			"includes": [
 				"packages/canvas/src/**",
-				"!packages/canvas/src/core/geometry/{vec,vec-like,vec2,vec3,vec4,swizzle}.ts"
+				"!packages/canvas/src/core/geometry/{vec,vec-like,vec2,vec3,vec4,swizzle}.ts",
+				"!packages/canvas/src/core/math/{angle,easing,random,scalar,stats,trigonometry}.helper.ts",
+				"!packages/canvas/src/core/utils/uuid.helper.ts"
 			],
 			"linter": {
 				"rules": {

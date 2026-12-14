@@ -1,5 +1,5 @@
 import { ctx } from '../../bindings';
-import { radian } from '../../core/math/angle.helper';
+import { toRadians } from '../../core/math/angle.helper';
 import { cos, sin } from '../../core/math/trigonometry.helper';
 import { NOX_PV } from '../../state';
 
@@ -89,7 +89,7 @@ export const path = (pathString: string): void => {
 		A: {
 			n: 6,
 			f: (x: number, y: number, r: number, start: any, end: any, antiClockwise: number) =>
-				ctx.arc(x, y, r, radian(start), radian(end), antiClockwise === 1),
+				ctx.arc(x, y, r, toRadians(start), toRadians(end), antiClockwise === 1),
 		},
 
 		Z: {
@@ -219,7 +219,7 @@ export const path = (pathString: string): void => {
 			// draw the arc isn't enough, we have to move the cursor to the end of the arc too
 			if (arr[0] === 'A') {
 				// arr = ['A', x, y, r, start, end, acw]
-				const angle = radian(arr[5]);
+				const angle = toRadians(arr[5]);
 
 				const x = arr[1] + cos(angle) * arr[3];
 				const y = arr[2] + sin(angle) * arr[3];

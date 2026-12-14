@@ -1,72 +1,62 @@
-import { floor, pow, sqrt } from './scalar.helper';
-
 /**
- * Returns the sum of all values in a list
- * @param  {...number} values all values of a list
- * @example
- * sum(1, 2, 3); // 1+2+3 = 6
+ * Descriptive statistics over an array (or any array-like) of numbers, in O(n) except `median`
+ * (O(n log n)). Inputs are never modified. An empty input gives NaN, except `sum` which gives 0.
  */
-export const sum = (...values: number[]) => values.reduce((a, b) => a + b, 0);
 
-/**
- * Returns the mean of the values in a list
- * @param  {...number} values all values of a list
- * @example
- * mean(1, 2, 3); // 2
- */
-export const mean = (...values: number[]) => sum(...values) / values.length;
+export interface VarianceOptions {
+	/** Sample variance (divides by n - 1) instead of population variance (divides by n). */
+	sample?: boolean;
+}
 
-/**
- * Returns the median of the values in a list
- * @param  {...number} values all values of a list
- * @example
- * median(1, 2, 3);
- */
-export const median = (...values: number[]) => {
-	if (values.length === 0) return 0;
-
-	values.sort((a, b) => a - b);
-
-	const half = floor(values.length / 2);
-
-	if (values.length % 2) return values[half]!;
-
-	return (values[half - 1]! + values[half]!) / 2.0;
+export const sum = (values: ArrayLike<number>): number => {
+	let s = 0;
+	for (let i = 0; i < values.length; i++) s += values[i] as number;
+	return s;
 };
 
-/**
- * Returns the mode of the values in a list
- * @param  {...number} values all values of a list
- * @example
- * mode(1, 2, 3)
- */
-export const mode = (...values: number[]) =>
-	values.reduce<number | null>(
-		(a, b, i, arr) => (arr.filter((v) => v === a).length >= arr.filter((v) => v === b).length ? a : b),
-		null,
-	);
+export const mean = (values: ArrayLike<number>): number => (values.length === 0 ? NaN : sum(values) / values.length);
 
-/**
- * Returns the variance of the values in a list
- * @param  {...number} values all values of a list
- * @example
- * variance(1, 2, 3)
- */
-export const variance = (...values: number[]) => {
-	if (values.length === 0) {
-		return 0;
+export const median = (values: ArrayLike<number>): number => {
+	const n = values.length;
+	if (n === 0) return NaN;
+	const sorted = Float64Array.from(values).sort();
+	const half = n >> 1;
+	return n % 2 === 1 ? (sorted[half] as number) : ((sorted[half - 1] as number) + (sorted[half] as number)) / 2;
+};
+
+/** Most frequent value; on a tie, the one seen first. */
+export const mode = (values: ArrayLike<number>): number => {
+	// a Map iterates in insertion order: the first value seen comes first
+	const counts = new Map<number, number>();
+	for (let i = 0; i < values.length; i++) {
+		const v = values[i] as number;
+		counts.set(v, (counts.get(v) ?? 0) + 1);
 	}
-
-	// population variance, mean computed once : O(n)
-	const m = mean(...values);
-
-	return values.reduce((a, b) => a + pow(b - m), 0) / values.length;
+	let best = NaN;
+	let bestCount = 0;
+	for (const [v, c] of counts) {
+		if (c > bestCount) {
+			best = v;
+			bestCount = c;
+		}
+	}
+	return best;
 };
 
-/**
- * Returns the standard deviation of the values in a list
- * @param  {...number} values all values of a list
- * @example
- * std(1, 2, 3)
- */
-export const std = (...values: number[]) => sqrt(variance(...values));
+/** Population variance by default; `{ sample: true }` for the sample variance (NaN below 2 values). */
+export const variance = (values: ArrayLike<number>, options: VarianceOptions = {}): number => {
+	const n = values.length;
+	const divisor = options.sample ? n - 1 : n;
+	if (divisor <= 0) return NaN;
+	const m = sum(values) / n;
+	let s = 0;
+	for (let i = 0; i < n; i++) {
+		const d = (values[i] as number) - m;
+		s += d * d;
+	}
+	return s / divisor;
+};
+
+/** Standard deviation: square root of `variance`. */
+export const std = (values: ArrayLike<number>, options: VarianceOptions = {}): number =>
+	Math.sqrt(variance(values, options));

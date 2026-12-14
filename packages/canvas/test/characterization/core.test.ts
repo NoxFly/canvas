@@ -1,7 +1,8 @@
 /**
- * Characterization of the v1 core (math, colors, geometry, noise, spatial, time).
+ * Characterization of the v1 core (colors, geometry, noise, spatial, time).
  * These snapshots pin down the current behaviour, bugs included: the v2 core rewrite
- * must change them only on purpose, and say so in its commit.
+ * must change them only on purpose, and say so in its commit. A v1 module replaced by its
+ * v2 rewrite leaves this file for unit tests under test/core/ (math: v2 step 4b).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as L from '../../src/index';
@@ -13,100 +14,6 @@ afterEach(() => {
 });
 
 const vec = (v: L.Vector) => ({ dim: v.dimension, values: v.array(), str: v.toString() });
-
-describe('scalar, trigonometry and stats helpers', () => {
-	it('scalar helpers', () => {
-		expect({
-			PI: L.PI,
-			radian: [L.radian(0), L.radian(90), L.radian(-180), L.radian(360)],
-			degree: [L.degree(0), L.degree(Math.PI / 2), L.degree(-Math.PI)],
-			map: [L.map(0, -1, 1, 0, 255), L.map([-0.7, 0, 1], -1, 1, 0, 255), L.map(5, 0, 0, 0, 1)],
-			pow: [L.pow(3), L.pow(2, 10), L.pow(-2, 3), L.pow(4, 0.5)],
-			abs: [L.abs(-3), L.abs(0), L.abs(-0), L.abs(2.5)],
-			sqrt: [L.sqrt(16), L.sqrt(2), L.sqrt(-1)],
-			min: [L.min(3, 1, 2), L.min()],
-			max: [L.max(3, 1, 2), L.max()],
-			clamp: [L.clamp(0, 5, 10), L.clamp(0, -5, 10), L.clamp(0, 15, 10), L.clamp(10, 5, 0)],
-			round: [L.round(1.5), L.round(-1.5), L.round(2.4)],
-			floor: [L.floor(1.9), L.floor(-1.1)],
-			ceil: [L.ceil(1.1), L.ceil(-1.9)],
-			trunc: [L.trunc(1.9), L.trunc(-1.9)],
-			exp: [L.exp(0), L.exp(1)],
-			log: [L.log(1), L.log(Math.E), L.log(0)],
-			log10: [L.log10(1000), L.log10(0.01)],
-			lerp: [L.lerp(0, 10, 0.25), L.lerp(10, 0, 1.5), L.lerp(0, new L.Vector(1, 1), 0.5)],
-			lerpVector: vec(L.lerp(new L.Vector(0, 0), new L.Vector(10, -10), 0.3) as L.Vector),
-		}).toMatchSnapshot();
-	});
-
-	it('random with a seeded Math.random', () => {
-		seedRandom(1);
-		expect({
-			unit: [L.random(), L.random(), L.random()],
-			range: Array.from({ length: 10 }, () => L.random(1, 6)),
-			reversed: Array.from({ length: 5 }, () => L.random(6, 1)),
-			upToZero: Array.from({ length: 5 }, () => L.random(-3)),
-		}).toMatchSnapshot();
-	});
-
-	it('trigonometry helpers', () => {
-		expect({
-			sin: [L.sin(0), L.sin(Math.PI / 2)],
-			cos: [L.cos(0), L.cos(Math.PI)],
-			tan: [L.tan(0), L.tan(Math.PI / 4)],
-			asin: [L.asin(1), L.asin(2)],
-			acos: [L.acos(0), L.acos(-1)],
-			atan: [L.atan(1)],
-			// v1 swaps the arguments of Math.atan2: atan2(x, y)
-			atan2: [L.atan2(1, 0), L.atan2(0, 1), L.atan2(-1, -1)],
-			sinh: [L.sinh(1)],
-			cosh: [L.cosh(1)],
-		}).toMatchSnapshot();
-	});
-
-	it('stats helpers', () => {
-		const unsorted = [5, 1, 4];
-		const medianOfUnsorted = L.median(...unsorted);
-		expect({
-			sum: [L.sum(1, 2, 3), L.sum()],
-			mean: [L.mean(1, 2, 3, 4), L.mean()],
-			median: [L.median(3, 1, 2), L.median(4, 1, 3, 2), L.median(), medianOfUnsorted],
-			mode: [L.mode(1, 2, 2, 3), L.mode(1, 1, 2, 2), L.mode(7), L.mode()],
-			variance: [L.variance(2, 4, 4, 4, 5, 5, 7, 9), L.variance(), L.variance(3)],
-			std: [L.std(2, 4, 4, 4, 5, 5, 7, 9), L.std()],
-		}).toMatchSnapshot();
-	});
-});
-
-describe('easing', () => {
-	const lib: Record<string, unknown> = L;
-	const names = Object.keys(lib).filter((k) => k.startsWith('ease'));
-
-	it('exports the same easing functions', () => {
-		expect(names.sort()).toMatchSnapshot();
-	});
-
-	it('values over [0, d] (b = 10, c = 100, d = 4)', () => {
-		const table: Record<string, number[]> = {};
-		for (const name of names) {
-			const f = lib[name];
-			if (typeof f !== 'function' || name === 'easeElastic') continue;
-			table[name] = [0, 1, 2, 3, 4].map((t) => (f as L.EaseFunction)(t, 10, 100, 4));
-		}
-		expect(table).toMatchSnapshot();
-	});
-
-	it('easeElastic with an unknown type', () => {
-		expect([0, 1, 2].map((t) => probe(() => L.NOX_PV.easeElastic('nope', t, 0, 1, 2)))).toMatchSnapshot();
-	});
-
-	it('camera easing map (NOX_PV.easeFuncMap)', () => {
-		const map = L.NOX_PV.easeFuncMap ?? {};
-		expect(
-			Object.fromEntries(Object.entries(map).map(([k, f]) => [k, [f(0, 0, 1, 2), f(1, 0, 1, 2), f(2, 0, 1, 2)]])),
-		).toMatchSnapshot();
-	});
-});
 
 describe('colors', () => {
 	it('RGB', () => {
@@ -593,15 +500,5 @@ describe('Time', () => {
 			statics,
 			badUnit: [badUnit.staticTime, badUnit.asMilliseconds()],
 		}).toMatchSnapshot();
-	});
-});
-
-describe('generateUUID', () => {
-	it('format with a seeded Math.random', () => {
-		seedRandom(11);
-		const uuids = [L.generateUUID(), L.generateUUID(), L.generateUUID()];
-		expect(uuids).toMatchSnapshot();
-		for (const id of uuids)
-			expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 	});
 });

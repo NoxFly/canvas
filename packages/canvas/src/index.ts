@@ -23,8 +23,8 @@ export type {
 export { VEC_EPSILON, Vec2, Vec3, Vec4 } from './core/geometry/vec';
 export { Vector } from './core/geometry/vector';
 export { angleBetweenVectors, angleToVector, dist, mag, vectorToAngle } from './core/geometry/vector.helper';
-export { degree, PI, radian } from './core/math/angle.helper';
-export type { EaseFunction } from './core/math/easing.helper';
+export { angleDifference, HALF_PI, normalizeAngle, PI, TAU, toDegrees, toRadians } from './core/math/angle.helper';
+export type { EaseFunction, EasingName } from './core/math/easing.helper';
 export {
 	easeInBack,
 	easeInCirc,
@@ -54,25 +54,38 @@ export {
 	easeOutQuart,
 	easeOutQuint,
 	easeOutSine,
+	easings,
 } from './core/math/easing.helper';
 export {
+	defaultRandom,
+	Random,
+	random,
+	randomGaussian,
+	randomInt,
+	randomSeed,
+} from './core/math/random.helper';
+export {
 	abs,
+	approxEqual,
 	ceil,
 	clamp,
 	exp,
 	floor,
+	inverseLerp,
 	lerp,
 	log,
 	log10,
-	map,
 	max,
 	min,
 	pow,
-	random,
+	remap,
 	round,
+	smoothstep,
 	sqrt,
 	trunc,
+	wrap,
 } from './core/math/scalar.helper';
+export type { VarianceOptions } from './core/math/stats.helper';
 export { mean, median, mode, std, sum, variance } from './core/math/stats.helper';
 export { acos, asin, atan, atan2, cos, cosh, sin, sinh, tan } from './core/math/trigonometry.helper';
 export { noiseDetails, PerlinNoise, perlin } from './core/noise/perlin';

@@ -3,7 +3,6 @@ import { colorTreatment } from './core/color/color';
 import type { Vector } from './core/geometry/vector';
 import {
 	type EaseFunction,
-	easeElastic,
 	easeInBack,
 	easeInCirc,
 	easeInCubic,
@@ -58,7 +57,6 @@ export interface NoxPrivateState {
 		move: { from: Vector; length: Vector; duration: number; start: Time } | null;
 	};
 	cam: Camera | null;
-	lut: string[];
 	bFill: boolean;
 	bStroke: boolean;
 	/** flat stack, 5 values per entry: bFill, bStroke, fontSize, fontFamily, offsetLineBlur */
@@ -92,7 +90,6 @@ export interface NoxPrivateState {
 	easeFuncMap?: Record<string, EaseFunction>;
 	colorTreatment: (...oColor: any[]) => string | CanvasGradient | CanvasPattern;
 	perlin: PerlinState;
-	easeElastic: (type: string, t: number, b: number, c: number, d: number) => number;
 }
 
 // private vars
@@ -129,8 +126,6 @@ export const NOX_PV: NoxPrivateState = {
 	},
 
 	cam: null,
-
-	lut: [],
 
 	// either the fill | stroke is enable
 	bFill: true,
@@ -180,13 +175,7 @@ export const NOX_PV: NoxPrivateState = {
 	colorTreatment,
 
 	perlin: perlinState,
-
-	easeElastic,
 };
-
-for (let i = 0; i < 256; i++) {
-	NOX_PV.lut[i] = (i < 16 ? '0' : '') + i.toString(16);
-}
 
 NOX_PV.easeFuncMap = {
 	linear: easeLinear,

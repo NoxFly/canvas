@@ -1,0 +1,150 @@
+/**
+ * Seedable pseudo-random numbers (xoshiro128**, its state filled by a splitmix-style 32-bit mixer).
+ * Same seed, same sequence,
+ * on every platform. Not for security: use `crypto` for that.
+ */
+
+/** FNV-1a: turns a string seed into 32 bits. */
+const hashString = (s: string): number => {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+	return h >>> 0;
+};
+
+const freshSeed = (): number => {
+	const c = globalThis.crypto;
+	return c?.getRandomValues ? (c.getRandomValues(new Uint32Array(1))[0] as number) : (Math.random() * 2 ** 32) >>> 0;
+};
+
+const rotl = (x: number, k: number): number => (x << k) | (x >>> (32 - k));
+
+export class Random {
+	private s0 = 0;
+	private s1 = 0;
+	private s2 = 0;
+	private s3 = 0;
+	private spareGaussian: number | null = null;
+
+	/** Seeded with `seed` (an integer or a string), or with a fresh random seed. */
+	constructor(seed: number | string = freshSeed()) {
+		this.seed(seed);
+	}
+
+	/** Restarts the sequence from `seed`. */
+	seed(seed: number | string): this {
+		let a = typeof seed === 'string' ? hashString(seed) : Math.trunc(seed) >>> 0;
+		const splitmix32 = (): number => {
+			a = (a + 0x9e3779b9) | 0;
+			let t = a ^ (a >>> 16);
+			t = Math.imul(t, 0x21f0aaad);
+			t ^= t >>> 15;
+			t = Math.imul(t, 0x735a2d97);
+			return (t ^ (t >>> 15)) >>> 0;
+		};
+		this.s0 = splitmix32();
+		this.s1 = splitmix32();
+		this.s2 = splitmix32();
+		this.s3 = splitmix32();
+		this.spareGaussian = null;
+		return this;
+	}
+
+	/** Next 32-bit unsigned integer. */
+	nextUint32(): number {
+		const result = Math.imul(rotl(Math.imul(this.s1, 5), 7), 9) >>> 0;
+		const t = this.s1 << 9;
+		this.s2 ^= this.s0;
+		this.s3 ^= this.s1;
+		this.s1 ^= this.s2;
+		this.s0 ^= this.s3;
+		this.s2 ^= t;
+		this.s3 = rotl(this.s3, 11);
+		return result;
+	}
+
+	/** Float in [0, 1). */
+	next(): number {
+		return this.nextUint32() / 4294967296;
+	}
+
+	/** Float in [0, 1), [0, max) or [min, max). */
+	float(): number;
+	float(max: number): number;
+	float(min: number, max: number): number;
+	float(a?: number, b?: number): number {
+		if (a === undefined) return this.next();
+		const [lo, hi] = b === undefined ? [0, a] : [a, b];
+		return lo + (hi - lo) * this.next();
+	}
+
+	/** Integer in [0, max] or [min, max], both bounds included. */
+	int(max: number): number;
+	int(min: number, max: number): number;
+	int(a: number, b?: number): number {
+		const [lo, hi] = b === undefined ? [0, a] : [a, b];
+		const from = Math.ceil(Math.min(lo, hi));
+		const to = Math.floor(Math.max(lo, hi));
+		return from + Math.floor(this.next() * (to - from + 1));
+	}
+
+	/** True with probability `p`. */
+	bool(p = 0.5): boolean {
+		return this.next() < p;
+	}
+
+	/** A random element, or undefined for an empty array. */
+	pick<T>(items: ArrayLike<T>): T | undefined {
+		return items.length === 0 ? undefined : items[Math.floor(this.next() * items.length)];
+	}
+
+	/** Shuffles `items` in place (Fisher-Yates) and returns it. */
+	shuffle<T>(items: T[]): T[] {
+		for (let i = items.length - 1; i > 0; i--) {
+			const j = Math.floor(this.next() * (i + 1));
+			[items[i], items[j]] = [items[j] as T, items[i] as T];
+		}
+		return items;
+	}
+
+	/** Normally distributed number (Box-Muller). */
+	gaussian(mean = 0, std = 1): number {
+		if (this.spareGaussian !== null) {
+			const spare = this.spareGaussian;
+			this.spareGaussian = null;
+			return mean + std * spare;
+		}
+		let u = 0;
+		while (u === 0) u = this.next();
+		const r = Math.sqrt(-2 * Math.log(u));
+		const theta = 2 * Math.PI * this.next();
+		this.spareGaussian = r * Math.sin(theta);
+		return mean + std * r * Math.cos(theta);
+	}
+}
+
+/** Generator behind `random()`, `randomInt()` and `randomGaussian()`; reseed it with `randomSeed()`. */
+export const defaultRandom = new Random();
+
+/** Float in [0, 1), [0, max) or [min, max), from the default generator. */
+export function random(): number;
+export function random(max: number): number;
+export function random(min: number, max: number): number;
+export function random(a?: number, b?: number): number {
+	if (a === undefined) return defaultRandom.next();
+	return b === undefined ? defaultRandom.float(a) : defaultRandom.float(a, b);
+}
+
+/** Integer in [0, max] or [min, max], both bounds included, from the default generator. */
+export function randomInt(max: number): number;
+export function randomInt(min: number, max: number): number;
+export function randomInt(a: number, b?: number): number {
+	return b === undefined ? defaultRandom.int(a) : defaultRandom.int(a, b);
+}
+
+/** Normally distributed number from the default generator. */
+export const randomGaussian = (mean = 0, std = 1): number => defaultRandom.gaussian(mean, std);
+
+/** Reseeds the default generator: the same seed replays the same sequence. */
+export const randomSeed = (seed: number | string): void => {
+	defaultRandom.seed(seed);
+};

@@ -79,13 +79,15 @@ export const drawLoop = () => {
 		const f = NOX_PV.easeFuncMap![camera.moveType]!;
 
 		const t = m.start.asMilliseconds();
-		const x = f(t, m.from.x, m.length.x, m.duration);
-		const y = f(t, m.from.y, m.length.y, m.duration);
 
 		if (t >= m.duration) {
 			camera.position.set(m.from.x + m.length.x, m.from.y + m.length.y);
 			NOX_PV.camera.move = null;
-		} else camera.position.set(x, y);
+		} else {
+			// normalized easing: progress at t / duration (duration > t >= 0 here)
+			const p = f(t / m.duration);
+			camera.position.set(m.from.x + m.length.x * p, m.from.y + m.length.y * p);
+		}
 	}
 	//
 

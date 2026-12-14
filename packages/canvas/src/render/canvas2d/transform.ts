@@ -1,5 +1,5 @@
 import { ctx } from '../../bindings';
-import { radian } from '../../core/math/angle.helper';
+import { toRadians } from '../../core/math/angle.helper';
 
 /**
  * Adds a translation transformation to the current matrix.
@@ -12,11 +12,11 @@ export const translate = (x: number, y: number) => ctx.translate(x, y);
 
 /**
  * Adds a rotation to the transformation matrix.
- * @param {number} degree The rotation angle, clockwise in degree. You can use radian(deg) to calculate a radian from a degree.
+ * @param {number} degree The rotation angle, clockwise in degree. You can use toDegrees(rad) to convert a radian from a degree.
  * @example
  * rotate(45) // rotates 45 degrees
  */
-export const rotate = (degree: number) => ctx.rotate(radian(-degree));
+export const rotate = (degree: number) => ctx.rotate(toRadians(-degree));
 
 /**
  * Adds a scaling transformation to the canvas units horizontally and/or vertically.
