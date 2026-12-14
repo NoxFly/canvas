@@ -77,6 +77,11 @@ const notions = [
 	['quadtree', 'Quadtree', 'Points in a Quadtree: rectangle, radius and nearest queries around the mouse.'],
 	['spatial-hash', 'Spatial hash', 'Neighbour search timed three ways: every pair, Quadtree and SpatialHash.'],
 	['poisson-disk', 'Poisson-disk sampling', 'Evenly spread random points (Bridson), against uniform random ones.'],
+	[
+		'world',
+		'World: entities and systems',
+		'createWorld(): spawned entities with onUpdate / onDraw, a component of our own and systems over queries.',
+	],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -119,6 +124,16 @@ const complete = [
 		'shared-world',
 		'Shared world',
 		'Four sketches drawing one world through a shared ticker, each with its own camera. Click to drop balls.',
+	],
+	[
+		'ecosystem',
+		'Ecosystem',
+		'Plants, prey and predators: thousands of World entities run by systems over typed arrays. Click, P.',
+	],
+	[
+		'tower-defense',
+		'Tower defense',
+		'Enemies, towers and shells as World entities with their own onUpdate / onDraw. 1 / 2, click, R.',
 	],
 ];
 
