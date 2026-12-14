@@ -1,5 +1,149 @@
 /**
  * ES module entry: every public binding of the library.
  * Importing it has side effects (the page load listener that runs `setup()`).
+ * Internal helpers (binding setters, NOX_PV parts) are not exported.
  */
-export * from './canvas';
+export { canvas, ctx, dragPoint, fps, height, MIN_DOC_SIZE, mouseX, mouseY, pixels, width } from './bindings';
+export type { Color } from './core/color/color';
+export { HEX } from './core/color/hex';
+export { HSL } from './core/color/hsl';
+export { RGB } from './core/color/rgb';
+export { Matrix } from './core/geometry/matrix';
+export { Vector } from './core/geometry/vector';
+export { angleBetweenVectors, angleToVector, dist, mag, vectorToAngle } from './core/geometry/vector.helper';
+export { degree, PI, radian } from './core/math/angle.helper';
+export type { EaseFunction } from './core/math/easing.helper';
+export {
+	easeInBack,
+	easeInCirc,
+	easeInCubic,
+	easeInElastic,
+	easeInExpo,
+	easeInOutBack,
+	easeInOutCirc,
+	easeInOutCubic,
+	easeInOutElastic,
+	easeInOutExpo,
+	easeInOutQuad,
+	easeInOutQuart,
+	easeInOutQuint,
+	easeInOutSine,
+	easeInQuad,
+	easeInQuart,
+	easeInQuint,
+	easeInSine,
+	easeLinear,
+	easeOutBack,
+	easeOutCirc,
+	easeOutCubic,
+	easeOutElastic,
+	easeOutExpo,
+	easeOutQuad,
+	easeOutQuart,
+	easeOutQuint,
+	easeOutSine,
+} from './core/math/easing.helper';
+export {
+	abs,
+	ceil,
+	clamp,
+	exp,
+	floor,
+	lerp,
+	log,
+	log10,
+	map,
+	max,
+	min,
+	pow,
+	random,
+	round,
+	sqrt,
+	trunc,
+} from './core/math/scalar.helper';
+export { mean, median, mode, std, sum, variance } from './core/math/stats.helper';
+export { acos, asin, atan, atan2, cos, cosh, sin, sinh, tan } from './core/math/trigonometry.helper';
+export { noiseDetails, PerlinNoise, perlin } from './core/noise/perlin';
+export type { QuadtreePoint, QuadtreeRectangle } from './core/spatial/quadtree';
+export { Quadtree } from './core/spatial/quadtree';
+export { Time } from './core/time/time';
+export { generateUUID } from './core/utils/uuid.helper';
+export { documentHeight, documentWidth, isDevice } from './platform/browser';
+export {
+	createImageData,
+	drawImage,
+	getImageData,
+	loadPixels,
+	putImageData,
+	updatePixels,
+} from './render/canvas2d/image';
+export {
+	arcTo,
+	beginPath,
+	bezierCurveTo,
+	clip,
+	closePath,
+	drawFocusIfNeeded,
+	isPointInPath,
+	isPointInStroke,
+	lineTo,
+	moveTo,
+	path,
+	quadraticCurveTo,
+} from './render/canvas2d/path';
+export {
+	arc,
+	circle,
+	clearRect,
+	fillRect,
+	line,
+	polyline,
+	rect,
+	roundRect,
+	strokeRect,
+} from './render/canvas2d/shapes';
+export {
+	background,
+	createLinearGradient,
+	createPattern,
+	disableSmoothing,
+	enableSmoothing,
+	fill,
+	getLineDash,
+	globalAlpha,
+	globalCompositeOperation,
+	linecap,
+	lineDashOffset,
+	lineJoin,
+	makeLinearGradient,
+	noFill,
+	noStroke,
+	removeShadow,
+	setLineDash,
+	setShadow,
+	setSmoothingQuality,
+	stroke,
+	strokeWeight,
+} from './render/canvas2d/style';
+export { alignText, fontFamily, fontSize, measureText, setFont, text } from './render/canvas2d/text';
+export { getTransform, resetTransform, rotate, scale, setTransform, translate } from './render/canvas2d/transform';
+export { Path } from './render/path';
+export { pop, push } from './render/render-state';
+export { Camera, camera, mouseWorldPos } from './runtime/camera';
+export { isKeyDown, isKeyUp } from './runtime/input/keyboard';
+export { getSwipe, mouseDir, mouseDirection } from './runtime/input/pointer';
+export {
+	drawLoop,
+	frameRate,
+	getMSPassed,
+	getSecondsPassed,
+	logPerformances,
+	noLoop,
+	setDrawCondition,
+} from './runtime/loop';
+export { addModule, NoxCanvasModule } from './runtime/plugin';
+export { createCanvas, setAutoResize, setCanvasSize, showGuideLines } from './runtime/surface';
+export type { NoxPrivateState } from './state';
+export { NOX_PV } from './state';
+
+import './runtime/bootstrap';

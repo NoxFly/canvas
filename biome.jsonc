@@ -45,9 +45,9 @@
 			"formatter": { "indentStyle": "space", "indentWidth": 2 }
 		},
 		{
-			// TODO(v2-split): the monolith ported as is from v1. These rules are re-enabled
-			// module by module when it is split into files.
-			"includes": ["packages/canvas/src/canvas.ts"],
+			// TODO(v2-core): v1 code ported as is, then split into modules. These rules are re-enabled
+			// module by module when the v2 core rewrites them.
+			"includes": ["packages/canvas/src/**"],
 			"linter": {
 				"rules": {
 					"complexity": {
