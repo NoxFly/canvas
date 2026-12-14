@@ -1,0 +1,15 @@
+/**
+ * Loads an image; await it in an async `setup` before drawing it:
+ * ```
+ * async setup() { sprite = await loadImage('./sprite.png'); }
+ * ```
+ * `crossOrigin` (`'anonymous'`) is needed to read the pixels of an image from another origin.
+ */
+export const loadImage = (src: string, crossOrigin?: 'anonymous' | 'use-credentials'): Promise<HTMLImageElement> =>
+	new Promise((resolve, reject) => {
+		const image = new Image();
+		if (crossOrigin) image.crossOrigin = crossOrigin;
+		image.onload = () => resolve(image);
+		image.onerror = () => reject(new Error(`loadImage: cannot load "${src}"`));
+		image.src = src;
+	});

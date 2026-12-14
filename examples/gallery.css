@@ -129,9 +129,96 @@ main {
 	color: var(--accent);
 }
 
+#code-toggle,
+#code-copy {
+	padding: 4px 12px;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+
+#code-toggle:hover,
+#code-copy:hover {
+	border-color: var(--accent);
+}
+
+#code-toggle[aria-pressed="true"] {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+#stage {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
 #viewer {
 	flex: 1;
-	width: 100%;
+	min-width: 0;
 	border: 0;
 	background: #000;
+}
+
+#code {
+	display: flex;
+	flex-direction: column;
+	width: min(48%, 760px);
+	flex-shrink: 0;
+	background: var(--panel);
+	border-left: 1px solid var(--border);
+}
+
+#code[hidden] {
+	display: none;
+}
+
+#code header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 6px 12px;
+	border-bottom: 1px solid var(--border);
+	color: var(--muted);
+	font-family: ui-monospace, Consolas, monospace;
+}
+
+#code pre {
+	flex: 1;
+	margin: 0;
+	padding: 12px 16px;
+	overflow: auto;
+	font:
+		13px / 1.5 ui-monospace,
+		Consolas,
+		monospace;
+	tab-size: 4;
+}
+
+/* syntax colors */
+.tok-comment {
+	color: #6a9955;
+}
+
+.tok-string {
+	color: #ce9178;
+}
+
+.tok-number {
+	color: #b5cea8;
+}
+
+.tok-keyword {
+	color: #c586c0;
+}
+
+.tok-call {
+	color: #dcdcaa;
+}
+
+.tok-const {
+	color: #4fc1ff;
 }

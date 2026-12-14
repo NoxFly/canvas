@@ -21,9 +21,16 @@
 					<h2 id="title">Examples</h2>
 					<p id="description"></p>
 				</div>
-				<a id="source" href="https://github.com/NoxFly/canvas/tree/v2/examples" target="_blank" rel="noopener">source</a>
+				<a id="source" href="https://github.com/NoxFly/canvas/tree/v2/examples" target="_blank" rel="noopener">GitHub</a>
+				<button id="code-toggle" type="button" aria-pressed="false" aria-controls="code">Code</button>
 			</div>
-			<iframe id="viewer" title="example"></iframe>
+			<div id="stage">
+				<iframe id="viewer" title="example"></iframe>
+				<aside id="code" hidden>
+					<header><span id="code-file">sketch.js</span><button id="code-copy" type="button">Copy</button></header>
+					<pre><code id="code-content"></code></pre>
+				</aside>
+			</div>
 		</main>
 		<script type="module" src="./gallery.js"></script>
 	</body>

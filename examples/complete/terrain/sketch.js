@@ -2,8 +2,9 @@
 // warping bends the large shapes: they are read at a point first moved by another fbm.
 // A radial falloff sinks the borders into the sea. Colors come from altitude bands, and the
 // slope towards a light in the north-west shades the relief (hillshading).
-// Click for a new seed, W to toggle the warping. Hover to read the altitude.
-import '@noxfly/canvas/global';
+// The map is computed once into an ImageData, put on an offscreen canvas, then drawn scaled
+// in drawHud() (screen pixels). Click for a new seed, W to toggle the warping. Hover to read the altitude.
+import { Color, clamp, createSketch, fbm, randomInt, SimplexNoise } from '@noxfly/canvas';
 
 const RES = 2; // screen px per map pixel
 const SEA = 0.42;
@@ -49,10 +50,10 @@ let warp = true;
 let cols = 0;
 let rows = 0;
 let heights = new Float32Array(0);
-let image = null;
-const buffer = document.createElement('canvas');
+let buffer = null; // the map, one pixel per cell
+let pending = 0; // debounce timer of the resize
 
-const generate = () => {
+const generate = (width, height) => {
 	const base = new SimplexNoise(seed);
 	const warpX = new SimplexNoise(`${seed}x`);
 	const warpY = new SimplexNoise(`${seed}y`);
@@ -63,8 +64,9 @@ const generate = () => {
 	cols = Math.ceil(width / RES);
 	rows = Math.ceil(height / RES);
 	heights = new Float32Array(cols * rows);
-	const scale = 3 / min(cols, rows); // about 3 noise units across the island
+	const scale = 3 / Math.min(cols, rows); // about 3 noise units across the island
 
+	// rows from the top of the screen: the map is drawn in screen space
 	for (let j = 0; j < rows; j++) {
 		for (let i = 0; i < cols; i++) {
 			const x = (i - cols / 2) * scale;
@@ -90,17 +92,15 @@ const generate = () => {
 		}
 	}
 
-	image = createImageData(cols, rows);
-	buffer.width = cols;
-	buffer.height = rows;
+	const image = new ImageData(cols, rows);
 	const data = image.data;
 
 	for (let j = 0; j < rows; j++) {
 		for (let i = 0; i < cols; i++) {
 			const h = heights[j * cols + i];
-			const c = LUT[floor(h * 255)];
+			const c = LUT[Math.floor(h * 255)];
 
-			// hillshading: the slope along the light direction (from the north-west),
+			// hillshading: the slope along the light direction (from the north-west, the top-left),
 			// by central differences, darkens the faces turned away from it
 			let shade = 1;
 			if (h > SEA && i > 0 && j > 0 && i < cols - 1 && j < rows - 1) {
@@ -109,50 +109,53 @@ const generate = () => {
 			}
 
 			const k = (j * cols + i) * 4;
-			data[k] = min(255, c.r * shade);
-			data[k + 1] = min(255, c.g * shade);
-			data[k + 2] = min(255, c.b * shade);
+			data[k] = Math.min(255, c.r * shade);
+			data[k + 1] = Math.min(255, c.g * shade);
+			data[k + 2] = Math.min(255, c.b * shade);
 			data[k + 3] = 255;
 		}
 	}
 
+	// an ImageData cannot be drawn scaled: put it on a canvas, which g.image() takes
+	buffer = new OffscreenCanvas(cols, rows);
 	buffer.getContext('2d').putImageData(image, 0, 0);
 };
 
-window.setup = () => {
-	createCanvas(null, null, '#0b1e3f');
-	setAutoResize(true);
-	generate();
-};
+createSketch({
+	background: '#0b1e3f',
 
-window.onResizeEnd = generate;
+	setup(s) {
+		generate(s.width, s.height);
+		s.input.on('click', () => {
+			seed = randomInt(1, 99999);
+			generate(s.width, s.height);
+		});
+	},
 
-window.onClick = () => {
-	seed = randomInt(1, 99999);
-	generate();
-};
+	update(_dt, s) {
+		if (s.input.justPressed('w')) {
+			warp = !warp;
+			generate(s.width, s.height);
+		}
+	},
 
-window.keyDown = (e) => {
-	if (e.key.toLowerCase() === 'w') {
-		warp = !warp;
-		generate();
-	}
-};
+	// regenerating takes a while: wait for the end of the resize
+	resize(width, height) {
+		clearTimeout(pending);
+		pending = setTimeout(() => generate(width, height), 150);
+	},
 
-window.drawHUD = () => {
-	enableSmoothing();
-	drawImage(buffer, 0, 0, cols * RES, rows * RES);
+	drawHud(g, s) {
+		g.smoothing(true).image(buffer, 0, 0, cols * RES, rows * RES);
 
-	const i = floor(mouseX / RES);
-	const j = floor(mouseY / RES);
-	const h = i >= 0 && i < cols && j >= 0 && j < rows ? heights[j * cols + i] : null;
+		const i = Math.floor(s.input.pointer.x / RES);
+		const j = Math.floor(s.input.pointer.y / RES);
+		const h = s.input.pointer.over && i < cols && j < rows ? heights[j * cols + i] : null;
 
-	noStroke();
-	fill('#000000aa');
-	fillRect(0, 0, 520, 40);
-	fill('#eee');
-	setFont(13, 'monospace');
-	alignText('left');
-	const where = h === null ? '' : ` · ${BIOMES.find(([limit]) => h < limit)[1]} ${round((h - SEA) * 3000)} m`;
-	text(`seed ${seed} · warping ${warp ? 'on' : 'off'} (W) · click: new island${where}`, 12, 25);
-};
+		g.noStroke().fill('#000000aa').rect(0, 0, 520, 40);
+		g.fill('#eee').textFont('monospace').textSize(13).textAlign('left');
+		const where =
+			h === null ? '' : ` · ${BIOMES.find(([limit]) => h < limit)[1]} ${Math.round((h - SEA) * 3000)} m`;
+		g.text(`seed ${seed} · warping ${warp ? 'on' : 'off'} (W) · click: new island${where}`, 12, 25);
+	},
+});

@@ -144,6 +144,19 @@ describe('Input: keyboard', () => {
 });
 
 describe('Input: pointers', () => {
+	it('knows when the pointer is over the canvas', () => {
+		make();
+		expect(input.pointer.over).toBe(false);
+		pointer('pointermove', 50, 40);
+		expect(input.pointer.over).toBe(true);
+		pointer('pointerleave', 250, 40);
+		expect(input.pointer.over).toBe(false);
+		// a captured drag going outside is not over the canvas
+		pointer('pointermove', 50, 40);
+		pointer('pointermove', -5, 40, { buttons: 1 });
+		expect(input.pointer.over).toBe(false);
+	});
+
 	it('gives canvas and world coordinates', () => {
 		make();
 		pointer('pointermove', 150, 25);

@@ -3,7 +3,9 @@ import {
 	type SketchCamera as Camera,
 	createSketch,
 	createTicker,
+	debugPlugin,
 	type Graphics,
+	type Plugin,
 	type Sketch,
 	type SketchOptions,
 	type Ticker,
@@ -28,6 +30,8 @@ const frames = (count: number, ms?: number) => {
 
 /** Signed zeros come and go with the matrix products: compare them as 0. */
 const unsigned = (entry: unknown[]) => entry.map((v) => (typeof v === 'number' ? v + 0 : v));
+/** The transform the context had when a callback ran. */
+const lastTransform = () => ctxLog.filter(([name]) => name === 'setTransform').at(-1) ?? [];
 
 const sketches: Sketch[] = [];
 const tickers: Ticker[] = [];
@@ -112,10 +116,10 @@ describe('createSketch', () => {
 		let hud: unknown[] = [];
 		const sketch = make({
 			draw: () => {
-				world = ctxLog.at(-1) ?? [];
+				world = lastTransform();
 			},
 			drawHud: () => {
-				hud = ctxLog.at(-1) ?? [];
+				hud = lastTransform();
 			},
 		});
 		await sketch.ready;
@@ -379,7 +383,7 @@ describe('cameras', () => {
 		const sketch = make({
 			camera: { viewport: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 } },
 			drawCameraHud: () => {
-				hud = ctxLog.at(-1) ?? [];
+				hud = lastTransform();
 			},
 		});
 		await sketch.ready;
@@ -502,5 +506,214 @@ describe('shared ticker', () => {
 		a.fixedStep = 0.1;
 		a.frameRate = 30;
 		expect([ticker.fixedStep, ticker.frameRate]).toEqual([0.1, 30]);
+	});
+});
+
+describe('plugins', () => {
+	it('runs the hooks around update, each draw and the HUD, in order', async () => {
+		const calls: string[] = [];
+		const log = (name: string) => () => {
+			calls.push(name);
+		};
+		const plugin = (name: string): Plugin => ({
+			name,
+			beforeUpdate: log(`${name}.beforeUpdate`),
+			afterUpdate: log(`${name}.afterUpdate`),
+			beforeDraw: log(`${name}.beforeDraw`),
+			afterDraw: log(`${name}.afterDraw`),
+			drawHud: log(`${name}.drawHud`),
+		});
+		const sketch = make({
+			plugins: [plugin('a'), plugin('b')],
+			update: log('update'),
+			draw: log('draw'),
+			drawHud: log('hud'),
+		});
+		await sketch.ready;
+		frame();
+		calls.length = 0;
+		frame();
+		expect(calls).toEqual([
+			'a.beforeUpdate',
+			'b.beforeUpdate',
+			'update',
+			'a.afterUpdate',
+			'b.afterUpdate',
+			'a.beforeDraw',
+			'b.beforeDraw',
+			'draw',
+			'a.afterDraw',
+			'b.afterDraw',
+			'hud',
+			'a.drawHud',
+			'b.drawHud',
+		]);
+	});
+
+	it('installs, finds and removes a plugin', () => {
+		const uninstall = vi.fn();
+		const dispose = vi.fn();
+		const sketch = make();
+		const plugin: Plugin = { name: 'p', install: () => uninstall, dispose };
+		sketch.use(plugin);
+		expect(sketch.plugin('p')).toBe(plugin);
+		expect(sketch.plugins).toEqual([plugin]);
+		sketch.unuse('p');
+		expect(uninstall).toHaveBeenCalledTimes(1);
+		expect(dispose).toHaveBeenCalledWith(sketch);
+		expect(sketch.plugin('p')).toBeUndefined();
+	});
+
+	it('checks the names and the dependencies', () => {
+		const sketch = make();
+		expect(() => sketch.use({ name: 'b', dependsOn: ['a'] })).toThrow('needs "a" first');
+		sketch.use({ name: 'a' }).use({ name: 'b', dependsOn: ['a'] });
+		expect(() => sketch.use({ name: 'a' })).toThrow('already used');
+		expect(() => sketch.unuse('a')).toThrow('"b" depends on "a"');
+		sketch.unuse('b').unuse('a');
+		expect(sketch.plugins).toEqual([]);
+	});
+
+	it('disposes the plugins in reverse order on destroy', () => {
+		const calls: string[] = [];
+		const plugin = (name: string): Plugin => ({
+			name,
+			install: () => () => {
+				calls.push(`${name} uninstall`);
+			},
+			dispose: () => {
+				calls.push(`${name} dispose`);
+			},
+		});
+		const sketch = make({ plugins: [plugin('a'), plugin('b')] });
+		sketch.destroy();
+		expect(calls).toEqual(['b uninstall', 'b dispose', 'a uninstall', 'a dispose']);
+	});
+
+	it('keeps the styles and the pushes of a hook to itself', async () => {
+		let depth = -1;
+		const sketch = make({
+			plugins: [
+				{
+					name: 'messy',
+					beforeDraw: (g) => {
+						g.fill('#ff0000').push().push();
+					},
+				},
+			],
+			draw: (g) => {
+				depth = g.stackDepth;
+			},
+		});
+		await sketch.ready;
+		const log = record(() => frame());
+		const count = (name: string) => log.filter(([entry]) => entry === name).length;
+		// the hook ran inside a save / restore, its pushes popped before draw
+		const fill = log.findIndex(([name, value]) => name === 'fillStyle=' && value === '#ff0000');
+		expect(log.slice(fill).some(([name]) => name === 'restore')).toBe(true);
+		expect(depth).toBe(3);
+		expect(count('save')).toBe(count('restore'));
+		expect(sketch.graphics.stackDepth).toBe(0);
+	});
+
+	it("reports a throw in a hook as the 'plugin' phase", async () => {
+		const handler = vi.fn();
+		const sketch = make({
+			onError: handler,
+			plugins: [
+				{
+					name: 'broken',
+					afterUpdate: () => {
+						throw new Error('plugin');
+					},
+				},
+			],
+			update: () => {},
+		});
+		await sketch.ready;
+		frames(2);
+		expect(handler.mock.calls[0]?.[1]).toBe('plugin');
+	});
+
+	it('tells the plugins about a resize, before the repaint', async () => {
+		const calls: string[] = [];
+		const sketch = make({
+			plugins: [
+				{
+					name: 'p',
+					resize: (w, h) => {
+						calls.push(`p ${w}×${h}`);
+					},
+				},
+			],
+			resize: () => {
+				calls.push('resize');
+			},
+			draw: () => {
+				calls.push('draw');
+			},
+		});
+		await sketch.ready;
+		sketch.pause();
+		calls.length = 0;
+		sketch.setSize({ width: 300, height: 150 });
+		expect(calls).toEqual(['resize', 'p 300×150', 'draw']);
+	});
+});
+
+describe('debugPlugin', () => {
+	const texts = () => ctxLog.filter(([name]) => name === 'fillText').map(([, text]) => text as string);
+
+	it('shows the stats and the pointer guides', async () => {
+		const sketch = make({ plugins: [debugPlugin()], update: () => {} });
+		await sketch.ready;
+		frame();
+		record(() => frame());
+		expect(texts().join('\n')).not.toMatch(/world/);
+
+		sketch.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
+		sketch.canvas.dispatchEvent(
+			new PointerEvent('pointermove', { clientX: 50, clientY: 40, pointerType: 'mouse' }),
+		);
+		record(() => frame());
+		const shown = texts().join('\n');
+		expect(shown).toMatch(/fps/);
+		expect(shown).toMatch(/update .* ms · 1 step/);
+		expect(shown).toMatch(/screen .*world/s);
+		expect(sketch.graphics.stackDepth).toBe(0);
+	});
+
+	it('hides and shows on F3, and only shows what is asked', async () => {
+		const debug = debugPlugin({ guides: false });
+		const sketch = make({ plugins: [debug] });
+		await sketch.ready;
+		window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F3', key: 'F3' }));
+		expect(debug.visible).toBe(false);
+		record(() => frame());
+		expect(texts()).toEqual([]);
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F3', key: 'F3' }));
+		record(() => frame());
+		expect(texts().some((t) => t.includes('fps'))).toBe(true);
+		expect(texts().some((t) => t.includes('world'))).toBe(false);
+	});
+
+	it('averages the update and draw times over its history', async () => {
+		let clock = 0;
+		vi.spyOn(performance, 'now').mockImplementation(() => clock);
+		const debug = debugPlugin();
+		const sketch = make({
+			plugins: [debug],
+			update: () => {
+				clock += 2;
+			},
+			draw: () => {
+				clock += 5;
+			},
+		});
+		await sketch.ready;
+		frames(3);
+		expect(debug.drawTime).toBe(5);
+		expect(debug.updateTime).toBeCloseTo(4 / 3);
 	});
 });

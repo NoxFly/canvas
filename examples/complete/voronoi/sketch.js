@@ -1,12 +1,25 @@
 // Voronoi diagram: each cell holds the points nearer to its site than to any other site.
-// The sites drift; every frame, Delaunay.from() triangulates them and voronoi(bounds) clips the cells.
+// The sites drift; every step, Delaunay.from() triangulates them and voronoi(bounds) clips the cells.
 // Lloyd relaxation moves each site to the centroid of its cell: the cells grow regular.
-// Click: add a site · L: Lloyd relaxation · D: Delaunay triangles · the mouse: find().
-import '@noxfly/canvas/global';
+// Click: add a site · L: Lloyd relaxation · D: Delaunay triangles · the pointer: find().
+import {
+	Color,
+	clamp,
+	createSketch,
+	Delaunay,
+	poissonDisk,
+	polygonCentroid,
+	Rect,
+	random,
+	TAU,
+	Vec2,
+} from '@noxfly/canvas';
 
 const sites = [];
 let relax = false;
 let showDelaunay = false;
+let delaunay = null;
+let cells = [];
 
 const addSite = (x, y) => {
 	sites.push({
@@ -16,84 +29,75 @@ const addSite = (x, y) => {
 	});
 };
 
-const bounds = () => new Rect(-width / 2, -height / 2, width, height);
+// the visible world: centered on the origin
+const bounds = (s) => new Rect(-s.width / 2, -s.height / 2, s.width, s.height);
 
-window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
-	for (const p of poissonDisk(bounds(), 90)) addSite(p.x, p.y);
-};
+createSketch({
+	background: '#111',
 
-window.onClick = () => addSite(mouseWorldPos.x, mouseWorldPos.y);
+	setup(s) {
+		for (const p of poissonDisk(bounds(s), 90)) addSite(p.x, p.y);
+		s.input.on('click', (e) => addSite(e.world.x, e.world.y));
+	},
 
-window.keyDown = (e) => {
-	if (e.key.toLowerCase() === 'l') relax = !relax;
-	if (e.key.toLowerCase() === 'd') showDelaunay = !showDelaunay;
-};
+	update(dt, s) {
+		if (s.input.justPressed('l')) relax = !relax;
+		if (s.input.justPressed('d')) showDelaunay = !showDelaunay;
 
-let delaunay = null;
-let cells = [];
-
-window.update = (delta) => {
-	const seconds = min(delta, 50) / 1000;
-	const b = bounds();
-
-	for (const s of sites) {
-		s.pos.add(s.vel.x * seconds, s.vel.y * seconds);
-		if (s.pos.x < b.minX || s.pos.x > b.maxX) s.vel.x *= -1;
-		if (s.pos.y < b.minY || s.pos.y > b.maxY) s.vel.y *= -1;
-		s.pos.x = clamp(s.pos.x, b.minX, b.maxX);
-		s.pos.y = clamp(s.pos.y, b.minY, b.maxY);
-	}
-
-	delaunay = Delaunay.from(sites.map((s) => s.pos));
-	cells = delaunay.voronoi(b);
-
-	if (relax) {
-		cells.forEach((cell, i) => {
-			if (cell.length > 2) sites[i].pos.lerp(polygonCentroid(cell), min(1, seconds * 3));
-		});
-	}
-};
-
-window.draw = () => {
-	if (!delaunay) return;
-	const hovered = delaunay.find(mouseWorldPos.x, mouseWorldPos.y);
-
-	stroke('#111');
-	strokeWeight(2);
-	cells.forEach((cell, i) => {
-		if (cell.length < 3) return;
-		fill(i === hovered ? sites[i].color.clone().lighten(0.2) : sites[i].color);
-		polyline(...cell.flatMap((p) => [p.x, p.y]), cell[0].x, cell[0].y);
-	});
-
-	if (showDelaunay) {
-		const t = delaunay.triangles;
-		const c = delaunay.coords;
-		stroke('#ffffff55');
-		strokeWeight(1);
-		for (let e = 0; e < t.length; e++) {
-			// each inner edge once: from the half-edge whose twin has a greater index
-			if (delaunay.halfedges[e] > e) continue;
-			const a = t[e];
-			const b = t[e % 3 === 2 ? e - 2 : e + 1];
-			line(c[2 * a], c[2 * a + 1], c[2 * b], c[2 * b + 1]);
+		const b = bounds(s);
+		for (const site of sites) {
+			site.pos.add(site.vel.x * dt, site.vel.y * dt);
+			if (site.pos.x < b.minX || site.pos.x > b.maxX) site.vel.x *= -1;
+			if (site.pos.y < b.minY || site.pos.y > b.maxY) site.vel.y *= -1;
+			site.pos.x = clamp(site.pos.x, b.minX, b.maxX);
+			site.pos.y = clamp(site.pos.y, b.minY, b.maxY);
 		}
-	}
 
-	noStroke();
-	fill('#fff');
-	for (const s of sites) circle(s.pos.x, s.pos.y, 2.5);
+		delaunay = Delaunay.from(sites.map((site) => site.pos));
+		cells = delaunay.voronoi(b);
 
-	fill('#000a');
-	rect(-width / 2, -height / 2, width, 40);
-	fill('#ccc');
-	setFont(14, 'monospace');
-	alignText('left');
-	text(
-		`${sites.length} sites · click: add · L: Lloyd relaxation ${relax ? 'on' : 'off'} · D: Delaunay`,
-		-width / 2 + 16,
-		-height / 2 + 26,
-	);
-};
+		if (relax) {
+			cells.forEach((cell, i) => {
+				if (cell.length > 2) sites[i].pos.lerp(polygonCentroid(cell), Math.min(1, dt * 3));
+			});
+		}
+	},
+
+	draw(g, _alpha, _camera, s) {
+		if (!delaunay) return;
+		const { world } = s.input.pointer;
+		const hovered = delaunay.find(world.x, world.y);
+
+		g.stroke('#111').strokeWeight(2);
+		cells.forEach((cell, i) => {
+			if (cell.length < 3) return;
+			g.fill(i === hovered ? sites[i].color.clone().lighten(0.2) : sites[i].color).polygon(cell);
+		});
+
+		if (showDelaunay) {
+			const t = delaunay.triangles;
+			const c = delaunay.coords;
+			g.stroke('#ffffff55').strokeWeight(1);
+			for (let e = 0; e < t.length; e++) {
+				// each inner edge once: from the half-edge whose twin has a greater index
+				if (delaunay.halfedges[e] > e) continue;
+				const a = t[e];
+				const b = t[e % 3 === 2 ? e - 2 : e + 1];
+				g.line(c[2 * a], c[2 * a + 1], c[2 * b], c[2 * b + 1]);
+			}
+		}
+
+		g.noStroke().fill('#fff');
+		for (const site of sites) g.circle(site.pos.x, site.pos.y, 2.5);
+	},
+
+	drawHud(g, s) {
+		g.noStroke().fill('#000a').rect(0, 0, s.width, 40);
+		g.fill('#ccc').textFont('monospace').textSize(14).textAlign('left');
+		g.text(
+			`${sites.length} sites · click: add · L: Lloyd relaxation ${relax ? 'on' : 'off'} · D: Delaunay`,
+			16,
+			26,
+		);
+	},
+});

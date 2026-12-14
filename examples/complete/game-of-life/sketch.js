@@ -1,10 +1,10 @@
 // Conway's Game of Life. A live cell survives with 2 or 3 live neighbours,
 // a dead cell is born with exactly 3. The grid wraps around (a torus).
 // Click or drag to draw, space to pause, R to randomize, C to clear.
-import '@noxfly/canvas/global';
+import { Color, createSketch, random } from '@noxfly/canvas';
 
 const CELL = 8;
-const STEPS_PER_SECOND = 15;
+const STEP = 1 / 15; // seconds per generation
 
 let cols = 0;
 let rows = 0;
@@ -15,7 +15,8 @@ let paused = false;
 let elapsed = 0;
 let generation = 0;
 
-const resize = () => {
+// the grid lives in screen pixels: one cell = CELL px from the top left
+const allocate = (width, height) => {
 	cols = Math.ceil(width / CELL);
 	rows = Math.ceil(height / CELL);
 	cells = new Uint8Array(cols * rows);
@@ -55,71 +56,64 @@ const step = () => {
 
 	[cells, next] = [next, cells];
 
-	for (let i = 0; i < cells.length; i++) age[i] = cells[i] ? min(age[i] + 1, 60) : 0;
+	for (let i = 0; i < cells.length; i++) age[i] = cells[i] ? Math.min(age[i] + 1, 60) : 0;
 	generation++;
 };
 
-const paint = () => {
-	const x = floor((mouseX / width) * cols);
-	const y = floor((mouseY / height) * rows);
+const paint = (px, py) => {
+	const x = Math.floor(px / CELL);
+	const y = Math.floor(py / CELL);
 	if (x >= 0 && x < cols && y >= 0 && y < rows) cells[y * cols + x] = 1;
-};
-
-window.setup = () => {
-	createCanvas(null, null, '#0b0b0b');
-	setAutoResize(true);
-	resize();
-	randomize();
-};
-
-window.onResizeEnd = () => {
-	resize();
-	randomize();
-};
-
-window.mouseDown = paint;
-window.onDrag = paint;
-
-window.keyDown = (e) => {
-	if (e.code === 'Space') paused = !paused;
-	if (e.key.toLowerCase() === 'r') randomize();
-	if (e.key.toLowerCase() === 'c') {
-		cells.fill(0);
-		generation = 0;
-	}
-};
-
-window.update = (delta) => {
-	if (paused) return;
-
-	elapsed += min(delta, 100);
-
-	while (elapsed > 1000 / STEPS_PER_SECOND) {
-		step();
-		elapsed -= 1000 / STEPS_PER_SECOND;
-	}
 };
 
 // young cells are bright, old ones settle to blue
 const palette = Array.from({ length: 61 }, (_, a) => Color.hsl(60 + a * 3, 0.8, 0.7 - a * 0.004));
 
-window.drawHUD = () => {
-	// screen coordinates: one cell = CELL px from the top left
-	noStroke();
+createSketch({
+	background: '#0b0b0b',
 
-	for (let y = 0; y < rows; y++) {
-		for (let x = 0; x < cols; x++) {
-			const i = y * cols + x;
-			if (!cells[i]) continue;
-			fill(palette[age[i]]);
-			fillRect(x * CELL, y * CELL, CELL - 1, CELL - 1);
+	setup(s) {
+		allocate(s.width, s.height);
+		randomize();
+	},
+
+	resize(width, height) {
+		allocate(width, height);
+		randomize();
+	},
+
+	update(dt, s) {
+		const { input } = s;
+		if (input.pointer.down) paint(input.pointer.x, input.pointer.y);
+		if (input.justPressed('Space')) paused = !paused;
+		if (input.justPressed('r')) randomize();
+		if (input.justPressed('c')) {
+			cells.fill(0);
+			generation = 0;
 		}
-	}
 
-	fill('#0b0b0bcc');
-	fillRect(0, 0, 470, 40);
-	fill('#ddd');
-	setFont(14, 'monospace');
-	alignText('left');
-	text(`generation ${generation}${paused ? ' (paused)' : ''} · drag: draw · space · R · C`, 12, 26);
-};
+		if (paused) return;
+
+		elapsed += dt;
+		while (elapsed >= STEP) {
+			step();
+			elapsed -= STEP;
+		}
+	},
+
+	drawHud(g) {
+		g.noStroke();
+
+		for (let y = 0; y < rows; y++) {
+			for (let x = 0; x < cols; x++) {
+				const i = y * cols + x;
+				if (!cells[i]) continue;
+				g.fill(palette[age[i]]).rect(x * CELL, y * CELL, CELL - 1, CELL - 1);
+			}
+		}
+
+		g.fill('#0b0b0bcc').rect(0, 0, 470, 40);
+		g.fill('#ddd').textSize(14).textFont('monospace').textAlign('left', 'alphabetic');
+		g.text(`generation ${generation}${paused ? ' (paused)' : ''} · drag: draw · space · R · C`, 12, 26);
+	},
+});

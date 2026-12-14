@@ -10,6 +10,85 @@ const viewer = document.getElementById('viewer');
 const title = document.getElementById('title');
 const description = document.getElementById('description');
 const source = document.getElementById('source');
+const codeToggle = document.getElementById('code-toggle');
+const codePanel = document.getElementById('code');
+const codeFile = document.getElementById('code-file');
+const codeContent = document.getElementById('code-content');
+const codeCopy = document.getElementById('code-copy');
+
+/** Raw sources of the examples, loaded on demand (Vite `?raw`: works in dev and in the build). */
+const sources = import.meta.glob('./*/*/sketch.js', { query: '?raw', import: 'default' });
+const CODE_KEY = 'noxfly-canvas-gallery-code';
+
+const KEYWORDS = new Set(
+	(
+		'await async break case catch class const continue default delete do else export extends finally for from ' +
+		'function if import in instanceof let new null of return static super switch this throw true false try ' +
+		'typeof undefined var void while yield'
+	).split(' '),
+);
+
+const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Minimal JavaScript highlighter: comments, strings, numbers, keywords, calls and CONSTANTS. */
+const TOKEN =
+	/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?\b)|([A-Za-z_$][\w$]*)(?=\s*(\())?/g;
+
+const highlight = (code) => {
+	let html = '';
+	let last = 0;
+	for (const m of code.matchAll(TOKEN)) {
+		html += escapeHtml(code.slice(last, m.index));
+		const [text, comment, string, number, word, call] = m;
+		const kind = comment
+			? 'comment'
+			: string
+				? 'string'
+				: number
+					? 'number'
+					: KEYWORDS.has(word)
+						? 'keyword'
+						: call
+							? 'call'
+							: /^[A-Z][A-Z0-9_]+$/.test(word)
+								? 'const'
+								: null;
+		html += kind ? `<span class="tok-${kind}">${escapeHtml(text)}</span>` : escapeHtml(text);
+		last = m.index + text.length;
+	}
+	return html + escapeHtml(code.slice(last));
+};
+
+let shownPath = null;
+
+const showCode = async (path) => {
+	if (codePanel.hidden || shownPath === path) return;
+	shownPath = path;
+	codeFile.textContent = `${path}/sketch.js`;
+	const load = sources[`./${path}/sketch.js`];
+	const code = load ? await load() : '// source not found';
+	if (shownPath === path) {
+		codeContent.innerHTML = highlight(code);
+		codeContent.dataset.raw = code;
+		codePanel.querySelector('pre').scrollTop = 0;
+	}
+};
+
+const setCodeOpen = (open) => {
+	codePanel.hidden = !open;
+	codeToggle.setAttribute('aria-pressed', String(open));
+	localStorage.setItem(CODE_KEY, open ? '1' : '0');
+	if (open) void showCode(currentPath());
+};
+
+codeToggle.addEventListener('click', () => setCodeOpen(codePanel.hidden));
+codeCopy.addEventListener('click', async () => {
+	await navigator.clipboard.writeText(codeContent.dataset.raw ?? '');
+	codeCopy.textContent = 'Copied';
+	setTimeout(() => {
+		codeCopy.textContent = 'Copy';
+	}, 1200);
+});
 
 /** slug → menu link */
 const links = new Map();
@@ -31,18 +110,23 @@ for (const category of categories) {
 	}
 }
 
+const pathOf = (example) => `${example.category}/${example.slug}`;
+const selected = () => examples.find((e) => e.slug === location.hash.slice(1)) ?? examples[0];
+const currentPath = () => pathOf(selected());
+
 const show = () => {
 	const slug = location.hash.slice(1);
 	const example = examples.find((e) => e.slug === slug) ?? examples[0];
 
 	for (const [s, link] of links) link.classList.toggle('selected', s === example.slug);
 
-	const path = `${example.category}/${example.slug}`;
+	const path = pathOf(example);
 	viewer.src = `./${path}/`;
 	title.textContent = example.title;
 	description.textContent = example.description;
 	source.href = `${SOURCE_URL}/${path}/sketch.js`;
 	document.title = `${example.title} — @noxfly/canvas`;
+	void showCode(path);
 };
 
 // keyboard examples need the focus inside the iframe
@@ -64,3 +148,4 @@ filter.addEventListener('input', () => {
 
 window.addEventListener('hashchange', show);
 show();
+setCodeOpen(localStorage.getItem(CODE_KEY) === '1');

@@ -6,11 +6,12 @@ import { Graphics } from '../render/graphics';
 import { Camera, type CameraAnchor, type CameraOptions } from './camera';
 import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from './error-policy';
 import { Input, type InputOptions } from './input';
+import type { Plugin } from './plugin';
 import { Surface, type SurfaceSize } from './surface';
 import { Ticker, type TickerClient } from './ticker';
 
 /** The user callback that threw. */
-export type SketchPhase = 'setup' | 'update' | 'draw' | 'drawCameraHud' | 'drawHud' | 'resize' | 'input';
+export type SketchPhase = 'setup' | 'update' | 'draw' | 'drawCameraHud' | 'drawHud' | 'resize' | 'input' | 'plugin';
 
 /** Where the world origin (the camera position) sits in each viewport. */
 export type WorldOrigin = CameraAnchor;
@@ -35,6 +36,8 @@ export interface SketchOptions {
 	camera?: CameraOptions;
 	/** Settings of `sketch.input`. */
 	input?: InputOptions;
+	/** Plugins added right away, in order (see `use`). */
+	plugins?: readonly Plugin[];
 	/**
 	 * Loop shared with other sketches (see `createTicker`). Without it the sketch gets its own,
 	 * set by `fixedStep`, `maxFrameTime`, `frameRate` and `autoPause`.
@@ -96,6 +99,7 @@ export class Sketch {
 	readonly #cleanup: (() => void)[] = [];
 	readonly #logged = new Set<string>();
 	readonly #client: TickerClient;
+	readonly #plugins: { plugin: Plugin; uninstall: (() => void) | undefined }[] = [];
 	#resolveReady!: () => void;
 
 	#yUp: boolean;
@@ -152,6 +156,7 @@ export class Sketch {
 			render: (alpha) => this.#renderFrame(alpha),
 		};
 		this.ticker.add(this.#client);
+		for (const plugin of options.plugins ?? []) this.use(plugin);
 
 		this.ready = new Promise((resolve) => {
 			this.#resolveReady = resolve;
@@ -312,6 +317,44 @@ export class Sketch {
 		return (this.cameraAt(x, y) ?? this.camera).screenToWorld(x, y, out);
 	}
 
+	// ── plugins ──────────────────────────────────────────────────────────
+
+	/** Adds a plugin; throws if its name is taken or a dependency is missing. */
+	use(plugin: Plugin): this {
+		if (this.plugin(plugin.name)) throw new Error(`Sketch: the plugin "${plugin.name}" is already used`);
+		const missing = (plugin.dependsOn ?? []).filter((name) => !this.plugin(name));
+		if (missing.length > 0) {
+			throw new Error(
+				`Sketch: the plugin "${plugin.name}" needs ${missing.map((n) => `"${n}"`).join(', ')} first`,
+			);
+		}
+		const uninstall = plugin.install?.(this) ?? undefined;
+		this.#plugins.push({ plugin, uninstall });
+		return this;
+	}
+
+	/** Removes a plugin; throws if another plugin depends on it. */
+	unuse(name: string): this {
+		const i = this.#plugins.findIndex((entry) => entry.plugin.name === name);
+		if (i < 0) return this;
+		const dependent = this.#plugins.find((entry) => entry.plugin.dependsOn?.includes(name));
+		if (dependent) throw new Error(`Sketch: the plugin "${dependent.plugin.name}" depends on "${name}"`);
+		const [entry] = this.#plugins.splice(i, 1);
+		entry?.uninstall?.();
+		entry?.plugin.dispose?.(this);
+		return this;
+	}
+
+	/** The plugin named `name`, if used. */
+	plugin<T extends Plugin = Plugin>(name: string): T | undefined {
+		return this.#plugins.find((entry) => entry.plugin.name === name)?.plugin as T | undefined;
+	}
+
+	/** Plugins in hook order. */
+	get plugins(): readonly Plugin[] {
+		return this.#plugins.map((entry) => entry.plugin);
+	}
+
 	// ── lifecycle ────────────────────────────────────────────────────────
 
 	/** Runs `setup`, then starts the sketch. Called by the constructor unless `autoStart` is false. */
@@ -375,6 +418,10 @@ export class Sketch {
 		this.#destroyed = true;
 		this.ticker.remove(this.#client);
 		if (this.#ownsTicker) this.ticker.destroy();
+		for (const { plugin, uninstall } of this.#plugins.splice(0).reverse()) {
+			uninstall?.();
+			plugin.dispose?.(this);
+		}
 		for (const undo of this.#cleanup) undo();
 		this.#cleanup.length = 0;
 		this.#surface.destroy();
@@ -390,13 +437,36 @@ export class Sketch {
 
 	#step(dt: number): boolean {
 		const update = this.#options.update;
-		if (!update) return true;
 		try {
-			update(dt, this);
-		} catch (error) {
-			if (this.#fail(error, 'update') !== 'continue') return false;
+			return (
+				this.#updateHooks('beforeUpdate', dt) &&
+				(!update || this.#guard('update', () => update(dt, this))) &&
+				this.#updateHooks('afterUpdate', dt)
+			);
 		} finally {
-			this.input.consume();
+			if (update) this.input.consume();
+		}
+	}
+
+	#updateHooks(hook: 'beforeUpdate' | 'afterUpdate', dt: number): boolean {
+		for (const { plugin } of this.#plugins) {
+			const fn = plugin[hook];
+			if (fn && !this.#guard('plugin', () => fn.call(plugin, dt, this))) return false;
+		}
+		return true;
+	}
+
+	/** Runs a drawing hook of every plugin, each in its own push / pop. */
+	#drawHooks(run: (plugin: Plugin) => (() => void) | undefined): boolean {
+		const g = this.graphics;
+		for (const { plugin } of this.#plugins) {
+			const call = run(plugin);
+			if (!call) continue;
+			const depth = g.stackDepth;
+			g.push();
+			const ok = this.#guard('plugin', call);
+			g.popTo(depth);
+			if (!ok) return false;
 		}
 		return true;
 	}
@@ -431,22 +501,26 @@ export class Sketch {
 				g.push().noStroke().fill(camera.background).rect(vp.x, vp.y, vp.width, vp.height).pop();
 			}
 
-			const ok =
+			g.push().setBaseTransform(
+				this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view)),
+				this.#yUp,
+			);
+			let ok =
+				this.#drawHooks((p) => p.beforeDraw && (() => p.beforeDraw?.(g, camera, this))) &&
 				(!draw ||
 					this.#guard('draw', () => {
-						g.push().setBaseTransform(
-							this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view)),
-							this.#yUp,
-						);
+						const depth = g.stackDepth;
+						g.push();
 						draw(g, alpha, camera, this);
+						g.popTo(depth);
 					})) &&
-				(!drawCameraHud ||
-					this.#guard('drawCameraHud', () => {
-						g.popTo(1)
-							.push()
-							.setBaseTransform(this.#matrix.identity().scale(ratio).translate(vp.x, vp.y), false);
-						drawCameraHud(g, camera, this);
-					}));
+				this.#drawHooks((p) => p.afterDraw && (() => p.afterDraw?.(g, camera, this)));
+			g.popTo(1);
+
+			if (ok && drawCameraHud) {
+				g.push().setBaseTransform(this.#matrix.identity().scale(ratio).translate(vp.x, vp.y), false);
+				ok = this.#guard('drawCameraHud', () => drawCameraHud(g, camera, this));
+			}
 			g.popTo(0);
 			if (!ok) {
 				this.#frameCount++;
@@ -454,11 +528,11 @@ export class Sketch {
 			}
 		}
 
-		if (drawHud) {
-			g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
-			this.#guard('drawHud', () => drawHud(g, this));
-			g.popTo(0);
+		g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
+		if (!drawHud || this.#guard('drawHud', () => drawHud(g, this))) {
+			this.#drawHooks((p) => p.drawHud && (() => p.drawHud?.(g, this)));
 		}
+		g.popTo(0);
 		this.#frameCount++;
 	}
 
@@ -483,12 +557,11 @@ export class Sketch {
 		this.graphics.setViewport(width, height, pixelRatio);
 		for (const camera of this.#cameras) this.#screen(camera);
 		if (!this.#setupDone) return;
-		if (this.#options.resize) {
-			try {
-				this.#options.resize(width, height, this);
-			} catch (error) {
-				this.#fail(error, 'resize');
-			}
+		const resize = this.#options.resize;
+		if (resize) this.#guard('resize', () => resize(width, height, this));
+		for (const { plugin } of this.#plugins) {
+			const fn = plugin.resize;
+			if (fn) this.#guard('plugin', () => fn.call(plugin, width, height, this));
 		}
 		// a resize erases the canvas: repaint now (ResizeObserver runs before the paint, so no empty frame
 		// shows up), whether the next frame is far away (frame-rate cap) or never comes (paused)
