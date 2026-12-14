@@ -52,7 +52,11 @@ const notions = [
 	['vectors', 'Vectors', 'Vec2 operations: add, rotate, normalize, dot, cross, perp, and swizzles.'],
 	['matrices', 'Matrices', 'Mat3: a scene graph of composed transforms, and picking with the inverse matrix.'],
 	['random', 'Seeded random', 'Random generators: the same seed gives the same sequence. Gaussian histogram.'],
-	['noise', 'Noise', 'Perlin and simplex noise, seeds, 3D slices animated by time, and fbm octaves.'],
+	[
+		'noise',
+		'Noise',
+		'Perlin, simplex and Worley (cellular) noise, seeds, 3D slices animated by time, and fbm octaves.',
+	],
 	['easings', 'Easings', 'Every easing of the easings table, animated side by side.'],
 	[
 		'geometry',

@@ -1,6 +1,7 @@
 import { PerlinNoise } from './perlin';
 import type { NoiseSeed } from './permutation.helper';
 import { SimplexNoise } from './simplex';
+import { WorleyNoise } from './worley';
 
 /** A 2D noise: `(x, y) => value`, e.g. `(x, y) => simplex(x, y)` or `noise.noise2.bind(noise)`. */
 export type NoiseFunction2D = (x: number, y: number) => number;
@@ -43,6 +44,7 @@ export const fbm = (
 
 let defaultPerlin = new PerlinNoise();
 let defaultSimplex = new SimplexNoise();
+let defaultWorley = new WorleyNoise();
 
 /**
  * Perlin noise of the default generator (reseed it with `noiseSeed()`): about -1 to 1.
@@ -56,8 +58,16 @@ export const perlin = (x: number, y = 0.5, z?: number): number =>
 export const simplex = (x: number, y = 0, z?: number): number =>
 	z === undefined ? defaultSimplex.noise2(x, y) : defaultSimplex.noise3(x, y, z);
 
-/** Reseeds the generators behind `perlin()` and `simplex()`. */
+/**
+ * Worley (cellular) noise of the default generator (reseed it with `noiseSeed()`): the distance
+ * to the nearest feature point, 0 on a point and mostly below 1. See `WorleyNoise` for the cells.
+ */
+export const worley = (x: number, y = 0, z?: number): number =>
+	z === undefined ? defaultWorley.noise2(x, y) : defaultWorley.noise3(x, y, z);
+
+/** Reseeds the generators behind `perlin()`, `simplex()` and `worley()`. */
 export const noiseSeed = (seed: NoiseSeed): void => {
 	defaultPerlin = new PerlinNoise(seed);
 	defaultSimplex = new SimplexNoise(seed);
+	defaultWorley = new WorleyNoise(seed);
 };
