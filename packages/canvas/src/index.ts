@@ -9,6 +9,18 @@ export { HEX } from './core/color/hex';
 export { HSL } from './core/color/hsl';
 export { RGB } from './core/color/rgb';
 export { Matrix } from './core/geometry/matrix';
+export type {
+	Swizzles,
+	Vec,
+	Vec2Like,
+	Vec2Swizzles,
+	Vec3Like,
+	Vec3Swizzles,
+	Vec4Like,
+	Vec4Swizzles,
+	VecLike,
+} from './core/geometry/vec';
+export { VEC_EPSILON, Vec2, Vec3, Vec4 } from './core/geometry/vec';
 export { Vector } from './core/geometry/vector';
 export { angleBetweenVectors, angleToVector, dist, mag, vectorToAngle } from './core/geometry/vector.helper';
 export { degree, PI, radian } from './core/math/angle.helper';
