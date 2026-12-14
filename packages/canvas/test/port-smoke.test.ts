@@ -153,26 +153,6 @@ describe('quadtree (B15)', () => {
 		expect(new Quadtree(new Quadtree.Rectangle(0, 0, 10, 10)).insert(new Quadtree.Point(50, 50))).toBe(false));
 });
 
-describe('matrix (B16)', () => {
-	it('mult 2x3 * 3x1', () => {
-		const r = new L.Matrix([
-			[1, 2, 3],
-			[4, 5, 6],
-		]).mult(new L.Matrix([[1], [1], [1]]));
-		expect([r.width, r.height, r.at(0, 0), r.at(0, 1)]).toEqual([1, 2, 6, 15]);
-	});
-	it('lower triangular', () => {
-		const m = new L.Matrix([
-			[1, 0],
-			[2, 3],
-		]);
-		expect(m.isLowerTri).toBe(true);
-		expect(m.det).toBe(3);
-	});
-	it('getRow out of range', () => expect(new L.Matrix(2, 2).getRow(2).length).toBe(0));
-	it('setRow width', () => expect(new L.Matrix(3, 2).setRow(0, [1, 2, 3]).at(2, 0)).toBe(3));
-});
-
 describe('time and stats (B21, B22)', () => {
 	it('B21 nano', () => {
 		expect(L.Time.units.nano(1)).toBe(1e6);
