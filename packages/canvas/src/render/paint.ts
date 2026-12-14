@@ -1,4 +1,4 @@
-import { Color } from '../../core/color/color';
+import { Color } from '../core/color/color';
 
 /** What `fill`, `stroke`, `background`… accept: a Color, a CSS string, a gradient or a pattern. */
 export type Paint = Color | string | CanvasGradient | CanvasPattern;

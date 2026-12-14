@@ -18,16 +18,16 @@ const add = (x, y) => {
 };
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	createCanvas(null, null, { background: '#111' });
+	textFont('monospace').textSize(14);
 
 	// clustered: the tree is deeper where the points are dense
-	for (let i = 0; i < 300; i++) add(randomGaussian(-80, 70), randomGaussian(50, 60));
+	for (let i = 0; i < 300; i++) add(randomGaussian(-80, 70), randomGaussian(-50, 60));
 	for (let i = 0; i < 100; i++) add(random(-250, 250), random(-250, 250));
 };
 
-window.onClick = () => {
-	for (let i = 0; i < 20; i++) add(mouseWorldPos.x + randomGaussian(0, 20), mouseWorldPos.y + randomGaussian(0, 20));
+window.click = (e) => {
+	for (let i = 0; i < 20; i++) add(e.world.x + randomGaussian(0, 20), e.world.y + randomGaussian(0, 20));
 };
 
 window.keyDown = (e) => {
@@ -36,44 +36,41 @@ window.keyDown = (e) => {
 
 window.draw = () => {
 	// the regions, brighter when deeper
-	noFill();
-	strokeWeight(1);
+	noFill().strokeWeight(1);
 	tree.forEachNode((n) => {
 		if (!n.leaf) return;
-		stroke(Color.hsl(210, 0.3, 0.12 + n.depth * 0.035));
-		strokeRect(n.x, n.y, n.width, n.height);
+		stroke(Color.hsl(210, 0.3, 0.12 + n.depth * 0.035)).rect(n.x, n.y, n.width, n.height);
 	});
 
-	const { x, y } = mouseWorldPos;
-	const range = Rect.fromCenter(mouseWorldPos, RANGE);
-	const found = byRadius ? tree.queryRadius(x, y, RANGE / 2) : tree.query(range);
-	const nearest = tree.nearest(x, y);
-
-	noStroke();
-	fill('#555');
+	noStroke().fill('#555');
 	for (const d of dots) circle(d.x, d.y, 2);
 
-	fill('#ffb74d');
-	for (const d of found) circle(d.x, d.y, 3);
+	// the queries, around the mouse while it is over the canvas
+	let found = [];
+	if (mouseIsOver) {
+		const x = mouseX;
+		const y = mouseY;
+		const range = Rect.fromCenter({ x, y }, RANGE);
+		found = byRadius ? tree.queryRadius(x, y, RANGE / 2) : tree.query(range);
+		const nearest = tree.nearest(x, y);
 
-	noFill();
-	stroke('#4fc3f7');
-	if (byRadius) circle(x, y, RANGE / 2);
-	else rect(range.x, range.y, range.width, range.height);
+		fill('#ffb74d');
+		for (const d of found) circle(d.x, d.y, 3);
 
-	if (nearest) {
-		stroke('#e57373');
-		line(x, y, nearest.x, nearest.y);
-		circle(nearest.x, nearest.y, 6);
+		noFill().stroke('#4fc3f7');
+		if (byRadius) circle(x, y, RANGE / 2);
+		else rect(range.x, range.y, range.width, range.height);
+
+		if (nearest) {
+			stroke('#e57373').line(x, y, nearest.x, nearest.y);
+			circle(nearest.x, nearest.y, 6);
+		}
 	}
 
-	noStroke();
-	fill('#ddd');
-	setFont(14, 'monospace');
-	alignText('center');
+	noStroke().fill('#ddd').textAlign('center');
 	text(
 		`${tree.size} points, ${found.length} in the ${byRadius ? 'circle' : 'rectangle'} · click to add · R: query`,
 		0,
-		SIZE / 2 + 30,
+		-SIZE / 2 - 30,
 	);
 };

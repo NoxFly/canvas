@@ -1,8 +1,8 @@
 import { Mat3 } from '../core/geometry/mat3';
 import { Rect } from '../core/geometry/rect';
 import type { Vec2 } from '../core/geometry/vec2';
-import type { Paint } from '../render/canvas2d/paint';
 import { Graphics } from '../render/graphics';
+import type { Paint } from '../render/paint';
 import { Camera, type CameraAnchor, type CameraOptions } from './camera';
 import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from './error-policy';
 import { Input, type InputOptions } from './input';
@@ -66,8 +66,12 @@ export interface SketchOptions {
 	drawCameraHud?(g: Graphics, camera: Camera, sketch: Sketch): void;
 	/** Screen drawing over everything (CSS pixels, Y down). */
 	drawHud?(g: Graphics, sketch: Sketch): void;
-	/** After the canvas size changed (CSS pixels). */
+	/** After the canvas size changed (CSS pixels): on every change, while the window is dragged. */
 	resize?(width: number, height: number, sketch: Sketch): void;
+	/** Once the size has stopped changing for `resizeEndDelay`: the place for heavy work (regenerating a map). */
+	resizeEnd?(width: number, height: number, sketch: Sketch): void;
+	/** Quiet time before `resizeEnd`, in ms. Default 150. */
+	resizeEndDelay?: number;
 }
 
 const resolveContainer = (container: HTMLElement | string | undefined): HTMLElement | undefined => {
@@ -113,6 +117,7 @@ export class Sketch {
 	#destroyed = false;
 	#error: unknown = null;
 	#frameCount = 0;
+	#resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(options: SketchOptions = {}) {
 		this.#options = options;
@@ -422,6 +427,7 @@ export class Sketch {
 			uninstall?.();
 			plugin.dispose?.(this);
 		}
+		clearTimeout(this.#resizeEndTimer);
 		for (const undo of this.#cleanup) undo();
 		this.#cleanup.length = 0;
 		this.#surface.destroy();
@@ -553,6 +559,18 @@ export class Sketch {
 
 	// ── events ───────────────────────────────────────────────────────────
 
+	readonly #onResizeEnd = (): void => {
+		if (this.#destroyed) return;
+		const { width, height } = this;
+		const resizeEnd = this.#options.resizeEnd;
+		if (resizeEnd) this.#guard('resize', () => resizeEnd(width, height, this));
+		for (const { plugin } of this.#plugins) {
+			const fn = plugin.resizeEnd;
+			if (fn) this.#guard('plugin', () => fn.call(plugin, width, height, this));
+		}
+		this.redraw();
+	};
+
 	readonly #onResize = (width: number, height: number, pixelRatio: number): void => {
 		this.graphics.setViewport(width, height, pixelRatio);
 		for (const camera of this.#cameras) this.#screen(camera);
@@ -562,6 +580,10 @@ export class Sketch {
 		for (const { plugin } of this.#plugins) {
 			const fn = plugin.resize;
 			if (fn) this.#guard('plugin', () => fn.call(plugin, width, height, this));
+		}
+		if (this.#options.resizeEnd || this.#plugins.some(({ plugin }) => plugin.resizeEnd)) {
+			clearTimeout(this.#resizeEndTimer);
+			this.#resizeEndTimer = setTimeout(this.#onResizeEnd, this.#options.resizeEndDelay ?? 150);
 		}
 		// a resize erases the canvas: repaint now (ResizeObserver runs before the paint, so no empty frame
 		// shows up), whether the next frame is far away (frame-rate cap) or never comes (paused)

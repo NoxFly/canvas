@@ -6,7 +6,7 @@
 import '@noxfly/canvas/global';
 
 const SIZE = 110; // noise pixels per panel side
-const ZOOM = 2; // screen px per noise pixel
+const ZOOM = 2; // world units per noise pixel
 const SCALE = 0.04; // noise units per noise pixel
 
 let octaves = 4;
@@ -24,10 +24,11 @@ const panels = [
 ];
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	createCanvas(null, null, { background: '#111' });
+	textFont('monospace').textSize(13);
 	noiseSeed(seed);
 
+	// each panel: RGBA bytes, copied to a small offscreen canvas that image() scales up
 	for (const p of panels) {
 		p.image = createImageData(SIZE, SIZE);
 		p.buffer = document.createElement('canvas');
@@ -40,7 +41,7 @@ window.keyDown = (e) => {
 	if (/^Digit[1-8]$/.test(e.code)) octaves = Number(e.code.slice(5));
 };
 
-window.onClick = () => {
+window.click = () => {
 	seed++;
 	noiseSeed(seed);
 	fbmGenerator = new SimplexNoise(seed);
@@ -49,27 +50,21 @@ window.onClick = () => {
 const curve = (f, y0, color, weight) => {
 	const points = [];
 	for (let x = -360; x <= 360; x += 3) points.push(x, y0 + 40 * f(x));
-	noFill();
-	stroke(color);
-	strokeWeight(weight);
-	polyline(...points);
+	noFill().stroke(color).strokeWeight(weight).polyline(points);
 };
 
 window.draw = () => {
-	const t = getSecondsPassed() * 0.5;
+	const t = time * 0.5;
 
 	// 1D: the same scale, three kinds of randomness
-	curve((x) => perlin(x * 0.02 + t), -250, '#4fc3f7', 2);
-	curve((x) => simplex(x * 0.02 + t), -150, '#81c784', 2);
-	curve(() => random(-1, 1), -70, '#555', 1);
+	curve((x) => perlin(x * 0.02 + t), 250, '#4fc3f7', 2);
+	curve((x) => simplex(x * 0.02 + t), 150, '#81c784', 2);
+	curve(() => random(-1, 1), 70, '#555', 1);
 
-	noStroke();
-	fill('#888');
-	setFont(13, 'monospace');
-	alignText('left');
-	text('perlin(x · 0.02 + t)', -360, -295);
-	text('simplex(x · 0.02 + t)', -360, -195);
-	text('random(-1, 1): no continuity', -360, -110);
+	noStroke().fill('#888').textAlign('left');
+	text('perlin(x · 0.02 + t)', -360, 295);
+	text('simplex(x · 0.02 + t)', -360, 195);
+	text('random(-1, 1): no continuity', -360, 110);
 
 	// 2D: each panel computed into ImageData, then scaled up
 	const w = SIZE * ZOOM;
@@ -87,12 +82,13 @@ window.draw = () => {
 		}
 		p.buffer.getContext('2d').putImageData(p.image, 0, 0);
 
+		// image(source, x, y, w, h) covers (x, y) to (x + w, y + h), upright: (x, y) is its bottom left here
 		const x0 = -1.5 * w - 30 + i * (w + 30);
-		drawImage(p.buffer, x0, -30, w, w);
+		image(p.buffer, x0, 30 - w, w, w);
 		fill('#888');
-		text(p.label(), x0, w - 10);
+		text(p.label(), x0, 10 - w);
 	});
 
 	fill('#ddd');
-	text(`seed ${seed} · click: new seed · keys 1–8: octaves`, -360, w + 20);
+	text(`seed ${seed} · click: new seed · keys 1–8: octaves`, -360, -20 - w);
 };

@@ -1,54 +1,44 @@
-// Text. setFont(size, family) sets both, fontSize() / fontFamily() one of them.
-// alignText() sets the horizontal alignment around x; text() fills with the current fill().
-// ctx is the raw CanvasRenderingContext2D, for what the library does not wrap (textBaseline).
+// Text. textFont(), textSize() and textStyle() set the font; textAlign(horizontal, vertical) places
+// the text around (x, y); text() fills it with the current fill(). Text stays upright in the Y-up
+// world. measureText() gives the metrics, textWidth() the width; '\n' starts a new line below,
+// spaced by textLeading() (1.2 × the size by default).
 import '@noxfly/canvas/global';
 
 const WORD = 'Typography';
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	createCanvas(null, null, { background: '#111' });
 };
 
 window.draw = () => {
-	const t = getSecondsPassed();
-
 	// alignments around the same x
-	stroke('#333');
-	strokeWeight(1);
-	line(0, -200, 0, -60);
-	noStroke();
-	setFont(20, 'sans-serif');
+	stroke('#333').strokeWeight(1).line(0, 200, 0, 60);
+	noStroke().fill('#ddd').textFont('sans-serif').textSize(20);
 
 	['left', 'center', 'right'].forEach((align, i) => {
-		alignText(align);
-		fill('#ddd');
-		text(`alignText('${align}')`, 0, -170 + i * 45);
+		textAlign(align, 'alphabetic');
+		text(`textAlign('${align}')`, 0, 170 - i * 45);
 	});
 
-	// measureText: the box around a word whose size changes
-	const size = 40 + 20 * sin(t);
-	setFont(size, 'Georgia, serif');
-	alignText('center');
-	ctx.textBaseline = 'middle';
+	// measureText: the box around a word whose size changes, vertically centered on y = -30
+	textFont('Georgia, serif')
+		.textSize(40 + 20 * sin(time))
+		.textAlign('center', 'middle');
 
 	const m = measureText(WORD);
-	noFill();
-	stroke('#4fc3f7');
-	strokeWeight(1);
-	rect(-m.width / 2, 30 - m.actualBoundingBoxAscent, m.width, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
+	const ascent = m.actualBoundingBoxAscent;
+	const descent = m.actualBoundingBoxDescent;
+	// Y up: the ascent is above y, the descent below
+	noFill()
+		.stroke('#4fc3f7')
+		.rect(-m.width / 2, -30 - descent, m.width, ascent + descent);
+	noStroke().fill('#eee').text(WORD, 0, -30);
 
-	noStroke();
-	fill('#eee');
-	text(WORD, 0, 30);
+	textFont('monospace').textSize(14).textAlign('center', 'alphabetic').fill('#888');
+	text(`measureText('${WORD}').width = ${m.width.toFixed(1)} px`, 0, -100);
 
-	setFont(14, 'monospace');
-	fill('#888');
-	text(`measureText('${WORD}').width = ${m.width.toFixed(1)} px`, 0, 100);
-
-	// '\n' splits into lines spaced by the font size
-	ctx.textBaseline = 'alphabetic';
-	setFont(16, 'monospace');
-	fill('#81c784');
-	text('multi-line text:\nevery \\n starts\na new line', 0, 160);
+	// '\n' splits into lines, each one below the previous on screen
+	push().textSize(16).textStyle('bold').textLeading(20).fill('#81c784');
+	text('multi-line text:\nevery \\n starts\na new line', 0, -160);
+	pop();
 };

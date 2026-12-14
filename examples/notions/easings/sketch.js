@@ -9,48 +9,38 @@ const H = 120;
 const DURATION = 2; // seconds per run
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	createCanvas(null, null, { background: '#111' });
 };
 
 window.draw = () => {
-	const rows = Math.ceil(names.length / COLS);
+	const rows = ceil(names.length / COLS);
 	// t goes 0 → 1, then pauses for half a run
-	const t = clamp((getSecondsPassed() % (DURATION * 1.5)) / DURATION, 0, 1);
+	const t = clamp((time % (DURATION * 1.5)) / DURATION, 0, 1);
 
-	setFont(12, 'monospace');
-	alignText('center');
+	textSize(12).textFont('monospace').textAlign('center');
 
 	names.forEach((name, i) => {
 		const ease = easings[name];
+		// Y goes up: the first row is at the top
 		const x = ((i % COLS) - (COLS - 1) / 2) * W;
-		const y = (floor(i / COLS) - (rows - 1) / 2) * H;
+		const y = ((rows - 1) / 2 - floor(i / COLS)) * H;
 		const s = 60; // graph size
 
 		push();
-		translate(x - s / 2, y - s / 2 + 10);
+		translate(x - s / 2, y - s / 2 - 10);
 
-		// the curve: y goes down on screen, so 1 - ease(t)
-		noFill();
-		stroke('#333');
-		strokeWeight(1);
-		rect(0, 0, s, s);
-		stroke('#4fc3f7');
-		strokeWeight(1.5);
+		// the curve: with Y up, the graph of ease is drawn as on paper
+		noFill().stroke('#333').strokeWeight(1).rect(0, 0, s, s);
 		const points = [];
-		for (let k = 0; k <= 40; k++) points.push((k / 40) * s, s - ease(k / 40) * s);
-		polyline(...points);
+		for (let k = 0; k <= 40; k++) points.push((k / 40) * s, ease(k / 40) * s);
+		stroke('#4fc3f7').strokeWeight(1.5).polyline(points);
 
 		// the moving point on the curve, and its value on the right
 		noStroke();
-		fill('#ffb74d');
-		circle(t * s, s - ease(t) * s, 3);
-		fill('#81c784');
-		circle(s + 8, s - ease(t) * s, 3);
+		fill('#ffb74d').circle(t * s, ease(t) * s, 3);
+		fill('#81c784').circle(s + 8, ease(t) * s, 3);
 		pop();
 
-		fill('#888');
-		noStroke();
-		text(name, x, y - s / 2 - 2);
+		fill('#888').text(name, x, y + s / 2 + 2);
 	});
 };

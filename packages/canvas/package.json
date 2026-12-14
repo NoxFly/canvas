@@ -20,7 +20,10 @@
 		"drawing",
 		"animation"
 	],
-	"sideEffects": true,
+	"sideEffects": [
+		"./dist/canvas.iife.js",
+		"./dist/canvas.iife.min.js"
+	],
 	"files": [
 		"dist"
 	],

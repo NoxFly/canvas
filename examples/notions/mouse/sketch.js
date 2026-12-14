@@ -1,6 +1,7 @@
-// Pointer input. mouseX / mouseY are screen coordinates (origin at the top left),
-// mouseWorldPos is the same point in the world (origin at the center).
-// The callbacks mouseDown, mouseUp, mouseMove, onDrag, onClick, mouseWheel… are optional globals.
+// Pointer input. mouseX / mouseY are the pointer in the world (origin at the center, Y up),
+// mouseScreenX / mouseScreenY the same point on screen (CSS pixels from the top left, Y down).
+// The hooks pointerDown, pointerUp, pointerMove, click, drag, wheel… are optional globals: their
+// event gives both, e.x / e.y on screen and e.world. debugPlugin() draws the cross-hair (F3 toggles it).
 import '@noxfly/canvas/global';
 
 const clicks = [];
@@ -8,53 +9,58 @@ let trail = [];
 let dragging = false;
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
-	showGuideLines(true); // the cross-hair with both coordinates
+	createCanvas(null, null, { background: '#111' });
+	use(debugPlugin({ stats: false })); // the cross-hair with both coordinates
 };
 
-window.onClick = () => {
-	clicks.push({ x: mouseWorldPos.x, y: mouseWorldPos.y, t: getSecondsPassed() });
+// a press and release without moving: not called at the end of a drag
+window.click = (e) => {
+	clicks.push({ x: e.world.x, y: e.world.y, t: time });
 };
 
-window.mouseDown = () => {
+window.pointerDown = () => {
 	dragging = true;
 	trail = [];
 };
 
-window.mouseUp = () => {
+window.pointerUp = () => {
 	dragging = false;
 };
 
-window.onDrag = () => {
-	trail.push(mouseWorldPos.x, mouseWorldPos.y);
+// e.world is reused by the library: copy its coordinates
+window.drag = (e) => {
+	trail.push(e.world.x, e.world.y);
 };
 
 window.draw = () => {
-	const now = getSecondsPassed();
-
 	// clicks: expanding rings that fade out in one second
-	noFill();
-	strokeWeight(2);
+	noFill().strokeWeight(2);
 
 	for (const c of clicks) {
-		const age = now - c.t;
-		stroke(Color.hex('#4fc3f7').withAlpha(1 - age));
-		circle(c.x, c.y, 10 + age * 60);
+		const age = time - c.t;
+		stroke(Color.hex('#4fc3f7').withAlpha(1 - age)).circle(c.x, c.y, 10 + age * 60);
 	}
 
-	while (clicks.length > 0 && now - clicks[0].t > 1) clicks.shift();
+	while (clicks.length > 0 && time - clicks[0].t > 1) clicks.shift();
 
 	// drag: the path drawn while the button is down
 	if (trail.length >= 4) {
-		stroke(dragging ? '#ffb74d' : '#666');
-		strokeWeight(3);
-		polyline(...trail);
+		stroke(dragging ? '#ffb74d' : '#666')
+			.strokeWeight(3)
+			.polyline(trail);
 	}
+};
 
-	noStroke();
-	fill('#888');
-	setFont(14, 'monospace');
-	alignText('center');
-	text('click, or drag to draw', 0, -height / 2 + 30);
+// screen space: CSS pixels, Y down, from the top left
+window.drawHud = () => {
+	noStroke().fill('#888').textFont('monospace').textSize(14).textAlign('center');
+	text('click, or drag to draw', width / 2, 30);
+
+	if (!mouseIsOver) return;
+	fill('#ddd');
+	text(
+		`world (${mouseX.toFixed(0)}, ${mouseY.toFixed(0)}) · screen (${mouseScreenX.toFixed(0)}, ${mouseScreenY.toFixed(0)})`,
+		width / 2,
+		52,
+	);
 };

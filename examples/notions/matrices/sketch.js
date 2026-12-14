@@ -3,6 +3,7 @@
 // The shapes are unit squares whose corners go through Vec2.transform(world).
 // Picking runs backwards: the inverse world matrix brings the mouse into the square's own space,
 // where the test is simply |x| ≤ 0.5 and |y| ≤ 0.5. Hover a square.
+// The world is Y-up: a positive rotation turns anticlockwise, and the local y axis (green) points up.
 import '@noxfly/canvas/global';
 
 const CORNERS = [new Vec2(-0.5, -0.5), new Vec2(0.5, -0.5), new Vec2(0.5, 0.5), new Vec2(-0.5, 0.5)];
@@ -77,15 +78,14 @@ const updateWorld = (n, parentWorld, t) => {
 };
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	createCanvas(null, null, { background: '#111' });
 };
 
 window.update = () => {
-	updateWorld(root, new Mat3(), getSecondsPassed());
+	updateWorld(root, new Mat3(), time);
 
 	// the topmost square under the mouse, in its own space
-	mouse.set(mouseWorldPos.x, mouseWorldPos.y);
+	mouse.set(mouseX, mouseY);
 	hovered = null;
 	for (const n of nodes) {
 		Vec2.transform(local, mouse, n.inverse);
@@ -99,30 +99,23 @@ window.draw = () => {
 		for (const c of CORNERS) points.push(...Vec2.transform(corner, c, n.world).toArray());
 
 		fill(n === hovered ? n.color.clone().lighten(0.2) : n.color.withAlpha(0.7));
-		if (n === hovered) {
-			stroke('#fff');
-			strokeWeight(2);
-		} else {
-			noStroke();
-		}
-		polyline(...points, points[0], points[1]);
+		if (n === hovered) stroke('#fff').strokeWeight(2);
+		else noStroke();
+		polygon(points);
 
 		// the local axes: transformDirection ignores the translation
 		const origin = Vec2.transform(new Vec2(), { x: 0, y: 0 }, n.world);
 		const ax = new Vec2(0.5, 0).transformDirection(n.world).add(origin);
 		const ay = new Vec2(0, 0.5).transformDirection(n.world).add(origin);
 		strokeWeight(1.5);
-		stroke('#e57373');
-		line(origin.x, origin.y, ax.x, ax.y);
-		stroke('#81c784');
-		line(origin.x, origin.y, ay.x, ay.y);
+		stroke('#e57373').line(origin.x, origin.y, ax.x, ax.y);
+		stroke('#81c784').line(origin.x, origin.y, ay.x, ay.y);
 	}
 };
 
-window.drawHUD = () => {
-	noStroke();
-	setFont(13, 'monospace');
-	alignText('left');
+// screen space: CSS pixels from the top-left, Y down
+window.drawHud = () => {
+	noStroke().textSize(13).textFont('monospace').textAlign('left');
 	fill('#888');
 	text('hover a square: inverse(world) × mouse, then |x|, |y| ≤ 0.5', 16, 28);
 

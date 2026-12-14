@@ -3,7 +3,7 @@ import { Rect, type RectLike } from '../core/geometry/rect';
 import type { Vec2Like } from '../core/geometry/vec-like';
 import { Vec2 } from '../core/geometry/vec2';
 import { type EaseFunction, easeInOutQuad } from '../core/math/easing.helper';
-import type { Paint } from '../render/canvas2d/paint';
+import type { Paint } from '../render/paint';
 
 /** Where the camera position sits in its viewport: the center, or a corner. */
 export type CameraAnchor = 'center' | 'top-left' | 'bottom-left';

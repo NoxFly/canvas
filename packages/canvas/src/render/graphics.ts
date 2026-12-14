@@ -1,9 +1,9 @@
 import type { Color } from '../core/color/color';
 import type { Mat3 } from '../core/geometry/mat3';
 import type { Vec2Like } from '../core/geometry/vec-like';
-import { type Paint, toCanvasStyle } from './canvas2d/paint';
-import { svgPath2D } from './canvas2d/path';
+import { type Paint, toCanvasStyle } from './paint';
 import { Path } from './path';
+import { svgPath2D } from './path2d';
 
 const TAU = Math.PI * 2;
 

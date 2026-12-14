@@ -25,6 +25,8 @@ export interface Plugin {
 	afterDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
 	drawHud?(g: Graphics, sketch: Sketch): void;
 	resize?(width: number, height: number, sketch: Sketch): void;
+	/** Once the size has stopped changing (see `SketchOptions.resizeEndDelay`). */
+	resizeEnd?(width: number, height: number, sketch: Sketch): void;
 	/** When removed, or when the sketch is destroyed. */
 	dispose?(sketch: Sketch): void;
 }
