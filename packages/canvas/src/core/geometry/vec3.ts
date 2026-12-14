@@ -1,3 +1,5 @@
+import type { Mat4 } from './mat4';
+import type { QuatLike } from './quat';
 import type { Vec3Swizzles } from './swizzle';
 import type { Vec, Vec2Like, Vec3Like } from './vec-like';
 import { VEC_EPSILON } from './vec-like';
@@ -69,6 +71,44 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
 	/** `out = a × b` (`out` may be `a` or `b`). */
 	static cross(out: Vec3, a: Vec3Like, b: Vec3Like): Vec3 {
 		return out.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+	}
+
+	/** `out = m × (a, 1)`, divided by w: a point, the translation (and a projection) applies. */
+	static transform(out: Vec3, a: Vec3Like, m: Mat4): Vec3 {
+		const e = m.elements;
+		const { x, y, z } = a;
+		const w = (e[3] as number) * x + (e[7] as number) * y + (e[11] as number) * z + (e[15] as number);
+		const inv = w === 1 || w === 0 ? 1 : 1 / w; // affine matrices keep w = 1
+		return out.set(
+			((e[0] as number) * x + (e[4] as number) * y + (e[8] as number) * z + (e[12] as number)) * inv,
+			((e[1] as number) * x + (e[5] as number) * y + (e[9] as number) * z + (e[13] as number)) * inv,
+			((e[2] as number) * x + (e[6] as number) * y + (e[10] as number) * z + (e[14] as number)) * inv,
+		);
+	}
+
+	/** `out = m × (a, 0)`: a direction, the translation does not apply (not normalized). */
+	static transformDirection(out: Vec3, a: Vec3Like, m: Mat4): Vec3 {
+		const e = m.elements;
+		const { x, y, z } = a;
+		return out.set(
+			(e[0] as number) * x + (e[4] as number) * y + (e[8] as number) * z,
+			(e[1] as number) * x + (e[5] as number) * y + (e[9] as number) * z,
+			(e[2] as number) * x + (e[6] as number) * y + (e[10] as number) * z,
+		);
+	}
+
+	/** `out = a` rotated by the unit quaternion `q`. */
+	static transformQuat(out: Vec3, a: Vec3Like, q: QuatLike): Vec3 {
+		// v + 2w (q × v) + 2 q × (q × v), without building the matrix
+		const { x, y, z } = a;
+		const tx = 2 * (q.y * z - q.z * y);
+		const ty = 2 * (q.z * x - q.x * z);
+		const tz = 2 * (q.x * y - q.y * x);
+		return out.set(
+			x + q.w * tx + q.y * tz - q.z * ty,
+			y + q.w * ty + q.z * tx - q.x * tz,
+			z + q.w * tz + q.x * ty - q.y * tx,
+		);
 	}
 
 	static min(out: Vec3, a: Vec3Like, b: Vec3Like): Vec3 {
@@ -250,6 +290,24 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
 
 	lerp(v: Vec3Like, t: number): this {
 		Vec3.lerp(this, this, v, t);
+		return this;
+	}
+
+	/** Applies `m` to this point (with the translation, divided by w). */
+	transform(m: Mat4): this {
+		Vec3.transform(this, this, m);
+		return this;
+	}
+
+	/** Applies `m` to this direction (without the translation). */
+	transformDirection(m: Mat4): this {
+		Vec3.transformDirection(this, this, m);
+		return this;
+	}
+
+	/** Rotates by the unit quaternion `q`. */
+	transformQuat(q: QuatLike): this {
+		Vec3.transformQuat(this, this, q);
 		return this;
 	}
 
