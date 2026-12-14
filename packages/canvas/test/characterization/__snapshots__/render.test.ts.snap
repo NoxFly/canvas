@@ -1,0 +1,1646 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`image data and pixels > image helpers 1`] = `
+{
+  "createImageData": [
+    [
+      "createImageData",
+      2,
+      3,
+    ],
+  ],
+  "createImageDataFrom": [
+    [
+      "createImageData",
+      {
+        "data": Uint8ClampedArray [
+          0,
+          0,
+          0,
+          0,
+        ],
+        "height": 1,
+        "width": 1,
+      },
+    ],
+  ],
+  "drawImage": [
+    [
+      [
+        "drawImage",
+        1,
+        2,
+      ],
+    ],
+    [
+      [
+        "drawImage",
+        1,
+        2,
+        3,
+        4,
+      ],
+    ],
+    [
+      [
+        "drawImage",
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+      ],
+    ],
+  ],
+  "getImageData": [
+    [
+      "getImageData",
+      1,
+      2,
+      3,
+      4,
+    ],
+  ],
+  "putImageData": [
+    [
+      [
+        "putImageData",
+        {
+          "data": Uint8ClampedArray [
+            0,
+            0,
+            0,
+            0,
+          ],
+          "height": 1,
+          "width": 1,
+        },
+        1,
+        2,
+      ],
+    ],
+    [
+      [
+        "putImageData",
+        {
+          "data": Uint8ClampedArray [
+            0,
+            0,
+            0,
+            0,
+          ],
+          "height": 1,
+          "width": 1,
+        },
+        1,
+        2,
+        0,
+        0,
+        1,
+        1,
+      ],
+    ],
+  ],
+}
+`;
+
+exports[`image data and pixels > loadPixels / updatePixels 1`] = `
+{
+  "length": 80000,
+  "loadLog": [
+    [
+      "createImageData",
+      200,
+      100,
+    ],
+  ],
+  "opaque": 20000,
+  "updateLog": [
+    [
+      "putImageData",
+      0,
+      0,
+    ],
+  ],
+}
+`;
+
+exports[`paths > Path class 1`] = `
+{
+  "absolute": {
+    "value": {
+      "d": "M 0 0 L 10 0 H 20 V 30 A 5 5 2 0 180 1 M 1 1",
+      "draw": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          0,
+          0,
+        ],
+        [
+          "lineTo",
+          10,
+          0,
+        ],
+        [
+          "lineTo",
+          20,
+          0,
+        ],
+        [
+          "lineTo",
+          20,
+          30,
+        ],
+        [
+          "arc",
+          3,
+          5,
+          2,
+          0,
+          3.141592653589793,
+          true,
+        ],
+        [
+          "moveTo",
+          1,
+          5,
+        ],
+        [
+          "moveTo",
+          1,
+          1,
+        ],
+        [
+          "fill",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "isClosed": false,
+    },
+  },
+  "cleared": {
+    "value": null,
+  },
+  "closed": {
+    "value": {
+      "d": "M 0 0 L 10 10",
+      "draw": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          0,
+          0,
+        ],
+        [
+          "lineTo",
+          10,
+          10,
+        ],
+        [
+          "lineTo",
+          0,
+          0,
+        ],
+        [
+          "lineTo",
+          0,
+          0,
+        ],
+        [
+          "fill",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "isClosed": true,
+    },
+  },
+  "empty": {
+    "value": {
+      "d": null,
+      "draw": {
+        "throws": "Cannot draw it because you didn't make a path",
+      },
+    },
+  },
+  "moved": {
+    "value": {
+      "d": "M 100 200 L 110 210 H 105 V 207",
+      "draw": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          100,
+          200,
+        ],
+        [
+          "lineTo",
+          110,
+          210,
+        ],
+        [
+          "lineTo",
+          105,
+          210,
+        ],
+        [
+          "lineTo",
+          105,
+          207,
+        ],
+        [
+          "fill",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "isClosed": false,
+    },
+  },
+  "movedByVector": {
+    "value": {
+      "d": "M 1 2 L 11 12",
+      "draw": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          1,
+          2,
+        ],
+        [
+          "lineTo",
+          11,
+          12,
+        ],
+        [
+          "fill",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "isClosed": false,
+    },
+  },
+  "relative": {
+    "value": {
+      "d": "M 0 0 m 5 5 l 10 0 h 20 v 30 a 5 5 2 0 180 0",
+      "draw": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          0,
+          0,
+        ],
+        [
+          "moveTo",
+          5,
+          5,
+        ],
+        [
+          "lineTo",
+          15,
+          5,
+        ],
+        [
+          "lineTo",
+          35,
+          5,
+        ],
+        [
+          "lineTo",
+          35,
+          35,
+        ],
+        [
+          "arc",
+          38,
+          40,
+          2,
+          0,
+          3.141592653589793,
+          false,
+        ],
+        [
+          "moveTo",
+          36,
+          40,
+        ],
+        [
+          "fill",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "isClosed": false,
+    },
+  },
+  "relativeOnEmpty": {
+    "throws": "You have to initialize the first path's position",
+  },
+  "reopened": {
+    "value": {
+      "d": "M 0 0 L 10 10",
+      "draw": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          0,
+          0,
+        ],
+        [
+          "lineTo",
+          10,
+          10,
+        ],
+        [
+          "fill",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "isClosed": false,
+    },
+  },
+}
+`;
+
+exports[`paths > canvas path primitives 1`] = `
+{
+  "arcTo": [
+    [
+      "arcTo",
+      1,
+      2,
+      3,
+      4,
+      5,
+    ],
+  ],
+  "beginPath": [
+    [
+      "beginPath",
+    ],
+  ],
+  "bezierCurveTo": [
+    [
+      "bezierCurveTo",
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+    ],
+  ],
+  "clip": [
+    [
+      "clip",
+      "evenodd",
+    ],
+  ],
+  "closePath": [
+    [
+      "closePath",
+    ],
+  ],
+  "drawFocusIfNeeded": [
+    [
+      "drawFocusIfNeeded",
+      <body>
+        <canvas
+          height="100"
+          id="nox-canvas"
+          style="width: 200px; height: 100px; background: #000;"
+          width="200"
+        />
+      </body>,
+    ],
+  ],
+  "isPointInPath": [
+    true,
+    [
+      "isPointInPath",
+      1,
+      2,
+    ],
+  ],
+  "isPointInStroke": [
+    false,
+    [
+      "isPointInStroke",
+      1,
+      2,
+    ],
+  ],
+  "lineTo": [
+    [
+      "lineTo",
+      3,
+      4,
+    ],
+  ],
+  "moveTo": [
+    [
+      "moveTo",
+      1,
+      2,
+    ],
+  ],
+  "quadraticCurveTo": [
+    [
+      "quadraticCurveTo",
+      1,
+      2,
+      3,
+      4,
+    ],
+  ],
+}
+`;
+
+exports[`paths > path() string parser 1`] = `
+[
+  [
+    "M0 0 L 10 10",
+    [
+      [
+        "!throws",
+        "Cannot read properties of undefined (reading 'n')",
+      ],
+    ],
+  ],
+  [
+    "M 0 0 L 10 10",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        0,
+        0,
+      ],
+      [
+        "lineTo",
+        10,
+        10,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 0 0 L 10 10 Z",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        0,
+        0,
+      ],
+      [
+        "lineTo",
+        10,
+        10,
+      ],
+      [
+        "lineTo",
+        0,
+        0,
+      ],
+      [
+        "lineTo",
+        0,
+        0,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 0 0 L 10 10 z",
+    [],
+  ],
+  [
+    "M 0 0 Z L 10 10",
+    [],
+  ],
+  [
+    "M 5 5 l 10 10 h 5 v 5",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        5,
+        5,
+      ],
+      [
+        "lineTo",
+        15,
+        15,
+      ],
+      [
+        "lineTo",
+        20,
+        15,
+      ],
+      [
+        "lineTo",
+        20,
+        20,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 5 5 H 20 V 30",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        5,
+        5,
+      ],
+      [
+        "lineTo",
+        20,
+        5,
+      ],
+      [
+        "lineTo",
+        20,
+        30,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 0 0 A 10 10 5 0 90 1",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        0,
+        0,
+      ],
+      [
+        "arc",
+        5,
+        10,
+        5,
+        0,
+        1.5707963267948966,
+        true,
+      ],
+      [
+        "moveTo",
+        5,
+        15,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 0 0 a 10 10 5 0 90 0",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        0,
+        0,
+      ],
+      [
+        "arc",
+        5,
+        10,
+        5,
+        0,
+        1.5707963267948966,
+        false,
+      ],
+      [
+        "moveTo",
+        5,
+        15,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 1.5 -2.5 L -3.25 4",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        1.5,
+        -2.5,
+      ],
+      [
+        "lineTo",
+        -3.25,
+        4,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 0 0 L 10",
+    [],
+  ],
+  [
+    "M 0 0 L x 10",
+    [],
+  ],
+  [
+    "L 0 0 L 10 10",
+    [],
+  ],
+  [
+    "   M 0 0 L 1 1   ",
+    [
+      [
+        "beginPath",
+      ],
+      [
+        "moveTo",
+        0,
+        0,
+      ],
+      [
+        "lineTo",
+        1,
+        1,
+      ],
+      [
+        "fill",
+      ],
+      [
+        "stroke",
+      ],
+    ],
+  ],
+  [
+    "M 0",
+    [],
+  ],
+  [
+    "",
+    [],
+  ],
+]
+`;
+
+exports[`shapes > with fill and stroke 1`] = `
+{
+  "arc": [
+    [
+      "beginPath",
+    ],
+    [
+      "arc",
+      5,
+      5,
+      3,
+      0,
+      3.141592653589793,
+      true,
+    ],
+    [
+      "closePath",
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "fill",
+    ],
+  ],
+  "circle": [
+    [
+      "beginPath",
+    ],
+    [
+      "arc",
+      5,
+      5,
+      3,
+      0,
+      6.283185307179586,
+      false,
+    ],
+    [
+      "closePath",
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "fill",
+    ],
+  ],
+  "clearRect": [
+    [
+      "clearRect",
+      0,
+      0,
+      200,
+      100,
+    ],
+  ],
+  "fillRect": [
+    [
+      "fillRect",
+      1,
+      2,
+      3,
+      4,
+    ],
+  ],
+  "line": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      -0.5,
+      -0.5,
+    ],
+    [
+      "lineTo",
+      9.5,
+      9.5,
+    ],
+    [
+      "closePath",
+    ],
+    [
+      "stroke",
+    ],
+  ],
+  "polyline": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      0,
+      0,
+    ],
+    [
+      "lineTo",
+      10,
+      0,
+    ],
+    [
+      "lineTo",
+      10,
+      10,
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "fill",
+    ],
+  ],
+  "polylineEmpty": [
+    [
+      "beginPath",
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "fill",
+    ],
+  ],
+  "polylineOdd": {
+    "throws": "The function polyline must take an even number of values",
+  },
+  "rect": [
+    [
+      "beginPath",
+    ],
+    [
+      "rect",
+      1,
+      2,
+      3,
+      4,
+    ],
+    [
+      "fill",
+    ],
+    [
+      "stroke",
+    ],
+  ],
+  "roundRect": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      10,
+      0,
+    ],
+    [
+      "lineTo",
+      90,
+      0,
+    ],
+    [
+      "arcTo",
+      100,
+      0,
+      100,
+      10,
+      10,
+    ],
+    [
+      "lineTo",
+      100,
+      40,
+    ],
+    [
+      "arcTo",
+      100,
+      50,
+      90,
+      50,
+      10,
+    ],
+    [
+      "lineTo",
+      10,
+      50,
+    ],
+    [
+      "arcTo",
+      0,
+      50,
+      0,
+      40,
+      10,
+    ],
+    [
+      "lineTo",
+      0,
+      10,
+    ],
+    [
+      "arcTo",
+      0,
+      0,
+      10,
+      0,
+      10,
+    ],
+    [
+      "closePath",
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "fill",
+    ],
+  ],
+  "roundRectCorners": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      5,
+      0,
+    ],
+    [
+      "lineTo",
+      90,
+      0,
+    ],
+    [
+      "arcTo",
+      100,
+      0,
+      100,
+      10,
+      10,
+    ],
+    [
+      "lineTo",
+      100,
+      0,
+    ],
+    [
+      "arcTo",
+      100,
+      50,
+      50,
+      50,
+      50,
+    ],
+    [
+      "lineTo",
+      0,
+      50,
+    ],
+    [
+      "arcTo",
+      0,
+      50,
+      0,
+      50,
+      0,
+    ],
+    [
+      "lineTo",
+      0,
+      5,
+    ],
+    [
+      "arcTo",
+      0,
+      0,
+      5,
+      0,
+      5,
+    ],
+    [
+      "closePath",
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "fill",
+    ],
+  ],
+  "strokeRect": [
+    [
+      "strokeRect",
+      1,
+      2,
+      3,
+      4,
+    ],
+  ],
+}
+`;
+
+exports[`shapes > without fill nor stroke, even line width 1`] = `
+{
+  "circle": [
+    [
+      "beginPath",
+    ],
+    [
+      "arc",
+      5,
+      5,
+      3,
+      0,
+      6.283185307179586,
+      false,
+    ],
+    [
+      "closePath",
+    ],
+  ],
+  "line": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      0,
+      0,
+    ],
+    [
+      "lineTo",
+      10,
+      10,
+    ],
+    [
+      "closePath",
+    ],
+  ],
+  "polyline": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      0,
+      0,
+    ],
+    [
+      "lineTo",
+      10,
+      0,
+    ],
+  ],
+  "rect": [
+    [
+      "beginPath",
+    ],
+    [
+      "rect",
+      1,
+      2,
+      3,
+      4,
+    ],
+  ],
+  "roundRect": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      2,
+      0,
+    ],
+    [
+      "lineTo",
+      8,
+      0,
+    ],
+    [
+      "arcTo",
+      10,
+      0,
+      10,
+      2,
+      2,
+    ],
+    [
+      "lineTo",
+      10,
+      8,
+    ],
+    [
+      "arcTo",
+      10,
+      10,
+      8,
+      10,
+      2,
+    ],
+    [
+      "lineTo",
+      2,
+      10,
+    ],
+    [
+      "arcTo",
+      0,
+      10,
+      0,
+      8,
+      2,
+    ],
+    [
+      "lineTo",
+      0,
+      2,
+    ],
+    [
+      "arcTo",
+      0,
+      0,
+      2,
+      0,
+      2,
+    ],
+    [
+      "closePath",
+    ],
+  ],
+  "state": {
+    "bFill": false,
+    "bStroke": false,
+    "fontFamily": "Monospace",
+    "fontSize": "12px",
+    "offsetLineBlur": 0,
+  },
+}
+`;
+
+exports[`style > background writes the canvas element style 1`] = `
+[
+  "#123456",
+  "rgb(10, 20, 30)",
+]
+`;
+
+exports[`style > context writes 1`] = `
+{
+  "disableSmoothing": [
+    [
+      "imageSmoothingEnabled=",
+      false,
+    ],
+  ],
+  "enableSmoothing": [
+    [
+      "imageSmoothingEnabled=",
+      true,
+    ],
+  ],
+  "fill": [
+    [
+      "fillStyle=",
+      "rgb(255, 0, 0)",
+    ],
+  ],
+  "getLineDash": [
+    4,
+    2,
+  ],
+  "globalAlpha": [
+    [
+      "globalAlpha=",
+      0.5,
+    ],
+  ],
+  "globalCompositeOperation": [
+    [
+      "globalCompositeOperation=",
+      "multiply",
+    ],
+  ],
+  "lineDashOffset": [
+    [
+      [
+        "lineDashOffset=",
+        0,
+      ],
+    ],
+    [
+      [
+        "lineDashOffset=",
+        3,
+      ],
+    ],
+  ],
+  "lineJoin": [
+    [
+      "lineJoin=",
+      "bevel",
+    ],
+  ],
+  "linecap": [
+    [
+      [
+        "lineCap=",
+        "round",
+      ],
+    ],
+    [
+      [
+        "lineCap=",
+        "butt",
+      ],
+    ],
+  ],
+  "removeShadow": [
+    [
+      "shadowColor=",
+      "rgba(0, 0, 0, 0)",
+    ],
+    [
+      "shadowBlur=",
+      0,
+    ],
+    [
+      "shadowOffsetX=",
+      0,
+    ],
+    [
+      "shadowOffsetY=",
+      0,
+    ],
+  ],
+  "setLineDash": [
+    [
+      [
+        "setLineDash",
+        [
+          4,
+          2,
+        ],
+      ],
+    ],
+    {
+      "throws": "Array type expected. Got number",
+    },
+  ],
+  "setShadow": [
+    [
+      "shadowColor=",
+      "red",
+    ],
+    [
+      "shadowBlur=",
+      4,
+    ],
+    [
+      "shadowOffsetX=",
+      1,
+    ],
+    [
+      "shadowOffsetY=",
+      2,
+    ],
+  ],
+  "setSmoothingQuality": [
+    [
+      "imageSmoothingQuality=",
+      "high",
+    ],
+  ],
+  "stroke": [
+    [
+      "strokeStyle=",
+      "hsl(10, 50%, 50%)",
+    ],
+  ],
+  "strokeWeight": [
+    [
+      [
+        "lineWidth=",
+        3,
+      ],
+    ],
+    0.5,
+  ],
+}
+`;
+
+exports[`style > gradients and patterns 1`] = `
+{
+  "asFill": [
+    [
+      "fillStyle=",
+      {
+        "addColorStop": [Function],
+        "args": [
+          0,
+          0,
+          10,
+          0,
+        ],
+        "stops": [
+          [
+            0,
+            "red",
+          ],
+          [
+            0.5,
+            "rgb(1, 2, 3)",
+          ],
+          [
+            1,
+            "#000",
+          ],
+        ],
+      },
+    ],
+  ],
+  "defaultRepetition": "repeat",
+  "gradient": {
+    "addColorStop": [Function],
+    "args": [
+      0,
+      0,
+      10,
+      0,
+    ],
+    "stops": [
+      [
+        0,
+        "red",
+      ],
+      [
+        0.5,
+        "rgb(1, 2, 3)",
+      ],
+      [
+        1,
+        "#000",
+      ],
+    ],
+  },
+  "log": [
+    [
+      "createLinearGradient",
+      0,
+      0,
+      10,
+      0,
+    ],
+  ],
+  "oddParams": {
+    "throws": "you have to tell params by pair (offset, color). Odd number of arguments given.",
+  },
+  "pattern": [
+    {
+      "repetition": "repeat-x",
+    },
+    "createPattern",
+  ],
+}
+`;
+
+exports[`text > font and text 1`] = `
+{
+  "alignText": [
+    [
+      [
+        "textAlign=",
+        "center",
+      ],
+    ],
+    [
+      [
+        "textAlign=",
+        "left",
+      ],
+    ],
+  ],
+  "fontFamily": [
+    [
+      [
+        "font=",
+        "14px mono",
+      ],
+    ],
+    {
+      "bFill": true,
+      "bStroke": true,
+      "fontFamily": "mono",
+      "fontSize": "14px",
+      "offsetLineBlur": 0.5,
+    },
+  ],
+  "fontSize": [
+    [
+      [
+        "font=",
+        "14px serif",
+      ],
+    ],
+    {
+      "bFill": true,
+      "bStroke": true,
+      "fontFamily": "serif",
+      "fontSize": "14px",
+      "offsetLineBlur": 0.5,
+    },
+  ],
+  "initial": {
+    "bFill": true,
+    "bStroke": true,
+    "fontFamily": "Monospace",
+    "fontSize": "12px",
+    "offsetLineBlur": 0.5,
+  },
+  "measureText": {
+    "width": 24,
+  },
+  "multiline": [
+    [
+      "fillText",
+      "a",
+      5,
+      10,
+    ],
+    [
+      "fillText",
+      "b",
+      5,
+      24,
+    ],
+    [
+      "fillText",
+      "c",
+      5,
+      38,
+    ],
+  ],
+  "setFont": [
+    [
+      [
+        "font=",
+        "20px serif",
+      ],
+    ],
+    {
+      "bFill": true,
+      "bStroke": true,
+      "fontFamily": "serif",
+      "fontSize": "20px",
+      "offsetLineBlur": 0.5,
+    },
+  ],
+  "text": [
+    [
+      "fillText",
+      "hello",
+      1,
+      2,
+    ],
+  ],
+  "textDefaultPosition": [
+    [
+      "fillText",
+      "hello",
+      0,
+      0,
+    ],
+  ],
+}
+`;
+
+exports[`transform and render state > push and pop restore the library style state 1`] = `
+{
+  "afterExtraPop": {
+    "bFill": true,
+    "bStroke": true,
+    "fontFamily": "sans-serif",
+    "fontSize": "12px",
+    "offsetLineBlur": 0.5,
+  },
+  "before": {
+    "bFill": true,
+    "bStroke": true,
+    "fontFamily": "sans-serif",
+    "fontSize": "12px",
+    "offsetLineBlur": 0.5,
+  },
+  "changed": {
+    "bFill": false,
+    "bStroke": false,
+    "fontFamily": "serif",
+    "fontSize": "30px",
+    "offsetLineBlur": 0,
+  },
+  "extraPop": [
+    [
+      "restore",
+    ],
+  ],
+  "popLog": [
+    [
+      "restore",
+    ],
+  ],
+  "pushLog": [
+    [
+      "save",
+    ],
+  ],
+  "restored": {
+    "bFill": true,
+    "bStroke": true,
+    "fontFamily": "sans-serif",
+    "fontSize": "12px",
+    "offsetLineBlur": 0.5,
+  },
+}
+`;
+
+exports[`transform and render state > transform helpers 1`] = `
+{
+  "getTransform": {
+    "a": 1,
+    "b": 0,
+    "c": 0,
+    "d": 1,
+    "e": 0,
+    "f": 0,
+  },
+  "resetTransform": [
+    [
+      "resetTransform",
+    ],
+  ],
+  "rotate": [
+    [
+      "rotate",
+      -1.5707963267948966,
+    ],
+  ],
+  "scale": [
+    [
+      [
+        "scale",
+        2,
+        2,
+      ],
+    ],
+    [
+      [
+        "scale",
+        2,
+        3,
+      ],
+    ],
+  ],
+  "setTransform": [
+    [
+      [
+        "setTransform",
+        1,
+        0,
+        0,
+        1,
+        5,
+        5,
+      ],
+    ],
+    [
+      [
+        "setTransform",
+      ],
+    ],
+  ],
+  "translate": [
+    [
+      "translate",
+      1,
+      2,
+    ],
+  ],
+}
+`;

@@ -1,0 +1,2572 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Matrix > accessors and predicates 1`] = `
+{
+  "at": [
+    1,
+    2,
+    3,
+    null,
+    null,
+  ],
+  "det3": {
+    "value": 0,
+  },
+  "det4": {
+    "value": 30,
+  },
+  "equals": [
+    true,
+    false,
+    false,
+  ],
+  "getColumn": [
+    [
+      1,
+      3,
+    ],
+    [
+      2,
+      4,
+    ],
+    {
+      "value": [],
+    },
+  ],
+  "getRow": [
+    [
+      1,
+      2,
+    ],
+    [
+      3,
+      4,
+    ],
+    {
+      "value": [],
+    },
+  ],
+  "height": [
+    2,
+    2,
+  ],
+  "predicates": {
+    "a": {
+      "det": {
+        "value": -2,
+      },
+      "diagonal": {
+        "value": [
+          1,
+          4,
+        ],
+      },
+      "isDiagonal": {
+        "value": false,
+      },
+      "isIdentity": {
+        "value": false,
+      },
+      "isLowerTri": {
+        "value": false,
+      },
+      "isSquare": {
+        "value": true,
+      },
+      "isSymmetrical": {
+        "value": false,
+      },
+      "isTriangular": {
+        "value": false,
+      },
+      "isUpperTri": {
+        "value": false,
+      },
+    },
+    "id": {
+      "det": {
+        "value": 1,
+      },
+      "diagonal": {
+        "value": [
+          1,
+          1,
+        ],
+      },
+      "isDiagonal": {
+        "value": true,
+      },
+      "isIdentity": {
+        "value": true,
+      },
+      "isLowerTri": {
+        "value": true,
+      },
+      "isSquare": {
+        "value": true,
+      },
+      "isSymmetrical": {
+        "value": true,
+      },
+      "isTriangular": {
+        "value": true,
+      },
+      "isUpperTri": {
+        "value": true,
+      },
+    },
+    "lower": {
+      "det": {
+        "value": 3,
+      },
+      "diagonal": {
+        "value": [
+          1,
+          3,
+        ],
+      },
+      "isDiagonal": {
+        "value": false,
+      },
+      "isIdentity": {
+        "value": false,
+      },
+      "isLowerTri": {
+        "value": true,
+      },
+      "isSquare": {
+        "value": true,
+      },
+      "isSymmetrical": {
+        "value": false,
+      },
+      "isTriangular": {
+        "value": true,
+      },
+      "isUpperTri": {
+        "value": false,
+      },
+    },
+    "rect": {
+      "det": {
+        "value": 0,
+      },
+      "diagonal": {
+        "value": [],
+      },
+      "isDiagonal": {
+        "value": false,
+      },
+      "isIdentity": {
+        "value": false,
+      },
+      "isLowerTri": {
+        "value": false,
+      },
+      "isSquare": {
+        "value": false,
+      },
+      "isSymmetrical": {
+        "value": false,
+      },
+      "isTriangular": {
+        "value": false,
+      },
+      "isUpperTri": {
+        "value": false,
+      },
+    },
+    "sym": {
+      "det": {
+        "value": -3,
+      },
+      "diagonal": {
+        "value": [
+          1,
+          1,
+        ],
+      },
+      "isDiagonal": {
+        "value": false,
+      },
+      "isIdentity": {
+        "value": false,
+      },
+      "isLowerTri": {
+        "value": false,
+      },
+      "isSquare": {
+        "value": true,
+      },
+      "isSymmetrical": {
+        "value": true,
+      },
+      "isTriangular": {
+        "value": false,
+      },
+      "isUpperTri": {
+        "value": false,
+      },
+    },
+    "upper": {
+      "det": {
+        "value": 3,
+      },
+      "diagonal": {
+        "value": [
+          1,
+          3,
+        ],
+      },
+      "isDiagonal": {
+        "value": false,
+      },
+      "isIdentity": {
+        "value": false,
+      },
+      "isLowerTri": {
+        "value": false,
+      },
+      "isSquare": {
+        "value": true,
+      },
+      "isSymmetrical": {
+        "value": false,
+      },
+      "isTriangular": {
+        "value": true,
+      },
+      "isUpperTri": {
+        "value": true,
+      },
+    },
+  },
+  "toString": [
+    "[
+	[1, 2]
+	[3, 4]
+]",
+    "
+	     1      2
+	     3      4
+",
+  ],
+  "width": [
+    2,
+    3,
+  ],
+}
+`;
+
+exports[`Matrix > construction 1`] = `
+{
+  "bad": {
+    "throws": "[Error] Matrix constructor : Unrecognized parameters.",
+  },
+  "copy": {
+    "value": {
+      "array": [
+        [
+          1,
+          2,
+        ],
+        [
+          3,
+          4,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+  "empty": {
+    "value": {
+      "array": [],
+      "size": {
+        "x": 0,
+        "y": 0,
+      },
+    },
+  },
+  "filled": {
+    "value": {
+      "array": [
+        [
+          7,
+          7,
+        ],
+        [
+          7,
+          7,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+  "fromArray": {
+    "value": {
+      "array": [
+        [
+          1,
+          2,
+          3,
+        ],
+        [
+          4,
+          5,
+          6,
+        ],
+      ],
+      "size": {
+        "x": 3,
+        "y": 2,
+      },
+    },
+  },
+  "fromRows": {
+    "value": {
+      "array": [
+        [
+          1,
+          2,
+        ],
+        [
+          3,
+          4,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+  "ragged": {
+    "throws": "[Error] Matrix constructor : Unrecognized parameters.",
+  },
+  "sized": {
+    "value": {
+      "array": [
+        [
+          0,
+          0,
+          0,
+        ],
+        [
+          0,
+          0,
+          0,
+        ],
+      ],
+      "size": {
+        "x": 3,
+        "y": 2,
+      },
+    },
+  },
+  "square": {
+    "value": {
+      "array": [
+        [
+          0,
+          0,
+        ],
+        [
+          0,
+          0,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+}
+`;
+
+exports[`Matrix > operations 1`] = `
+{
+  "add": {
+    "matrix": {
+      "throws": "this.op is not a function",
+    },
+    "onACopy": {
+      "throws": "this.op is not a function",
+    },
+    "scalar": {
+      "throws": "this.op is not a function",
+    },
+    "sizeMismatch": {
+      "throws": "[Error] Matrix::add : Cannot operate an addition between 2 matrices with different dimensions.",
+    },
+  },
+  "mult": {
+    "matrix": {
+      "value": {
+        "array": [
+          [
+            19,
+            22,
+          ],
+          [
+            43,
+            50,
+          ],
+        ],
+        "size": {
+          "x": 2,
+          "y": 2,
+        },
+      },
+    },
+    "onACopy": {
+      "value": {
+        "original": {
+          "array": [
+            [
+              1,
+              2,
+            ],
+            [
+              3,
+              4,
+            ],
+          ],
+          "size": {
+            "x": 2,
+            "y": 2,
+          },
+        },
+        "result": {
+          "array": [
+            [
+              19,
+              22,
+            ],
+            [
+              43,
+              50,
+            ],
+          ],
+          "size": {
+            "x": 2,
+            "y": 2,
+          },
+        },
+        "sameObject": false,
+      },
+    },
+    "scalar": {
+      "value": {
+        "array": [
+          [
+            10,
+            20,
+          ],
+          [
+            30,
+            40,
+          ],
+        ],
+        "size": {
+          "x": 2,
+          "y": 2,
+        },
+      },
+    },
+    "sizeMismatch": {
+      "throws": "[Error] Matrix::mult : the given matrix's height must equal this matrix's width.",
+    },
+  },
+  "multRect": {
+    "value": {
+      "array": [
+        [
+          14,
+        ],
+      ],
+      "size": {
+        "x": 1,
+        "y": 1,
+      },
+    },
+  },
+  "set": {
+    "value": {
+      "array": [
+        [
+          1,
+          9,
+        ],
+        [
+          3,
+          4,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+  "setColumn": {
+    "value": {
+      "array": [
+        [
+          1,
+          9,
+        ],
+        [
+          3,
+          9,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+  "setOutOfRange": {
+    "value": {
+      "array": [
+        [
+          1,
+          2,
+        ],
+        [
+          3,
+          4,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+  "setRow": {
+    "value": {
+      "array": [
+        [
+          9,
+          9,
+        ],
+        [
+          3,
+          4,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 2,
+      },
+    },
+  },
+  "setRowBadLength": {
+    "throws": "[Error] Matrix::setRow : row must have the same length as the matrix's width.",
+  },
+  "sub": {
+    "matrix": {
+      "value": {
+        "array": [
+          [
+            -4,
+            -4,
+          ],
+          [
+            -4,
+            -4,
+          ],
+        ],
+        "size": {
+          "x": 2,
+          "y": 2,
+        },
+      },
+    },
+    "onACopy": {
+      "value": {
+        "original": {
+          "array": [
+            [
+              1,
+              2,
+            ],
+            [
+              3,
+              4,
+            ],
+          ],
+          "size": {
+            "x": 2,
+            "y": 2,
+          },
+        },
+        "result": {
+          "array": [
+            [
+              -4,
+              -4,
+            ],
+            [
+              -4,
+              -4,
+            ],
+          ],
+          "size": {
+            "x": 2,
+            "y": 2,
+          },
+        },
+        "sameObject": false,
+      },
+    },
+    "scalar": {
+      "value": {
+        "array": [
+          [
+            -9,
+            -8,
+          ],
+          [
+            -7,
+            -6,
+          ],
+        ],
+        "size": {
+          "x": 2,
+          "y": 2,
+        },
+      },
+    },
+    "sizeMismatch": {
+      "throws": "[Error] Matrix::add : Cannot operate an addition between 2 matrices with different dimensions.",
+    },
+  },
+  "transpose": {
+    "value": {
+      "array": [
+        [
+          1,
+          4,
+        ],
+        [
+          2,
+          5,
+        ],
+        [
+          3,
+          6,
+        ],
+      ],
+      "size": {
+        "x": 2,
+        "y": 3,
+      },
+    },
+  },
+  "transposeOnACopy": {
+    "value": {
+      "original": {
+        "array": [
+          [
+            1,
+            2,
+            3,
+          ],
+          [
+            4,
+            5,
+            6,
+          ],
+        ],
+        "size": {
+          "x": 3,
+          "y": 2,
+        },
+      },
+      "result": {
+        "array": [
+          [
+            1,
+            4,
+          ],
+          [
+            2,
+            5,
+          ],
+          [
+            3,
+            6,
+          ],
+        ],
+        "size": {
+          "x": 2,
+          "y": 3,
+        },
+      },
+      "sameObject": false,
+    },
+  },
+}
+`;
+
+exports[`Perlin noise > PerlinNoise with a seeded Math.random 1`] = `
+{
+  "afterLod": [
+    [
+      0,
+      -0.5,
+      0,
+    ],
+    [
+      0,
+      -0.5,
+      0,
+    ],
+  ],
+  "before": [
+    [
+      0,
+      -0.328125,
+      -0.5,
+    ],
+    [
+      -0.09375,
+      -0.392578125,
+      -0.5,
+    ],
+  ],
+  "calculateReturnsThis": true,
+  "get": [
+    0,
+    0,
+  ],
+  "mapped": {
+    "value": [
+      [
+        0,
+        0.09375,
+      ],
+      [
+        0.09375,
+        0.09228515625,
+      ],
+    ],
+  },
+  "offset": {
+    "value": {
+      "array": [
+        [
+          -0.25341796875,
+          -0.2265625,
+        ],
+        [
+          0.078125,
+          0.25,
+        ],
+      ],
+      "get00": {
+        "throws": "Cannot read properties of undefined (reading '5')",
+      },
+    },
+  },
+  "outOfRange": {
+    "throws": "Cannot read properties of undefined (reading '10')",
+  },
+  "regenerate": [
+    [
+      0,
+      -0.5,
+      0,
+    ],
+    [
+      0,
+      -0.5,
+      -0.5,
+    ],
+  ],
+  "setMapNumberRgb": {
+    "throws": "undefined is not iterable (cannot read property Symbol(Symbol.iterator))",
+  },
+  "setMapNumberSame": {
+    "value": undefined,
+  },
+}
+`;
+
+exports[`Perlin noise > perlin() and noiseDetails() with a seeded Math.random 1`] = `
+{
+  "detailed": [
+    0,
+    -0.21604938271604937,
+    0,
+    0.040509259259259356,
+  ],
+  "lodAfterBadCall": 3,
+  "seedLength": 512,
+  "values": [
+    0,
+    -0.033704515625,
+    -0.33570599999999995,
+    -0.39837780737304695,
+    0.1439999999999999,
+    0,
+  ],
+}
+`;
+
+exports[`Quadtree > Rectangle 1`] = `
+{
+  "contains": [
+    true,
+    true,
+    false,
+    false,
+    false,
+  ],
+  "intersect": [
+    false,
+    false,
+    true,
+  ],
+  "wrap": [
+    true,
+    true,
+    false,
+  ],
+}
+`;
+
+exports[`Quadtree > insert, query, regions 1`] = `
+{
+  "afterClear": {
+    "children": 0,
+    "size": 0,
+  },
+  "all": [
+    [
+      0,
+      0,
+    ],
+    [
+      10,
+      10,
+    ],
+    [
+      12,
+      14,
+    ],
+    [
+      15,
+      11,
+    ],
+    [
+      60,
+      60,
+    ],
+    [
+      61,
+      62,
+    ],
+  ],
+  "children": 4,
+  "dataPtr": [
+    {
+      "x": 10,
+      "y": 10,
+    },
+  ],
+  "inserted": [
+    {
+      "value": false,
+    },
+    {
+      "value": false,
+    },
+    {
+      "value": true,
+    },
+    {
+      "value": true,
+    },
+    {
+      "value": true,
+    },
+    {
+      "value": true,
+    },
+    {
+      "value": true,
+    },
+    {
+      "value": false,
+    },
+    {
+      "value": true,
+    },
+    {
+      "value": false,
+    },
+  ],
+  "neighbours": {
+    "value": [
+      Rectangle {
+        "h": 12.5,
+        "w": 12.5,
+        "x": 12.5,
+        "y": 0,
+      },
+      Rectangle {
+        "h": 12.5,
+        "w": 12.5,
+        "x": 0,
+        "y": 12.5,
+      },
+      Rectangle {
+        "h": 12.5,
+        "w": 12.5,
+        "x": 12.5,
+        "y": 12.5,
+      },
+    ],
+  },
+  "queryAll": [
+    [
+      0,
+      0,
+    ],
+    [
+      10,
+      10,
+    ],
+    [
+      12,
+      14,
+    ],
+    [
+      15,
+      11,
+    ],
+    [
+      60,
+      60,
+    ],
+    [
+      61,
+      62,
+    ],
+  ],
+  "queryCenter": [
+    [
+      12,
+      14,
+    ],
+  ],
+  "queryOutside": [],
+  "region": {
+    "boundary": Rectangle {
+      "h": 12.5,
+      "w": 12.5,
+      "x": 0,
+      "y": 0,
+    },
+    "depth": 3,
+    "points": [
+      [
+        0,
+        0,
+      ],
+      [
+        10,
+        10,
+      ],
+    ],
+  },
+  "size": 6,
+}
+`;
+
+exports[`Time > static and running times 1`] = `
+{
+  "afterReset": 250,
+  "badUnit": [
+    false,
+    0,
+  ],
+  "runningValues": [
+    1500000000,
+    1500000,
+    1500,
+    1.5,
+    0.025,
+  ],
+  "statics": [
+    [
+      "nano",
+      true,
+      0.000002,
+      1.9999999999999997e-9,
+    ],
+    [
+      "micro",
+      true,
+      0.002,
+      0.000002,
+    ],
+    [
+      "milli",
+      true,
+      2,
+      0.002,
+    ],
+    [
+      "seconds",
+      true,
+      2000,
+      2,
+    ],
+    [
+      "minutes",
+      true,
+      120000,
+      120,
+    ],
+  ],
+}
+`;
+
+exports[`Vector > arithmetic 1`] = `
+{
+  "add": {
+    "mixedDims": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 7, y: 10 }",
+        "values": [
+          7,
+          10,
+        ],
+      },
+    },
+    "pair": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 8, y: 12 }",
+        "values": [
+          8,
+          12,
+        ],
+      },
+    },
+    "scalar": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 8, y: 10 }",
+        "values": [
+          8,
+          10,
+        ],
+      },
+    },
+    "v3": {
+      "value": {
+        "dim": 3,
+        "str": "{ x: 7, y: 10, z: 15 }",
+        "values": [
+          7,
+          10,
+          15,
+        ],
+      },
+    },
+    "vector": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 8, y: 12 }",
+        "values": [
+          8,
+          12,
+        ],
+      },
+    },
+  },
+  "div": {
+    "mixedDims": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 6, y: 4 }",
+        "values": [
+          6,
+          4,
+        ],
+      },
+    },
+    "pair": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 3, y: 2 }",
+        "values": [
+          3,
+          2,
+        ],
+      },
+    },
+    "scalar": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 3, y: 4 }",
+        "values": [
+          3,
+          4,
+        ],
+      },
+    },
+    "v3": {
+      "value": {
+        "dim": 3,
+        "str": "{ x: 6, y: 4, z: 2 }",
+        "values": [
+          6,
+          4,
+          2,
+        ],
+      },
+    },
+    "vector": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 3, y: 2 }",
+        "values": [
+          3,
+          2,
+        ],
+      },
+    },
+  },
+  "divByZero": {
+    "value": {
+      "dim": 2,
+      "str": "{ x: Infinity, y: Infinity }",
+      "values": [
+        Infinity,
+        Infinity,
+      ],
+    },
+  },
+  "mult": {
+    "mixedDims": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 6, y: 16 }",
+        "values": [
+          6,
+          16,
+        ],
+      },
+    },
+    "pair": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 12, y: 32 }",
+        "values": [
+          12,
+          32,
+        ],
+      },
+    },
+    "scalar": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 12, y: 16 }",
+        "values": [
+          12,
+          16,
+        ],
+      },
+    },
+    "v3": {
+      "value": {
+        "dim": 3,
+        "str": "{ x: 6, y: 16, z: 50 }",
+        "values": [
+          6,
+          16,
+          50,
+        ],
+      },
+    },
+    "vector": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 12, y: 32 }",
+        "values": [
+          12,
+          32,
+        ],
+      },
+    },
+  },
+  "mutates": {
+    "same": true,
+    "v": {
+      "dim": 2,
+      "str": "{ x: 2, y: 2 }",
+      "values": [
+        2,
+        2,
+      ],
+    },
+  },
+  "sub": {
+    "mixedDims": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 5, y: 6 }",
+        "values": [
+          5,
+          6,
+        ],
+      },
+    },
+    "pair": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 4, y: 4 }",
+        "values": [
+          4,
+          4,
+        ],
+      },
+    },
+    "scalar": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 4, y: 6 }",
+        "values": [
+          4,
+          6,
+        ],
+      },
+    },
+    "v3": {
+      "value": {
+        "dim": 3,
+        "str": "{ x: 5, y: 6, z: 5 }",
+        "values": [
+          5,
+          6,
+          5,
+        ],
+      },
+    },
+    "vector": {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 4, y: 4 }",
+        "values": [
+          4,
+          4,
+        ],
+      },
+    },
+  },
+}
+`;
+
+exports[`Vector > construction and accessors 1`] = `
+{
+  "copyCtor": {
+    "dim": 3,
+    "str": "{ x: 5, y: 6, z: 7 }",
+    "values": [
+      5,
+      6,
+      7,
+    ],
+  },
+  "mag": [
+    5,
+    3,
+    0,
+  ],
+  "missingZ": {
+    "value": {
+      "dim": 3,
+      "str": "{ x: 1, y: 2, z: 0 }",
+      "values": [
+        1,
+        2,
+        0,
+      ],
+    },
+  },
+  "object": [
+    {
+      "x": 1,
+      "y": 2,
+    },
+    {
+      "w": 4,
+      "x": 1,
+      "y": 2,
+      "z": 3,
+    },
+  ],
+  "onlyX": {
+    "value": {
+      "dim": 1,
+      "str": "{ x: 1 }",
+      "values": [
+        1,
+      ],
+    },
+  },
+  "setZOn2D": {
+    "throws": "Cannot modify the Z of a 2D vector",
+  },
+  "v2": {
+    "dim": 2,
+    "str": "{ x: 1, y: 2 }",
+    "values": [
+      1,
+      2,
+    ],
+  },
+  "v3": {
+    "dim": 3,
+    "str": "{ x: 1, y: 2, z: 3 }",
+    "values": [
+      1,
+      2,
+      3,
+    ],
+  },
+  "v4": {
+    "dim": 4,
+    "str": "{ x: 1, y: 2, z: 3, w: 4 }",
+    "values": [
+      1,
+      2,
+      3,
+      4,
+    ],
+  },
+  "wOf3D": 0,
+  "zOf2D": 0,
+}
+`;
+
+exports[`Vector > geometry 1`] = `
+{
+  "dot": [
+    11,
+    32,
+  ],
+  "equals": [
+    true,
+    true,
+    false,
+    true,
+    false,
+  ],
+  "heading": [
+    0,
+    -90,
+    180,
+    90,
+    -45.00000000000001,
+  ],
+  "invert": [
+    {
+      "dim": 2,
+      "str": "{ x: 2, y: 1 }",
+      "values": [
+        2,
+        1,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: 2, y: 1 }",
+      "values": [
+        2,
+        1,
+      ],
+    },
+  ],
+  "normalize": {
+    "original": {
+      "dim": 2,
+      "str": "{ x: 3, y: 4 }",
+      "values": [
+        3,
+        4,
+      ],
+    },
+    "result": {
+      "dim": 2,
+      "str": "{ x: 0.6, y: 0.8 }",
+      "values": [
+        0.6,
+        0.8,
+      ],
+    },
+    "sameObject": false,
+  },
+  "normalizeApply": {
+    "original": {
+      "dim": 2,
+      "str": "{ x: 0.6, y: 0.8 }",
+      "values": [
+        0.6,
+        0.8,
+      ],
+    },
+    "result": {
+      "dim": 2,
+      "str": "{ x: 0.6, y: 0.8 }",
+      "values": [
+        0.6,
+        0.8,
+      ],
+    },
+    "sameObject": true,
+  },
+  "normalizeZero": {
+    "value": {
+      "dim": 2,
+      "str": "{ x: 0, y: 0 }",
+      "values": [
+        0,
+        0,
+      ],
+    },
+  },
+  "rotate": [
+    {
+      "dim": 2,
+      "str": "{ x: 1, y: 0 }",
+      "values": [
+        1,
+        0,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: 0.7071067811865476, y: 0.7071067811865475 }",
+      "values": [
+        0.7071067811865476,
+        0.7071067811865475,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: 6.123233995736766e-17, y: 1 }",
+      "values": [
+        6.123233995736766e-17,
+        1,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: -1, y: 1.2246467991473532e-16 }",
+      "values": [
+        -1,
+        1.2246467991473532e-16,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: 6.123233995736766e-17, y: -1 }",
+      "values": [
+        6.123233995736766e-17,
+        -1,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: 1, y: -2.4492935982947064e-16 }",
+      "values": [
+        1,
+        -2.4492935982947064e-16,
+      ],
+    },
+  ],
+  "rotate3D": {
+    "value": {
+      "dim": 3,
+      "str": "{ x: 6.123233995736766e-17, y: 1, z: 0 }",
+      "values": [
+        6.123233995736766e-17,
+        1,
+        0,
+      ],
+    },
+  },
+  "set": [
+    {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 5, y: 6 }",
+        "values": [
+          5,
+          6,
+        ],
+      },
+    },
+    {
+      "value": {
+        "dim": 2,
+        "str": "{ x: 5, y: 0 }",
+        "values": [
+          5,
+          0,
+        ],
+      },
+    },
+    {
+      "value": {
+        "dim": 4,
+        "str": "{ x: 1, y: 2, z: 3, w: 4 }",
+        "values": [
+          1,
+          2,
+          3,
+          4,
+        ],
+      },
+    },
+  ],
+  "setMag": [
+    {
+      "dim": 2,
+      "str": "{ x: 6, y: 8 }",
+      "values": [
+        6,
+        8,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: -3, y: -4 }",
+      "values": [
+        -3,
+        -4,
+      ],
+    },
+  ],
+}
+`;
+
+exports[`Vector > vector helpers 1`] = `
+{
+  "angleBetweenVectors": [
+    3.141592653589793,
+    1.5707963267948966,
+  ],
+  "angleToVector": [
+    {
+      "dim": 2,
+      "str": "{ x: 1, y: 0 }",
+      "values": [
+        1,
+        0,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: 6.123233995736766e-17, y: 1 }",
+      "values": [
+        6.123233995736766e-17,
+        1,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: -1, y: 1.2246467991473532e-16 }",
+      "values": [
+        -1,
+        1.2246467991473532e-16,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: -1.8369701987210297e-16, y: -1 }",
+      "values": [
+        -1.8369701987210297e-16,
+        -1,
+      ],
+    },
+    {
+      "dim": 2,
+      "str": "{ x: 0.7071067811865476, y: 0.7071067811865475 }",
+      "values": [
+        0.7071067811865476,
+        0.7071067811865475,
+      ],
+    },
+  ],
+  "dist": [
+    5,
+    1.7320508075688772,
+  ],
+  "mag": {
+    "dim": 2,
+    "str": "{ x: 3, y: 4 }",
+    "values": [
+      3,
+      4,
+    ],
+  },
+  "vectorToAngle": [
+    0,
+    -90,
+    90,
+    135,
+  ],
+}
+`;
+
+exports[`colors > HEX 1`] = `
+{
+  "fromNumber": [
+    {
+      "value": "#000000",
+    },
+    {
+      "value": "#0000ff",
+    },
+    {
+      "value": "#00ff00",
+    },
+    {
+      "value": "#ffffff",
+    },
+    {
+      "value": "#1000000",
+    },
+    {
+      "value": "#0000-1",
+    },
+  ],
+  "fromString": [
+    {
+      "value": "#ffffff",
+    },
+    {
+      "value": "#FF0000",
+    },
+    {
+      "value": "#ff0000",
+    },
+    {
+      "throws": "Given parameter isn't a recognized hexadecimal number: #12345",
+    },
+    {
+      "value": "#abcdef",
+    },
+  ],
+  "intVal": [
+    1056816,
+    658188,
+  ],
+  "set": {
+    "value": "#123456",
+  },
+  "setNumber": {
+    "value": "#123456",
+  },
+  "toHSL": "hsl(30.11764705882353, 100%, 50%)",
+  "toRGB": "rgb(255, 128, 0)",
+}
+`;
+
+exports[`colors > HSL 1`] = `
+{
+  "add": "hsl(10, 50%, 50%)",
+  "addSat": "hsl(0, 100%, 50%)",
+  "clamped": [
+    40,
+    1,
+    0,
+    "hsl(40, 100%, 0%)",
+  ],
+  "defaults": "hsl(10, 50%, 50%)",
+  "intVal": 2121760,
+  "lighten": "hsl(0, 50%, 100%)",
+  "obscure": "hsl(0, 50%, 0%)",
+  "sub": "hsl(350, 50%, 50%)",
+  "subSat": "hsl(0, 0%, 50%)",
+  "toHEX": "#7099c2",
+  "toRGB": [
+    "rgb(255, 0, 0)",
+    "rgb(255, 255, 0)",
+    "rgb(0, 255, 0)",
+    "rgb(0, 255, 255)",
+    "rgb(0, 0, 255)",
+    "rgb(255, 0, 255)",
+  ],
+}
+`;
+
+exports[`colors > RGB 1`] = `
+{
+  "alpha": "rgba(10, 20, 30, 0.5)",
+  "basic": [
+    10,
+    20,
+    12.6,
+    255,
+    "rgb(10, 20, 12.6)",
+  ],
+  "gray": [
+    128,
+    128,
+    128,
+    "rgb(128, 128, 128)",
+  ],
+  "hex": [
+    "#ff0a00",
+    "#000000",
+  ],
+  "hsl": [
+    "hsl(0, 100%, 50%)",
+    "hsl(20, 60.00000000000001%, 49.01960784313725%)",
+  ],
+  "intVal": [
+    1,
+    2,
+    3,
+    255,
+  ],
+  "outOfRange": [
+    {
+      "throws": "Color interval [0 - 255] no repespected (300 given)",
+    },
+    {
+      "throws": "Color interval [0 - 255] no repespected (-5 given)",
+    },
+    {
+      "throws": "Color interval [0 - 255] no repespected (300 given)",
+    },
+  ],
+  "set": "rgb(1, 2, 3)",
+  "setAlpha": "rgba(1, 2, 3, 0)",
+  "setters": {
+    "after": "rgb(0, 42.4, 0)",
+    "results": [
+      {
+        "throws": "Color interval [0 - 255] no repespected (500 given)",
+      },
+      {
+        "value": undefined,
+      },
+      {
+        "throws": "Color interval [0 - 255] no repespected (1000 given)",
+      },
+    ],
+  },
+  "valueInInterval": [
+    {
+      "throws": "Color interval [0 - 255] no repespected (-1 given)",
+    },
+    {
+      "value": 0,
+    },
+    {
+      "value": 128,
+    },
+    {
+      "value": 255,
+    },
+    {
+      "throws": "Color interval [0 - 255] no repespected (256 given)",
+    },
+    {
+      "value": 3.7,
+    },
+  ],
+}
+`;
+
+exports[`colors > colorTreatment 1`] = `
+[
+  [
+    [],
+    "#000",
+  ],
+  [
+    [
+      128,
+    ],
+    "rgb(128, 128, 128)",
+  ],
+  [
+    [
+      128,
+      0.5,
+    ],
+    "rgba(128, 128, 128, 0.5)",
+  ],
+  [
+    [
+      1,
+      2,
+      3,
+    ],
+    "rgb(1, 2, 3)",
+  ],
+  [
+    [
+      1,
+      2,
+      3,
+      0.4,
+    ],
+    "rgba(1, 2, 3, 0.4)",
+  ],
+  [
+    [
+      1,
+      2,
+      3,
+      4,
+      5,
+    ],
+    "#000",
+  ],
+  [
+    [
+      "#abc",
+    ],
+    "#abc",
+  ],
+  [
+    [
+      "#aabbcc",
+    ],
+    "#aabbcc",
+  ],
+  [
+    [
+      "#abcd",
+    ],
+    "#000",
+  ],
+  [
+    [
+      "rgb(1, 2, 3)",
+    ],
+    "rgb(1,2,3)",
+  ],
+  [
+    [
+      "rgba(1,2,3,0.5)",
+    ],
+    "rgba(1,2,3,0.5)",
+  ],
+  [
+    [
+      "rgba(1,2,3,2)",
+    ],
+    "#000",
+  ],
+  [
+    [
+      "hsl(10, 20%, 30%)",
+    ],
+    "hsl(10,20%,30%)",
+  ],
+  [
+    [
+      "hsla(10,20%,30%,.5)",
+    ],
+    "hsla(10,20%,30%,.5)",
+  ],
+  [
+    [
+      "red",
+    ],
+    "red",
+  ],
+  [
+    [
+      "not a color!",
+    ],
+    "#000",
+  ],
+  [
+    [
+      "a",
+      "b",
+    ],
+    "#000",
+  ],
+  [
+    [
+      RGB {
+        "color": {
+          "a": 255,
+          "b": 3,
+          "g": 2,
+          "r": 1,
+        },
+      },
+    ],
+    "rgb(1, 2, 3)",
+  ],
+  [
+    [
+      HEX {
+        "color": {
+          "int": 66051,
+          "str": "#010203",
+        },
+      },
+    ],
+    "#010203",
+  ],
+  [
+    [
+      HSL {
+        "color": {
+          "h": 10,
+          "l": 0.3,
+          "s": 0.2,
+        },
+      },
+    ],
+    "hsl(10, 20%, 30%)",
+  ],
+  [
+    [
+      null,
+    ],
+    "#000",
+  ],
+  [
+    [
+      {},
+    ],
+    "#000",
+  ],
+]
+`;
+
+exports[`easing > camera easing map (NOX_PV.easeFuncMap) 1`] = `
+{
+  "backIn": [
+    0,
+    -0.08749999999999997,
+    1.0000000000000002,
+  ],
+  "backInOut": [
+    0,
+    0.053750000000000075,
+    1,
+  ],
+  "backOut": [
+    -2.220446049250313e-16,
+    1.0875,
+    1,
+  ],
+  "circIn": [
+    0,
+    0.1339745962155614,
+    1,
+  ],
+  "circInOut": [
+    0,
+    0.5,
+    1,
+  ],
+  "circOut": [
+    0,
+    0.8660254037844386,
+    1,
+  ],
+  "cubicIn": [
+    0,
+    0.125,
+    1,
+  ],
+  "cubicInOut": [
+    0,
+    0.5,
+    1,
+  ],
+  "cubicOut": [
+    0,
+    0.875,
+    1,
+  ],
+  "elasticIn": [
+    0,
+    -0.001910964057690979,
+    1,
+  ],
+  "elasticInOut": [
+    0,
+    -0.0009554820288454895,
+    1,
+  ],
+  "elasticOut": [
+    0,
+    1.001910964057691,
+    1,
+  ],
+  "expoIn": [
+    0,
+    0.03125,
+    1,
+  ],
+  "expoInOut": [
+    0,
+    0.5,
+    1,
+  ],
+  "expoOut": [
+    0,
+    0.96875,
+    1,
+  ],
+  "linear": [
+    0,
+    0.5,
+    1,
+  ],
+  "quadIn": [
+    0,
+    0.25,
+    1,
+  ],
+  "quadInOut": [
+    0,
+    0.5,
+    1,
+  ],
+  "quadOut": [
+    0,
+    0.75,
+    1,
+  ],
+  "quartIn": [
+    0,
+    0.0625,
+    1,
+  ],
+  "quartInOut": [
+    0,
+    0.5,
+    1,
+  ],
+  "quartOut": [
+    0,
+    0.9375,
+    1,
+  ],
+  "quintIn": [
+    0,
+    0.03125,
+    1,
+  ],
+  "quintInOut": [
+    0,
+    0.5,
+    1,
+  ],
+  "quintOut": [
+    0,
+    0.96875,
+    1,
+  ],
+  "sineIn": [
+    0,
+    0.2928932188134524,
+    0.9999999999999999,
+  ],
+  "sineInOut": [
+    0,
+    0.49999999999999994,
+    1,
+  ],
+  "sineOut": [
+    0,
+    0.7071067811865475,
+    1,
+  ],
+}
+`;
+
+exports[`easing > easeElastic with an unknown type 1`] = `
+[
+  {
+    "value": 0,
+  },
+  {
+    "value": -0.0009554820288454895,
+  },
+  {
+    "value": 1,
+  },
+]
+`;
+
+exports[`easing > exports the same easing functions 1`] = `
+[
+  "easeInBack",
+  "easeInCirc",
+  "easeInCubic",
+  "easeInElastic",
+  "easeInExpo",
+  "easeInOutBack",
+  "easeInOutCirc",
+  "easeInOutCubic",
+  "easeInOutElastic",
+  "easeInOutExpo",
+  "easeInOutQuad",
+  "easeInOutQuart",
+  "easeInOutQuint",
+  "easeInOutSine",
+  "easeInQuad",
+  "easeInQuart",
+  "easeInQuint",
+  "easeInSine",
+  "easeLinear",
+  "easeOutBack",
+  "easeOutCirc",
+  "easeOutCubic",
+  "easeOutElastic",
+  "easeOutExpo",
+  "easeOutQuad",
+  "easeOutQuart",
+  "easeOutQuint",
+  "easeOutSine",
+]
+`;
+
+exports[`easing > values over [0, d] (b = 10, c = 100, d = 4) 1`] = `
+{
+  "easeInBack": [
+    10,
+    3.593750000000001,
+    1.2500000000000036,
+    28.28125000000002,
+    110.00000000000003,
+  ],
+  "easeInCirc": [
+    10,
+    13.175416344814575,
+    23.39745962155614,
+    43.85621722338523,
+    110,
+  ],
+  "easeInCubic": [
+    10,
+    11.5625,
+    22.5,
+    52.1875,
+    110,
+  ],
+  "easeInElastic": [
+    10,
+    9.843156499883014,
+    9.808903594230902,
+    17.050615935377778,
+    110,
+  ],
+  "easeInExpo": [
+    10,
+    10.552427172801991,
+    13.125,
+    27.67766952966369,
+    110,
+  ],
+  "easeInOutBack": [
+    10,
+    11.203125,
+    15.375000000000007,
+    108.796875,
+    110,
+  ],
+  "easeInOutCirc": [
+    10,
+    16.69872981077807,
+    60,
+    103.30127018922192,
+    110,
+  ],
+  "easeInOutCubic": [
+    10,
+    16.25,
+    60,
+    103.75,
+    110,
+  ],
+  "easeInOutElastic": [
+    10,
+    9.921578249941508,
+    9.90445179711545,
+    13.525307967688889,
+    110,
+  ],
+  "easeInOutExpo": [
+    10,
+    11.5625,
+    60,
+    108.4375,
+    110,
+  ],
+  "easeInOutQuad": [
+    10,
+    22.5,
+    60,
+    97.5,
+    110,
+  ],
+  "easeInOutQuart": [
+    10,
+    13.125,
+    60,
+    106.875,
+    110,
+  ],
+  "easeInOutQuint": [
+    10,
+    11.5625,
+    60,
+    108.4375,
+    110,
+  ],
+  "easeInOutSine": [
+    10,
+    24.644660940672622,
+    59.99999999999999,
+    95.35533905932738,
+    110,
+  ],
+  "easeInQuad": [
+    10,
+    16.25,
+    35,
+    66.25,
+    110,
+  ],
+  "easeInQuart": [
+    10,
+    10.390625,
+    16.25,
+    41.640625,
+    110,
+  ],
+  "easeInQuint": [
+    10,
+    10.09765625,
+    13.125,
+    33.73046875,
+    110,
+  ],
+  "easeInSine": [
+    10,
+    17.61204674887132,
+    39.289321881345245,
+    71.73165676349102,
+    110,
+  ],
+  "easeLinear": [
+    10,
+    35,
+    60,
+    85,
+    110,
+  ],
+  "easeOutBack": [
+    9.999999999999979,
+    91.71874999999997,
+    118.74999999999999,
+    116.40624999999999,
+    110,
+  ],
+  "easeOutCirc": [
+    10,
+    76.14378277661477,
+    96.60254037844386,
+    106.82458365518542,
+    110,
+  ],
+  "easeOutCubic": [
+    10,
+    67.8125,
+    97.5,
+    108.4375,
+    110,
+  ],
+  "easeOutElastic": [
+    10,
+    115.01899200374355,
+    110.1910964057691,
+    109.77966825201945,
+    110,
+  ],
+  "easeOutExpo": [
+    10,
+    92.32233047033631,
+    106.875,
+    109.447572827198,
+    110,
+  ],
+  "easeOutQuad": [
+    10,
+    53.75,
+    85,
+    103.75,
+    110,
+  ],
+  "easeOutQuart": [
+    10,
+    78.359375,
+    103.75,
+    109.609375,
+    110,
+  ],
+  "easeOutQuint": [
+    10,
+    86.26953125,
+    106.875,
+    109.90234375,
+    110,
+  ],
+  "easeOutSine": [
+    10,
+    48.268343236508976,
+    80.71067811865474,
+    102.38795325112868,
+    110,
+  ],
+}
+`;
+
+exports[`generateUUID > format with a seeded Math.random 1`] = `
+[
+  "6a5ef782-5b91-4a87-80a8-ad9b21921497",
+  "6580ccd9-4bd4-4b89-b198-7c148e35cf87",
+  "ef9f949b-f57d-4873-b410-e47a83f8f0d7",
+]
+`;
+
+exports[`scalar, trigonometry and stats helpers > random with a seeded Math.random 1`] = `
+{
+  "range": [
+    6,
+    6,
+    2,
+    4,
+    5,
+    3,
+    6,
+    3,
+    3,
+    1,
+  ],
+  "reversed": [
+    3,
+    2,
+    1,
+    3,
+    1,
+  ],
+  "unit": [
+    0.6270739405881613,
+    0.002735721180215478,
+    0.5274470399599522,
+  ],
+  "upToZero": [
+    -2,
+    0,
+    -2,
+    -3,
+    -3,
+  ],
+}
+`;
+
+exports[`scalar, trigonometry and stats helpers > scalar helpers 1`] = `
+{
+  "PI": 3.141592653589793,
+  "abs": [
+    3,
+    0,
+    -0,
+    2.5,
+  ],
+  "ceil": [
+    2,
+    -1,
+  ],
+  "clamp": [
+    5,
+    0,
+    10,
+    10,
+  ],
+  "degree": [
+    0,
+    90,
+    -180,
+  ],
+  "exp": [
+    1,
+    2.718281828459045,
+  ],
+  "floor": [
+    1,
+    -2,
+  ],
+  "lerp": [
+    2.5,
+    -5,
+    0,
+  ],
+  "lerpVector": {
+    "dim": 2,
+    "str": "{ x: 3, y: -3 }",
+    "values": [
+      3,
+      -3,
+    ],
+  },
+  "log": [
+    0,
+    1,
+    -Infinity,
+  ],
+  "log10": [
+    3,
+    -2,
+  ],
+  "map": [
+    127.5,
+    [
+      38.25000000000001,
+      127.5,
+      255,
+    ],
+    Infinity,
+  ],
+  "max": [
+    3,
+    -Infinity,
+  ],
+  "min": [
+    1,
+    Infinity,
+  ],
+  "pow": [
+    9,
+    1024,
+    -8,
+    2,
+  ],
+  "radian": [
+    0,
+    1.5707963267948966,
+    -3.141592653589793,
+    6.283185307179586,
+  ],
+  "round": [
+    2,
+    -1,
+    2,
+  ],
+  "sqrt": [
+    4,
+    1.4142135623730951,
+    NaN,
+  ],
+  "trunc": [
+    1,
+    -1,
+  ],
+}
+`;
+
+exports[`scalar, trigonometry and stats helpers > stats helpers 1`] = `
+{
+  "mean": [
+    2.5,
+    NaN,
+  ],
+  "median": [
+    2,
+    2.5,
+    0,
+    4,
+  ],
+  "mode": [
+    2,
+    1,
+    7,
+    null,
+  ],
+  "std": [
+    2,
+    0,
+  ],
+  "sum": [
+    6,
+    0,
+  ],
+  "variance": [
+    4,
+    0,
+    0,
+  ],
+}
+`;
+
+exports[`scalar, trigonometry and stats helpers > trigonometry helpers 1`] = `
+{
+  "acos": [
+    1.5707963267948966,
+    3.141592653589793,
+  ],
+  "asin": [
+    1.5707963267948966,
+    NaN,
+  ],
+  "atan": [
+    0.7853981633974483,
+  ],
+  "atan2": [
+    0,
+    1.5707963267948966,
+    -2.356194490192345,
+  ],
+  "cos": [
+    1,
+    -1,
+  ],
+  "cosh": [
+    1.5430806348152437,
+  ],
+  "sin": [
+    0,
+    1,
+  ],
+  "sinh": [
+    1.1752011936438014,
+  ],
+  "tan": [
+    0,
+    0.9999999999999999,
+  ],
+}
+`;

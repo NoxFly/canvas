@@ -45,6 +45,11 @@
 			"formatter": { "indentStyle": "space", "indentWidth": 2 }
 		},
 		{
+			// the characterization tests drive the v1 frame clock through NOX_PV.then
+			"includes": ["packages/canvas/test/characterization/**"],
+			"linter": { "rules": { "suspicious": { "noThenProperty": "off" } } }
+		},
+		{
 			// TODO(v2-core): v1 code ported as is, then split into modules. These rules are re-enabled
 			// module by module when the v2 core rewrites them.
 			"includes": ["packages/canvas/src/**"],
