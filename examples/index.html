@@ -3,13 +3,28 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>@noxfly/canvas — basic example</title>
-		<style>
-			html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
-			canvas { display: block; }
-		</style>
+		<title>@noxfly/canvas — examples</title>
+		<link rel="stylesheet" href="./gallery.css" />
 	</head>
 	<body>
-		<script type="module" src="./basic.js"></script>
+		<nav id="sidebar">
+			<header>
+				<h1>@noxfly/canvas</h1>
+				<p>examples</p>
+			</header>
+			<input id="filter" type="search" placeholder="Filter" autocomplete="off" spellcheck="false" />
+			<div id="menu"></div>
+		</nav>
+		<main>
+			<div id="info">
+				<div>
+					<h2 id="title">Examples</h2>
+					<p id="description"></p>
+				</div>
+				<a id="source" href="https://github.com/NoxFly/canvas/tree/v2/examples" target="_blank" rel="noopener">source</a>
+			</div>
+			<iframe id="viewer" title="example"></iframe>
+		</main>
+		<script type="module" src="./gallery.js"></script>
 	</body>
 </html>
