@@ -64,7 +64,7 @@ describe('surface', () => {
 		out.sized = { log, state: canvasState() };
 
 		setPixelRatio(2);
-		out.hiDpi = { log: record(() => L.createCanvas(100, 50, new L.HEX('#ff0000'))), state: canvasState() };
+		out.hiDpi = { log: record(() => L.createCanvas(100, 50, L.Color.hex('#ff0000'))), state: canvasState() };
 		setPixelRatio(1);
 
 		const container = document.createElement('div');

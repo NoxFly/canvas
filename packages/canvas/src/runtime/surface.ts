@@ -1,6 +1,7 @@
 import { canvas, ctx, height, setCanvas, setCtx, setHeight, setWidth, width } from '../bindings';
-import type { Color } from '../core/color/color';
 import { documentHeight, documentWidth } from '../platform/browser';
+import type { Paint } from '../render/canvas2d/paint';
+import { toCanvasStyle } from '../render/canvas2d/paint';
 import { NOX_PV } from '../state';
 import { camera } from './camera';
 
@@ -45,7 +46,7 @@ export const setAutoResize = (enable: boolean, onceDone: boolean = true) => {
  * Creates a new canvas. If already created, then remove the current one and create another canvas
  * @param {number} w width of the canvas
  * @param {number} h height of the canvas
- * @param {Color} bg canvas background color
+ * @param {Paint} bg canvas background color
  * @param {boolean} requestPointerLock request or not the pointer lock
  * @param {HTMLElement} container the html element the canvas will be in. Default is document.body
  * @return {HTMLCanvasElement} created canvas. this created canvas is stored in a global variable named 'canvas'
@@ -60,7 +61,7 @@ export const setAutoResize = (enable: boolean, onceDone: boolean = true) => {
 export const createCanvas = (
 	w: number | null = null,
 	h: number | null = null,
-	bg: Color = '#000',
+	bg: Paint = '#000',
 	requestPointerLock: boolean = false,
 	container: HTMLElement = document.body,
 ): HTMLCanvasElement | undefined => {
@@ -109,7 +110,7 @@ export const createCanvas = (
 	canvas.style.height = height + 'px';
 
 	canvas.id = 'nox-canvas';
-	canvas.style.background = NOX_PV.colorTreatment(bg) as string;
+	canvas.style.background = toCanvasStyle(bg) as string;
 
 	camera.size.set(width, height);
 

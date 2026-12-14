@@ -160,7 +160,7 @@ describe('style', () => {
 	it('context writes', () => {
 		expect({
 			fill: record(() => L.fill(255, 0, 0)),
-			stroke: record(() => L.stroke(new L.HSL(10, 0.5, 0.5))),
+			stroke: record(() => L.stroke(L.Color.hsl(10, 0.5, 0.5))),
 			strokeWeight: [record(() => L.strokeWeight(3)), L.NOX_PV.offsetLineBlur],
 			linecap: [record(() => L.linecap('round')), record(() => L.linecap('nope' as CanvasLineCap))],
 			setShadow: record(() => L.setShadow('red', 4, 1, 2)),
@@ -188,7 +188,7 @@ describe('style', () => {
 				0,
 				'red',
 				0.5,
-				new L.RGB(1, 2, 3) as unknown as string,
+				L.Color.rgb(1, 2, 3) as unknown as string,
 				1,
 				'bad color!',
 			);

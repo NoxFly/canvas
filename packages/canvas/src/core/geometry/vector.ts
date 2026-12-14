@@ -1,8 +1,8 @@
+import type { Paint } from '../../render/canvas2d/paint';
 import { line } from '../../render/canvas2d/shapes';
 import { linecap, stroke, strokeWeight } from '../../render/canvas2d/style';
 import { rotate, translate } from '../../render/canvas2d/transform';
 import { pop, push } from '../../render/render-state';
-import type { Color } from '../color/color';
 import { min } from '../math/scalar.helper';
 import { cos, sin } from '../math/trigonometry.helper';
 import { vectorToAngle } from './vector.helper';
@@ -617,7 +617,7 @@ export class Vector {
 	 * @param {number} y vector's position on the canvas
 	 * @param {Object (strokeWeight: number, stroke: any)} style bow's fill & stroke style
 	 */
-	bow(x: number, y: number, style: { strokeWeight?: number; stroke?: Color } = {}) {
+	bow(x: number, y: number, style: { strokeWeight?: number; stroke?: Paint } = {}) {
 		// not implemented for the 3rd and 4th dimension
 		if (this.dimension > 2) return;
 

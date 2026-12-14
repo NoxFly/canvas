@@ -4,10 +4,10 @@
  * Internal helpers (binding setters, NOX_PV parts) are not exported.
  */
 export { canvas, ctx, dragPoint, fps, height, MIN_DOC_SIZE, mouseX, mouseY, pixels, width } from './bindings';
-export type { Color } from './core/color/color';
-export { HEX } from './core/color/hex';
-export { HSL } from './core/color/hsl';
-export { RGB } from './core/color/rgb';
+export type { HslaObject, RgbaObject } from './core/color/color';
+export { Color } from './core/color/color';
+export { hslToRgb, rgbToHsl } from './core/color/convert.helper';
+export { NAMED_COLORS } from './core/color/named-colors';
 export { Matrix } from './core/geometry/matrix';
 export type {
 	Swizzles,
@@ -102,6 +102,7 @@ export {
 	putImageData,
 	updatePixels,
 } from './render/canvas2d/image';
+export type { Paint } from './render/canvas2d/paint';
 export {
 	arcTo,
 	beginPath,
