@@ -1,72 +1,92 @@
-// The camera looks at camera.position (the world point at the screen center).
-// camera.moveTo(x, y, ms) eases there with setMoveType(), camera.zoom scales the view.
-// draw() is in world coordinates, drawHUD() in screen coordinates, on top.
-import '@noxfly/canvas/global';
+// The camera of a sketch: position (the world point at the center), zoom and rotation.
+// screenToWorld() is exact whatever the zoom and rotation: the crosshair sits under the mouse.
+// Wheel: zoom around the mouse · drag: pan · click: eased move · Q / E: rotate
+// Space: shake · B: keep the view inside the world · R: reset.
+import { createSketch, easeInOutCubic, Rect } from '@noxfly/canvas';
 
 const GRID = 100;
-const marks = [];
+const WORLD = new Rect(-1500, -1000, 3000, 2000);
 
-window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
-	camera.setMoveType('backInOut');
-};
+const sketch = createSketch({
+	background: '#111',
 
-// screen → world, with the zoom (the camera does not rotate here)
-const toWorld = (x, y) => ({
-	x: camera.position.x + (x - width / 2) / camera.zoom,
-	y: camera.position.y + (y - height / 2) / camera.zoom,
+	update(dt, s) {
+		s.camera.rotation += s.input.axis('KeyE', 'KeyQ') * dt;
+		if (s.input.justPressed('Space')) s.camera.shake(12, 0.4);
+		if (s.input.justPressed('KeyB')) s.camera.bounds = s.camera.bounds ? null : WORLD;
+		if (s.input.justPressed('KeyR')) {
+			const tween = { duration: 0.6, easing: easeInOutCubic };
+			void s.camera.moveTo(0, 0, tween);
+			void s.camera.zoomTo(1, tween);
+			void s.camera.rotateTo(0, tween);
+		}
+	},
+
+	draw(g, _alpha, camera) {
+		// only the visible part of the grid
+		const view = camera.visibleBounds();
+		g.strokeWeight(1 / camera.zoom);
+		for (let x = Math.floor(view.x / GRID) * GRID; x <= view.maxX; x += GRID) {
+			g.stroke(x === 0 ? '#4fc3f7' : '#2a2a2a').line(x, view.y, x, view.maxY);
+		}
+		for (let y = Math.floor(view.y / GRID) * GRID; y <= view.maxY; y += GRID) {
+			g.stroke(y === 0 ? '#e57373' : '#2a2a2a').line(view.x, y, view.maxX, y);
+		}
+		g.noFill()
+			.stroke('#555')
+			.strokeWeight(3 / camera.zoom)
+			.rect(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
+
+		g.noStroke()
+			.fill('#666')
+			.textSize(12 / camera.zoom);
+		for (let x = Math.floor(view.x / GRID) * GRID; x <= view.maxX; x += GRID * 2) {
+			for (let y = Math.floor(view.y / GRID) * GRID; y <= view.maxY; y += GRID * 2) {
+				g.text(`${x}, ${y}`, x + 4 / camera.zoom, y + 4 / camera.zoom);
+			}
+		}
+
+		g.fill('#ffb74d').circle(300, 200, 40).fill('#81c784').rect(-500, -300, 160, 90, 12);
+		g.fill('#ce93d8').triangle(-200, 300, -120, 420, -40, 300);
+
+		// crosshair under the mouse, drawn in world coordinates
+		const mouse = sketch.input.pointer.world;
+		const r = 14 / camera.zoom;
+		g.stroke('#fff').strokeWeight(1.5 / camera.zoom);
+		g.line(mouse.x - r, mouse.y, mouse.x + r, mouse.y).line(mouse.x, mouse.y - r, mouse.x, mouse.y + r);
+	},
+
+	drawHud(g, s) {
+		const { x, y, world } = s.input.pointer;
+		const view = s.camera.visibleBounds();
+		g.fill('#ddd').textSize(14).textFont('monospace').textAlign('left', 'top');
+		g.text(
+			`mouse: screen ${x.toFixed(0)}, ${y.toFixed(0)} → world ${world.x.toFixed(1)}, ${world.y.toFixed(1)}\n` +
+				`camera ${s.camera.x.toFixed(0)}, ${s.camera.y.toFixed(0)} · zoom ×${s.camera.zoom.toFixed(2)} · ` +
+				`rotation ${((s.camera.rotation * 180) / Math.PI).toFixed(0)}° · bounds ${s.camera.bounds ? 'on' : 'off'}\n` +
+				`visible ${view.width.toFixed(0)} × ${view.height.toFixed(0)} world units\n\n` +
+				'wheel: zoom · drag: pan · click: move · Q / E: rotate · space: shake · B: bounds · R: reset',
+			12,
+			12,
+		);
+	},
 });
 
-window.onClick = () => {
-	const p = toWorld(mouseX, mouseY);
-	marks.push(p);
-	camera.moveTo(p.x, p.y, 800);
-};
+const { camera, input } = sketch;
 
-window.mouseWheel = (e) => {
-	camera.zoom = clamp(camera.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.2, 5);
-};
+// zoom around the mouse: the world point under it stays under it
+input.on('wheel', (e) => {
+	const before = e.world;
+	camera.zoom = Math.min(Math.max(camera.zoom * Math.exp(-e.deltaY * 0.001), 0.1), 10);
+	const after = camera.screenToWorld(e.x, e.y);
+	camera.position.add(before.x - after.x, before.y - after.y);
+});
 
-window.keyDown = (e) => {
-	if (e.code === 'KeyR') {
-		camera.zoom = 1;
-		camera.moveTo(0, 0, 800);
-	}
-};
+input.on('drag', (e) => {
+	const from = camera.screenToWorld(e.x - e.dx, e.y - e.dy);
+	camera.position.add(from.x - e.world.x, from.y - e.world.y);
+});
 
-window.draw = () => {
-	// the visible part of the world
-	const a = toWorld(0, 0);
-	const b = toWorld(width, height);
-
-	strokeWeight(1 / camera.zoom);
-
-	for (let x = floor(a.x / GRID) * GRID; x <= b.x; x += GRID) {
-		stroke(x === 0 ? '#4fc3f7' : '#262626');
-		line(x, a.y, x, b.y);
-	}
-
-	for (let y = floor(a.y / GRID) * GRID; y <= b.y; y += GRID) {
-		stroke(y === 0 ? '#e57373' : '#262626');
-		line(a.x, y, b.x, y);
-	}
-
-	noStroke();
-	fill('#81c784');
-	for (const m of marks) circle(m.x, m.y, 8);
-
-	fill('#ffb74d');
-	circle(0, 0, 12);
-};
-
-window.drawHUD = () => {
-	noStroke();
-	fill('#ddd');
-	setFont(14, 'monospace');
-	alignText('left');
-	const { x, y } = camera.position;
-	text(`camera (${round(x)}, ${round(y)})  zoom ×${camera.zoom.toFixed(2)}`, 16, 28);
-	fill('#888');
-	text('click: move there · wheel: zoom · R: reset', 16, 48);
-};
+input.on('click', (e) => {
+	void camera.moveTo(e.world.x, e.world.y, { duration: 0.8, easing: easeInOutCubic });
+});

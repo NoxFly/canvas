@@ -33,9 +33,14 @@ const notions = [
 	],
 	['mouse', 'Mouse', 'Screen and world coordinates, clicks, drag and the guide lines.'],
 	['keyboard', 'Keyboard', 'isKeyDown() polling and the keyDown / keyUp events. Use the arrow keys.'],
+	[
+		'input',
+		'Input',
+		'sketch.input: key polling with edges per update step, pointers, drag, swipe, wheel and gamepads.',
+	],
 	['text', 'Text', 'setFont, alignText, measureText and multi-line text.'],
 	['transforms', 'Transforms', 'translate, rotate and scale, nested with push() and pop().'],
-	['camera', 'Camera', 'Camera moves with easing, zoom, and draw() vs drawHUD(). Click to move, wheel to zoom.'],
+	['camera', 'Camera', 'Zoom around the mouse, pan, eased moves, rotation, shake and bounds; exact screenToWorld.'],
 	['vectors', 'Vectors', 'Vec2 operations: add, rotate, normalize, dot, cross, perp, and swizzles.'],
 	['matrices', 'Matrices', 'Mat3: a scene graph of composed transforms, and picking with the inverse matrix.'],
 	['random', 'Seeded random', 'Random generators: the same seed gives the same sequence. Gaussian histogram.'],
@@ -88,6 +93,16 @@ const complete = [
 		'Drifting Voronoi cells from a Delaunay triangulation, with Lloyd relaxation. Click to add sites.',
 	],
 	['collisions', 'Collisions', '2000 balls in elastic collisions under gravity, found through a SpatialHash.'],
+	[
+		'split-screen',
+		'Split screen',
+		'One sketch, one camera per player and a minimap. WASD / arrows / IJKL / numpad, 2 / 4 players, M.',
+	],
+	[
+		'shared-world',
+		'Shared world',
+		'Four sketches drawing one world through a shared ticker, each with its own camera. Click to drop balls.',
+	],
 ];
 
 /** @type {Example[]} */
