@@ -1,12 +1,12 @@
-// A flow field: Perlin noise gives an angle at every point of the plane, and the time
-// slowly shifts it. Particles follow the angle under them and leave a short trail.
+// A flow field: 3D Perlin noise gives an angle at every point of the plane, the time being
+// the third input that slowly morphs it. Particles follow the angle under them and leave a short trail.
 // Click to reseed the noise.
 import '@noxfly/canvas/global';
 
 const COUNT = 900;
 const TRAIL = 16; // positions kept per particle
 const SPEED = 90; // px per second
-const SCALE = 0.06; // noise input per px
+const SCALE = 0.006; // noise units per px
 
 const particles = [];
 let t = 0;
@@ -22,7 +22,6 @@ const spawn = (p) => {
 window.setup = () => {
 	createCanvas(null, null, '#0c0f14');
 	setAutoResize(true);
-	noiseDetails(10);
 
 	for (let i = 0; i < COUNT; i++) {
 		particles.push(spawn({ trail: [], color: Color.hsl(random(160, 230), 0.7, random(0.5, 0.75), 0.6) }));
@@ -30,16 +29,16 @@ window.setup = () => {
 };
 
 window.onClick = () => {
-	// a new random offset in the noise: another field
-	t = random(1000);
+	// another seed: another field
+	noiseSeed(randomInt(1, 99999));
 };
 
 window.update = (delta) => {
 	const seconds = min(delta, 100) / 1000;
-	t += seconds * 0.5;
+	t += seconds * 0.05;
 
 	for (const p of particles) {
-		const angle = perlin(p.x * SCALE + t, p.y * SCALE) * TAU * 1.5;
+		const angle = perlin(p.x * SCALE, p.y * SCALE, t) * TAU * 1.5;
 
 		p.x += cos(angle) * SPEED * seconds;
 		p.y += sin(angle) * SPEED * seconds;

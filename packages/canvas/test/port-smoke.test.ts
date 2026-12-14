@@ -80,18 +80,6 @@ describe('vectors (B5, B6)', () => {
 	});
 });
 
-describe('noise (B8)', () => {
-	it('B8 perlin has no NaN', () => {
-		L.NOX_PV.perlin.seed = L.NOX_PV.perlin.generateSeed();
-		for (let y = 0; y < 3000; y += 7) {
-			for (let x = 0; x < 300; x += 13) {
-				expect(Number.isNaN(L.perlin(x, y))).toBe(false);
-			}
-		}
-		expect(L.NOX_PV.perlin.seed.length).toBe(512);
-	});
-});
-
 describe('drawing state (B4, B10, B12, B14, B3, B23)', () => {
 	it('B12 createPattern returns', () => expect(L.createPattern({} as CanvasImageSource)).toBe('pattern'));
 	it('B14 push/pop restore the fill flag', () => {

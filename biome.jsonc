@@ -58,6 +58,7 @@
 				"!packages/canvas/src/core/math/{angle,easing,random,scalar,stats,trigonometry}.helper.ts",
 				"!packages/canvas/src/core/utils/uuid.helper.ts",
 				"!packages/canvas/src/core/color/**",
+				"!packages/canvas/src/core/noise/**",
 				"!packages/canvas/src/render/canvas2d/paint.ts"
 			],
 			"linter": {

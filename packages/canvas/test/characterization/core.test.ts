@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as L from '../../src/index';
-import { probe, seedRandom } from '../helpers/env';
+import { probe } from '../helpers/env';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -110,43 +110,6 @@ describe('Vector', () => {
 				L.dist(new L.Vector(1, 1, 1), new L.Vector(2, 2, 2)),
 			],
 			mag: vec(L.mag(new L.Vector(1, 1), new L.Vector(4, 5))),
-		}).toMatchSnapshot();
-	});
-});
-
-describe('Perlin noise', () => {
-	it('perlin() and noiseDetails() with a seeded Math.random', () => {
-		seedRandom(7);
-		L.NOX_PV.perlin.seed = [];
-		const values = [0, 0.5, 3, 7.25, 12, 100].map((x) => L.perlin(x, x / 2));
-		L.noiseDetails(3);
-		const detailed = [0, 0.5, 3, 7.25].map((x) => L.perlin(x));
-		L.noiseDetails('x' as unknown as number);
-		const lodAfterBadCall = L.NOX_PV.perlin.lod;
-		L.noiseDetails(10);
-		expect({ values, detailed, lodAfterBadCall, seedLength: L.NOX_PV.perlin.seed.length }).toMatchSnapshot();
-	});
-
-	it('PerlinNoise with a seeded Math.random', () => {
-		seedRandom(3);
-		const noise = new L.PerlinNoise(4, 0, 0, 3, 2);
-		const before = noise.array.map((r) => [...r]);
-		noise.setLOD(2);
-		const afterLod = noise.array.map((r) => [...r]);
-		expect({
-			before,
-			afterLod,
-			get: [noise.get(0, 0), noise.get(2, 1)],
-			outOfRange: probe(() => noise.get(10, 10)),
-			setMapNumberSame: probe(() => noise.setMapNumber('default')),
-			setMapNumberRgb: probe(() => noise.setMapNumber('rgb')),
-			mapped: probe(() => new L.PerlinNoise(4, 0, 0, 2, 2, 'rgb').array),
-			offset: probe(() => {
-				const n = new L.PerlinNoise(4, 5, 5, 2, 2);
-				return { array: n.array, get00: probe(() => n.get(0, 0)) };
-			}),
-			regenerate: noise.regenerateSeed().array,
-			calculateReturnsThis: noise.calculate() === noise,
 		}).toMatchSnapshot();
 	});
 });

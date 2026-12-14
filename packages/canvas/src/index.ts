@@ -90,7 +90,11 @@ export {
 export type { VarianceOptions } from './core/math/stats.helper';
 export { mean, median, mode, std, sum, variance } from './core/math/stats.helper';
 export { acos, asin, atan, atan2, cos, cosh, sin, sinh, tan } from './core/math/trigonometry.helper';
-export { noiseDetails, PerlinNoise, perlin } from './core/noise/perlin';
+export type { FbmOptions, NoiseFunction2D } from './core/noise/noise';
+export { fbm, noiseSeed, perlin, simplex } from './core/noise/noise';
+export { PerlinNoise } from './core/noise/perlin';
+export type { NoiseSeed } from './core/noise/permutation.helper';
+export { SimplexNoise } from './core/noise/simplex';
 export type { QuadtreePoint, QuadtreeRectangle } from './core/spatial/quadtree';
 export { Quadtree } from './core/spatial/quadtree';
 export { Time } from './core/time/time';
