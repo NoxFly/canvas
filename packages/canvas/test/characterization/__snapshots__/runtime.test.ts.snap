@@ -1,0 +1,643 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`camera > move and moveTo are animated by the draw loop 1`] = `
+{
+  "badEasing": {
+    "throws": "[ERROR] drawLoop : Invalid easing function for camera move (nope)",
+  },
+  "followStoppedByMove": false,
+  "frames": [
+    [
+      0,
+      0,
+      1,
+    ],
+    [
+      25,
+      12.5,
+      1,
+    ],
+    [
+      75,
+      37.5,
+      1,
+    ],
+    [
+      100,
+      50,
+      0,
+    ],
+    [
+      50,
+      25,
+      1,
+    ],
+    [
+      0,
+      0,
+      0,
+    ],
+    [
+      7,
+      8,
+      0,
+    ],
+    [
+      9,
+      9,
+      0,
+    ],
+  ],
+  "moveReturn": true,
+  "moveWhileMoving": null,
+  "planned": {
+    "duration": 1000,
+    "from": [
+      0,
+      0,
+    ],
+    "length": [
+      100,
+      50,
+    ],
+  },
+  "plannedTo": {
+    "duration": 400,
+    "length": [
+      -100,
+      -50,
+    ],
+  },
+  "vectorMoveDuration": 1000,
+}
+`;
+
+exports[`camera > position, bounds, follow 1`] = `
+{
+  "follow": true,
+  "followBad": {
+    "throws": "[Error] Camera::follow : parameter should be a Vector.",
+  },
+  "followObject": true,
+  "fromOther": [
+    0,
+    0,
+  ],
+  "fromVector": [
+    5,
+    5,
+  ],
+  "initial": {
+    "bounds": {
+      "height": 100,
+      "width": 200,
+      "x": -100,
+      "y": -50,
+    },
+    "following": false,
+    "x": -100,
+    "y": -50,
+  },
+  "isNoxCam": true,
+  "setMoveType": [
+    "linear",
+    "linear",
+  ],
+  "stopFollow": false,
+}
+`;
+
+exports[`draw loop > camera transform, guide lines, modules 1`] = `
+{
+  "abstract": {
+    "throws": "[NoxCanvasModule] Object of Abstract Class cannot be created",
+  },
+  "calls": [
+    "update 20",
+    "update-only",
+    "render",
+    "hud",
+  ],
+  "log": [
+    [
+      "save",
+    ],
+    [
+      "clearRect",
+      0,
+      0,
+      200,
+      100,
+    ],
+    [
+      "save",
+    ],
+    [
+      "translate",
+      100,
+      50,
+    ],
+    [
+      "rotate",
+      -0.7853981633974483,
+    ],
+    [
+      "scale",
+      2,
+      2,
+    ],
+    [
+      "translate",
+      -10,
+      -20,
+    ],
+    [
+      "fillRect",
+      1,
+      2,
+      3,
+      4,
+    ],
+    [
+      "restore",
+    ],
+    [
+      "fillText",
+      "hud",
+      0,
+      0,
+    ],
+    [
+      "save",
+    ],
+    [
+      "fillStyle=",
+      "#46eaea",
+    ],
+    [
+      "strokeStyle=",
+      "#46eaea",
+    ],
+    [
+      "font=",
+      "12px Consolas",
+    ],
+    [
+      "textAlign=",
+      "left",
+    ],
+    [
+      "lineWidth=",
+      1,
+    ],
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      -0.5,
+      19.5,
+    ],
+    [
+      "lineTo",
+      199.5,
+      19.5,
+    ],
+    [
+      "closePath",
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      149.5,
+      -0.5,
+    ],
+    [
+      "lineTo",
+      149.5,
+      99.5,
+    ],
+    [
+      "closePath",
+    ],
+    [
+      "stroke",
+    ],
+    [
+      "measureText",
+      "screen : 150, 20
+world  : 60, -10",
+    ],
+    [
+      "fillText",
+      "screen : 150, 20",
+      43,
+      45,
+    ],
+    [
+      "fillText",
+      "world  : 60, -10",
+      43,
+      57,
+    ],
+    [
+      "restore",
+    ],
+    [
+      "restore",
+    ],
+  ],
+  "mouseWorld": [
+    60,
+    -10,
+  ],
+  "notAModule": {
+    "throws": "[addModule] given module does not extends NoxCanvasModule.",
+  },
+  "registered": {
+    "hud": 1,
+    "modules": 2,
+    "render": 1,
+    "update": 2,
+  },
+}
+`;
+
+exports[`draw loop > logPerformances prints a table every 720 frames 1`] = `
+{
+  "it": 0,
+  "printed": [
+    [
+      "update",
+      "draw",
+      "total",
+    ],
+  ],
+}
+`;
+
+exports[`draw loop > one frame 1`] = `
+{
+  "counter": 1,
+  "fps": 1,
+  "log": [
+    [
+      "save",
+    ],
+    [
+      "clearRect",
+      0,
+      0,
+      200,
+      100,
+    ],
+    [
+      "save",
+    ],
+    [
+      "translate",
+      100,
+      50,
+    ],
+    [
+      "rotate",
+      -0,
+    ],
+    [
+      "scale",
+      1,
+      1,
+    ],
+    [
+      "translate",
+      0,
+      0,
+    ],
+    [
+      "fillRect",
+      1,
+      2,
+      3,
+      4,
+    ],
+    [
+      "restore",
+    ],
+    [
+      "fillText",
+      "hud",
+      0,
+      0,
+    ],
+    [
+      "restore",
+    ],
+  ],
+  "rafCalls": 1,
+  "then": -3.333251953125,
+  "time_el": 0.996666748046875,
+  "updateDelta": [
+    [
+      20,
+    ],
+  ],
+}
+`;
+
+exports[`draw loop > throttling, draw condition, noLoop, error stop 1`] = `
+{
+  "afterError": [],
+  "condFalse": [],
+  "condKept": false,
+  "interval30": 33.333333333333336,
+  "intervalAfterNegative": 16.666666666666668,
+  "intervalAtZero": Infinity,
+  "noLoopLog": 11,
+  "rafAfterNoLoop": 0,
+  "throttled": [],
+  "timer": [
+    1.5,
+    1500,
+  ],
+}
+`;
+
+exports[`inputs > browser helpers 1`] = `
+{
+  "documentSize": [
+    1024,
+    768,
+  ],
+  "frozen": true,
+  "isDevice": {
+    "android": false,
+    "ios": false,
+    "mobile": false,
+  },
+}
+`;
+
+exports[`inputs > keyboard, mouse direction, swipe 1`] = `
+{
+  "dirs": [
+    "BOTTOM_RIGHT",
+    "TOP_RIGHT",
+    "TOP_LEFT",
+    "BOTTOM_LEFT",
+    "RIGHT",
+    "DOWN",
+    "UP",
+    "LEFT",
+    null,
+  ],
+  "keys": [
+    [
+      "KeyA",
+      true,
+      false,
+    ],
+    [
+      "KeyB",
+      false,
+      true,
+    ],
+    [
+      "KeyC",
+      null,
+      true,
+    ],
+  ],
+  "locked": {
+    "x": 3,
+    "y": -4,
+  },
+  "noSwipe": null,
+  "swipe": "left",
+}
+`;
+
+exports[`surface > createCanvas 1`] = `
+{
+  "documentSize": {
+    "returned": true,
+    "state": {
+      "cameraSize": [
+        1024,
+        768,
+      ],
+      "canvas": {
+        "height": 768,
+        "id": "nox-canvas",
+        "parent": "BODY",
+        "style": {
+          "background": "#000",
+          "height": "768px",
+          "width": "1024px",
+        },
+        "width": 1024,
+      },
+      "height": 768,
+      "inDocument": 1,
+      "width": 1024,
+    },
+  },
+  "hiDpi": {
+    "log": [
+      [
+        "setTransform",
+        2,
+        0,
+        0,
+        2,
+        0,
+        0,
+      ],
+      [
+        "fontKerning=",
+        "normal",
+      ],
+    ],
+    "state": {
+      "cameraSize": [
+        100,
+        50,
+      ],
+      "canvas": {
+        "height": 100,
+        "id": "nox-canvas",
+        "parent": "BODY",
+        "style": {
+          "background": "#ff0000",
+          "height": "50px",
+          "width": "100px",
+        },
+        "width": 200,
+      },
+      "height": 50,
+      "inDocument": 1,
+      "width": 100,
+    },
+  },
+  "inContainer": {
+    "cameraSize": [
+      320,
+      240,
+    ],
+    "canvas": {
+      "height": 240,
+      "id": "nox-canvas",
+      "parent": "DIV",
+      "style": {
+        "background": "#000",
+        "height": "240px",
+        "width": "320px",
+      },
+      "width": 320,
+    },
+    "height": 240,
+    "inDocument": 1,
+    "width": 320,
+  },
+  "nullContainer": {
+    "returned": null,
+    "warn": [
+      "Canvas container is null. Aborting canvas creation.",
+    ],
+  },
+  "onlyWidth": {
+    "value": {
+      "returned": null,
+      "state": {
+        "cameraSize": [
+          320,
+          240,
+        ],
+        "canvas": {
+          "height": 240,
+          "id": "nox-canvas",
+          "parent": "DIV",
+          "style": {
+            "background": "#000",
+            "height": "240px",
+            "width": "320px",
+          },
+          "width": 320,
+        },
+        "height": 240,
+        "inDocument": 1,
+        "width": 320,
+      },
+      "warn": [
+        "Canvas size must be higher than 0",
+      ],
+    },
+  },
+  "outsideSetup": {
+    "returned": null,
+    "warn": [
+      "[Warning] createCanvas : usable only inside the setup() function.",
+    ],
+  },
+  "sized": {
+    "log": [
+      [
+        "setTransform",
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+      ],
+      [
+        "fontKerning=",
+        "normal",
+      ],
+    ],
+    "state": {
+      "cameraSize": [
+        100,
+        50,
+      ],
+      "canvas": {
+        "height": 50,
+        "id": "nox-canvas",
+        "parent": "BODY",
+        "style": {
+          "background": "rgb(1, 2, 3)",
+          "height": "50px",
+          "width": "100px",
+        },
+        "width": 100,
+      },
+      "height": 50,
+      "inDocument": 1,
+      "width": 100,
+    },
+  },
+  "warnings": 4,
+  "zeroSize": {
+    "returned": null,
+    "warn": [
+      "Canvas size must be higher than 0",
+    ],
+  },
+}
+`;
+
+exports[`surface > setCanvasSize, setAutoResize, showGuideLines 1`] = `
+{
+  "autoResize": [
+    2,
+    1,
+    0,
+  ],
+  "autoResizeDefault": 2,
+  "guideLines": [
+    true,
+    false,
+    true,
+    false,
+  ],
+  "resize": [
+    [
+      "setTransform",
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+    ],
+    [
+      "fontKerning=",
+      "normal",
+    ],
+  ],
+  "state": {
+    "cameraSize": [
+      300,
+      150,
+    ],
+    "canvas": {
+      "height": 150,
+      "id": "nox-canvas",
+      "parent": "BODY",
+      "style": {
+        "background": "#000",
+        "height": "150px",
+        "width": "300px",
+      },
+      "width": 300,
+    },
+    "height": 150,
+    "inDocument": 1,
+    "width": 300,
+  },
+}
+`;

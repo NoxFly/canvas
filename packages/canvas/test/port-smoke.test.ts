@@ -1,6 +1,6 @@
 /**
  * Smoke tests of the TypeScript port: the v1.7.0 fixes (B1–B23) must still hold.
- * Ported from the v1 smoke script; characterization tests come in a later step.
+ * Ported from the v1 smoke script; the full v1 behaviour is pinned down in test/characterization/.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as L from '../src/index';
