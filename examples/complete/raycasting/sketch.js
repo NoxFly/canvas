@@ -1,5 +1,5 @@
 // 2D raycasting: rays leave the light (the mouse) in every direction; each one stops at the
-// nearest wall it crosses (segment intersection). Joined, their ends make the lit area.
+// nearest wall it crosses (raySegment). Joined, their ends make the lit area.
 // Click for new walls.
 import '@noxfly/canvas/global';
 
@@ -13,36 +13,27 @@ const generate = () => {
 	const h = height / 2;
 
 	// the borders, then random walls and boxes
-	walls = [
-		[-w, -h, w, -h],
-		[w, -h, w, h],
-		[w, h, -w, h],
-		[-w, h, -w, -h],
-	];
+	const wall = (ax, ay, bx, by) => walls.push([new Vec2(ax, ay), new Vec2(bx, by)]);
+	walls = [];
+	wall(-w, -h, w, -h);
+	wall(w, -h, w, h);
+	wall(w, h, -w, h);
+	wall(-w, h, -w, -h);
 
-	for (let i = 0; i < 8; i++) {
-		walls.push([random(-w, w), random(-h, h), random(-w, w), random(-h, h)]);
-	}
+	for (let i = 0; i < 8; i++) wall(random(-w, w), random(-h, h), random(-w, w), random(-h, h));
 
 	for (let i = 0; i < 5; i++) {
 		const x = random(-w + 50, w - 100);
 		const y = random(-h + 50, h - 100);
 		const s = random(30, 80);
-		walls.push([x, y, x + s, y], [x + s, y, x + s, y + s], [x + s, y + s, x, y + s], [x, y + s, x, y]);
+		wall(x, y, x + s, y);
+		wall(x + s, y, x + s, y + s);
+		wall(x + s, y + s, x, y + s);
+		wall(x, y + s, x, y);
 	}
 };
 
-// distance along the ray (origin o, direction d) to segment [a, b], or Infinity
-const hit = (ox, oy, dx, dy, [ax, ay, bx, by]) => {
-	const ex = bx - ax;
-	const ey = by - ay;
-	const den = dx * ey - dy * ex;
-	if (den === 0) return Infinity; // parallel
-
-	const t = ((ax - ox) * ey - (ay - oy) * ex) / den; // along the ray
-	const u = ((ax - ox) * dy - (ay - oy) * dx) / den; // along the segment
-	return t > 0 && u >= 0 && u <= 1 ? t : Infinity;
-};
+const direction = new Vec2();
 
 window.setup = () => {
 	createCanvas(null, null, '#08090c');
@@ -60,14 +51,15 @@ window.draw = () => {
 	const points = [];
 	for (let i = 0; i < RAYS; i++) {
 		const a = (i / RAYS) * TAU;
-		const dx = cos(a);
-		const dy = sin(a);
-		let nearest = Infinity;
+		direction.set(cos(a), sin(a)); // a unit vector: distances in pixels
+		let nearest = 2000;
 
-		for (const wall of walls) nearest = min(nearest, hit(light.x, light.y, dx, dy, wall));
+		for (const [wa, wb] of walls) {
+			const t = raySegment(light, direction, wa, wb);
+			if (t !== null && t > 0 && t < nearest) nearest = t; // 0: the light is on that wall
+		}
 
-		if (nearest === Infinity) nearest = 2000;
-		points.push(light.x + dx * nearest, light.y + dy * nearest);
+		points.push(light.x + direction.x * nearest, light.y + direction.y * nearest);
 	}
 
 	// the lit area, with a radial gradient around the light
@@ -83,7 +75,7 @@ window.draw = () => {
 	stroke('#90a4ae');
 	strokeWeight(3);
 	linecap('round');
-	for (const [ax, ay, bx, by] of walls) line(ax, ay, bx, by);
+	for (const [a, b] of walls) line(a.x, a.y, b.x, b.y);
 
 	noStroke();
 	fill('#fff');

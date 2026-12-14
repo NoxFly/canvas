@@ -1,6 +1,5 @@
 import { ctx } from '../../bindings';
-import { toRadians } from '../../core/math/angle.helper';
-import { cos, sin } from '../../core/math/trigonometry.helper';
+import { arcToCenter, type PathCommand, parseSvgPath } from '../../core/geometry/svg-path';
 import { NOX_PV } from '../../state';
 
 /**
@@ -33,220 +32,74 @@ export const lineTo = (x: number, y: number) => ctx.lineTo(x, y);
  * arcTo(200, 130, 50, 20, 40)
  */
 export const arcTo = (x1: number, y1: number, x2: number, y2: number, r: number) => ctx.arcTo(x1, y1, x2, y2, r);
+/** Builds a native `Path2D` from normalized path commands. */
+export const commandsToPath2D = (commands: readonly PathCommand[]): Path2D => {
+	const p = new Path2D();
+	let x = 0;
+	let y = 0;
+	let startX = 0;
+	let startY = 0;
+
+	for (const c of commands) {
+		switch (c.type) {
+			case 'M':
+				p.moveTo(c.x, c.y);
+				startX = c.x;
+				startY = c.y;
+				break;
+			case 'L':
+				p.lineTo(c.x, c.y);
+				break;
+			case 'C':
+				p.bezierCurveTo(c.x1, c.y1, c.x2, c.y2, c.x, c.y);
+				break;
+			case 'Q':
+				p.quadraticCurveTo(c.x1, c.y1, c.x, c.y);
+				break;
+			case 'A': {
+				const a = arcToCenter(x, y, c);
+				p.ellipse(a.cx, a.cy, a.rx, a.ry, a.phi, a.startAngle, a.startAngle + a.deltaAngle, a.deltaAngle < 0);
+				break;
+			}
+			case 'Z':
+				p.closePath();
+				x = startX;
+				y = startY;
+				continue;
+		}
+		x = c.x;
+		y = c.y;
+	}
+	return p;
+};
+
+const PATH_CACHE_LIMIT = 256;
+const pathCache = new Map<string, Path2D>();
+
+/** The `Path2D` of an SVG `d` string, parsed once then cached (the least recently used go first). */
+export const svgPath2D = (d: string): Path2D => {
+	let p = pathCache.get(d);
+	if (p) {
+		pathCache.delete(d); // refresh its rank
+	} else {
+		p = commandsToPath2D(parseSvgPath(d));
+		if (pathCache.size >= PATH_CACHE_LIMIT) pathCache.delete(pathCache.keys().next().value as string);
+	}
+	pathCache.set(d, p);
+	return p;
+};
 
 /**
- * Create a custom path with assembly of shapes.
- * It's the same use as the <path> tag for SVG.
- * It adds the path to the current one.
- * Instructions : M, L, H, V, A, Z
- * @param {string} p path string that will be converted to d path code
+ * Fills then strokes a path, following the current fill and stroke state.
+ * Takes an SVG `d` string (the full syntax, see `parseSvgPath`) or a `Path2D`.
+ * @throws SyntaxError when the string is not a valid path.
  * @example
- * p('M0 0 L 10 10 A 20 20 H 50 V 50 l 20 20 Z')
+ * path('M0 0 L100 0 A50 50 0 0 1 100 100 Z')
  */
-// TODO(v2-types): dynamically typed parser, typed loosely during the port
-export const path = (pathString: string): void => {
-	let p: any = pathString;
-	// instruction: letter (MLHVAZ)
-	// argument: numbers
-
-	// remove spaces at the start and the end of the string
-	p = p.trim();
-
-	// a path must start with a moveTo instruction
-	if (!p.startsWith('M')) {
-		return;
-	}
-
-	// split each instructions / arguments
-	p = p.split(' ');
-
-	// default starting mode is moveTo to positionate the cursor
-	// remove a loop in the for loop
-	let mode = 'M';
-
-	// availible modes with number of arguments that is needed
-	const modes: Record<string, { n: number; f: (...args: any[]) => void }> = {
-		M: {
-			n: 2,
-			f: (x: number, y: number) => moveTo(x, y),
-		},
-
-		L: {
-			n: 2,
-			f: (x: number, y: number) => lineTo(x, y),
-		},
-
-		H: {
-			n: 1,
-			f: (x: number, y: number) => lineTo(x, y),
-		},
-
-		V: {
-			n: 1,
-			f: (y: number, x: number) => lineTo(x, y),
-		},
-
-		A: {
-			n: 6,
-			f: (x: number, y: number, r: number, start: any, end: any, antiClockwise: number) =>
-				ctx.arc(x, y, r, toRadians(start), toRadians(end), antiClockwise === 1),
-		},
-
-		Z: {
-			n: 0,
-			f: () => lineTo(parseFloat(p[1]), parseFloat(p[2])),
-		},
-	};
-
-	// regex to verify if each point is okay
-	const reg = new RegExp(`^[${Object.keys(modes).join('')}]|(\\-?\\d+(\\.\\d+)?)$`, 'i');
-
-	// if a point isn't well written, then stop
-	if (p.filter((point: string) => reg.test(point)).length === 0) {
-		return;
-	}
-
-	// doesn't need to try to draw something: need at least an instruction M first and 2 parameters x,y
-	if (p.length < 3) {
-		return;
-	}
-
-	// code translated path
-	const d: any[] = [];
-	// number of points - 1: last index of the array of points
-	const lastIdx = p.length - 1;
-
-	// read arguments - normally starts with x,y of the M instruction
-	for (let i = 0; i < p.length; i++) {
-		const point = p[i];
-
-		// is a letter - new instruction
-		if (/[a-z]/i.test(point)) {
-			// lowercase - relative
-			// uppercase - absolute
-			// push pile of instructions (only 2 saved)
-			mode = point;
-
-			// if the instruction is Z
-			if (mode === 'Z') {
-				// and if it's the last mode
-				if (i === lastIdx) {
-					// then close the path
-					d.push('Z');
-				} else {
-					// cannot use the Z somewhere else than the last point
-					return;
-				}
-			}
-
-			// lowercase Z isn't recognized
-			if (['z'].includes(mode)) {
-				return;
-			}
-
-			const nArg = modes[mode.toUpperCase()]!.n;
-
-			// depending on the current instruction, there need to have to right number of argument following this instruction
-			if (lastIdx - nArg < i) {
-				return;
-			}
-
-			//
-			const lastPos: Record<string, number> & { x: number; y: number } = { x: 0, y: 0 };
-
-			// get the last cursor position
-			if (d.length > 0) {
-				const prev = d[d.length - 1];
-
-				const hv = ['H', 'V'].indexOf(prev[0]);
-
-				if (hv !== -1) {
-					lastPos.x = prev[1 + hv]; // x of the last point
-					lastPos.y = prev[2 - hv]; // y of the last point
-				} else {
-					const k = 1;
-
-					lastPos.x = prev[k]; // x of the last point
-					lastPos.y = prev[k + 1]; // y of the last point
-				}
-			}
-
-			// array that is refresh every instruction + argument given
-			const arr: any[] = [mode.toUpperCase()];
-
-			// if it's H or V instruction, keep the last X or Y
-			const hv = ['H', 'V'].indexOf(arr[0]);
-
-			// add each argument that are following the instruction
-			for (let j = 0; j < nArg; j++) {
-				i++;
-
-				const n = parseFloat(p[i]);
-
-				// it must be a number
-				if (isNaN(n)) {
-					return;
-				}
-
-				// push the treated argument
-				arr.push(n);
-			}
-
-			// only for H or V
-			if (hv !== -1) {
-				arr.push(lastPos[Object.keys(lastPos)[1 - hv]!]);
-			}
-
-			if (arr[0] === 'A') {
-				arr[1] -= arr[3];
-			}
-
-			// lowercase: relative to last point - only for MLHVA
-			if (/[mlhva]/.test(mode)) {
-				if (mode === 'v') {
-					arr[1] += lastPos.y;
-				} else if (mode === 'h') {
-					arr[1] += lastPos.x;
-				} else {
-					arr[1] += lastPos.x;
-					arr[2] += lastPos.y;
-				}
-			}
-
-			// add the instruction and its arguments to the translated path
-			d.push(arr);
-
-			// draw the arc isn't enough, we have to move the cursor to the end of the arc too
-			if (arr[0] === 'A') {
-				// arr = ['A', x, y, r, start, end, acw]
-				const angle = toRadians(arr[5]);
-
-				const x = arr[1] + cos(angle) * arr[3];
-				const y = arr[2] + sin(angle) * arr[3];
-
-				d.push(['M', x, y]);
-			}
-		}
-	}
-
-	// start draw depending on what's written
-	beginPath();
-
-	d.forEach((step) => {
-		// surely Z()
-		if (typeof step === 'string') {
-			modes[step]!.f();
-		}
-
-		// else it's MLHVA with position arguments
-		else {
-			modes[step[0]]!.f(...step.slice(1));
-		}
-	});
-
-	if (NOX_PV.bFill) ctx.fill();
-
-	if (NOX_PV.bStroke) ctx.stroke();
+export const path = (d: string | Path2D): void => {
+	const p = typeof d === 'string' ? svgPath2D(d) : d;
+	if (NOX_PV.bFill) ctx.fill(p);
+	if (NOX_PV.bStroke) ctx.stroke(p);
 };
 
 /**

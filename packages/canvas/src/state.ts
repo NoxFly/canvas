@@ -31,7 +31,7 @@ import {
 	easeOutQuint,
 	easeOutSine,
 } from './core/math/easing.helper';
-import type { Time } from './core/time/time';
+import type { Clock } from './core/time/clock';
 import type { Camera } from './runtime/camera';
 import type { NoxCanvasModule } from './runtime/plugin';
 
@@ -52,7 +52,7 @@ export interface NoxPrivateState {
 	drawCond: () => boolean;
 	camera: {
 		enabled: boolean;
-		move: { from: Vector; length: Vector; duration: number; start: Time } | null;
+		move: { from: Vector; length: Vector; duration: number; start: Clock } | null;
 	};
 	cam: Camera | null;
 	bFill: boolean;
@@ -74,8 +74,8 @@ export interface NoxPrivateState {
 	fontFamily: string;
 	offsetLineBlur: number;
 	loop: boolean;
-	/** a number until the page has loaded, then a Time */
-	timer: Time;
+	/** a number until the page has loaded, then a Clock */
+	timer: Clock;
 	now: number;
 	then: number;
 	firstThen: number;
@@ -159,7 +159,7 @@ export const NOX_PV: NoxPrivateState = {
 
 	loop: true,
 
-	timer: 0 as unknown as Time,
+	timer: 0 as unknown as Clock,
 	now: 0,
 	then: Date.now(),
 	firstThen: Date.now(),

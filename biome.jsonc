@@ -54,11 +54,15 @@
 			// module by module when the v2 core rewrites them: v2 modules are excluded below.
 			"includes": [
 				"packages/canvas/src/**",
-				"!packages/canvas/src/core/geometry/{vec,vec-like,vec2,vec3,vec4,swizzle,mat3,matrix}.ts",
+				"!packages/canvas/src/core/geometry/{vec,vec-like,vec2,vec3,vec4,swizzle,mat3,matrix,rect,delaunay,svg-path}.ts",
+				"!packages/canvas/src/core/geometry/{intersect,polygon,poisson}.helper.ts",
 				"!packages/canvas/src/core/math/{angle,easing,random,scalar,stats,trigonometry}.helper.ts",
 				"!packages/canvas/src/core/utils/uuid.helper.ts",
 				"!packages/canvas/src/core/color/**",
 				"!packages/canvas/src/core/noise/**",
+				"!packages/canvas/src/core/spatial/**",
+				"!packages/canvas/src/core/time/**",
+				"!packages/canvas/src/render/path.ts",
 				"!packages/canvas/src/render/canvas2d/paint.ts"
 			],
 			"linter": {

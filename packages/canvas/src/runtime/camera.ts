@@ -1,6 +1,6 @@
 import { height, width } from '../bindings';
 import { Vector } from '../core/geometry/vector';
-import { Time } from '../core/time/time';
+import { Clock } from '../core/time/clock';
 import { generateUUID } from '../core/utils/uuid.helper';
 import { NOX_PV } from '../state';
 
@@ -189,7 +189,7 @@ export class Camera {
 			from: this.position.copy(),
 			length,
 			duration,
-			start: new Time(),
+			start: new Clock(),
 		};
 
 		return this;

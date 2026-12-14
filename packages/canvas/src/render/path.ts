@@ -1,183 +1,164 @@
-import { Vector } from '../core/geometry/vector';
-import { path } from './canvas2d/path';
+import type { Rect } from '../core/geometry/rect';
+import {
+	flattenPath,
+	type PathCommand,
+	type Polyline,
+	parseSvgPath,
+	pathBounds,
+	pathLength,
+	pointAtLength,
+	serializePath,
+} from '../core/geometry/svg-path';
+import type { Vec2 } from '../core/geometry/vec';
+import { commandsToPath2D, path } from './canvas2d/path';
 
+/**
+ * Path builder: absolute methods (`lineTo`) and relative ones (`lineBy`, from the current point).
+ * Methods chain; `toString()` gives the SVG `d` string, `toPath2D()` a native `Path2D`.
+ * @example
+ * new Path().moveTo(0, 0).lineBy(100, 0).arcBy(50, 50, 0, false, true, 0, 100).close().draw()
+ */
 export class Path {
-	isClosed: boolean;
-	d: string | null;
-	/**
-	 * Creates Path instance
-	 * @param {number} x where must start the path X
-	 * @param {number} y where must start the path Y
-	 */
-	constructor(x: number | null = null, y: number | null = null) {
-		this.d = null;
-		this.isClosed = false;
+	#commands: PathCommand[] = [];
+	#x = 0;
+	#y = 0;
+	#startX = 0;
+	#startY = 0;
+	#path2D: Path2D | null = null;
 
-		if (x !== null && y !== null) {
-			this.MoveTo(x, y);
-		}
+	/** Starts from an SVG `d` string, if given. */
+	constructor(d?: string) {
+		if (d) for (const c of parseSvgPath(d)) this.#push(c);
+	}
+
+	/** Normalized commands, absolute (read-only view). */
+	get commands(): readonly PathCommand[] {
+		return this.#commands;
+	}
+
+	/** The current point: where the next command starts. */
+	get x(): number {
+		return this.#x;
+	}
+
+	get y(): number {
+		return this.#y;
+	}
+
+	moveTo(x: number, y: number): this {
+		return this.#push({ type: 'M', x, y });
+	}
+
+	moveBy(dx: number, dy: number): this {
+		return this.moveTo(this.#x + dx, this.#y + dy);
+	}
+
+	lineTo(x: number, y: number): this {
+		return this.#push({ type: 'L', x, y });
+	}
+
+	lineBy(dx: number, dy: number): this {
+		return this.lineTo(this.#x + dx, this.#y + dy);
+	}
+
+	/** Quadratic Bézier curve with the control point (x1, y1). */
+	quadTo(x1: number, y1: number, x: number, y: number): this {
+		return this.#push({ type: 'Q', x1, y1, x, y });
+	}
+
+	quadBy(dx1: number, dy1: number, dx: number, dy: number): this {
+		return this.quadTo(this.#x + dx1, this.#y + dy1, this.#x + dx, this.#y + dy);
+	}
+
+	/** Cubic Bézier curve with the control points (x1, y1) and (x2, y2). */
+	cubicTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number): this {
+		return this.#push({ type: 'C', x1, y1, x2, y2, x, y });
+	}
+
+	cubicBy(dx1: number, dy1: number, dx2: number, dy2: number, dx: number, dy: number): this {
+		const { x, y } = this;
+		return this.cubicTo(x + dx1, y + dy1, x + dx2, y + dy2, x + dx, y + dy);
 	}
 
 	/**
-	 * Removes everyting from the path
+	 * SVG elliptical arc to (x, y): radii `rx`, `ry`, the ellipse turned by `rotation` degrees;
+	 * `largeArc` picks the longer of the two possible arcs, `sweep` the one going towards growing angles.
 	 */
-	clear() {
-		this.d = null;
+	arcTo(rx: number, ry: number, rotation: number, largeArc: boolean, sweep: boolean, x: number, y: number): this {
+		if (x === this.#x && y === this.#y) return this;
+		if (rx === 0 || ry === 0) return this.lineTo(x, y);
+		return this.#push({ type: 'A', rx: Math.abs(rx), ry: Math.abs(ry), rotation, largeArc, sweep, x, y });
 	}
 
-	/**
-	 * Draws the path
-	 */
-	draw() {
-		if (this.d !== null) {
-			path(this.d + (this.isClosed ? ' Z' : ''));
+	arcBy(rx: number, ry: number, rotation: number, largeArc: boolean, sweep: boolean, dx: number, dy: number): this {
+		return this.arcTo(rx, ry, rotation, largeArc, sweep, this.#x + dx, this.#y + dy);
+	}
+
+	/** Closes the subpath: back to its first point. */
+	close(): this {
+		return this.#push({ type: 'Z' });
+	}
+
+	clear(): this {
+		this.#commands = [];
+		this.#x = this.#y = this.#startX = this.#startY = 0;
+		this.#path2D = null;
+		return this;
+	}
+
+	clone(): Path {
+		const p = new Path();
+		for (const c of this.#commands) p.#push({ ...c });
+		return p;
+	}
+
+	/** The SVG `d` string. */
+	toString(): string {
+		return serializePath(this.#commands);
+	}
+
+	/** A native `Path2D`, built once until the path changes. */
+	toPath2D(): Path2D {
+		this.#path2D ??= commandsToPath2D(this.#commands);
+		return this.#path2D;
+	}
+
+	/** Fills then strokes the path, following the current fill and stroke state. */
+	draw(): this {
+		path(this.toPath2D());
+		return this;
+	}
+
+	flatten(tolerance?: number): Polyline[] {
+		return flattenPath(this.#commands, tolerance);
+	}
+
+	bounds(tolerance?: number): Rect {
+		return pathBounds(this.#commands, tolerance);
+	}
+
+	length(tolerance?: number): number {
+		return pathLength(this.#commands, tolerance);
+	}
+
+	pointAtLength(distance: number, tolerance?: number): Vec2 | null {
+		return pointAtLength(this.#commands, distance, tolerance);
+	}
+
+	#push(c: PathCommand): this {
+		this.#commands.push(c);
+		this.#path2D = null;
+		if (c.type === 'Z') {
+			this.#x = this.#startX;
+			this.#y = this.#startY;
 		} else {
-			throw new Error("Cannot draw it because you didn't make a path");
+			this.#x = c.x;
+			this.#y = c.y;
+			if (c.type === 'M') {
+				this.#startX = c.x;
+				this.#startY = c.y;
+			}
 		}
-	}
-
-	/**
-	 * MoveTo instruction - absolute
-	 * @param {number} x X-axis coordinate
-	 * @param {number} y Y-axis coordinate
-	 */
-	MoveTo(x: number, y: number) {
-		if (this.d === null) {
-			this.d = `M ${x} ${y}`;
-		} else {
-			this.d += ` M ${x} ${y}`;
-		}
-	}
-
-	/**
-	 * moveTo instruction - relative
-	 * @param {number} x X-axis coordinate
-	 * @param {number} y Y-axis coordinate
-	 */
-	moveTo(x: number, y: number) {
-		if (this.d === null) throw new Error("You have to initialize the fist path's position");
-		this.d += ` m ${x} ${y}`;
-	}
-
-	/**
-	 * LineTo instruction - absolute
-	 * @param {number} x X-axis coordinate
-	 * @param {number} y y-axis coordinate
-	 */
-	LineTo(x: number, y: number) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` L ${x} ${y}`;
-	}
-
-	/**
-	 * lineTo instruction - relative
-	 * @param {number} x X-axis coordinate
-	 * @param {number} y y-axis coordinate
-	 */
-	lineTo(x: number, y: number) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` l ${x} ${y}`;
-	}
-
-	/**
-	 * Horizontal instruction - absolute
-	 * @param {number} x X-axis coordinate
-	 */
-	Horizontal(x: number) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` H ${x}`;
-	}
-
-	/**
-	 * horizontal instruction - relative
-	 * @param {number} x X-axis coordinate
-	 */
-	horizontal(x: number) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` h ${x}`;
-	}
-
-	/**
-	 * Vertical instruction - absolute
-	 * @param {number} y Y-axis coordinate
-	 */
-	Vertical(y: number) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` V ${y}`;
-	}
-
-	/**
-	 * Vertical instruction - relative
-	 * @param {number} y Y-axis coordinate
-	 */
-	vertical(y: number) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` v ${y}`;
-	}
-
-	/**
-	 * Arc instruction - absolute
-	 * @param {number} x X-axis coordinate
-	 * @param {number} y Y-axis coordinate
-	 * @param {number} r radius. Must be positive
-	 * @param {number} start start angle
-	 * @param {number} end end angle
-	 * @param {boolean} antiClockwise either it has to draw it anti-clockwisly or not
-	 */
-	Arc(x: number, y: number, r: number, start: number, end: number, antiClockwise: boolean = false) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` A ${x} ${y} ${r} ${start} ${end} ${antiClockwise === true ? 1 : 0}`;
-	}
-
-	/**
-	 * Arc instruction - relative
-	 * @param {number} x X-axis coordinate
-	 * @param {number} y Y-axis coordinate
-	 * @param {number} r radius. Must be positive
-	 * @param {number} start start angle
-	 * @param {number} end end angle
-	 * @param {boolean} antiClockwise either it has to draw it anti-clockwisly or not
-	 */
-	arc(x: number, y: number, r: number, start: number, end: number, antiClockwise: boolean = false) {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.d += ` a ${x} ${y} ${r} ${start} ${end} ${antiClockwise === true ? 1 : 0}`;
-	}
-
-	/**
-	 * Close path
-	 */
-	close() {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.isClosed = true;
-	}
-
-	/**
-	 * Removes the instruction that close the path if it was.
-	 */
-	open() {
-		if (this.d === null) throw new Error("You have to initialize the first path's position");
-		this.isClosed = false;
-	}
-
-	/**
-	 * Moves the entire path.
-	 * @param {number} x X-axis coordinate
-	 * @param {number} y Y-axis coordinate
-	 */
-	move(x: number | Vector, y: number | null = null) {
-		// 1 argument and it's a vector
-		if (y === null && x instanceof Vector) {
-			[x, y] = [x.x, x.y];
-		}
-
-		if (this.d === null) return;
-
-		this.d = this.d.replace(/([MLHVA])\s([\d.]+)(\s([\d.]+))?/g, (c: any, p1: string, p2: string, p3: string) => {
-			if (p1 === 'H') return `${p1} ${parseFloat(p2) + (x as number)}`;
-
-			if (p1 === 'V') return `${p1} ${parseFloat(p2) + y!}`;
-
-			return `${p1} ${parseFloat(p2) + (x as number)} ${parseFloat(p3) + y!}`;
-		});
+		return this;
 	}
 }

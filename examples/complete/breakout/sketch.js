@@ -1,5 +1,5 @@
 // Breakout. The ball bounces on the walls, the paddle and the bricks; where it hits
-// the paddle sets its new angle. Collisions are circle against rectangle (closest point).
+// the paddle sets its new angle. Collisions are circle against rectangle: circleRect() gives the normal and the overlap.
 // Mouse or arrow keys move the paddle, click or space launches the ball.
 import '@noxfly/canvas/global';
 
@@ -14,8 +14,6 @@ const SPEED = 380; // px per second
 
 const paddle = { x: 0 };
 const ball = { pos: new Vec2(), vel: new Vec2(), stuck: true };
-const closest = new Vec2();
-const normal = new Vec2();
 let bricks = [];
 let lives = 3;
 let score = 0;
@@ -35,8 +33,8 @@ const restart = () => {
 			bricks.push({
 				x: -W / 2 + c * bw + 2,
 				y: -H / 2 + 50 + r * (BRICK_H + 4),
-				w: bw - 4,
-				h: BRICK_H,
+				width: bw - 4,
+				height: BRICK_H,
 				color: Color.hsl(r * 35, 0.7, 0.55),
 				alive: true,
 			});
@@ -68,14 +66,10 @@ window.keyDown = (e) => {
 
 // circle against rectangle: pushes the ball out and returns the hit normal, or null
 const collide = (r) => {
-	closest.set(clamp(ball.pos.x, r.x, r.x + r.w), clamp(ball.pos.y, r.y, r.y + r.h));
-	Vec2.sub(normal, ball.pos, closest);
-	const d = normal.magnitude;
-	if (d >= BALL_R) return null;
-	if (d === 0) normal.set(0, -1);
-	else normal.scale(1 / d);
-	ball.pos.add(normal.x * (BALL_R - d), normal.y * (BALL_R - d));
-	return normal;
+	const contact = circleRect(ball.pos, BALL_R, r);
+	if (!contact || contact.depth === 0) return null;
+	ball.pos.add(contact.normal.x * contact.depth, contact.normal.y * contact.depth);
+	return contact.normal;
 };
 
 const bounce = (n) => {
@@ -118,7 +112,7 @@ window.update = (delta) => {
 	}
 
 	// paddle: the hit position sets the angle, from -60° to +60° around the vertical
-	const p = { x: paddle.x - PADDLE.w / 2, y: PADDLE.y, w: PADDLE.w, h: PADDLE.h };
+	const p = new Rect(paddle.x - PADDLE.w / 2, PADDLE.y, PADDLE.w, PADDLE.h);
 	if (collide(p) && ball.vel.y > 0) {
 		const offset = clamp((ball.pos.x - paddle.x) / (PADDLE.w / 2), -1, 1);
 		ball.vel.copy(Vec2.fromAngle(-HALF_PI + offset * toRadians(60), SPEED + score * 2));
@@ -147,7 +141,7 @@ window.draw = () => {
 	for (const b of bricks) {
 		if (!b.alive) continue;
 		fill(b.color);
-		roundRect(b.x, b.y, b.w, b.h, 3);
+		roundRect(b.x, b.y, b.width, b.height, 3);
 	}
 
 	fill('#eceff1');

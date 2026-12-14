@@ -21,7 +21,7 @@ beforeAll(() => {
 
 beforeEach(() => {
 	raf.mockClear();
-	vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+	vi.useFakeTimers({ now: NOW, toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
 });
 
 afterEach(() => {
@@ -299,7 +299,7 @@ describe('draw loop', () => {
 		const intervalAtZero = L.NOX_PV.interval;
 		L.frameRate(30);
 
-		L.NOX_PV.timer = new L.Time();
+		L.NOX_PV.timer = new L.Clock();
 		vi.advanceTimersByTime(1500);
 		const timer = [L.getSecondsPassed(), L.getMSPassed()];
 
