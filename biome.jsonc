@@ -51,8 +51,11 @@
 		},
 		{
 			// TODO(v2-core): v1 code ported as is, then split into modules. These rules are re-enabled
-			// module by module when the v2 core rewrites them.
-			"includes": ["packages/canvas/src/**"],
+			// module by module when the v2 core rewrites them: v2 modules are excluded below.
+			"includes": [
+				"packages/canvas/src/**",
+				"!packages/canvas/src/core/geometry/{vec,vec-like,vec2,vec3,vec4,swizzle}.ts"
+			],
 			"linter": {
 				"rules": {
 					"complexity": {
