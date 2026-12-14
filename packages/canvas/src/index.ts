@@ -1,9 +1,7 @@
 /**
- * ES module entry: every public binding of the library.
- * Importing it has side effects (the page load listener that runs `setup()`).
- * Internal helpers (binding setters, NOX_PV parts) are not exported.
+ * ES module entry: every public binding of the library, without side effects.
+ * The global mode (`@noxfly/canvas/global`) is a separate entry.
  */
-export { canvas, ctx, dragPoint, fps, height, MIN_DOC_SIZE, mouseX, mouseY, pixels, width } from './bindings';
 export type { HslaObject, RgbaObject } from './core/color/color';
 export { Color } from './core/color/color';
 export { hslToRgb, rgbToHsl } from './core/color/convert.helper';
@@ -47,8 +45,6 @@ export type {
 	VecLike,
 } from './core/geometry/vec';
 export { VEC_EPSILON, Vec2, Vec3, Vec4 } from './core/geometry/vec';
-export { Vector } from './core/geometry/vector';
-export { angleBetweenVectors, angleToVector, dist, mag, vectorToAngle } from './core/geometry/vector.helper';
 export { angleDifference, HALF_PI, normalizeAngle, PI, TAU, toDegrees, toRadians } from './core/math/angle.helper';
 export type { EaseFunction, EasingName } from './core/math/easing.helper';
 export {
@@ -124,91 +120,16 @@ export { Quadtree } from './core/spatial/quadtree';
 export { SpatialHash } from './core/spatial/spatial-hash';
 export { Clock } from './core/time/clock';
 export { generateUUID } from './core/utils/uuid.helper';
-export { documentHeight, documentWidth, isDevice } from './platform/browser';
 export type { DebugPlugin, DebugPluginOptions } from './plugins/debug';
 export { debugPlugin } from './plugins/debug';
-export {
-	createImageData,
-	drawImage,
-	getImageData,
-	loadPixels,
-	putImageData,
-	updatePixels,
-} from './render/canvas2d/image';
-export type { Paint } from './render/canvas2d/paint';
-export {
-	arcTo,
-	beginPath,
-	bezierCurveTo,
-	clip,
-	closePath,
-	commandsToPath2D,
-	drawFocusIfNeeded,
-	isPointInPath,
-	isPointInStroke,
-	lineTo,
-	moveTo,
-	path,
-	quadraticCurveTo,
-	svgPath2D,
-} from './render/canvas2d/path';
-export {
-	arc,
-	circle,
-	clearRect,
-	fillRect,
-	line,
-	polyline,
-	rect,
-	roundRect,
-	strokeRect,
-} from './render/canvas2d/shapes';
-export {
-	background,
-	createLinearGradient,
-	createPattern,
-	disableSmoothing,
-	enableSmoothing,
-	fill,
-	getLineDash,
-	globalAlpha,
-	globalCompositeOperation,
-	linecap,
-	lineDashOffset,
-	lineJoin,
-	makeLinearGradient,
-	noFill,
-	noStroke,
-	removeShadow,
-	setLineDash,
-	setShadow,
-	setSmoothingQuality,
-	stroke,
-	strokeWeight,
-} from './render/canvas2d/style';
-export { alignText, fontFamily, fontSize, measureText, setFont, text } from './render/canvas2d/text';
-export { getTransform, resetTransform, rotate, scale, setTransform, translate } from './render/canvas2d/transform';
 export type { ArcMode, ColorStop, PaintArgs, Points } from './render/graphics';
 export { Graphics } from './render/graphics';
 export { loadImage } from './render/load-image';
+export type { Paint } from './render/paint';
 export { Path } from './render/path';
-export { pop, push } from './render/render-state';
-export { Camera, camera, mouseWorldPos } from './runtime/camera';
-export { isKeyDown, isKeyUp } from './runtime/input/keyboard';
-export { getSwipe, mouseDir, mouseDirection } from './runtime/input/pointer';
-export {
-	drawLoop,
-	frameRate,
-	getMSPassed,
-	getSecondsPassed,
-	logPerformances,
-	noLoop,
-	setDrawCondition,
-} from './runtime/loop';
-export { addModule, NoxCanvasModule } from './runtime/plugin';
-export { createCanvas, setAutoResize, setCanvasSize, showGuideLines } from './runtime/surface';
+export { commandsToPath2D, svgPath2D } from './render/path2d';
 export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from './sketch/camera';
-export { Camera as SketchCamera } from './sketch/camera';
+export { Camera } from './sketch/camera';
 export type { ErrorOutcome, ErrorPolicy } from './sketch/error-policy';
 export type { FrameLoopOptions, FrameTick } from './sketch/frame-loop';
 export { FrameLoop } from './sketch/frame-loop';
@@ -230,7 +151,3 @@ export type { SurfaceOptions, SurfaceResizeListener, SurfaceSize } from './sketc
 export { Surface } from './sketch/surface';
 export type { TickerClient, TickerOptions } from './sketch/ticker';
 export { createTicker, Ticker } from './sketch/ticker';
-export type { NoxPrivateState } from './state';
-export { NOX_PV } from './state';
-
-import './runtime/bootstrap';

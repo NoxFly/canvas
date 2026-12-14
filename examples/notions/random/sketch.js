@@ -19,12 +19,12 @@ const generate = () => {
 };
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	createCanvas(null, null, { background: '#111' });
+	textFont('monospace').textSize(14).textAlign('center');
 	generate();
 };
 
-window.onClick = () => {
+window.click = () => {
 	seed = randomInt(1, 9999);
 	generate();
 };
@@ -33,34 +33,30 @@ window.onClick = () => {
 const stars = (rng, x0) => {
 	for (let i = 0; i < 60; i++) {
 		fill(Color.hsl(rng.float(180, 260), 0.8, rng.float(0.5, 0.9)));
-		circle(x0 + rng.float(-100, 100), rng.float(-210, -50), rng.float(1, 4));
+		circle(x0 + rng.float(-100, 100), rng.float(50, 210), rng.float(1, 4));
 	}
 };
 
 window.draw = () => {
 	noStroke();
-	setFont(14, 'monospace');
-	alignText('center');
 
 	stars(new Random(seed), -260);
 	stars(new Random(seed), 260);
 	stars(new Random(seed + 1), 0); // another seed in the middle: other stars
 	fill('#888');
-	text(`new Random(${seed})`, -260, -20);
-	text(`new Random(${seed})`, 260, -20);
-	text(`new Random(${seed + 1})`, 0, -20);
+	text(`new Random(${seed})`, -260, 20);
+	text(`new Random(${seed})`, 260, 20);
+	text(`new Random(${seed + 1})`, 0, 20);
 
-	// gaussian(mean, std): the bell curve
+	// gaussian(mean, std): the bell curve, bars standing on y = -200
 	const w = 400 / BINS;
 	const peak = Math.max(...histogram);
 
 	histogram.forEach((count, i) => {
-		const h = (count / peak) * 160;
-		fill(Color.hsl(200 + i * 2, 0.7, 0.55));
-		rect(-200 + i * w, 200 - h, w - 1, h);
+		fill(Color.hsl(200 + i * 2, 0.7, 0.55)).rect(-200 + i * w, -200, w - 1, (count / peak) * 160);
 	});
 
 	fill('#888');
-	text(`${SAMPLES} × rng.gaussian(mean, std)`, 0, 225);
-	text('click: new seed', 0, 255);
+	text(`${SAMPLES} × rng.gaussian(mean, std)`, 0, -225);
+	text('click: new seed', 0, -255);
 };

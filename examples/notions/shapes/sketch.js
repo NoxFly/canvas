@@ -1,105 +1,77 @@
-// The basic shapes, each one in its cell. fill() and stroke() set the paint
-// and turn filling / stroking on; noFill() and noStroke() turn them off.
+// The basic shapes, each one in its cell. fill() and stroke() set the paint and turn filling /
+// stroking on; noFill() and noStroke() turn them off. Every method returns the Graphics, so calls
+// chain: noStroke().fill('#4fc3f7').rect(…). The world is Y-up: rect(x, y, w, h) spans from its
+// bottom-left corner (x, y) up to (x + w, y + h), and arc() angles are radians, anticlockwise.
 import '@noxfly/canvas/global';
 
 const CELL = 170;
+const COLUMNS = 5;
 
 const demos = [
+	['line()', () => stroke('#4fc3f7').strokeWeight(3).line(-50, 30, 50, -30)],
+	['rect()', () => noStroke().fill('#4fc3f7').rect(-50, -35, 100, 70)],
+	['rect(…, radius)', () => fill('#81c784').stroke('#eee').strokeWeight(2).rect(-50, -35, 100, 70, 16)],
+	['circle()', () => noFill().stroke('#ffb74d').strokeWeight(4).circle(0, 0, 40)],
 	[
-		'line',
-		() => {
-			stroke('#4fc3f7');
-			strokeWeight(3);
-			line(-50, -30, 50, 30);
-		},
+		'ellipse()',
+		() =>
+			noStroke()
+				.fill('#4dd0e1')
+				.ellipse(0, 0, 55, 30, 0.4 * sin(time)),
+	],
+	// 'open' (default), 'chord' or 'pie': how the arc is closed
+	[
+		"arc(…, 'pie')",
+		() =>
+			noStroke()
+				.fill('#e57373')
+				.arc(0, 0, 45, 0.25 * PI, 1.75 * PI, 'pie'),
+	],
+	// polyline: open, stroked only
+	[
+		'polyline()',
+		() =>
+			noFill()
+				.stroke('#ffb74d')
+				.strokeWeight(4)
+				.lineJoin('round')
+				.polyline([-50, -25, -25, 25, 0, -25, 25, 25, 50, -25]),
+	],
+	// polygon: closed, filled and stroked
+	['polygon()', () => fill('#ba68c8').stroke('#eee').strokeWeight(2).polygon([0, 40, 45, -35, -45, -35])],
+	[
+		'lineDash()',
+		() =>
+			noFill()
+				.stroke('#eee')
+				.strokeWeight(2)
+				.lineDash([8, 6], -time * 20)
+				.rect(-50, -35, 100, 70),
 	],
 	[
-		'rect',
-		() => {
-			noStroke();
-			fill('#4fc3f7');
-			rect(-50, -35, 100, 70);
-		},
-	],
-	[
-		'roundRect',
-		() => {
-			fill('#81c784');
-			stroke('#eee');
-			strokeWeight(2);
-			roundRect(-50, -35, 100, 70, 16);
-		},
-	],
-	[
-		'circle',
-		() => {
-			noFill();
-			stroke('#ffb74d');
-			strokeWeight(4);
-			circle(0, 0, 40);
-		},
-	],
-	[
-		'arc',
-		() => {
-			noStroke();
-			fill('#e57373');
-			arc(0, 0, 45, 0.25 * PI, 1.75 * PI);
-		},
-	],
-	[
-		'polyline',
-		() => {
-			fill('#ba68c8');
-			stroke('#eee');
-			strokeWeight(2);
-			polyline(0, -40, 45, 35, -45, 35, 0, -40);
-		},
-	],
-	[
-		'setLineDash',
-		() => {
-			noFill();
-			stroke('#eee');
-			strokeWeight(2);
-			setLineDash([8, 6]);
-			lineDashOffset(-getSecondsPassed() * 20);
-			rect(-50, -35, 100, 70);
-		},
-	],
-	[
-		'strokeWeight',
+		'strokeWeight()',
 		() => {
 			stroke('#4dd0e1');
-			for (let i = 1; i <= 6; i++) {
-				strokeWeight(i);
-				line(-50, -42 + i * 12, 50, -42 + i * 12);
-			}
+			for (let i = 1; i <= 6; i++) strokeWeight(i).line(-50, 42 - i * 12, 50, 42 - i * 12);
 		},
 	],
 ];
 
 window.setup = () => {
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	createCanvas(null, null, { background: '#111' });
 };
 
 window.draw = () => {
-	setFont(14, 'monospace');
-	alignText('center');
-
 	demos.forEach(([name, demo], i) => {
-		const x = ((i % 4) - 1.5) * CELL;
-		const y = (floor(i / 4) - 0.5) * CELL;
+		const x = ((i % COLUMNS) - (COLUMNS - 1) / 2) * CELL;
+		const y = (0.5 - floor(i / COLUMNS)) * CELL; // first row on top
 
-		// push() / pop() keep each demo's style to itself
-		push();
-		translate(x, y);
+		// push() / pop() keep each demo's style and transform to itself
+		push().translate(x, y);
 		demo();
 		pop();
 
-		noStroke();
-		fill('#888');
-		text(`${name}()`, x, y + 70);
+		noStroke().fill('#888').textFont('monospace').textSize(14).textAlign('center');
+		text(name, x, y - 75);
 	});
 };

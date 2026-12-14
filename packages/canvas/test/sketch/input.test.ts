@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SketchCamera as Camera, Input, type InputOptions } from '../../src/index';
+import { Camera, Input, type InputOptions } from '../../src/index';
 
 let canvas: HTMLCanvasElement;
 let camera: Camera;

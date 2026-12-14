@@ -51,7 +51,6 @@ let cols = 0;
 let rows = 0;
 let heights = new Float32Array(0);
 let buffer = null; // the map, one pixel per cell
-let pending = 0; // debounce timer of the resize
 
 const generate = (width, height) => {
 	const base = new SimplexNoise(seed);
@@ -140,9 +139,8 @@ createSketch({
 	},
 
 	// regenerating takes a while: wait for the end of the resize
-	resize(width, height) {
-		clearTimeout(pending);
-		pending = setTimeout(() => generate(width, height), 150);
+	resizeEnd(width, height) {
+		generate(width, height);
 	},
 
 	drawHud(g, s) {

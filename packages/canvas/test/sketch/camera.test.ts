@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SketchCamera as Camera } from '../../src/index';
+import { Camera } from '../../src/index';
 
 const screen = (camera: Camera, yUp = true, anchor: 'center' | 'top-left' | 'bottom-left' = 'center') =>
 	camera.setScreen(800, 600, yUp, anchor);

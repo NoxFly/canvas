@@ -10,13 +10,13 @@ import {
 	serializePath,
 } from '../core/geometry/svg-path';
 import type { Vec2 } from '../core/geometry/vec';
-import { commandsToPath2D, path } from './canvas2d/path';
+import { commandsToPath2D } from './path2d';
 
 /**
  * Path builder: absolute methods (`lineTo`) and relative ones (`lineBy`, from the current point).
  * Methods chain; `toString()` gives the SVG `d` string, `toPath2D()` a native `Path2D`.
  * @example
- * new Path().moveTo(0, 0).lineBy(100, 0).arcBy(50, 50, 0, false, true, 0, 100).close().draw()
+ * g.path(new Path().moveTo(0, 0).lineBy(100, 0).arcBy(50, 50, 0, false, true, 0, 100).close())
  */
 export class Path {
 	#commands: PathCommand[] = [];
@@ -121,12 +121,6 @@ export class Path {
 	toPath2D(): Path2D {
 		this.#path2D ??= commandsToPath2D(this.#commands);
 		return this.#path2D;
-	}
-
-	/** Fills then strokes the path, following the current fill and stroke state. */
-	draw(): this {
-		path(this.toPath2D());
-		return this;
 	}
 
 	flatten(tolerance?: number): Polyline[] {

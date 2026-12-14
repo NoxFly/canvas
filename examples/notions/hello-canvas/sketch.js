@@ -1,25 +1,19 @@
-// The smallest sketch. Global mode exposes the library as globals,
-// then calls setup() once the page has loaded and draw() on every frame.
+// The smallest sketch. Global mode exposes the library as globals; when the page defines setup(),
+// update() or draw(), it creates a sketch that fills the page, then calls draw() on every frame.
 import '@noxfly/canvas/global';
 
 window.setup = () => {
-	// no size: the canvas fills the page. The third argument is the background.
-	createCanvas(null, null, '#111');
-	setAutoResize(true);
+	// optional: without a size the canvas fills the page
+	createCanvas(null, null, { background: '#111' });
 };
 
 window.draw = () => {
-	// the world origin (0, 0) is at the center of the screen, and Y goes down
-	noStroke();
-	fill('#4fc3f7');
-	circle(0, 0, 60);
+	// the world origin (0, 0) is at the center of the screen, and Y goes up
+	noStroke().fill('#4fc3f7').circle(0, 0, 60);
 
-	fill('#eee');
-	setFont(24, 'sans-serif');
-	alignText('center');
-	text('Hello canvas', 0, 110);
+	fill('#eee').textFont('sans-serif').textSize(24).textAlign('center');
+	text('Hello canvas', 0, -110);
 
-	fill('#888');
-	fontSize(14);
-	text(`${width} × ${height} px, ${fps} fps`, 0, 140);
+	fill('#888').textSize(14);
+	text(`${width} × ${height} px, ${fps.toFixed(0)} fps`, 0, -140);
 };

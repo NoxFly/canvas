@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Color, hslToRgb, NAMED_COLORS, rgbToHsl } from '../../src/index';
-import { toCanvasStyle } from '../../src/render/canvas2d/paint';
+import { toCanvasStyle } from '../../src/render/paint';
 
 const rgba = (c: Color) => [c.toRgb().r, c.toRgb().g, c.toRgb().b, c.a];
 

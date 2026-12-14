@@ -43,63 +43,6 @@
 			// YAML forbids tabs: keep the .editorconfig style
 			"includes": ["**/*.yml", "**/*.yaml"],
 			"formatter": { "indentStyle": "space", "indentWidth": 2 }
-		},
-		{
-			// the characterization tests drive the v1 frame clock through NOX_PV.then
-			"includes": ["packages/canvas/test/characterization/**"],
-			"linter": { "rules": { "suspicious": { "noThenProperty": "off" } } }
-		},
-		{
-			// TODO(v2-core): v1 code ported as is, then split into modules. These rules are re-enabled
-			// module by module when the v2 core rewrites them: v2 modules are excluded below.
-			"includes": [
-				"packages/canvas/src/**",
-				"!packages/canvas/src/core/geometry/{vec,vec-like,vec2,vec3,vec4,swizzle,mat3,matrix,rect,delaunay,svg-path}.ts",
-				"!packages/canvas/src/core/geometry/{intersect,polygon,poisson}.helper.ts",
-				"!packages/canvas/src/core/math/{angle,easing,random,scalar,stats,trigonometry}.helper.ts",
-				"!packages/canvas/src/core/utils/uuid.helper.ts",
-				"!packages/canvas/src/core/color/**",
-				"!packages/canvas/src/core/noise/**",
-				"!packages/canvas/src/core/spatial/**",
-				"!packages/canvas/src/core/time/**",
-				"!packages/canvas/src/sketch/**",
-				"!packages/canvas/src/render/graphics.ts",
-				"!packages/canvas/src/render/load-image.ts",
-				"!packages/canvas/src/plugins/**",
-				"!packages/canvas/src/render/path.ts",
-				"!packages/canvas/src/render/canvas2d/paint.ts"
-			],
-			"linter": {
-				"rules": {
-					"complexity": {
-						"noArguments": "off",
-						"noUselessEscapeInRegex": "off",
-						"useOptionalChain": "off"
-					},
-					"correctness": {
-						"noUnusedFunctionParameters": "off",
-						"noUnusedVariables": "off",
-						"useParseIntRadix": "off"
-					},
-					"performance": {
-						"noAccumulatingSpread": "off"
-					},
-					"style": {
-						"noNonNullAssertion": "off",
-						"useConst": "off",
-						"useExponentiationOperator": "off",
-						"useTemplate": "off"
-					},
-					"suspicious": {
-						"noAssignInExpressions": "off",
-						"noDoubleEquals": "off",
-						"noExplicitAny": "off",
-						"noGlobalIsNan": "off",
-						"noImplicitAnyLet": "off",
-						"noThenProperty": "off"
-					}
-				}
-			}
 		}
 	]
 }

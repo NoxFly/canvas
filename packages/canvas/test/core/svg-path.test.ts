@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as L from '../../src/index';
-import { ctxLog, record, setPixelRatio } from '../helpers/env';
+import { setPixelRatio } from '../helpers/env';
 
 const { flattenPath, parseSvgPath, Path, pathBounds, pathLength, pointAtLength, serializePath } = L;
 
@@ -24,8 +24,6 @@ class RecordingPath2D {
 beforeAll(() => {
 	vi.stubGlobal('Path2D', RecordingPath2D);
 	setPixelRatio(1);
-	L.NOX_PV.inSetup = true;
-	L.createCanvas(200, 100);
 });
 
 const calls = (p: Path2D) => (p as unknown as RecordingPath2D).calls;
@@ -250,21 +248,7 @@ describe('rendering', () => {
 		expect(L.svgPath2D(d)).toBe(L.svgPath2D(d));
 	});
 
-	it('path() fills and strokes as the state says', () => {
-		L.fill('#fff');
-		L.stroke('#000');
-		const both = record(() => L.path('M0 0 L1 1'));
-		expect(both.map((c) => c[0])).toEqual(['fill', 'stroke']);
-		expect(both[0]?.[1]).toBeInstanceOf(RecordingPath2D);
-
-		L.noFill();
-		expect(record(() => L.path('M0 0 L1 1')).map((c) => c[0])).toEqual(['stroke']);
-		L.noStroke();
-		expect(record(() => new Path('M0 0 L1 1').draw())).toEqual([]);
-		ctxLog.length = 0;
-	});
-
-	it('path() throws on an invalid string', () => {
-		expect(() => L.path('M0 0 L')).toThrow(SyntaxError);
+	it('svgPath2D throws on an invalid string', () => {
+		expect(() => L.svgPath2D('M0 0 L')).toThrow(SyntaxError);
 	});
 });

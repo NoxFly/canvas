@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-	type SketchCamera as Camera,
+	type Camera,
 	createSketch,
 	createTicker,
 	debugPlugin,
@@ -255,6 +255,26 @@ describe('createSketch', () => {
 		expect(calls).toEqual(['resize 300×150', 'draw']);
 		expect(sketch.canvas.width).toBe(600);
 		expect(sketch.graphics.width).toBe(300);
+	});
+
+	it('calls resizeEnd once the size stops changing', async () => {
+		const resizeEnd = vi.fn();
+		const pluginEnd = vi.fn();
+		const sketch = make({ resizeEnd, plugins: [{ name: 'p', resizeEnd: pluginEnd }] });
+		await sketch.ready;
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			sketch.setSize({ width: 300, height: 150 });
+			vi.advanceTimersByTime(100);
+			sketch.setSize({ width: 320, height: 160 });
+			vi.advanceTimersByTime(100);
+			expect(resizeEnd).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(60);
+			expect(resizeEnd).toHaveBeenCalledExactlyOnceWith(320, 160, sketch);
+			expect(pluginEnd).toHaveBeenCalledExactlyOnceWith(320, 160, sketch);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('removes its canvas and stops on destroy', async () => {
