@@ -22,6 +22,7 @@ const notions = [
 	['transforms', 'Transforms', 'translate, rotate and scale, nested with push() and pop().'],
 	['camera', 'Camera', 'Camera moves with easing, zoom, and draw() vs drawHUD(). Click to move, wheel to zoom.'],
 	['vectors', 'Vectors', 'Vec2 operations: add, rotate, normalize, dot, cross, perp, and swizzles.'],
+	['matrices', 'Matrices', 'Mat3: a scene graph of composed transforms, and picking with the inverse matrix.'],
 	['random', 'Seeded random', 'Random generators: the same seed gives the same sequence. Gaussian histogram.'],
 	['noise', 'Perlin noise', 'perlin(x, y): a 1D curve and a 2D field.'],
 	['easings', 'Easings', 'Every easing of the easings table, animated side by side.'],

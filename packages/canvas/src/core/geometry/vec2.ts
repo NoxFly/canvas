@@ -1,3 +1,4 @@
+import type { Mat3 } from './mat3';
 import type { Vec2Swizzles } from './swizzle';
 import type { Vec, Vec2Like } from './vec-like';
 import { VEC_EPSILON } from './vec-like';
@@ -87,6 +88,27 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
 		const c = Math.cos(angle);
 		const s = Math.sin(angle);
 		return out.set(a.x * c - a.y * s, a.x * s + a.y * c);
+	}
+
+	/** `out = m × (a, 1)`: a point, the translation applies. */
+	static transform(out: Vec2, a: Vec2Like, m: Mat3): Vec2 {
+		const e = m.elements;
+		const x = a.x;
+		const y = a.y;
+		const w = (e[2] as number) * x + (e[5] as number) * y + (e[8] as number);
+		const inv = w === 1 || w === 0 ? 1 : 1 / w; // affine matrices keep w = 1
+		return out.set(
+			((e[0] as number) * x + (e[3] as number) * y + (e[6] as number)) * inv,
+			((e[1] as number) * x + (e[4] as number) * y + (e[7] as number)) * inv,
+		);
+	}
+
+	/** `out = m × (a, 0)`: a direction, the translation does not apply. */
+	static transformDirection(out: Vec2, a: Vec2Like, m: Mat3): Vec2 {
+		const e = m.elements;
+		const x = a.x;
+		const y = a.y;
+		return out.set((e[0] as number) * x + (e[3] as number) * y, (e[1] as number) * x + (e[4] as number) * y);
 	}
 
 	static min(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
@@ -283,6 +305,18 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
 
 	lerp(v: Vec2Like, t: number): this {
 		Vec2.lerp(this, this, v, t);
+		return this;
+	}
+
+	/** Applies `m` to this point (with the translation). */
+	transform(m: Mat3): this {
+		Vec2.transform(this, this, m);
+		return this;
+	}
+
+	/** Applies `m` to this direction (without the translation). */
+	transformDirection(m: Mat3): this {
+		Vec2.transformDirection(this, this, m);
 		return this;
 	}
 

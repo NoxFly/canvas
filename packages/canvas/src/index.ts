@@ -8,6 +8,8 @@ export type { HslaObject, RgbaObject } from './core/color/color';
 export { Color } from './core/color/color';
 export { hslToRgb, rgbToHsl } from './core/color/convert.helper';
 export { NAMED_COLORS } from './core/color/named-colors';
+export type { CanvasTransform, Matrix2DLike } from './core/geometry/mat3';
+export { Mat3 } from './core/geometry/mat3';
 export { Matrix } from './core/geometry/matrix';
 export type {
 	Swizzles,
