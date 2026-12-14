@@ -25,6 +25,7 @@ export default defineConfig({
 	resolve: {
 		alias: [
 			{ find: /^@noxfly\/canvas\/global$/, replacement: src('global.ts') },
+			{ find: /^@noxfly\/canvas\/world$/, replacement: src('world/index.ts') },
 			{ find: /^@noxfly\/canvas$/, replacement: src('index.ts') },
 		],
 	},

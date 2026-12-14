@@ -37,6 +37,10 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./world": {
+			"types": "./dist/world.d.ts",
+			"import": "./dist/world.js"
+		},
 		"./global": "./dist/canvas.iife.js",
 		"./global.min": "./dist/canvas.iife.min.js",
 		"./package.json": "./package.json"
