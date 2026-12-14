@@ -204,12 +204,28 @@ export {
 } from './runtime/loop';
 export { addModule, NoxCanvasModule } from './runtime/plugin';
 export { createCanvas, setAutoResize, setCanvasSize, showGuideLines } from './runtime/surface';
+export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from './sketch/camera';
+export { Camera as SketchCamera } from './sketch/camera';
+export type { ErrorOutcome, ErrorPolicy } from './sketch/error-policy';
 export type { FrameLoopOptions, FrameTick } from './sketch/frame-loop';
 export { FrameLoop } from './sketch/frame-loop';
-export type { ErrorPolicy, SketchOptions, SketchPhase, WorldOrigin } from './sketch/sketch';
+export type {
+	InputEventMap,
+	InputHost,
+	InputOptions,
+	SketchDragEvent,
+	SketchPointerEvent,
+	SketchSwipeEvent,
+	SketchWheelEvent,
+	SwipeDirection,
+} from './sketch/input';
+export { GamepadState, Input, PointerState } from './sketch/input';
+export type { SketchOptions, SketchPhase, WorldOrigin } from './sketch/sketch';
 export { createSketch, Sketch } from './sketch/sketch';
 export type { SurfaceOptions, SurfaceResizeListener, SurfaceSize } from './sketch/surface';
 export { Surface } from './sketch/surface';
+export type { TickerClient, TickerOptions } from './sketch/ticker';
+export { createTicker, Ticker } from './sketch/ticker';
 export type { NoxPrivateState } from './state';
 export { NOX_PV } from './state';
 

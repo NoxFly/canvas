@@ -133,7 +133,7 @@ window.onClick = () => {
 };
 
 window.keyDown = (e) => {
-	if (e.code === 'KeyW') {
+	if (e.key.toLowerCase() === 'w') {
 		warp = !warp;
 		generate();
 	}

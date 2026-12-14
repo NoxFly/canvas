@@ -37,7 +37,7 @@ window.setup = () => {
 };
 
 window.keyDown = (e) => {
-	if (e.code === 'KeyQ') showTree = !showTree;
+	if (e.key.toLowerCase() === 'q') showTree = !showTree;
 };
 
 // a steering force towards `desired`: (desired at max speed) - velocity, limited

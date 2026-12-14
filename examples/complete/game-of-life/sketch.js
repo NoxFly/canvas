@@ -82,8 +82,8 @@ window.onDrag = paint;
 
 window.keyDown = (e) => {
 	if (e.code === 'Space') paused = !paused;
-	if (e.code === 'KeyR') randomize();
-	if (e.code === 'KeyC') {
+	if (e.key.toLowerCase() === 'r') randomize();
+	if (e.key.toLowerCase() === 'c') {
 		cells.fill(0);
 		generation = 0;
 	}

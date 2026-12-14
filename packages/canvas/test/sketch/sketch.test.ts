@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSketch, type Graphics, type Sketch, type SketchOptions } from '../../src/index';
+import {
+	type SketchCamera as Camera,
+	createSketch,
+	createTicker,
+	type Graphics,
+	type Sketch,
+	type SketchOptions,
+	type Ticker,
+} from '../../src/index';
 import { ctxLog, record } from '../helpers/env';
 
 /** requestAnimationFrame stepped by hand. */
@@ -18,7 +26,11 @@ const frames = (count: number, ms?: number) => {
 	for (let i = 0; i < count; i++) frame(ms);
 };
 
+/** Signed zeros come and go with the matrix products: compare them as 0. */
+const unsigned = (entry: unknown[]) => entry.map((v) => (typeof v === 'number' ? v + 0 : v));
+
 const sketches: Sketch[] = [];
+const tickers: Ticker[] = [];
 const make = (options: SketchOptions = {}) => {
 	const sketch = createSketch({ size: { width: 200, height: 100 }, pixelRatio: 2, ...options });
 	sketches.push(sketch);
@@ -43,6 +55,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	for (const sketch of sketches.splice(0)) sketch.destroy();
+	for (const ticker of tickers.splice(0)) ticker.destroy();
 	callbacks.clear();
 	vi.restoreAllMocks();
 });
@@ -107,18 +120,18 @@ describe('createSketch', () => {
 		});
 		await sketch.ready;
 		record(() => frame());
-		expect(world).toEqual(['setTransform', 2, 0, -0, -2, 200, 100]);
+		expect(unsigned(world)).toEqual(['setTransform', 2, 0, 0, -2, 200, 100]);
 		expect(hud).toEqual(['setTransform', 2, 0, 0, 2, 0, 0]);
 
 		sketch.yUp = false;
 		sketch.origin = 'top-left';
 		record(() => frame());
-		expect(world).toEqual(['setTransform', 2, 0, 0, 2, 0, 0]);
+		expect(unsigned(world)).toEqual(['setTransform', 2, 0, 0, 2, 0, 0]);
 
 		sketch.yUp = true;
 		sketch.origin = 'bottom-left';
 		record(() => frame());
-		expect(world).toEqual(['setTransform', 2, 0, -0, -2, 0, 200]);
+		expect(unsigned(world)).toEqual(['setTransform', 2, 0, 0, -2, 0, 200]);
 	});
 
 	it('clears each frame, or paints the background', async () => {
@@ -134,7 +147,7 @@ describe('createSketch', () => {
 			setup: (s) => {
 				s.graphics.noStroke();
 			},
-			draw: (g, _alpha, s) => {
+			draw: (g, _alpha, _camera, s) => {
 				if (s.frameCount === 0) g.noFill().push().push();
 				else g.rect(0, 0, 1, 1);
 			},
@@ -327,5 +340,167 @@ describe('error policies', () => {
 		await sketch.ready;
 		frame();
 		expect(sketch.graphics.stackDepth).toBe(0);
+	});
+});
+
+describe('cameras', () => {
+	it('draws once per camera, clipped to its viewport', async () => {
+		const seen: string[] = [];
+		const sketch = make({
+			draw: (_g, _alpha, camera) => {
+				seen.push(camera.name);
+			},
+		});
+		sketch.camera.name = 'left';
+		sketch.camera.viewport.set(0, 0, 0.5, 1);
+		const right = sketch.addCamera({ name: 'right', viewport: { x: 0.5, y: 0, width: 0.5, height: 1 }, x: 1000 });
+		await sketch.ready;
+		const log = record(() => frame());
+		expect(seen).toEqual(['left', 'right']);
+		expect(log).toContainEqual(['rect', 0, 0, 100, 100]);
+		expect(log).toContainEqual(['rect', 100, 0, 100, 100]);
+		expect(log.filter(([name]) => name === 'clip')).toHaveLength(2);
+		expect(sketch.cameraAt(150, 50)).toBe(right);
+		expect(sketch.screenToWorld(150, 50).toArray()).toEqual([1000, 0]);
+		sketch.removeCamera(right);
+		expect(sketch.cameras).toHaveLength(1);
+		sketch.removeCamera(sketch.camera);
+		expect(sketch.cameras).toHaveLength(1);
+	});
+
+	it('does not clip a full-screen camera', async () => {
+		const sketch = make({ draw: () => {} });
+		await sketch.ready;
+		expect(record(() => frame()).filter(([name]) => name === 'clip')).toHaveLength(0);
+	});
+
+	it('draws the camera HUD from the top-left of its viewport', async () => {
+		let hud: unknown[] = [];
+		const sketch = make({
+			camera: { viewport: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 } },
+			drawCameraHud: () => {
+				hud = ctxLog.at(-1) ?? [];
+			},
+		});
+		await sketch.ready;
+		record(() => frame());
+		expect(unsigned(hud)).toEqual(['setTransform', 2, 0, 0, 2, 200, 100]);
+	});
+
+	it('updates the cameras once per rendered frame', async () => {
+		const target = { x: 0, y: 0 };
+		const sketch = make();
+		sketch.camera.follow(target);
+		await sketch.ready;
+		target.x = 42;
+		frame();
+		expect(sketch.camera.x).toBe(42);
+	});
+});
+
+describe('input edges', () => {
+	it('shows a press to exactly one update step', async () => {
+		const seen: boolean[] = [];
+		const sketch = make({
+			update: (_dt, s) => {
+				seen.push(s.input.justPressed('Space'));
+			},
+		});
+		await sketch.ready;
+		frame();
+		window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
+		frame(1000 / 20); // three steps in this frame
+		frame();
+		expect(seen).toEqual([true, false, false, false]);
+	});
+
+	it('shows a press to draw when there is no update', async () => {
+		const seen: boolean[] = [];
+		const sketch = make({
+			draw: (_g, _alpha, _camera: Camera, s) => {
+				seen.push(s.input.justPressed('Space'));
+			},
+		});
+		await sketch.ready;
+		window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
+		frame();
+		frame();
+		expect(seen).toEqual([true, false]);
+	});
+});
+
+describe('shared ticker', () => {
+	const shared = (update = vi.fn()) => {
+		const ticker = createTicker({ update });
+		tickers.push(ticker);
+		return { ticker, update };
+	};
+
+	it('runs the shared update once per step, then each sketch, in lockstep', async () => {
+		const { ticker, update } = shared();
+		const calls: string[] = [];
+		const a = make({ ticker, update: () => calls.push('a'), draw: () => calls.push('draw a') });
+		const b = make({ ticker, update: () => calls.push('b'), draw: () => calls.push('draw b') });
+		update.mockImplementation(() => calls.push('world'));
+		await Promise.all([a.ready, b.ready]);
+		frame();
+		calls.length = 0;
+		frame(1000 / 30);
+		expect(calls).toEqual(['world', 'a', 'b', 'world', 'a', 'b', 'draw a', 'draw b']);
+		expect(a.time).toBe(b.time);
+		expect(a.ticker).toBe(ticker);
+	});
+
+	it('pauses one sketch without stopping the world', async () => {
+		const { ticker, update } = shared();
+		const draw = vi.fn();
+		const a = make({ ticker, draw });
+		const b = make({ ticker });
+		await Promise.all([a.ready, b.ready]);
+		a.pause();
+		frames(4);
+		expect(draw).not.toHaveBeenCalled();
+		expect(b.frameCount).toBe(4);
+		expect(update).toHaveBeenCalledTimes(3);
+		expect([a.running, b.running, ticker.running]).toEqual([false, true, true]);
+		a.destroy();
+		frames(2);
+		expect(b.frameCount).toBe(6);
+	});
+
+	it('stops a sketch on its own error, not the others', async () => {
+		const { ticker } = shared();
+		const a = make({
+			ticker,
+			update: () => {
+				throw new Error('a');
+			},
+		});
+		const b = make({ ticker });
+		await Promise.all([a.ready, b.ready]);
+		frames(3);
+		expect([a.running, b.running]).toEqual([false, true]);
+		expect(b.frameCount).toBe(3);
+	});
+
+	it('stops on an error of the shared update', async () => {
+		const { ticker } = shared(
+			vi.fn(() => {
+				throw new Error('world');
+			}),
+		);
+		const a = make({ ticker });
+		await a.ready;
+		frames(3);
+		expect(ticker.running).toBe(false);
+		expect(console.error).toHaveBeenCalledTimes(1);
+	});
+
+	it('sets the frame rate and step for every sketch of the ticker', async () => {
+		const { ticker } = shared();
+		const a = make({ ticker });
+		a.fixedStep = 0.1;
+		a.frameRate = 30;
+		expect([ticker.fixedStep, ticker.frameRate]).toEqual([0.1, 30]);
 	});
 });

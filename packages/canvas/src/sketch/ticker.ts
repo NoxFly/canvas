@@ -1,0 +1,240 @@
+import { applyErrorPolicy, type ErrorPolicy } from './error-policy';
+import { FrameLoop, type FrameLoopOptions } from './frame-loop';
+
+/** What a ticker drives (a sketch): runtime contract. */
+export interface TickerClient {
+	/** Before the steps of a frame; `false` sits this frame out (paused, not ready…). */
+	beginFrame(): boolean;
+	/** One update step; `false` skips the rest of this frame for this client. */
+	step(dt: number): boolean;
+	render(alpha: number): void;
+}
+
+/** Settings of {@link createTicker}. */
+export interface TickerOptions extends FrameLoopOptions {
+	/** Pauses while the page is hidden, then resumes without a time jump. Default `true`. */
+	autoPause?: boolean;
+	/** Starts the loop right away. Default `true`. */
+	autoStart?: boolean;
+	/** Default `'stop'`. */
+	onError?: ErrorPolicy<'update'>;
+	/** Shared simulation step: once per step, before the `update` of each sketch. */
+	update?(dt: number, ticker: Ticker): void;
+}
+
+/** Frames per second are measured over windows of this duration (ms). */
+const FPS_WINDOW = 500;
+
+/**
+ * One loop for several sketches: the shared simulation (`update`) runs once per step, then each
+ * sketch runs its own `update`, then all of them render with the same `alpha`. The sketches of a
+ * shared world stay in lockstep: `createSketch({ ticker, draw… })`.
+ *
+ * A sketch created without a ticker gets its own.
+ */
+export class Ticker {
+	readonly #loop: FrameLoop;
+	readonly #clients: TickerClient[] = [];
+	readonly #active: TickerClient[] = [];
+	readonly #skipped = new Set<TickerClient>();
+	readonly #logged = new Set<string>();
+	readonly #update: ((dt: number, ticker: Ticker) => void) | undefined;
+	readonly #onError: ErrorPolicy<'update'>;
+	#running = false;
+	#autoPaused = false;
+	#destroyed = false;
+	#raf = 0;
+	#cleanup: (() => void) | null = null;
+
+	#time = 0;
+	#stepCount = 0;
+	#frameCount = 0;
+	#deltaTime = 0;
+	#fps = 0;
+	#fpsFrames = 0;
+	#fpsStart = Number.NaN;
+
+	constructor({ autoPause = true, autoStart = true, onError = 'stop', update, ...loop }: TickerOptions = {}) {
+		this.#loop = new FrameLoop(loop);
+		this.#update = update;
+		this.#onError = onError;
+
+		if (autoPause && typeof document !== 'undefined') {
+			document.addEventListener('visibilitychange', this.#onVisibility);
+			this.#cleanup = () => document.removeEventListener('visibilitychange', this.#onVisibility);
+		}
+		if (autoStart) this.resume();
+	}
+
+	/** Simulated time in seconds: the sum of the steps. */
+	get time(): number {
+		return this.#time;
+	}
+
+	get stepCount(): number {
+		return this.#stepCount;
+	}
+
+	/** Number of frames rendered by the ticker. */
+	get frameCount(): number {
+		return this.#frameCount;
+	}
+
+	/** Real duration of the last frame, in seconds (capped at `maxFrameTime`). */
+	get deltaTime(): number {
+		return this.#deltaTime;
+	}
+
+	/** Rendered frames per second, measured every half second. */
+	get fps(): number {
+		return this.#fps;
+	}
+
+	/** Interpolation factor of the last frame. */
+	get alpha(): number {
+		return this.#loop.alpha;
+	}
+
+	get running(): boolean {
+		return this.#running;
+	}
+
+	get destroyed(): boolean {
+		return this.#destroyed;
+	}
+
+	get fixedStep(): number | null {
+		return this.#loop.fixedStep;
+	}
+
+	set fixedStep(step: number | null) {
+		this.#loop.fixedStep = step;
+	}
+
+	get frameRate(): number | null {
+		return this.#loop.frameRate;
+	}
+
+	set frameRate(rate: number | null) {
+		this.#loop.frameRate = rate;
+	}
+
+	get maxFrameTime(): number {
+		return this.#loop.maxFrameTime;
+	}
+
+	set maxFrameTime(seconds: number) {
+		this.#loop.maxFrameTime = seconds;
+	}
+
+	add(client: TickerClient): this {
+		if (!this.#clients.includes(client)) this.#clients.push(client);
+		return this;
+	}
+
+	remove(client: TickerClient): this {
+		const i = this.#clients.indexOf(client);
+		if (i >= 0) this.#clients.splice(i, 1);
+		return this;
+	}
+
+	pause(): this {
+		this.#autoPaused = false;
+		this.#stop();
+		return this;
+	}
+
+	/** Starts or restarts the loop, without a time jump. */
+	resume(): this {
+		if (this.#running || this.#destroyed) return this;
+		this.#running = true;
+		this.#loop.reset();
+		this.#fpsStart = Number.NaN;
+		this.#raf = requestAnimationFrame(this.#frame);
+		return this;
+	}
+
+	destroy(): void {
+		if (this.#destroyed) return;
+		this.#stop();
+		this.#destroyed = true;
+		this.#cleanup?.();
+		this.#clients.length = 0;
+	}
+
+	#stop(): void {
+		this.#running = false;
+		cancelAnimationFrame(this.#raf);
+	}
+
+	readonly #frame = (now: number): void => {
+		this.#raf = requestAnimationFrame(this.#frame);
+		const tick = this.#loop.advance(now);
+		if (!tick) return;
+		this.#deltaTime = tick.frameTime;
+
+		const active = this.#active;
+		const skipped = this.#skipped;
+		active.length = 0;
+		skipped.clear();
+		for (const client of this.#clients) if (client.beginFrame()) active.push(client);
+
+		for (let i = 0; i < tick.steps; i++) {
+			if (this.#update) {
+				try {
+					this.#update(tick.dt, this);
+				} catch (error) {
+					const outcome = applyErrorPolicy(this.#onError, error, 'update', this.#logged);
+					if (outcome === 'stop') this.#stop();
+					if (outcome !== 'continue') return;
+				}
+			}
+			this.#time += tick.dt;
+			this.#stepCount++;
+			for (const client of active) {
+				if (!skipped.has(client) && !client.step(tick.dt)) skipped.add(client);
+			}
+		}
+
+		for (const client of active) if (!skipped.has(client)) client.render(tick.alpha);
+		this.#frameCount++;
+		this.#countFps(now);
+	};
+
+	#countFps(now: number): void {
+		if (Number.isNaN(this.#fpsStart)) {
+			this.#fpsStart = now;
+			this.#fpsFrames = 0;
+			return;
+		}
+		this.#fpsFrames++;
+		const elapsed = now - this.#fpsStart;
+		if (elapsed >= FPS_WINDOW) {
+			this.#fps = (this.#fpsFrames * 1000) / elapsed;
+			this.#fpsStart = now;
+			this.#fpsFrames = 0;
+		}
+	}
+
+	readonly #onVisibility = (): void => {
+		if (document.hidden) {
+			if (this.#running) {
+				this.#stop();
+				this.#autoPaused = true;
+			}
+		} else if (this.#autoPaused) {
+			this.#autoPaused = false;
+			this.resume();
+		}
+	};
+}
+
+/**
+ * Creates a loop shared by several sketches:
+ * ```
+ * const ticker = createTicker({ update(dt) { world.step(dt); } });
+ * createSketch({ ticker, container: '#left', draw(g) { drawWorld(g); } });
+ * createSketch({ ticker, container: '#right', draw(g) { drawWorld(g); } });
+ * ```
+ */
+export const createTicker = (options: TickerOptions = {}): Ticker => new Ticker(options);

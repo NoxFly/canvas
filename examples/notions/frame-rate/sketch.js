@@ -71,7 +71,7 @@ document.addEventListener('visibilitychange', reset);
 
 addEventListener('keydown', (e) => {
 	if (e.code in CAPS) sketch.frameRate = CAPS[e.code];
-	else if (e.code === 'KeyV') sketch.fixedStep = sketch.fixedStep === null ? 1 / 60 : null;
+	else if (e.key.toLowerCase() === 'v') sketch.fixedStep = sketch.fixedStep === null ? 1 / 60 : null;
 	else return;
 	reset();
 });
