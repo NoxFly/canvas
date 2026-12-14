@@ -1,0 +1,84 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		// the v1 builds at the root are not linted (they are removed from the v2 branch)
+		"includes": ["packages/**", "examples/**", "*.ts", "*.json", "*.jsonc", ".github/**", "!**/dist", "!**/*.md"]
+	},
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab",
+		"indentWidth": 4,
+		"lineWidth": 120,
+		"lineEnding": "lf"
+	},
+	"javascript": {
+		"formatter": {
+			"quoteStyle": "single",
+			"semicolons": "always",
+			"trailingCommas": "all",
+			"arrowParentheses": "always"
+		}
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended"
+		}
+	},
+	"assist": {
+		"enabled": true,
+		"actions": {
+			"source": {
+				"organizeImports": "on"
+			}
+		}
+	},
+	"overrides": [
+		{
+			// YAML forbids tabs: keep the .editorconfig style
+			"includes": ["**/*.yml", "**/*.yaml"],
+			"formatter": { "indentStyle": "space", "indentWidth": 2 }
+		},
+		{
+			// TODO(v2-split): the monolith ported as is from v1. These rules are re-enabled
+			// module by module when it is split into files.
+			"includes": ["packages/canvas/src/canvas.ts"],
+			"linter": {
+				"rules": {
+					"complexity": {
+						"noArguments": "off",
+						"noUselessEscapeInRegex": "off",
+						"useOptionalChain": "off"
+					},
+					"correctness": {
+						"noUnusedFunctionParameters": "off",
+						"noUnusedVariables": "off",
+						"useParseIntRadix": "off"
+					},
+					"performance": {
+						"noAccumulatingSpread": "off"
+					},
+					"style": {
+						"noNonNullAssertion": "off",
+						"useConst": "off",
+						"useExponentiationOperator": "off",
+						"useTemplate": "off"
+					},
+					"suspicious": {
+						"noAssignInExpressions": "off",
+						"noDoubleEquals": "off",
+						"noExplicitAny": "off",
+						"noGlobalIsNan": "off",
+						"noImplicitAnyLet": "off",
+						"noThenProperty": "off"
+					}
+				}
+			}
+		}
+	]
+}
