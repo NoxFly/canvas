@@ -1,5 +1,7 @@
 // Global mode (p5-like): the library exposes its API as globals,
 // then calls the sketch's setup() / draw() once the page has loaded.
+// The camera puts the world origin at the center of the screen,
+// and the library clears the canvas before each draw().
 import '@noxfly/canvas/global';
 
 const balls = [];
@@ -9,8 +11,8 @@ window.setup = () => {
 
 	for (let i = 0; i < 50; i++) {
 		balls.push({
-			x: random(0, width),
-			y: random(0, height),
+			x: random(-width / 2, width / 2),
+			y: random(-height / 2, height / 2),
 			vx: random(-3, 3),
 			vy: random(-3, 3),
 			r: random(4, 12),
@@ -19,16 +21,18 @@ window.setup = () => {
 };
 
 window.draw = () => {
-	ctx.clearRect(0, 0, width, height);
 	noStroke();
 	fill('#4fc3f7');
+
+	const halfW = width / 2;
+	const halfH = height / 2;
 
 	for (const b of balls) {
 		b.x += b.vx;
 		b.y += b.vy;
 
-		if (b.x < 0 || b.x > width) b.vx *= -1;
-		if (b.y < 0 || b.y > height) b.vy *= -1;
+		if (b.x - b.r < -halfW || b.x + b.r > halfW) b.vx *= -1;
+		if (b.y - b.r < -halfH || b.y + b.r > halfH) b.vy *= -1;
 
 		circle(b.x, b.y, b.r);
 	}
