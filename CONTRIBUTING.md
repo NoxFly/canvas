@@ -2,7 +2,7 @@
 
 Feel free to contribute to this project doing pull requests. But first, discuss about it through issues, pull request's descritpion, or Discord.
 
-Please note we have a [code of conduct](https://github.com/NoxFly/canvas/blob/master/CODE_OF_CONDUCT.md), please follow it in all your interactions with the project.
+Please note we have a [code of conduct](https://github.com/NoxFly/canvas/blob/main/CODE_OF_CONDUCT.md), please follow it in all your interactions with the project.
 
 ## Pull Request process
 
@@ -13,6 +13,6 @@ Please note we have a [code of conduct](https://github.com/NoxFly/canvas/blob/ma
 
 # Issues
 
-Ensure you follow the [code of conduct](https://github.com/NoxFly/canvas/blob/master/CODE_OF_CONDUCT.md) before submitting or answering to any issue.
+Ensure you follow the [code of conduct](https://github.com/NoxFly/canvas/blob/main/CODE_OF_CONDUCT.md) before submitting or answering to any issue.
 
 Use it either to report bugs, discuss around suggestions, or any other useful stuff.

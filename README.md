@@ -15,18 +15,21 @@ You can help me to maintain this framework with small donation on my Paypal, ope
 
 <hr>
 
-**For module scripts :** [module README](https://github.com/NoxFly/canvas/tree/master/module#readme).
+> **v2 is in progress** on the `v2` branch: TypeScript rewrite, one package for the browser and Node.
+> Until it is released, use **v1** (tag [`v1.7.0`](https://github.com/NoxFly/canvas/tree/v1.7.0)), pinned to its major version as below.
 
-**For Nodejs backend canvas :** [nodejs README](https://github.com/NoxFly/canvas/tree/master/node_canvas#readme).
+**For module scripts (v1) :** [module README](https://github.com/NoxFly/canvas/tree/v1.7.0/esm#readme).
+
+**For Nodejs backend canvas (v1) :** [nodejs README](https://github.com/NoxFly/canvas/tree/v1.7.0/node_canvas#readme).
 
 
 
 ## CDN include links
 
 ```html
-<script src='https://cdn.jsdelivr.net/gh/NoxFly/canvas/canvas.js'></script>
+<script src='https://cdn.jsdelivr.net/gh/NoxFly/canvas@1/canvas.js'></script>
 <!-- minified version -->
-<script src='https://cdn.jsdelivr.net/gh/NoxFly/canvas/canvas.min.js'></script>
+<script src='https://cdn.jsdelivr.net/gh/NoxFly/canvas@1/canvas.min.js'></script>
 ```
 
 
@@ -36,6 +39,23 @@ You can help me to maintain this framework with small donation on my Paypal, ope
 [https://www.npmjs.com/package/@noxfly/canvas](https://www.npmjs.com/package/@noxfly/canvas)
 
 [![npm](https://nodei.co/npm/@noxfly/canvas.png?mini=true)](https://www.npmjs.com/package/@noxfly/canvas)
+
+
+
+
+## Development (v2)
+
+The repository is a pnpm workspace: the library lives in [packages/canvas](packages/canvas), the examples in [examples](examples).
+
+```bash
+corepack enable pnpm   # once, or install pnpm globally
+pnpm install
+pnpm dev               # examples, served by Vite against the library sources
+pnpm build             # dist/: ESM + types, and the IIFE bundle for a classic <script> (global mode)
+pnpm test              # Vitest
+pnpm typecheck
+pnpm lint              # Biome
+```
 
 
 <hr>
@@ -947,4 +967,4 @@ Quadtree.Point(x, y, dataPtr);
 
 ## License
 
-This repo has the AGPL-3.0-or-later license. See the [LICENSE.txt](https://github.com/NoxFly/canvas/blob/master/LICENSE.txt).
+This repo has the AGPL-3.0-or-later license. See the [LICENSE.txt](https://github.com/NoxFly/canvas/blob/main/LICENSE.txt).
