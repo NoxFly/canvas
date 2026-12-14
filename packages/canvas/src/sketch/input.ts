@@ -191,12 +191,42 @@ type Listener<K extends keyof InputEventMap> = (event: InputEventMap[K]) => void
 
 const DELTA_LINE = 16;
 
+/** Labels of the codes that do not name a character. */
+const CODE_LABELS: Record<string, string> = {
+	ArrowUp: '↑',
+	ArrowDown: '↓',
+	ArrowLeft: '←',
+	ArrowRight: '→',
+	Space: 'Space',
+	Enter: 'Enter',
+	Escape: 'Esc',
+	ShiftLeft: 'Shift',
+	ShiftRight: 'Shift',
+	ControlLeft: 'Ctrl',
+	ControlRight: 'Ctrl',
+	AltLeft: 'Alt',
+	AltRight: 'Alt Gr',
+	Tab: 'Tab',
+	Backspace: 'Backspace',
+};
+
+/** Single characters are tracked in lower case: Shift or Caps Lock do not change the key. */
+const normalizeKey = (key: string): string => (key.length === 1 ? key.toLowerCase() : key);
+
+/** Keyboard Layout Map API (Chromium): code → character of the user's layout. */
+type LayoutNavigator = Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } };
+
 /**
  * Keyboard, pointers, wheel and gamepads of a sketch.
  *
  * Polling (`isDown`, `justPressed`, `justReleased`) suits `update`: an edge stays visible until the
  * end of the next update step, so a fixed step never misses or doubles a press. Mouse buttons are
  * keys too: `'Mouse0'` (left), `'Mouse1'` (middle), `'Mouse2'` (right).
+ *
+ * Keys are named two ways, whatever the keyboard layout:
+ * - by **character** (`'m'`, `'?'`), what the key types: for shortcuts named by a letter;
+ * - by **position** (`'KeyW'`, the `KeyboardEvent.code`): for movement keys, so WASD on a QWERTY
+ *   keyboard is ZQSD on an AZERTY one. `keyLabel('KeyW')` tells what to display (`'Z'` in AZERTY).
  *
  * Events (`on('pointerdown', …)`) fire right away, with canvas and world coordinates.
  */
@@ -209,6 +239,8 @@ export class Input {
 	readonly #released = new Set<string>();
 	/** `key` pressed with each `code`: Shift may change the key before the release. */
 	readonly #keyOf = new Map<string, string>();
+	/** Character of each code in the user's layout: from the Keyboard Layout Map API, then from the keys typed. */
+	readonly #layout = new Map<string, string>();
 	readonly #pointers = new Map<number, PointerState>();
 	readonly #gamepads: GamepadState[] = [];
 	readonly #listeners = new Map<keyof InputEventMap, Set<(event: never) => void>>();
@@ -227,6 +259,7 @@ export class Input {
 			gamepadDeadzone: options.gamepadDeadzone ?? 0.15,
 		};
 		this.#primary = new PointerState(1, 'mouse', host);
+		void this.#loadLayout();
 
 		const canvas = host.canvas;
 		canvas.style.touchAction = 'none';
@@ -247,7 +280,7 @@ export class Input {
 
 	// ── polling ──────────────────────────────────────────────────────────
 
-	/** Key held: `KeyboardEvent.code` (`'KeyW'`, `'Space'`, `'ArrowUp'`), `key` (`'w'`) or `'Mouse0'`–`'Mouse2'`. */
+	/** Key held: position (`'KeyW'`, `'Space'`, `'ArrowUp'`), character (`'w'`, lower case) or `'Mouse0'`–`'Mouse2'`. */
 	isDown(code: string): boolean {
 		return this.#down.has(code);
 	}
@@ -265,6 +298,22 @@ export class Input {
 	/** -1, 0 or 1 from two keys: `axis('KeyA', 'KeyD')`. */
 	axis(negative: string, positive: string): number {
 		return (this.#down.has(positive) ? 1 : 0) - (this.#down.has(negative) ? 1 : 0);
+	}
+
+	/**
+	 * What to display for a key position, in the user's layout: `keyLabel('KeyW')` is `'W'` in QWERTY
+	 * and `'Z'` in AZERTY, `keyLabel('ArrowUp')` is `'↑'`. Without the Keyboard Layout Map API
+	 * (Firefox, Safari), the layout is learnt from the keys typed: QWERTY until then.
+	 */
+	keyLabel(code: string): string {
+		// digit keycaps always show the digit (on AZERTY, the unshifted character is a symbol)
+		if (code.startsWith('Digit')) return code.slice(5);
+		const key = this.#layout.get(code);
+		if (key) return key.length === 1 ? key.toUpperCase() : key;
+		if (code in CODE_LABELS) return CODE_LABELS[code] as string;
+		if (code.startsWith('Key')) return code.slice(3);
+		if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
+		return code;
 	}
 
 	/** The mouse, or the last finger or pen that touched the canvas. */
@@ -324,6 +373,17 @@ export class Input {
 	}
 
 	// ── handlers ─────────────────────────────────────────────────────────
+
+	async #loadLayout(): Promise<void> {
+		const keyboard = typeof navigator !== 'undefined' ? (navigator as LayoutNavigator).keyboard : undefined;
+		if (!keyboard?.getLayoutMap) return;
+		try {
+			const map = await keyboard.getLayoutMap();
+			for (const [code, key] of map) if (!this.#layout.has(code)) this.#layout.set(code, normalizeKey(key));
+		} catch {
+			// not allowed here (iframe without permission…): the typed keys teach the layout instead
+		}
+	}
 
 	#listen<E extends Event>(
 		target: EventTarget,
@@ -482,11 +542,16 @@ export class Input {
 	};
 
 	readonly #onKeyDown = (e: KeyboardEvent): void => {
+		const key = e.key ? normalizeKey(e.key) : '';
+		// learn the layout from plain presses (Shift changes the symbols, not the letters)
+		if (key.length === 1 && e.code && !e.altKey && !e.ctrlKey && (!e.shiftKey || /\p{L}/u.test(key))) {
+			this.#layout.set(e.code, key);
+		}
 		if (!e.repeat) {
 			this.#press(e.code);
-			if (e.key && e.key !== e.code) {
-				this.#keyOf.set(e.code, e.key);
-				this.#press(e.key);
+			if (key && key !== e.code) {
+				this.#keyOf.set(e.code, key);
+				this.#press(key);
 			}
 		}
 		this.#emit('keydown', e);
@@ -494,7 +559,7 @@ export class Input {
 
 	readonly #onKeyUp = (e: KeyboardEvent): void => {
 		this.#release(e.code);
-		const key = this.#keyOf.get(e.code) ?? e.key;
+		const key = this.#keyOf.get(e.code) ?? (e.key ? normalizeKey(e.key) : '');
 		this.#keyOf.delete(e.code);
 		if (key && key !== e.code) this.#release(key);
 		this.#emit('keyup', e);

@@ -11,10 +11,10 @@ const sketch = createSketch({
 	background: '#111',
 
 	update(dt, s) {
-		s.camera.rotation += s.input.axis('KeyE', 'KeyQ') * dt;
+		s.camera.rotation += s.input.axis('e', 'q') * dt;
 		if (s.input.justPressed('Space')) s.camera.shake(12, 0.4);
-		if (s.input.justPressed('KeyB')) s.camera.bounds = s.camera.bounds ? null : WORLD;
-		if (s.input.justPressed('KeyR')) {
+		if (s.input.justPressed('b')) s.camera.bounds = s.camera.bounds ? null : WORLD;
+		if (s.input.justPressed('r')) {
 			const tween = { duration: 0.6, easing: easeInOutCubic };
 			void s.camera.moveTo(0, 0, tween);
 			void s.camera.zoomTo(1, tween);

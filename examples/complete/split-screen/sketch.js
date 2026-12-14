@@ -1,7 +1,8 @@
 // Split screen in ONE sketch: one camera per player (each follows its player), plus a minimap
 // camera drawn over them. draw() runs once per camera, clipped to its viewport; drawCameraHud()
 // writes each player's score in its own viewport.
-// P1: WASD · P2: arrows · P3: IJKL · P4: numpad 8456 (or gamepads 1 to 4)
+// Movement keys go by position (WASD is ZQSD on an AZERTY keyboard: input.keyLabel() names them),
+// shortcuts by character. P1: WASD · P2: arrows · P3: IJKL · P4: numpad 8456 (or gamepads 1 to 4)
 // 2 / 4: two or four players · M: minimap
 import { circleRect, createSketch, Random, Rect } from '@noxfly/canvas';
 
@@ -51,7 +52,7 @@ const sketch = createSketch({
 		const { input } = s;
 		if (input.justPressed('Digit2')) setPlayers(2);
 		if (input.justPressed('Digit4')) setPlayers(4);
-		if (input.justPressed('KeyM')) {
+		if (input.justPressed('m')) {
 			minimapOn = !minimapOn;
 			layout();
 		}
@@ -144,11 +145,13 @@ const sketch = createSketch({
 
 	drawHud(g, s) {
 		g.noStroke().fill('#aaa').textSize(13).textFont('monospace').textAlign('center', 'bottom');
-		g.text(
-			'P1 WASD · P2 arrows · P3 IJKL · P4 numpad 8456 · 2 / 4: players · M: minimap',
-			s.width / 2,
-			s.height - 10,
-		);
+		// keys listed up, left, down, right, in the user's layout
+		const label = (p) => {
+			const keys = [3, 0, 2, 1].map((i) => s.input.keyLabel(p.keys[i]));
+			return keys.join(keys.every((k) => k.length === 1) ? '' : ' ');
+		};
+		const players = PLAYERS.map((p) => `${p.name} ${label(p)}`).join(' · ');
+		g.text(`${players} · 2 / 4: players · M: minimap`, s.width / 2, s.height - 10);
 	},
 });
 

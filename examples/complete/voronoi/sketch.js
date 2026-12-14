@@ -27,8 +27,8 @@ window.setup = () => {
 window.onClick = () => addSite(mouseWorldPos.x, mouseWorldPos.y);
 
 window.keyDown = (e) => {
-	if (e.code === 'KeyL') relax = !relax;
-	if (e.code === 'KeyD') showDelaunay = !showDelaunay;
+	if (e.key.toLowerCase() === 'l') relax = !relax;
+	if (e.key.toLowerCase() === 'd') showDelaunay = !showDelaunay;
 };
 
 let delaunay = null;

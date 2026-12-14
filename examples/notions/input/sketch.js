@@ -1,6 +1,7 @@
 // sketch.input: polling for the simulation, events for the rest.
-// - isDown / justPressed / justReleased / axis, read in update(dt): the ball moves with WASD or the arrows,
-//   Space makes it jump (a press is seen by exactly one update step);
+// - isDown / justPressed / justReleased / axis, read in update(dt): the ball moves with WASD (by key
+//   position: ZQSD on an AZERTY keyboard, keyLabel() tells) or the arrows, Space makes it jump
+//   (a press is seen by exactly one update step);
 // - pointers (every finger on a touch screen), drag, swipe and wheel events;
 // - gamepads, polled once per frame.
 import { createSketch } from '@noxfly/canvas';
@@ -56,7 +57,8 @@ const sketch = createSketch({
 		const { input } = s;
 		const held = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space']
 			.concat(['Mouse0', 'Mouse1', 'Mouse2', 'ShiftLeft', 'ControlLeft'])
-			.filter((code) => input.isDown(code));
+			.filter((code) => input.isDown(code))
+			.map((code) => input.keyLabel(code));
 		const pad = input.gamepad(0);
 		const { x, y, world } = input.pointer;
 
@@ -69,7 +71,8 @@ const sketch = createSketch({
 					? `gamepad: ${pad.id.slice(0, 40)}\n  axes ${pad.axes.map((a) => a.toFixed(2)).join(' ')}\n` +
 						`  buttons ${pad.buttons.map((b) => (b > 0.5 ? '■' : '□')).join('')}`
 					: 'gamepad: press a button of a plugged gamepad') +
-				'\n\nWASD / arrows: move · space: jump · drag, swipe, wheel, touch',
+				`\n\n${['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((c) => input.keyLabel(c)).join('')} / arrows: move · ` +
+				'space: jump · drag, swipe, wheel, touch',
 			12,
 			12,
 		);

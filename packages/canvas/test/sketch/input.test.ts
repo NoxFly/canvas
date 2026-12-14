@@ -60,6 +60,54 @@ describe('Input: keyboard', () => {
 		expect(input.isDown('a')).toBe(false);
 	});
 
+	it('tracks characters in lower case', () => {
+		make();
+		key('keydown', 'KeyM', 'M', { shiftKey: true });
+		expect([input.isDown('m'), input.justPressed('m'), input.isDown('M')]).toEqual([true, true, false]);
+		key('keyup', 'KeyM', 'm');
+		expect(input.isDown('m')).toBe(false);
+	});
+
+	it('labels key positions in the QWERTY layout until it learns better', () => {
+		make();
+		expect(['KeyW', 'Digit1', 'ArrowUp', 'Space', 'Numpad8', 'F5'].map((c) => input.keyLabel(c))).toEqual([
+			'W',
+			'1',
+			'↑',
+			'Space',
+			'Num 8',
+			'F5',
+		]);
+		// an AZERTY keyboard: the key at the W position types z, the one at Digit1 types &
+		key('keydown', 'KeyW', 'z');
+		key('keydown', 'Digit1', '&');
+		key('keydown', 'KeyQ', 'A', { shiftKey: true });
+		key('keydown', 'Semicolon', '.', { shiftKey: true });
+		expect(['KeyW', 'KeyQ', 'Digit1', 'Semicolon'].map((c) => input.keyLabel(c))).toEqual([
+			'Z',
+			'A',
+			'1',
+			'Semicolon',
+		]);
+	});
+
+	it('reads the layout from the Keyboard Layout Map API when there is one', async () => {
+		vi.stubGlobal('navigator', {
+			keyboard: {
+				getLayoutMap: async () =>
+					new Map([
+						['KeyW', 'z'],
+						['KeyM', ','],
+					]),
+			},
+		});
+		make();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect([input.keyLabel('KeyW'), input.keyLabel('KeyM')]).toEqual(['Z', ',']);
+		vi.unstubAllGlobals();
+	});
+
 	it('reads an axis from two keys', () => {
 		make();
 		key('keydown', 'KeyD', 'd');

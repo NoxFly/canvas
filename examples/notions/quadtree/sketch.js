@@ -31,7 +31,7 @@ window.onClick = () => {
 };
 
 window.keyDown = (e) => {
-	if (e.code === 'KeyR') byRadius = !byRadius;
+	if (e.key.toLowerCase() === 'r') byRadius = !byRadius;
 };
 
 window.draw = () => {

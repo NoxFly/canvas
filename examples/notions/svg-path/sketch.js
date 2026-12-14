@@ -27,7 +27,7 @@ window.setup = () => {
 };
 
 window.keyDown = (e) => {
-	if (e.code === 'KeyF') showPoints = !showPoints;
+	if (e.key.toLowerCase() === 'f') showPoints = !showPoints;
 };
 
 window.draw = () => {
