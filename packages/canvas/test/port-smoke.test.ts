@@ -37,15 +37,15 @@ beforeAll(() => {
 const near = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) < eps;
 
 describe('colors (B1, B7)', () => {
-	it('B1 RGB.toHEX', () => expect(new L.RGB(255, 10, 0).toHEX().toString()).toBe('#ff0a00'));
-	it('B1 HSL.toHEX', () => expect(new L.HSL(120, 1, 0.5).toHEX().toString()).toBe('#00ff00'));
-	it('B1 HEX(number)', () => {
-		expect(new L.HEX(0x00ff00).toString()).toBe('#00ff00');
-		expect(new L.HEX(0xff).toString()).toBe('#0000ff');
+	it('B1 rgb -> hex', () => expect(L.Color.rgb(255, 10, 0).toHex()).toBe('#ff0a00'));
+	it('B1 hsl -> hex', () => expect(L.Color.hsl(120, 1, 0.5).toHex()).toBe('#00ff00'));
+	it('B1 hex(number)', () => {
+		expect(L.Color.hex(0x00ff00).toHex()).toBe('#00ff00');
+		expect(L.Color.hex(0xff).toHex()).toBe('#0000ff');
 	});
-	it('B7 RGB -> HSL -> RGB', () => {
-		const hsl = new L.RGB(200, 100, 50).toHSL();
-		const back = hsl.toRGB();
+	it('B7 rgb -> hsl -> rgb', () => {
+		const hsl = L.Color.rgb(200, 100, 50).toHsl();
+		const back = L.Color.hsl(hsl.h, hsl.s, hsl.l).toRgb();
 		expect(near(hsl.h, 20, 1e-6)).toBe(true);
 		expect([back.r, back.g, back.b]).toEqual([200, 100, 50]);
 	});
@@ -189,7 +189,7 @@ describe('global mode', () => {
 	it('exposes every export as a live global', async () => {
 		await import('../src/global');
 		const g = globalThis as unknown as Record<string, unknown>;
-		expect(g.RGB).toBe(L.RGB);
+		expect(g.Color).toBe(L.Color);
 		expect(g.createCanvas).toBe(L.createCanvas);
 		expect(g.width).toBe(100);
 		L.setCanvasSize(120, 60);

@@ -1,8 +1,8 @@
 /**
- * Characterization of the v1 core (colors, geometry, noise, spatial, time).
+ * Characterization of the v1 core (geometry, noise, spatial, time).
  * These snapshots pin down the current behaviour, bugs included: the v2 core rewrite
  * must change them only on purpose, and say so in its commit. A v1 module replaced by its
- * v2 rewrite leaves this file for unit tests under test/core/ (math: v2 step 4b).
+ * v2 rewrite leaves this file for unit tests under test/core/ (math: v2 step 4b, colors: 4c).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as L from '../../src/index';
@@ -14,104 +14,6 @@ afterEach(() => {
 });
 
 const vec = (v: L.Vector) => ({ dim: v.dimension, values: v.array(), str: v.toString() });
-
-describe('colors', () => {
-	it('RGB', () => {
-		const c = new L.RGB(10, 20, 12.6);
-		const gray = new L.RGB(128);
-		const rgbStr = (x: L.RGB) => [x.r, x.g, x.b, x.a, x.toString()];
-		expect({
-			basic: rgbStr(c),
-			outOfRange: [
-				probe(() => rgbStr(new L.RGB(300, 0, 0))),
-				probe(() => rgbStr(new L.RGB(0, -5, 0))),
-				probe(() => rgbStr(new L.RGB(0, 0, 0, 300))),
-			],
-			gray: [gray.r, gray.g, gray.b, gray.toString()],
-			alpha: new L.RGB(10, 20, 30, 128).toString(),
-			intVal: new L.RGB(1, 2, 3).intVal(),
-			hex: [new L.RGB(255, 10, 0).toHEX().toString(), new L.RGB(0, 0, 0).toHEX().toString()],
-			hsl: [new L.RGB(255, 0, 0).toHSL().toString(), new L.RGB(200, 100, 50).toHSL().toString()],
-			set: new L.RGB(0, 0, 0).set(1, 2, 3).toString(),
-			setAlpha: new L.RGB(0, 0, 0).set(1, 2, 3, 4).toString(),
-			valueInInterval: [-1, 0, 128, 255, 256, 3.7].map((v) => probe(() => c.valueInInterval(v))),
-			setters: (() => {
-				const x = new L.RGB(0, 0, 0);
-				const results = [
-					probe(() => {
-						x.r = 500;
-					}),
-					probe(() => {
-						x.g = 42.4;
-					}),
-					probe(() => {
-						x.a = 1000;
-					}),
-				];
-				return { results, after: x.toString() };
-			})(),
-		}).toMatchSnapshot();
-	});
-
-	it('HEX', () => {
-		expect({
-			fromString: ['#fff', '#FF0000', 'ff0000', '#12345', '#abcdef'].map((s) =>
-				probe(() => new L.HEX(s).toString()),
-			),
-			fromNumber: [0, 0xff, 0x00ff00, 0xffffff, 0x1000000, -1].map((n) => probe(() => new L.HEX(n).toString())),
-			intVal: [new L.HEX('#102030').intVal(), new L.HEX(0x0a0b0c).intVal()],
-			toRGB: new L.HEX('#ff8000').toRGB().toString(),
-			toHSL: new L.HEX('#ff8000').toHSL().toString(),
-			set: probe(() => new L.HEX('#000').set('#123456').toString()),
-			setNumber: probe(() => new L.HEX('#000').set(0x123456).toString()),
-		}).toMatchSnapshot();
-	});
-
-	it('HSL', () => {
-		const c = new L.HSL(400, 2, -1);
-		expect({
-			clamped: [c.h, c.s, c.l, c.toString()],
-			defaults: new L.HSL(10).toString(),
-			intVal: new L.HSL(120, 0.5, 0.25).intVal(),
-			add: new L.HSL(350, 0.5, 0.5).add(20).toString(),
-			sub: new L.HSL(10, 0.5, 0.5).sub(20).toString(),
-			lighten: new L.HSL(0, 0.5, 0.9).lighten(0.2).toString(),
-			obscure: new L.HSL(0, 0.5, 0.1).obscure(0.2).toString(),
-			addSat: new L.HSL(0, 0.9, 0.5).addSat(0.2).toString(),
-			subSat: new L.HSL(0, 0.1, 0.5).subSat(0.2).toString(),
-			toRGB: [0, 60, 120, 180, 240, 300].map((h) => new L.HSL(h, 1, 0.5).toRGB().toString()),
-			toHEX: new L.HSL(210, 0.4, 0.6).toHEX().toString(),
-		}).toMatchSnapshot();
-	});
-
-	it('colorTreatment', () => {
-		const inputs: unknown[][] = [
-			[],
-			[128],
-			[128, 0.5],
-			[1, 2, 3],
-			[1, 2, 3, 0.4],
-			[1, 2, 3, 4, 5],
-			['#abc'],
-			['#aabbcc'],
-			['#abcd'],
-			['rgb(1, 2, 3)'],
-			['rgba(1,2,3,0.5)'],
-			['rgba(1,2,3,2)'],
-			['hsl(10, 20%, 30%)'],
-			['hsla(10,20%,30%,.5)'],
-			['red'],
-			['not a color!'],
-			['a', 'b'],
-			[new L.RGB(1, 2, 3)],
-			[new L.HEX('#010203')],
-			[new L.HSL(10, 0.2, 0.3)],
-			[null],
-			[{}],
-		];
-		expect(inputs.map((args) => [args, L.NOX_PV.colorTreatment(...args)])).toMatchSnapshot();
-	});
-});
 
 describe('Vector', () => {
 	it('construction and accessors', () => {

@@ -1,5 +1,4 @@
 import { fps } from './bindings';
-import { colorTreatment } from './core/color/color';
 import type { Vector } from './core/geometry/vector';
 import {
 	type EaseFunction,
@@ -88,7 +87,6 @@ export interface NoxPrivateState {
 	pixels?: ImageData;
 	resizeEndedCallback?: ReturnType<typeof setTimeout>;
 	easeFuncMap?: Record<string, EaseFunction>;
-	colorTreatment: (...oColor: any[]) => string | CanvasGradient | CanvasPattern;
 	perlin: PerlinState;
 }
 
@@ -171,8 +169,6 @@ export const NOX_PV: NoxPrivateState = {
 	delta: 0,
 	counter: 0,
 	time_el: 0,
-
-	colorTreatment,
 
 	perlin: perlinState,
 };

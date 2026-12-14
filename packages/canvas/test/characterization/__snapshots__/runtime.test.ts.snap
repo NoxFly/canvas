@@ -435,7 +435,7 @@ exports[`surface > createCanvas 1`] = `
         "id": "nox-canvas",
         "parent": "BODY",
         "style": {
-          "background": "#000",
+          "background": "#000000",
           "height": "768px",
           "width": "1024px",
         },
@@ -493,7 +493,7 @@ exports[`surface > createCanvas 1`] = `
       "id": "nox-canvas",
       "parent": "DIV",
       "style": {
-        "background": "#000",
+        "background": "#000000",
         "height": "240px",
         "width": "320px",
       },
@@ -522,7 +522,7 @@ exports[`surface > createCanvas 1`] = `
           "id": "nox-canvas",
           "parent": "DIV",
           "style": {
-            "background": "#000",
+            "background": "#000000",
             "height": "240px",
             "width": "320px",
           },
@@ -569,7 +569,7 @@ exports[`surface > createCanvas 1`] = `
         "id": "nox-canvas",
         "parent": "BODY",
         "style": {
-          "background": "rgb(1, 2, 3)",
+          "background": "#010203",
           "height": "50px",
           "width": "100px",
         },
@@ -580,7 +580,7 @@ exports[`surface > createCanvas 1`] = `
       "width": 100,
     },
   },
-  "warnings": 4,
+  "warnings": 5,
   "zeroSize": {
     "returned": null,
     "warn": [
@@ -629,7 +629,7 @@ exports[`surface > setCanvasSize, setAutoResize, showGuideLines 1`] = `
       "id": "nox-canvas",
       "parent": "BODY",
       "style": {
-        "background": "#000",
+        "background": "#000000",
         "height": "150px",
         "width": "300px",
       },

@@ -1,5 +1,6 @@
 import { canvas, ctx } from '../../bindings';
 import { NOX_PV } from '../../state';
+import { toCanvasStyle } from './paint';
 
 /**
  * Applies a shadow to the shape that needs to be drawn.
@@ -14,7 +15,7 @@ export const setShadow = (
 	shadowOffsetX: number = 0,
 	shadowOffsetY: number = 0,
 ) => {
-	ctx.shadowColor = NOX_PV.colorTreatment(shadowColor) as string;
+	ctx.shadowColor = toCanvasStyle(shadowColor) as string;
 	ctx.shadowBlur = shadowBlur;
 	ctx.shadowOffsetX = shadowOffsetX;
 	ctx.shadowOffsetY = shadowOffsetY;
@@ -49,7 +50,7 @@ export const noStroke = () => {
  * @param  {...any} color background color
  */
 export const background = (...color: any[]) => {
-	canvas.style.backgroundColor = NOX_PV.colorTreatment(...color) as string;
+	canvas.style.backgroundColor = toCanvasStyle(...color) as string;
 };
 
 /**
@@ -57,7 +58,7 @@ export const background = (...color: any[]) => {
  * @param  {...any} color Stroke color
  */
 export const stroke = (...color: any[]) => {
-	ctx.strokeStyle = NOX_PV.colorTreatment(...color);
+	ctx.strokeStyle = toCanvasStyle(...color);
 	NOX_PV.bStroke = true;
 };
 
@@ -83,7 +84,7 @@ export const linecap = (style: CanvasLineCap) => {
  * @param  {...any} color Fill color
  */
 export const fill = (...color: any[]) => {
-	ctx.fillStyle = NOX_PV.colorTreatment(...color);
+	ctx.fillStyle = toCanvasStyle(...color);
 	NOX_PV.bFill = true;
 };
 
@@ -125,7 +126,7 @@ export const makeLinearGradient = (
 
 	for (let i = 0; i < params.length; i += 2) {
 		const offset = params[i] as number;
-		const color = NOX_PV.colorTreatment(params[i + 1]);
+		const color = toCanvasStyle(params[i + 1]);
 
 		grad.addColorStop(offset, color as string);
 	}
