@@ -178,10 +178,10 @@ describe('time and stats (B21, B22)', () => {
 		expect(L.Time.units.nano(1)).toBe(1e6);
 		expect(L.Time.units.milli(1e6, 'nano')).toBe(1);
 	});
-	it('B22 sum of nothing', () => expect(L.sum()).toBe(0));
+	it('B22 sum of nothing', () => expect(L.sum([])).toBe(0));
 	it('B22 variance and std', () => {
-		expect(L.variance(2, 4, 4, 4, 5, 5, 7, 9)).toBe(4);
-		expect(L.std(2, 4, 4, 4, 5, 5, 7, 9)).toBe(2);
+		expect(L.variance([2, 4, 4, 4, 5, 5, 7, 9])).toBe(4);
+		expect(L.std([2, 4, 4, 4, 5, 5, 7, 9])).toBe(2);
 	});
 });
 

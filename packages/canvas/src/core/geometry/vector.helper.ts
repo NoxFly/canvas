@@ -1,4 +1,4 @@
-import { degree, radian } from '../math/angle.helper';
+import { toDegrees, toRadians } from '../math/angle.helper';
 import { clamp, sqrt } from '../math/scalar.helper';
 import { acos, cos, sin } from '../math/trigonometry.helper';
 import { Vector } from './vector';
@@ -10,7 +10,7 @@ import { Vector } from './vector';
  * const v = angleToVector(45); // Vector{x: 0.52, y: 0.85}
  */
 export const angleToVector = (angle: number) => {
-	const r = radian(angle);
+	const r = toRadians(angle);
 	return new Vector(cos(r), sin(r));
 };
 
@@ -27,7 +27,7 @@ export const vectorToAngle = (vec: Vector) => {
 
 	if (vec.y > 0) angle *= -1;
 
-	return degree(angle);
+	return toDegrees(angle);
 };
 
 /**
@@ -48,7 +48,7 @@ export const angleBetweenVectors = (a: Vector, b: Vector) => {
 		return 0;
 	}
 
-	const cosO = clamp(-1, ab / magProduct, 1);
+	const cosO = clamp(ab / magProduct, -1, 1);
 	const O = acos(cosO);
 
 	return O;

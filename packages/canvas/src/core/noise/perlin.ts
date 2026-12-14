@@ -1,5 +1,5 @@
 import { height, width } from '../../bindings';
-import { floor, map } from '../math/scalar.helper';
+import { floor, remap } from '../math/scalar.helper';
 
 /** Internal state of the Perlin noise. */
 export interface PerlinState {
@@ -199,7 +199,7 @@ export class PerlinNoise {
 		const [Rmin, Rmax] = PerlinNoise.bounds[mapnumber]!;
 
 		this.array.forEach((row, i) => {
-			this.array[i] = map(this.array[i]!, Lmin, Lmax, Rmin, Rmax) as number[];
+			this.array[i] = this.array[i]!.map((v) => remap(v, Lmin, Lmax, Rmin, Rmax));
 		});
 
 		return this;
