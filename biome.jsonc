@@ -62,6 +62,8 @@
 				"!packages/canvas/src/core/noise/**",
 				"!packages/canvas/src/core/spatial/**",
 				"!packages/canvas/src/core/time/**",
+				"!packages/canvas/src/sketch/**",
+				"!packages/canvas/src/render/graphics.ts",
 				"!packages/canvas/src/render/path.ts",
 				"!packages/canvas/src/render/canvas2d/paint.ts"
 			],
