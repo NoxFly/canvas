@@ -1,357 +1,228 @@
-/**
- * A 4-children based tree that is used to manage world entities relations
- * with better performances.
- */
+import type { RectLike } from '../geometry/rect';
 
-import { strokeRect } from '../../render/canvas2d/shapes';
-import { noFill, stroke, strokeWeight } from '../../render/canvas2d/style';
+export interface QuadtreeOptions {
+	/** Items a leaf holds before it splits. Defaults to 8. */
+	capacity?: number;
+	/** Deepest level: leaves there never split. Defaults to 8. */
+	maxDepth?: number;
+}
 
-/** Point stored in a Quadtree. */
-export type QuadtreePoint = InstanceType<typeof Quadtree.Point>;
+/** A region of the tree, as given to `forEachNode`. */
+export interface QuadtreeNodeInfo {
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+	readonly depth: number;
+	/** Items stored in this node (0 for a node that has split). */
+	readonly count: number;
+	readonly leaf: boolean;
+}
 
-/** Axis-aligned rectangle used by a Quadtree. */
-export type QuadtreeRectangle = InstanceType<typeof Quadtree.Rectangle>;
-
-export class Quadtree {
-	/**
-	 * A Quadtree's Point has a position and a pointer to an object
-	 */
-	static MAX_DEPTH = 16;
-
-	static Point = class Point {
-		dataPtr: object | undefined;
-		y: number;
-		x: number;
-		/**
-		 * A Quadtree's Point that has a position and a pointer to an object
-		 * @param {number} x Point's X
-		 * @param {number} y Point's Y
-		 * @param {object} dataPtr Object data
-		 */
-		constructor(x: number, y: number, dataPtr?: object) {
-			this.x = x;
-			this.y = y;
-			this.dataPtr = dataPtr;
-		}
-	};
-
-	/**
-	 * A Quadtree's Rectangle is a basic rectangle that checks<br>
-	 * if it contains a given point or intersects with a given Rectangle
-	 */
-	static Rectangle = class Rectangle {
-		h: number;
-		w: number;
-		y: number;
-		x: number;
-		/**
-		 * Creates a Quadtree's Rectangle.
-		 * @param {number} x Rectangle top-left corner's X
-		 * @param {number} y Rectangle top-left corner's Y
-		 * @param {number} w Rectangle's width
-		 * @param {number} h Rectangle's height
-		 */
-		constructor(x: number, y: number, w: number, h: number) {
-			this.x = x;
-			this.y = y;
-			this.w = w;
-			this.h = h;
-		}
-
-		/**
-		 * Checks if a given Quadtree's Point is in the Rectangle or not.
-		 * @param {Quadtree.Point} point A Quadtree's Point
-		 * @returns boolean - either the point is in the Rectangle or not
-		 */
-		contains(point: QuadtreePoint) {
-			return this.x <= point.x && point.x <= this.x + this.w && this.y <= point.y && point.y <= this.y + this.h;
-		}
-
-		/**
-		 * Checks if 2 Quadtree's Rectangles are intersecting or not.
-		 * @param {QuadTree.Rectangle} rectangle A Quadtree's Rectangle
-		 * @returns boolean - either both Rectangles intersect or not
-		 */
-		intersect(rectangle: QuadtreeRectangle) {
-			return !(
-				rectangle.x > this.x + this.w ||
-				rectangle.x + rectangle.w < this.x ||
-				rectangle.y > this.y + this.h ||
-				rectangle.y + rectangle.h < this.y
-			);
-		}
-
-		/**
-		 * Checks if this Quadtree's Rectangle totally wraps the given Rectangle or not.
-		 * @param {Quadtree.Rectangle} rectangle A Quadtree's Rectangle
-		 * @returns boolean - either this Rectangle totally wraps the given rectangle or not
-		 */
-		wrap(rectangle: QuadtreeRectangle) {
-			return (
-				this.x <= rectangle.x &&
-				rectangle.x + rectangle.w <= this.x + this.w &&
-				this.y <= rectangle.y &&
-				rectangle.y + rectangle.h <= this.y + this.h
-			);
-		}
-	};
-	southeast!: Quadtree;
-	southwest!: Quadtree;
-	northeast!: Quadtree;
-	northwest!: Quadtree;
-	divided: boolean;
-	points: QuadtreePoint[];
+interface Node<T> {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
 	depth: number;
-	capacity: number;
-	boundary: QuadtreeRectangle;
+	xs: number[];
+	ys: number[];
+	items: T[];
+	children: [Node<T>, Node<T>, Node<T>, Node<T>] | null;
+}
 
-	/**
-	 * Creates a new Quadtree.
-	 * @param {Quadtree.Rectangle} boundary The region covered by the Quadtree
-	 * @param {number} capacity The max capacity of Points that can supports this Quadtree
-	 */
-	constructor(boundary: QuadtreeRectangle, capacity: number = 5, depth = 0) {
-		if (!(boundary instanceof Quadtree.Rectangle)) {
-			throw new Error('[Quadtree::constructor] boundary must be a Quadtree.Rectangle');
-		}
+const createNode = <T>(x: number, y: number, width: number, height: number, depth: number): Node<T> => ({
+	x,
+	y,
+	width,
+	height,
+	depth,
+	xs: [],
+	ys: [],
+	items: [],
+	children: null,
+});
 
-		this.boundary = boundary;
-		this.capacity = capacity;
-		this.depth = depth;
-		this.points = [];
-		this.divided = false;
+/** Squared distance from (x, y) to the node's area (0 inside). */
+const nodeDistSq = (n: Node<unknown>, x: number, y: number) => {
+	const dx = x < n.x ? n.x - x : x > n.x + n.width ? x - n.x - n.width : 0;
+	const dy = y < n.y ? n.y - y : y > n.y + n.height ? y - n.y - n.height : 0;
+	return dx * dx + dy * dy;
+};
+
+/**
+ * Point quadtree: items stored at a position, found by area, radius or nearest.
+ * Bounds are half-open, `[x, x + width) × [y, y + height)`: a point outside is refused.
+ */
+export class Quadtree<T> {
+	readonly capacity: number;
+	readonly maxDepth: number;
+	#root: Node<T>;
+	#size = 0;
+
+	constructor(bounds: RectLike, options: QuadtreeOptions = {}) {
+		this.capacity = Math.max(1, options.capacity ?? 8);
+		this.maxDepth = Math.max(0, options.maxDepth ?? 8);
+		this.#root = createNode(bounds.x, bounds.y, bounds.width, bounds.height, 0);
 	}
 
-	/**
-	 * Returns an array containing the tree's children.
-	 * @returns {Quadtree[]} All tree's children
-	 */
-	get children(): Quadtree[] {
-		return this.divided ? [this.northwest, this.northeast, this.southwest, this.southeast] : [];
+	get size(): number {
+		return this.#size;
 	}
 
-	/**
-	 * Clears the Quadtree and delete its 4 children if divided.
-	 */
-	clear() {
-		this.points = [];
-		this.divided = false;
-		delete (this as Partial<Quadtree>).northeast;
-		delete (this as Partial<Quadtree>).northwest;
-		delete (this as Partial<Quadtree>).southeast;
-		delete (this as Partial<Quadtree>).southwest;
+	get bounds(): RectLike {
+		const { x, y, width, height } = this.#root;
+		return { x, y, width, height };
 	}
 
-	/**
-	 * Subdivides the Quadtree if it isn't.<br>
-	 * Separates itself in 4 regions that fill itself.
-	 */
-	subdivide() {
-		if (!this.divided) {
-			const { x, y, w, h } = this.boundary;
+	/** Stores `item` at (x, y). False, and nothing stored, when the point is outside the bounds. */
+	insert(x: number, y: number, item: T): boolean {
+		const r = this.#root;
+		if (!(x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)) return false;
 
-			const ne = new Quadtree.Rectangle(x + w / 2, y, w / 2, h / 2);
-			const nw = new Quadtree.Rectangle(x, y, w / 2, h / 2);
-			const se = new Quadtree.Rectangle(x + w / 2, y + h / 2, w / 2, h / 2);
-			const sw = new Quadtree.Rectangle(x, y + h / 2, w / 2, h / 2);
+		let node = r;
+		while (node.children) node = node.children[this.#quadrant(node, x, y)];
 
-			this.northwest = new Quadtree(nw, this.capacity, this.depth + 1);
-			this.northeast = new Quadtree(ne, this.capacity, this.depth + 1);
-			this.southwest = new Quadtree(sw, this.capacity, this.depth + 1);
-			this.southeast = new Quadtree(se, this.capacity, this.depth + 1);
+		node.xs.push(x);
+		node.ys.push(y);
+		node.items.push(item);
+		this.#size++;
 
-			this.divided = true;
+		if (node.items.length > this.capacity && node.depth < this.maxDepth) this.#split(node);
+		return true;
+	}
 
-			for (const p of this.points) {
-				this.insert(p);
+	/** Items whose point is in `rect` (edges included), appended to `out`. */
+	query(rect: RectLike, out: T[] = []): T[] {
+		const minX = rect.x;
+		const minY = rect.y;
+		const maxX = rect.x + rect.width;
+		const maxY = rect.y + rect.height;
+		const stack: Node<T>[] = [this.#root];
+
+		while (stack.length > 0) {
+			const n = stack.pop() as Node<T>;
+			if (n.x > maxX || n.y > maxY || n.x + n.width < minX || n.y + n.height < minY) continue;
+			if (n.children) {
+				stack.push(...n.children);
+				continue;
 			}
-
-			this.points = [];
-		}
-	}
-
-	/**
-	 * Tries to insert a Quadtree's Point in itself.<br>
-	 * If the Point is already present in the Quadtree, does nothing.<br>
-	 * Two Points cannot have the same position in it.<br>
-	 * If the Quadtree has reach its max capacity, then splits / subdivides
-	 * itself and tries to insert the Point in one of its child.
-	 * @param {Quadtree.Point[]} points The Points to insert
-	 * @returns Either the Point is well inserted or not in the Quadtree
-	 */
-	insert(...points: QuadtreePoint[]) {
-		let inserted = points.length > 0;
-
-		for (const point of points) {
-			inserted = this.#insertPoint(point) && inserted;
-		}
-
-		return inserted;
-	}
-
-	/**
-	 * Inserts a single point, subdividing if needed.
-	 * @param {Quadtree.Point} point
-	 * @returns {boolean} either the point has been inserted or not
-	 */
-	#insertPoint(point: QuadtreePoint): boolean {
-		if (!this.boundary.contains(point)) {
-			return false;
-		}
-
-		if (!this.divided) {
-			// max depth reached : many points at the same place would subdivide forever
-			if (this.points.length < this.capacity || this.depth >= Quadtree.MAX_DEPTH) {
-				this.points.push(point);
-				return true;
+			for (let i = 0; i < n.items.length; i++) {
+				const x = n.xs[i] as number;
+				const y = n.ys[i] as number;
+				if (x >= minX && x <= maxX && y >= minY && y <= maxY) out.push(n.items[i] as T);
 			}
-
-			this.subdivide();
 		}
-
-		return (
-			this.northeast.insert(point) ||
-			this.northwest.insert(point) ||
-			this.southeast.insert(point) ||
-			this.southwest.insert(point)
-		);
+		return out;
 	}
 
-	/**
-	 *
-	 * @param {number} x
-	 * @param {number} y
-	 * @returns {Quadtree}
-	 */
-	getRegion(x: number, y: number): Quadtree {
-		if (!this.divided) {
-			return this;
-		}
+	/** Items within `radius` of (x, y) (boundary included), appended to `out`. */
+	queryRadius(x: number, y: number, radius: number, out: T[] = []): T[] {
+		const rSq = radius * radius;
+		const stack: Node<T>[] = [this.#root];
 
-		const index =
-			(x >= this.boundary.x + this.boundary.w / 2 ? 1 : 0) + (y >= this.boundary.y + this.boundary.h / 2 ? 2 : 0);
-		return this.children[index]!.getRegion(x, y);
+		while (stack.length > 0) {
+			const n = stack.pop() as Node<T>;
+			if (nodeDistSq(n, x, y) > rSq) continue;
+			if (n.children) {
+				stack.push(...n.children);
+				continue;
+			}
+			for (let i = 0; i < n.items.length; i++) {
+				const dx = (n.xs[i] as number) - x;
+				const dy = (n.ys[i] as number) - y;
+				if (dx * dx + dy * dy <= rSq) out.push(n.items[i] as T);
+			}
+		}
+		return out;
 	}
 
-	/**
-	 *
-	 * @param {Quadtree} region
-	 * @returns
-	 */
-	getNeighboringRegions(region: Quadtree) {
-		if (!(region instanceof Quadtree)) {
-			throw new Error('[Quadtree::getNeighboringRegions] region must be a Quadtree');
-		}
+	/** The item nearest to (x, y), within `maxDistance`; undefined when there is none. */
+	nearest(x: number, y: number, maxDistance = Infinity): T | undefined {
+		let bestSq = maxDistance * maxDistance;
+		let best: T | undefined;
 
-		// leaves touching or overlapping the given region, except the region itself
-		const neighbors: Quadtree[] = [];
-
-		const visit = (node: Quadtree): void => {
-			if (node === region || !node.boundary.intersect(region.boundary)) {
+		const visit = (n: Node<T>) => {
+			if (nodeDistSq(n, x, y) > bestSq) return;
+			if (n.children) {
+				// nearest quadrants first: they shrink the search radius sooner
+				const sorted = [...n.children].sort((a, b) => nodeDistSq(a, x, y) - nodeDistSq(b, x, y));
+				for (const c of sorted) visit(c);
 				return;
 			}
-
-			if (node.divided) {
-				for (const child of node.children) {
-					visit(child);
+			for (let i = 0; i < n.items.length; i++) {
+				const dx = (n.xs[i] as number) - x;
+				const dy = (n.ys[i] as number) - y;
+				const d = dx * dx + dy * dy;
+				if (d <= bestSq) {
+					bestSq = d;
+					best = n.items[i] as T;
 				}
-			} else {
-				neighbors.push(node);
 			}
 		};
 
-		visit(this);
-
-		return neighbors;
+		visit(this.#root);
+		return best;
 	}
 
-	/**
-	 * Finds and returns all Quadtree's Points that are in the requested area
-	 * @param {Quadtree.Rectangle} range The Rectangle where to find and returns all points
-	 * @returns {Quadtree.Point[]} Returns an array of all Points that are in the requested area.
-	 */
-	query(range: QuadtreeRectangle): QuadtreePoint[] {
-		if (!(range instanceof Quadtree.Rectangle)) {
-			throw new Error('[Quadtree::query] range must be a Quadtree.Rectangle');
-		}
-
-		// leaf
-		if (!this.divided) {
-			if (range.wrap(this.boundary)) {
-				return this.points;
-			} else if (range.intersect(this.boundary)) {
-				const found: QuadtreePoint[] = [];
-
-				for (const p of this.points) {
-					if (range.contains(p)) found.push(p);
-				}
-
-				return found;
-			}
-
-			return [];
-		}
-
-		// node
-		// totally wraps the boundary : add all leafs
-		if (range.wrap(this.boundary)) {
-			return this.getAllPoints();
-		}
-
-		// partially or does not collides the range
-		const found: QuadtreePoint[] = [];
-
-		found.push(...this.northwest.query(range));
-		found.push(...this.northeast.query(range));
-		found.push(...this.southwest.query(range));
-		found.push(...this.southeast.query(range));
-
-		return found;
-	}
-
-	/**
-	 * Delimits the bounds of the Quadtree and recursivly do it for its children
-	 * if it is splitted.<br>
-	 * Default stroke color is #141414, but you can change it.
-	 * @param {any} color The color of the limits. Default is #141414
-	 */
-	show(color: any = 20) {
-		noFill();
-		stroke(color);
-		strokeWeight(1);
-		strokeRect(this.boundary.x, this.boundary.y, this.boundary.w - 1, this.boundary.h - 1);
-
-		if (this.divided) {
-			this.northeast.show(color);
-			this.northwest.show(color);
-			this.southeast.show(color);
-			this.southwest.show(color);
+	/** Calls `callback` for every node, parents before children: to draw the tree, for instance. */
+	forEachNode(callback: (node: QuadtreeNodeInfo) => void): void {
+		const stack: Node<T>[] = [this.#root];
+		while (stack.length > 0) {
+			const n = stack.pop() as Node<T>;
+			callback({
+				x: n.x,
+				y: n.y,
+				width: n.width,
+				height: n.height,
+				depth: n.depth,
+				count: n.items.length,
+				leaf: n.children === null,
+			});
+			if (n.children) stack.push(...n.children);
 		}
 	}
 
-	/**
-	 * Returns all the children of this tree and its regions.
-	 * @returns {Quadtree.Point[]} A list of all children and subchildren of this tree
-	 */
-	getAllPoints(): QuadtreePoint[] {
-		if (!this.divided) return this.points;
-
-		const points: QuadtreePoint[] = [];
-
-		for (const region of this.children) points.push(...region.getAllPoints());
-
-		return points;
+	/** Removes every item; the bounds are kept. */
+	clear(): void {
+		const { x, y, width, height } = this.#root;
+		this.#root = createNode(x, y, width, height, 0);
+		this.#size = 0;
 	}
 
-	/**
-	 * Returns the total size of the tree, containing its point and the points of its children.
-	 * @returns {number} The total size of the tree (number of points contained inside it)
-	 */
-	size(): number {
-		let n = this.points.length;
+	#quadrant(n: Node<T>, x: number, y: number): 0 | 1 | 2 | 3 {
+		const right = x >= n.x + n.width / 2 ? 1 : 0;
+		const bottom = y >= n.y + n.height / 2 ? 2 : 0;
+		return (right + bottom) as 0 | 1 | 2 | 3;
+	}
 
-		for (const region of this.children) n += region.size();
+	#split(n: Node<T>): void {
+		const w = n.width / 2;
+		const h = n.height / 2;
+		const d = n.depth + 1;
+		const children: [Node<T>, Node<T>, Node<T>, Node<T>] = [
+			createNode(n.x, n.y, w, h, d),
+			createNode(n.x + w, n.y, w, h, d),
+			createNode(n.x, n.y + h, w, h, d),
+			createNode(n.x + w, n.y + h, w, h, d),
+		];
+		n.children = children;
 
-		return n;
+		for (let i = 0; i < n.items.length; i++) {
+			const x = n.xs[i] as number;
+			const y = n.ys[i] as number;
+			const c = children[this.#quadrant(n, x, y)];
+			c.xs.push(x);
+			c.ys.push(y);
+			c.items.push(n.items[i] as T);
+		}
+		n.xs = [];
+		n.ys = [];
+		n.items = [];
+
+		// every point may have landed in the same quadrant
+		for (const c of children) {
+			if (c.items.length > this.capacity && c.depth < this.maxDepth) this.#split(c);
+		}
 	}
 }

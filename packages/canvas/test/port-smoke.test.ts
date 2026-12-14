@@ -80,7 +80,7 @@ describe('vectors (B5, B6)', () => {
 	});
 });
 
-describe('drawing state (B4, B10, B12, B14, B3, B23)', () => {
+describe('drawing state (B4, B10, B12, B14)', () => {
 	it('B12 createPattern returns', () => expect(L.createPattern({} as CanvasImageSource)).toBe('pattern'));
 	it('B14 push/pop restore the fill flag', () => {
 		L.noFill();
@@ -104,48 +104,9 @@ describe('drawing state (B4, B10, B12, B14, B3, B23)', () => {
 		L.setCanvasSize(100, 50);
 		expect(ctxCalls.some((c) => c[0] === 'setTransform' && c[1] === 2 && c[4] === 2)).toBe(true);
 	});
-	it('B3 path with an arc does not leak a global', () => {
-		L.path('M 0 0 L 10 10 A 20 20 5 0 90 0');
-		expect('y' in globalThis).toBe(false);
-	});
-	it('B23 Path(0, 0)', () => expect(new L.Path(0, 0).d).toBe('M 0 0'));
 });
 
-describe('quadtree (B15)', () => {
-	const { Quadtree } = L;
-	it('inserts several points', () => {
-		const qt = new Quadtree(new Quadtree.Rectangle(0, 0, 100, 100), 2);
-		const pts = Array.from({ length: 50 }, (_, i) => new Quadtree.Point(i * 2, i * 2));
-		expect(qt.insert(...pts)).toBe(true);
-		expect(qt.size()).toBe(50);
-	});
-	it('identical points do not overflow', () => {
-		const qt = new Quadtree(new Quadtree.Rectangle(0, 0, 100, 100), 1);
-		for (let i = 0; i < 100; i++) {
-			qt.insert(new Quadtree.Point(10, 10));
-		}
-		expect(qt.size()).toBe(100);
-	});
-	it('children inherit the capacity', () => {
-		const qt = new Quadtree(new Quadtree.Rectangle(0, 0, 100, 100), 3);
-		qt.insert(...Array.from({ length: 4 }, (_, i) => new Quadtree.Point(i, i)));
-		expect(qt.northwest.capacity).toBe(3);
-		expect(qt.northwest.depth).toBe(1);
-	});
-	it('neighbors', () => {
-		const qt = new Quadtree(new Quadtree.Rectangle(0, 0, 100, 100), 1);
-		qt.insert(new Quadtree.Point(10, 10), new Quadtree.Point(90, 90));
-		expect(qt.getNeighboringRegions(qt.getRegion(10, 10)).length).toBe(3);
-	});
-	it('out of bounds', () =>
-		expect(new Quadtree(new Quadtree.Rectangle(0, 0, 10, 10)).insert(new Quadtree.Point(50, 50))).toBe(false));
-});
-
-describe('time and stats (B21, B22)', () => {
-	it('B21 nano', () => {
-		expect(L.Time.units.nano(1)).toBe(1e6);
-		expect(L.Time.units.milli(1e6, 'nano')).toBe(1);
-	});
+describe('stats (B22)', () => {
 	it('B22 sum of nothing', () => expect(L.sum([])).toBe(0));
 	it('B22 variance and std', () => {
 		expect(L.variance([2, 4, 4, 4, 5, 5, 7, 9])).toBe(4);

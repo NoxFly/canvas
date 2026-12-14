@@ -1,18 +1,20 @@
 // Quadtree: a region splits in four once it holds more than `capacity` points,
-// so a query only visits the regions that meet the searched rectangle.
-// Points carry a data pointer. Click to add points.
+// so a query only visits the regions that meet the searched area.
+// query(rect), queryRadius(x, y, r) and nearest(x, y) around the mouse; forEachNode() draws the tree.
+// Click to add points, R to switch between the rectangle and the radius query.
 import '@noxfly/canvas/global';
 
 const SIZE = 500;
 const RANGE = 120;
 
-const tree = new Quadtree(new Quadtree.Rectangle(-SIZE / 2, -SIZE / 2, SIZE, SIZE), 4);
+// bounds are half-open: [-250, 250)
+const tree = new Quadtree(new Rect(-SIZE / 2, -SIZE / 2, SIZE, SIZE), { capacity: 4 });
 const dots = [];
+let byRadius = false;
 
 const add = (x, y) => {
 	const dot = { x, y };
-	dots.push(dot);
-	tree.insert(new Quadtree.Point(x, y, dot));
+	if (tree.insert(x, y, dot)) dots.push(dot);
 };
 
 window.setup = () => {
@@ -20,42 +22,58 @@ window.setup = () => {
 	setAutoResize(true);
 
 	// clustered: the tree is deeper where the points are dense
-	for (let i = 0; i < 300; i++) {
-		add(clamp(randomGaussian(-80, 70), -249, 249), clamp(randomGaussian(50, 60), -249, 249));
-	}
-	for (let i = 0; i < 100; i++) add(random(-249, 249), random(-249, 249));
+	for (let i = 0; i < 300; i++) add(randomGaussian(-80, 70), randomGaussian(50, 60));
+	for (let i = 0; i < 100; i++) add(random(-250, 250), random(-250, 250));
 };
 
 window.onClick = () => {
-	for (let i = 0; i < 20; i++) {
-		add(
-			clamp(mouseWorldPos.x + randomGaussian(0, 20), -249, 249),
-			clamp(mouseWorldPos.y + randomGaussian(0, 20), -249, 249),
-		);
-	}
+	for (let i = 0; i < 20; i++) add(mouseWorldPos.x + randomGaussian(0, 20), mouseWorldPos.y + randomGaussian(0, 20));
+};
+
+window.keyDown = (e) => {
+	if (e.code === 'KeyR') byRadius = !byRadius;
 };
 
 window.draw = () => {
-	tree.show('#2c2c2c');
+	// the regions, brighter when deeper
+	noFill();
+	strokeWeight(1);
+	tree.forEachNode((n) => {
+		if (!n.leaf) return;
+		stroke(Color.hsl(210, 0.3, 0.12 + n.depth * 0.035));
+		strokeRect(n.x, n.y, n.width, n.height);
+	});
 
-	const range = new Quadtree.Rectangle(mouseWorldPos.x - RANGE / 2, mouseWorldPos.y - RANGE / 2, RANGE, RANGE);
-	const found = tree.query(range);
+	const { x, y } = mouseWorldPos;
+	const range = Rect.fromCenter(mouseWorldPos, RANGE);
+	const found = byRadius ? tree.queryRadius(x, y, RANGE / 2) : tree.query(range);
+	const nearest = tree.nearest(x, y);
 
 	noStroke();
 	fill('#555');
 	for (const d of dots) circle(d.x, d.y, 2);
 
 	fill('#ffb74d');
-	for (const p of found) circle(p.x, p.y, 3);
+	for (const d of found) circle(d.x, d.y, 3);
 
 	noFill();
 	stroke('#4fc3f7');
-	strokeWeight(1);
-	rect(range.x, range.y, range.w, range.h);
+	if (byRadius) circle(x, y, RANGE / 2);
+	else rect(range.x, range.y, range.width, range.height);
+
+	if (nearest) {
+		stroke('#e57373');
+		line(x, y, nearest.x, nearest.y);
+		circle(nearest.x, nearest.y, 6);
+	}
 
 	noStroke();
 	fill('#ddd');
 	setFont(14, 'monospace');
 	alignText('center');
-	text(`${tree.size()} points, ${found.length} in the range · click to add`, 0, SIZE / 2 + 30);
+	text(
+		`${tree.size} points, ${found.length} in the ${byRadius ? 'circle' : 'rectangle'} · click to add · R: query`,
+		0,
+		SIZE / 2 + 30,
+	);
 };

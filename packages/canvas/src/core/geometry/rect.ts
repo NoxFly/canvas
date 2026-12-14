@@ -1,0 +1,134 @@
+import { Vec2 } from './vec';
+import type { Vec2Like } from './vec-like';
+
+/** Plain axis-aligned rectangle: object literals and `Rect` instances both fit. */
+export interface RectLike {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+/**
+ * Mutable axis-aligned rectangle (AABB): `x`, `y` is the corner with the smallest
+ * coordinates, `width` and `height` are not negative. Methods mutate and chain, like `Vec2`.
+ * `contains` includes the edges.
+ */
+export class Rect implements RectLike {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+
+	constructor(x = 0, y = 0, width = 0, height = 0) {
+		this.x = x;
+		this.y = y;
+		this.width = width;
+		this.height = height;
+	}
+
+	/** The smallest rectangle around `points` (empty at the origin when there is none). */
+	static fromPoints(points: readonly Vec2Like[]): Rect {
+		if (points.length === 0) return new Rect();
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (const p of points) {
+			if (p.x < minX) minX = p.x;
+			if (p.y < minY) minY = p.y;
+			if (p.x > maxX) maxX = p.x;
+			if (p.y > maxY) maxY = p.y;
+		}
+		return new Rect(minX, minY, maxX - minX, maxY - minY);
+	}
+
+	/** A rectangle of `width` × `height` around `center`. */
+	static fromCenter(center: Vec2Like, width: number, height = width): Rect {
+		return new Rect(center.x - width / 2, center.y - height / 2, width, height);
+	}
+
+	get minX(): number {
+		return this.x;
+	}
+
+	get minY(): number {
+		return this.y;
+	}
+
+	get maxX(): number {
+		return this.x + this.width;
+	}
+
+	get maxY(): number {
+		return this.y + this.height;
+	}
+
+	get center(): Vec2 {
+		return new Vec2(this.x + this.width / 2, this.y + this.height / 2);
+	}
+
+	get area(): number {
+		return this.width * this.height;
+	}
+
+	set(x: number, y: number, width: number, height: number): this {
+		this.x = x;
+		this.y = y;
+		this.width = width;
+		this.height = height;
+		return this;
+	}
+
+	copy(r: RectLike): this {
+		return this.set(r.x, r.y, r.width, r.height);
+	}
+
+	clone(): Rect {
+		return new Rect(this.x, this.y, this.width, this.height);
+	}
+
+	/** True when `p` is inside or on an edge. */
+	contains(p: Vec2Like): boolean {
+		return p.x >= this.x && p.x <= this.x + this.width && p.y >= this.y && p.y <= this.y + this.height;
+	}
+
+	/** True when `r` is entirely inside (edges included). */
+	containsRect(r: RectLike): boolean {
+		return r.x >= this.x && r.y >= this.y && r.x + r.width <= this.maxX && r.y + r.height <= this.maxY;
+	}
+
+	/** True when the rectangles overlap or touch. */
+	intersects(r: RectLike): boolean {
+		return r.x <= this.maxX && r.x + r.width >= this.x && r.y <= this.maxY && r.y + r.height >= this.y;
+	}
+
+	/** Grows to include `r`. */
+	union(r: RectLike): this {
+		const minX = Math.min(this.x, r.x);
+		const minY = Math.min(this.y, r.y);
+		return this.set(
+			minX,
+			minY,
+			Math.max(this.maxX, r.x + r.width) - minX,
+			Math.max(this.maxY, r.y + r.height) - minY,
+		);
+	}
+
+	/** Grows by `dx` on the left and right and `dy` on the top and bottom (shrinks when negative). */
+	expand(dx: number, dy = dx): this {
+		this.x -= dx;
+		this.y -= dy;
+		this.width = Math.max(0, this.width + 2 * dx);
+		this.height = Math.max(0, this.height + 2 * dy);
+		return this;
+	}
+
+	equals(r: RectLike): boolean {
+		return this.x === r.x && this.y === r.y && this.width === r.width && this.height === r.height;
+	}
+
+	toString(): string {
+		return `Rect(${this.x}, ${this.y}, ${this.width}, ${this.height})`;
+	}
+}

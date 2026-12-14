@@ -5,7 +5,7 @@
 
 import { canvas, dragPoint, mouseX, mouseY, setDragPoint, setMinDocSize, setMouseX, setMouseY } from '../bindings';
 import { abs, min } from '../core/math/scalar.helper';
-import { Time } from '../core/time/time';
+import { Clock } from '../core/time/clock';
 import { documentHeight, documentWidth } from '../platform/browser';
 import { NOX_PV } from '../state';
 import { mouseDirection } from './input/pointer';
@@ -203,7 +203,7 @@ import { setCanvasSize } from './surface';
 					console.table(perfData);
 				}
 
-				NOX_PV.timer = new Time();
+				NOX_PV.timer = new Clock();
 
 				drawLoop();
 			},

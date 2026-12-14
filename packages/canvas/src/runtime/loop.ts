@@ -22,13 +22,13 @@ export const frameRate = (f: number) => {
  * Returns the number of seconds passed since the script started to run.
  * @returns {number}
  */
-export const getSecondsPassed = (): number => NOX_PV.timer.asSeconds();
+export const getSecondsPassed = (): number => NOX_PV.timer.elapsedSeconds;
 
 /**
  * Returns the number of milliseconds passed since the script started to run.
  * @returns {number}
  */
-export const getMSPassed = (): number => NOX_PV.timer.asMilliseconds();
+export const getMSPassed = (): number => NOX_PV.timer.elapsed;
 
 /**
  * Sets the condition on when the draw function has to be executed (pause it if not)
@@ -78,7 +78,7 @@ export const drawLoop = () => {
 		const m = NOX_PV.camera.move!;
 		const f = NOX_PV.easeFuncMap![camera.moveType]!;
 
-		const t = m.start.asMilliseconds();
+		const t = m.start.elapsed;
 
 		if (t >= m.duration) {
 			camera.position.set(m.from.x + m.length.x, m.from.y + m.length.y);

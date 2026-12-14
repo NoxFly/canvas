@@ -8,9 +8,33 @@ export type { HslaObject, RgbaObject } from './core/color/color';
 export { Color } from './core/color/color';
 export { hslToRgb, rgbToHsl } from './core/color/convert.helper';
 export { NAMED_COLORS } from './core/color/named-colors';
+export { Delaunay } from './core/geometry/delaunay';
+export {
+	circleCircle,
+	circleRect,
+	closestPointOnSegment,
+	distanceToSegment,
+	raySegment,
+	segmentIntersection,
+} from './core/geometry/intersect.helper';
 export type { CanvasTransform, Matrix2DLike } from './core/geometry/mat3';
 export { Mat3 } from './core/geometry/mat3';
 export { Matrix } from './core/geometry/matrix';
+export type { PoissonDiskOptions } from './core/geometry/poisson.helper';
+export { poissonDisk } from './core/geometry/poisson.helper';
+export { convexHull, pointInPolygon, polygonArea, polygonCentroid } from './core/geometry/polygon.helper';
+export type { RectLike } from './core/geometry/rect';
+export { Rect } from './core/geometry/rect';
+export type { ArcCenter, PathCommand, PathSource, Polyline } from './core/geometry/svg-path';
+export {
+	arcToCenter,
+	flattenPath,
+	parseSvgPath,
+	pathBounds,
+	pathLength,
+	pointAtLength,
+	serializePath,
+} from './core/geometry/svg-path';
 export type {
 	Swizzles,
 	Vec,
@@ -95,9 +119,10 @@ export { fbm, noiseSeed, perlin, simplex } from './core/noise/noise';
 export { PerlinNoise } from './core/noise/perlin';
 export type { NoiseSeed } from './core/noise/permutation.helper';
 export { SimplexNoise } from './core/noise/simplex';
-export type { QuadtreePoint, QuadtreeRectangle } from './core/spatial/quadtree';
+export type { QuadtreeNodeInfo, QuadtreeOptions } from './core/spatial/quadtree';
 export { Quadtree } from './core/spatial/quadtree';
-export { Time } from './core/time/time';
+export { SpatialHash } from './core/spatial/spatial-hash';
+export { Clock } from './core/time/clock';
 export { generateUUID } from './core/utils/uuid.helper';
 export { documentHeight, documentWidth, isDevice } from './platform/browser';
 export {
@@ -115,6 +140,7 @@ export {
 	bezierCurveTo,
 	clip,
 	closePath,
+	commandsToPath2D,
 	drawFocusIfNeeded,
 	isPointInPath,
 	isPointInStroke,
@@ -122,6 +148,7 @@ export {
 	moveTo,
 	path,
 	quadraticCurveTo,
+	svgPath2D,
 } from './render/canvas2d/path';
 export {
 	arc,

@@ -26,9 +26,20 @@ const notions = [
 	['random', 'Seeded random', 'Random generators: the same seed gives the same sequence. Gaussian histogram.'],
 	['noise', 'Noise', 'Perlin and simplex noise, seeds, 3D slices animated by time, and fbm octaves.'],
 	['easings', 'Easings', 'Every easing of the easings table, animated side by side.'],
-	['paths', 'Paths', 'path() strings, the Path class and Bézier curves.'],
+	[
+		'geometry',
+		'Geometry',
+		'Segment intersections, closest points, convex hull, point in polygon, circle against rectangle.',
+	],
+	[
+		'svg-path',
+		'SVG paths',
+		'path() with the SVG syntax, parseSvgPath, pointAtLength, the Path builder and Bézier curves.',
+	],
 	['pixels', 'Pixels', 'ImageData written pixel by pixel and put on the canvas.'],
-	['quadtree', 'Quadtree', 'Points in a Quadtree, queried around the mouse.'],
+	['quadtree', 'Quadtree', 'Points in a Quadtree: rectangle, radius and nearest queries around the mouse.'],
+	['spatial-hash', 'Spatial hash', 'Neighbour search timed three ways: every pair, Quadtree and SpatialHash.'],
+	['poisson-disk', 'Poisson-disk sampling', 'Evenly spread random points (Bridson), against uniform random ones.'],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -56,6 +67,12 @@ const complete = [
 	['starfield', 'Starfield', 'Stars flying towards the viewer. The mouse sets the speed.'],
 	['clock', 'Clock', 'An analog clock with smooth hands and eased seconds.'],
 	['raycasting', 'Raycasting', '2D rays cast from the mouse against walls: light and shadows.'],
+	[
+		'voronoi',
+		'Voronoi',
+		'Drifting Voronoi cells from a Delaunay triangulation, with Lloyd relaxation. Click to add sites.',
+	],
+	['collisions', 'Collisions', '2000 balls in elastic collisions under gravity, found through a SpatialHash.'],
 ];
 
 /** @type {Example[]} */

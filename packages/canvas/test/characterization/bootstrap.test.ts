@@ -42,7 +42,7 @@ const USER_CALLBACKS = [
 ];
 
 beforeAll(() => {
-	vi.useFakeTimers({ now: 1_700_000_000_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+	vi.useFakeTimers({ now: 1_700_000_000_000, toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
 	window.requestAnimationFrame = raf;
 	setPixelRatio(1);
 	Object.defineProperty(document.documentElement, 'clientWidth', { value: 800, configurable: true });
@@ -89,7 +89,7 @@ describe('bootstrap', () => {
 			notSetup: 'notSetup' in L.NOX_PV,
 			canvas: [L.width, L.height],
 			rafCalls: raf.mock.calls.length,
-			timerStarted: L.NOX_PV.timer instanceof L.Time,
+			timerStarted: L.NOX_PV.timer instanceof L.Clock,
 			secondLoad: during(() => window.dispatchEvent(new Event('load'))),
 		}).toMatchSnapshot();
 	});
