@@ -1,46 +1,80 @@
 // Easings map a progress t in [0, 1] to an eased progress (0 at t = 0, 1 at t = 1;
 // back and elastic overshoot in between). easings is the table of all of them by name.
+// Move the mouse across the page: its x sets t for every curve. Elsewhere, t runs by itself.
+// The grid takes the number of columns that gives the largest cells for the window.
 import '@noxfly/canvas/global';
 
 const names = Object.keys(easings);
-const COLS = 7;
-const W = 110;
-const H = 120;
 const DURATION = 2; // seconds per run
+
+// the column count that makes the cells largest, whatever the shape of the window
+const layout = () => {
+	let best = { cols: 1, rows: names.length, cell: 0 };
+	for (let cols = 1; cols <= names.length; cols++) {
+		const rows = ceil(names.length / cols);
+		const cell = min(width / cols, (height - 40) / rows);
+		if (cell > best.cell) best = { cols, rows, cell };
+	}
+	return best;
+};
 
 window.setup = () => {
 	createCanvas(null, null, { background: '#111' });
 };
 
-window.draw = () => {
-	const rows = ceil(names.length / COLS);
+const progress = () => {
+	if (mouseIsOver) return clamp(mouseScreenX / width, 0, 1);
 	// t goes 0 → 1, then pauses for half a run
-	const t = clamp((time % (DURATION * 1.5)) / DURATION, 0, 1);
+	return clamp((time % (DURATION * 1.5)) / DURATION, 0, 1);
+};
 
-	textSize(12).textFont('monospace').textAlign('center');
+window.draw = () => {
+	const { cols, rows, cell } = layout();
+	const t = progress();
+	// graph size: the rest of the cell leaves room for the overshoots (back and elastic go about
+	// 0.37 out of [0, 1]) and for the name
+	const s = cell * 0.42;
+	const dot = max(2, cell * 0.025);
+
+	textFont('monospace')
+		.textSize(max(10, cell * 0.075))
+		.textAlign('center', 'top');
 
 	names.forEach((name, i) => {
 		const ease = easings[name];
-		// Y goes up: the first row is at the top
-		const x = ((i % COLS) - (COLS - 1) / 2) * W;
-		const y = ((rows - 1) / 2 - floor(i / COLS)) * H;
-		const s = 60; // graph size
+		// Y goes up: the first row is at the top; the grid is centered above the 40 px of the HUD
+		const cx = ((i % cols) - (cols - 1) / 2) * cell;
+		const cy = ((rows - 1) / 2 - floor(i / cols)) * cell + 20;
 
-		push();
-		translate(x - s / 2, y - s / 2 - 10);
+		push().translate(cx - s / 2, cy - s / 2);
 
-		// the curve: with Y up, the graph of ease is drawn as on paper
+		// the unit box, t on it, and the curve: with Y up, the graph is drawn as on paper
 		noFill().stroke('#333').strokeWeight(1).rect(0, 0, s, s);
+		stroke('#2a3a44').line(t * s, -0.37 * s, t * s, 1.37 * s);
 		const points = [];
-		for (let k = 0; k <= 40; k++) points.push((k / 40) * s, ease(k / 40) * s);
-		stroke('#4fc3f7').strokeWeight(1.5).polyline(points);
+		for (let k = 0; k <= 80; k++) points.push((k / 80) * s, ease(k / 80) * s);
+		stroke('#4fc3f7')
+			.strokeWeight(max(1.5, cell * 0.012))
+			.polyline(points);
 
-		// the moving point on the curve, and its value on the right
-		noStroke();
-		fill('#ffb74d').circle(t * s, ease(t) * s, 3);
-		fill('#81c784').circle(s + 8, ease(t) * s, 3);
+		// the point on the curve, and its value on the right edge
+		const v = ease(t);
+		noStroke()
+			.fill('#ffb74d')
+			.circle(t * s, v * s, dot);
+		fill('#81c784').circle(s + dot * 3, v * s, dot);
 		pop();
 
-		fill('#888').text(name, x, y + s / 2 + 2);
+		fill('#888').text(name, cx, cy - 0.4 * cell);
 	});
+};
+
+window.drawHud = () => {
+	noStroke()
+		.fill('#ddd')
+		.textFont('monospace')
+		.textSize(max(14, layout().cell * 0.06))
+		.textAlign('center', 'bottom');
+	const t = progress().toFixed(2);
+	text(mouseIsOver ? `t = ${t} (mouse x)` : `t = ${t} · move the mouse to set t`, width / 2, height - 12);
 };
