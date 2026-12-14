@@ -9,15 +9,23 @@ import * as L from '../src/index';
 const ctxCalls: unknown[][] = [];
 
 const fakeCtx = new Proxy({} as Record<string | symbol, unknown>, {
-	get: (t, k) => (k in t ? t[k] : (...a: unknown[]) => { ctxCalls.push([k, ...a]); }),
-	set: (t, k, v) => { t[k] = v; return true; },
+	get: (t, k) =>
+		k in t
+			? t[k]
+			: (...a: unknown[]) => {
+					ctxCalls.push([k, ...a]);
+				},
+	set: (t, k, v) => {
+		t[k] = v;
+		return true;
+	},
 });
 fakeCtx.createPattern = () => 'pattern';
 
 beforeAll(() => {
 	// happy-dom has no 2D canvas implementation
 	const g = globalThis as Record<string, unknown>;
-	for(const name of ['CanvasGradient', 'CanvasPattern', 'CanvasRenderingContext2D']) {
+	for (const name of ['CanvasGradient', 'CanvasPattern', 'CanvasRenderingContext2D']) {
 		g[name] ??= class {};
 	}
 	Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
@@ -44,9 +52,11 @@ describe('colors (B1, B7)', () => {
 });
 
 describe('vectors (B5, B6)', () => {
-	it('B5 perpendicular = 90°', () => expect(near(L.angleBetweenVectors(new L.Vector(1, 0), new L.Vector(0, 5)), Math.PI / 2)).toBe(true));
+	it('B5 perpendicular = 90°', () =>
+		expect(near(L.angleBetweenVectors(new L.Vector(1, 0), new L.Vector(0, 5)), Math.PI / 2)).toBe(true));
 	it('B5 null vector', () => expect(L.angleBetweenVectors(new L.Vector(0, 0), new L.Vector(1, 0))).toBe(0));
-	it('B5 parallel no NaN', () => expect(near(L.angleBetweenVectors(new L.Vector(1, 1), new L.Vector(3, 3)), 0, 1e-6)).toBe(true));
+	it('B5 parallel no NaN', () =>
+		expect(near(L.angleBetweenVectors(new L.Vector(1, 1), new L.Vector(3, 3)), 0, 1e-6)).toBe(true));
 	it('B5 heading(0, 5)', () => expect(near(Math.abs(new L.Vector(0, 5).heading()), 90)).toBe(true));
 	it('B6 rotate 90°', () => {
 		const v = new L.Vector(1, 0).rotate(90);
@@ -64,15 +74,17 @@ describe('vectors (B5, B6)', () => {
 		expect([v.x, v.y, v.z, v.w]).toEqual([1, 2, 3, 4]);
 	});
 	it('B6 w on 3D throws', () => {
-		expect(() => { new L.Vector(1, 2, 3).w = 5; }).toThrow();
+		expect(() => {
+			new L.Vector(1, 2, 3).w = 5;
+		}).toThrow();
 	});
 });
 
 describe('noise (B8)', () => {
 	it('B8 perlin has no NaN', () => {
 		L.NOX_PV.perlin.seed = L.NOX_PV.perlin.generateSeed();
-		for(let y = 0; y < 3000; y += 7) {
-			for(let x = 0; x < 300; x += 13) {
+		for (let y = 0; y < 3000; y += 7) {
+			for (let x = 0; x < 300; x += 13) {
 				expect(Number.isNaN(L.perlin(x, y))).toBe(false);
 			}
 		}
@@ -102,7 +114,7 @@ describe('drawing state (B4, B10, B12, B14, B3, B23)', () => {
 	it('B10 setCanvasSize keeps the DPR transform', () => {
 		ctxCalls.length = 0;
 		L.setCanvasSize(100, 50);
-		expect(ctxCalls.some(c => c[0] === 'setTransform' && c[1] === 2 && c[4] === 2)).toBe(true);
+		expect(ctxCalls.some((c) => c[0] === 'setTransform' && c[1] === 2 && c[4] === 2)).toBe(true);
 	});
 	it('B3 path with an arc does not leak a global', () => {
 		L.path('M 0 0 L 10 10 A 20 20 5 0 90 0');
@@ -121,7 +133,7 @@ describe('quadtree (B15)', () => {
 	});
 	it('identical points do not overflow', () => {
 		const qt = new Quadtree(new Quadtree.Rectangle(0, 0, 100, 100), 1);
-		for(let i = 0; i < 100; i++) {
+		for (let i = 0; i < 100; i++) {
 			qt.insert(new Quadtree.Point(10, 10));
 		}
 		expect(qt.size()).toBe(100);
@@ -137,16 +149,23 @@ describe('quadtree (B15)', () => {
 		qt.insert(new Quadtree.Point(10, 10), new Quadtree.Point(90, 90));
 		expect(qt.getNeighboringRegions(qt.getRegion(10, 10)).length).toBe(3);
 	});
-	it('out of bounds', () => expect(new Quadtree(new Quadtree.Rectangle(0, 0, 10, 10)).insert(new Quadtree.Point(50, 50))).toBe(false));
+	it('out of bounds', () =>
+		expect(new Quadtree(new Quadtree.Rectangle(0, 0, 10, 10)).insert(new Quadtree.Point(50, 50))).toBe(false));
 });
 
 describe('matrix (B16)', () => {
 	it('mult 2x3 * 3x1', () => {
-		const r = new L.Matrix([[1, 2, 3], [4, 5, 6]]).mult(new L.Matrix([[1], [1], [1]]));
+		const r = new L.Matrix([
+			[1, 2, 3],
+			[4, 5, 6],
+		]).mult(new L.Matrix([[1], [1], [1]]));
 		expect([r.width, r.height, r.at(0, 0), r.at(0, 1)]).toEqual([1, 2, 6, 15]);
 	});
 	it('lower triangular', () => {
-		const m = new L.Matrix([[1, 0], [2, 3]]);
+		const m = new L.Matrix([
+			[1, 0],
+			[2, 3],
+		]);
 		expect(m.isLowerTri).toBe(true);
 		expect(m.det).toBe(3);
 	});

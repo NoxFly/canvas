@@ -7,7 +7,7 @@ import * as lib from './canvas';
 
 const bindings: Record<string, unknown> = lib;
 
-for(const name of Object.keys(bindings)) {
+for (const name of Object.keys(bindings)) {
 	Object.defineProperty(globalThis, name, {
 		get: () => bindings[name],
 		configurable: true,
