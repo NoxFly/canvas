@@ -186,6 +186,8 @@ export {
 } from './render/canvas2d/style';
 export { alignText, fontFamily, fontSize, measureText, setFont, text } from './render/canvas2d/text';
 export { getTransform, resetTransform, rotate, scale, setTransform, translate } from './render/canvas2d/transform';
+export type { ArcMode, ColorStop, PaintArgs, Points } from './render/graphics';
+export { Graphics } from './render/graphics';
 export { Path } from './render/path';
 export { pop, push } from './render/render-state';
 export { Camera, camera, mouseWorldPos } from './runtime/camera';
@@ -202,6 +204,12 @@ export {
 } from './runtime/loop';
 export { addModule, NoxCanvasModule } from './runtime/plugin';
 export { createCanvas, setAutoResize, setCanvasSize, showGuideLines } from './runtime/surface';
+export type { FrameLoopOptions, FrameTick } from './sketch/frame-loop';
+export { FrameLoop } from './sketch/frame-loop';
+export type { ErrorPolicy, SketchOptions, SketchPhase, WorldOrigin } from './sketch/sketch';
+export { createSketch, Sketch } from './sketch/sketch';
+export type { SurfaceOptions, SurfaceResizeListener, SurfaceSize } from './sketch/surface';
+export { Surface } from './sketch/surface';
 export type { NoxPrivateState } from './state';
 export { NOX_PV } from './state';
 

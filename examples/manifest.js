@@ -7,6 +7,11 @@
 /** Atomic examples: one notion of the library each, from the simplest. */
 const notions = [
 	['hello-canvas', 'Hello canvas', 'createCanvas, the centered world origin, setup() and draw().'],
+	[
+		'instance-mode',
+		'Instance mode',
+		'createSketch(): a sketch without globals, Y-up world, fixed-step update(dt) and the HUD. Click to pause.',
+	],
 	['shapes', 'Shapes', 'Lines, rectangles, circles, arcs, polylines, stroke weight and dashes.'],
 	['colors', 'Colors', 'Color.rgb / hsl / hex / parse, lerp, lighten, darken and alpha.'],
 	['styles', 'Gradients and shadows', 'Linear gradients, shadows, global alpha and composite operations.'],
@@ -14,7 +19,17 @@ const notions = [
 	[
 		'frame-rate',
 		'Frame rate',
-		'frameRate() caps the frame rate: update(delta) motion must stay in sync with the clock. Keys 1 to 4.',
+		'The frameRate cap: update(dt) motion stays on the real clock at any cap. Keys 1 to 4, V.',
+	],
+	[
+		'fixed-step',
+		'Fixed step and interpolation',
+		'A coarse fixed step: the raw state stutters, interpolation with alpha is smooth. Up / Down.',
+	],
+	[
+		'multi-sketch',
+		'Several sketches',
+		'Four independent sketches on one page: axes, origin, frame rate and pixel ratio. Click to pause.',
 	],
 	['mouse', 'Mouse', 'Screen and world coordinates, clicks, drag and the guide lines.'],
 	['keyboard', 'Keyboard', 'isKeyDown() polling and the keyDown / keyUp events. Use the arrow keys.'],
