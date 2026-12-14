@@ -229,4 +229,19 @@ describe('Graphics', () => {
 		]);
 		expect(() => g.path('M0 0 X')).toThrow(SyntaxError);
 	});
+
+	it('reads and writes the pixels in device pixels, whatever the transform', () => {
+		g.translate(10, 10).scale(3);
+		const log = record(() => {
+			const pixels = g.loadPixels();
+			expect([pixels.width, pixels.height]).toEqual([400, 200]);
+			g.updatePixels(pixels, 5, 6);
+		});
+		expect(log).toEqual([
+			['getImageData', 0, 0, 400, 200],
+			['putImageData', expect.anything(), 5, 6],
+		]);
+		const blank = g.createImageData(2.4, 0);
+		expect([blank.width, blank.height]).toEqual([2, 1]);
+	});
 });

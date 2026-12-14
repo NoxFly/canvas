@@ -1,7 +1,7 @@
-// A small solar system: each body orbits its parent at its own period, moons included.
+// A small solar system: each body orbits its parent at its own period (anticlockwise), moons included.
 // The camera follows the selected body (camera.follow), the wheel zooms.
 // Click to follow the next body.
-import '@noxfly/canvas/global';
+import { clamp, createSketch, Random, random, TAU, Vec2 } from '@noxfly/canvas';
 
 // radius px, orbit px, period s, color, moons
 const SYSTEM = {
@@ -47,8 +47,6 @@ const SYSTEM = {
 };
 
 const bodies = []; // flattened, parents first
-const target = new Vector(0, 0); // the camera follows this point (a v1 Vector)
-const stars = [];
 let selected = 0;
 let t = 0;
 
@@ -59,82 +57,73 @@ const flatten = (body, parent) => {
 	bodies.push(body);
 	for (const child of body.children ?? []) flatten(child, body);
 };
+flatten(SYSTEM, null);
 
-window.setup = () => {
-	createCanvas(null, null, '#05060a');
-	setAutoResize(true);
-	flatten(SYSTEM, null);
+const rng = new Random(7);
+const stars = Array.from({ length: 600 }, () => [rng.float(-1500, 1500), rng.float(-1500, 1500), rng.float(0.3, 1.2)]);
 
-	const rng = new Random(7);
-	for (let i = 0; i < 600; i++) stars.push([rng.float(-1500, 1500), rng.float(-1500, 1500), rng.float(0.3, 1.2)]);
+createSketch({
+	background: '#05060a',
 
-	camera.follow(target);
-};
+	setup(s) {
+		// the camera reads the followed vector on every frame
+		s.camera.follow(bodies[selected].pos);
 
-window.onClick = () => {
-	selected = (selected + 1) % bodies.length;
-};
+		s.input.on('click', () => {
+			selected = (selected + 1) % bodies.length;
+			s.camera.follow(bodies[selected].pos);
+		});
 
-window.mouseWheel = (e) => {
-	camera.zoom = clamp(camera.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.3, 8);
-};
+		s.input.on('wheel', (e) => {
+			s.camera.zoom = clamp(s.camera.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.3, 8);
+		});
+	},
 
-window.update = (delta) => {
-	t += min(delta, 100) / 1000;
+	update(dt) {
+		t += dt;
 
-	for (const b of bodies) {
-		if (!b.parent) continue;
-		const angle = b.phase + (TAU * t) / b.period;
-		b.pos.set(b.parent.pos).add(cos(angle) * b.orbit, sin(angle) * b.orbit);
-	}
+		for (const b of bodies) {
+			if (!b.parent) continue;
+			const angle = b.phase + (TAU * t) / b.period;
+			b.pos.set(b.parent.pos).add(Math.cos(angle) * b.orbit, Math.sin(angle) * b.orbit);
+		}
+	},
 
-	const s = bodies[selected];
-	target.set(s.pos.x, s.pos.y);
-};
+	draw(g, _alpha, camera) {
+		// 1 screen pixel, whatever the zoom
+		const px = 1 / camera.zoom;
 
-window.draw = () => {
-	noStroke();
-	fill('#ffffff99');
-	for (const [x, y, r] of stars) circle(x, y, r / camera.zoom);
+		g.noStroke().fill('#ffffff99');
+		for (const [x, y, r] of stars) g.circle(x, y, r * px);
 
-	// orbits
-	noFill();
-	strokeWeight(1 / camera.zoom);
-	stroke('#ffffff1a');
-	for (const b of bodies) if (b.parent) circle(b.parent.pos.x, b.parent.pos.y, b.orbit);
+		// orbits
+		g.noFill().strokeWeight(px).stroke('#ffffff1a');
+		for (const b of bodies) if (b.parent) g.circle(b.parent.pos.x, b.parent.pos.y, b.orbit);
 
-	for (const b of bodies) {
-		if (b.ring) {
-			noFill();
-			stroke('#f0d9a088');
-			strokeWeight(3);
-			circle(b.pos.x, b.pos.y, b.r * 1.7);
+		for (const b of bodies) {
+			if (b.ring) {
+				g.noFill().stroke('#f0d9a088').strokeWeight(3);
+				g.circle(b.pos.x, b.pos.y, b.r * 1.7);
+			}
+
+			g.push().noStroke().fill(b.color);
+			if (!b.parent) g.shadow(b.color, 40);
+			g.circle(b.pos.x, b.pos.y, b.r).pop();
 		}
 
-		noStroke();
-		if (!b.parent) setShadow(b.color, 40);
-		fill(b.color);
-		circle(b.pos.x, b.pos.y, b.r);
-		removeShadow();
-	}
+		// the selection ring
+		const s = bodies[selected];
+		g.noFill()
+			.stroke('#ffffff88')
+			.strokeWeight(px)
+			.lineDash([4 * px, 4 * px])
+			.circle(s.pos.x, s.pos.y, s.r + 6 * px);
+	},
 
-	// the selection ring
-	const s = bodies[selected];
-	noFill();
-	stroke('#ffffff88');
-	strokeWeight(1 / camera.zoom);
-	setLineDash([4 / camera.zoom, 4 / camera.zoom]);
-	circle(s.pos.x, s.pos.y, s.r + 6 / camera.zoom);
-	setLineDash([]);
-};
-
-window.drawHUD = () => {
-	noStroke();
-	fill('#ddd');
-	setFont(16, 'sans-serif');
-	alignText('left');
-	text(bodies[selected].name, 16, 30);
-	fill('#888');
-	setFont(13, 'monospace');
-	text(`zoom ×${camera.zoom.toFixed(2)} · click: next body · wheel: zoom`, 16, 50);
-};
+	drawHud(g, s) {
+		g.noStroke().fill('#ddd').textFont('sans-serif').textSize(16).textAlign('left');
+		g.text(bodies[selected].name, 16, 30);
+		g.fill('#888').textFont('monospace').textSize(13);
+		g.text(`zoom ×${s.camera.zoom.toFixed(2)} · click: next body · wheel: zoom`, 16, 50);
+	},
+});

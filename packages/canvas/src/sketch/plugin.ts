@@ -1,0 +1,30 @@
+import type { Graphics } from '../render/graphics';
+import type { Camera } from './camera';
+import type { Sketch } from './sketch';
+
+/**
+ * Extends a sketch: `sketch.use(plugin)`. Every hook is optional; hooks run in the order the
+ * plugins were added, around the sketch's own callbacks:
+ * - `beforeUpdate` → `update` → `afterUpdate`, at each simulation step;
+ * - per camera, in world space: `beforeDraw` → `draw` → `afterDraw`;
+ * - in screen space, after the sketch's `drawHud`: `drawHud`.
+ *
+ * Each drawing hook gets its own `push()` / `pop()`: a plugin cannot leak styles or transforms.
+ * Errors follow the sketch's `onError` policy, with the phase `'plugin'`.
+ */
+export interface Plugin {
+	/** Unique within a sketch. */
+	readonly name: string;
+	/** Plugins that must be added before this one. */
+	readonly dependsOn?: readonly string[];
+	/** When added; the returned function runs when it is removed. */
+	install?(sketch: Sketch): (() => void) | undefined;
+	beforeUpdate?(dt: number, sketch: Sketch): void;
+	afterUpdate?(dt: number, sketch: Sketch): void;
+	beforeDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
+	afterDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
+	drawHud?(g: Graphics, sketch: Sketch): void;
+	resize?(width: number, height: number, sketch: Sketch): void;
+	/** When removed, or when the sketch is destroyed. */
+	dispose?(sketch: Sketch): void;
+}

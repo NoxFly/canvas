@@ -96,7 +96,7 @@ const complete = [
 	[
 		'split-screen',
 		'Split screen',
-		'One sketch, one camera per player and a minimap. WASD / arrows / IJKL / numpad, 2 / 4 players, M.',
+		'One sketch, one camera per player and a minimap. ZQSD-WASD / arrows / IJKL / numpad, 2 / 4 players, M.',
 	],
 	[
 		'shared-world',

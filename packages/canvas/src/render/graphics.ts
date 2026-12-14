@@ -479,6 +479,27 @@ export class Graphics {
 		return this;
 	}
 
+	// ── pixels ───────────────────────────────────────────────────────────
+
+	/**
+	 * The pixels of the whole canvas: device pixels (`width × pixelRatio` wide), from the top-left,
+	 * RGBA bytes, whatever the transform or the axis.
+	 */
+	loadPixels(): ImageData {
+		return this.context.getImageData(0, 0, this.#deviceWidth(), this.#deviceHeight());
+	}
+
+	/** Writes `pixels` at (x, y), in device pixels from the top-left, whatever the transform. */
+	updatePixels(pixels: ImageData, x = 0, y = 0): this {
+		this.context.putImageData(pixels, x, y);
+		return this;
+	}
+
+	/** Blank (transparent) pixels, to fill and then draw with `updatePixels` or `image`. */
+	createImageData(width: number, height: number): ImageData {
+		return this.context.createImageData(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
+	}
+
 	// ── internals ────────────────────────────────────────────────────────
 
 	#paint(): this {

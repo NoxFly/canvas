@@ -105,6 +105,8 @@ export class PointerState {
 	down = false;
 	dragging = false;
 	buttons = 0;
+	/** True while the pointer is over the canvas (false before it first enters). */
+	over = false;
 	readonly #host: InputHost;
 	readonly #world = new Vec2();
 
@@ -429,6 +431,7 @@ export class Input {
 		const rect = this.#host.canvas.getBoundingClientRect();
 		state.x = e.clientX - rect.left;
 		state.y = e.clientY - rect.top;
+		state.over = state.x >= 0 && state.y >= 0 && state.x < rect.width && state.y < rect.height;
 		state.buttons = e.buttons;
 		if (e.isPrimary || e.pointerType === 'mouse') this.#primary = state;
 		return state;
@@ -516,6 +519,7 @@ export class Input {
 
 	readonly #onPointerLeave = (e: PointerEvent): void => {
 		const state = this.#pointers.get(e.pointerId);
+		if (state) state.over = false;
 		if (state && !state.down && e.pointerType !== 'mouse') this.#pointers.delete(e.pointerId);
 	};
 

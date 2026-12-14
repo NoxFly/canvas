@@ -1,7 +1,7 @@
 // A flow field: 3D Perlin noise gives an angle at every point of the plane, the time being
 // the third input that slowly morphs it. Particles follow the angle under them and leave a short trail.
 // Click to reseed the noise.
-import '@noxfly/canvas/global';
+import { Color, createSketch, noiseSeed, perlin, random, randomInt, TAU } from '@noxfly/canvas';
 
 const COUNT = 900;
 const TRAIL = 16; // positions kept per particle
@@ -11,54 +11,49 @@ const SCALE = 0.006; // noise units per px
 const particles = [];
 let t = 0;
 
-const spawn = (p) => {
-	p.x = random(-width / 2, width / 2);
-	p.y = random(-height / 2, height / 2);
+const spawn = (p, s) => {
+	p.x = random(-s.width / 2, s.width / 2);
+	p.y = random(-s.height / 2, s.height / 2);
 	p.trail.length = 0;
 	p.life = random(3, 8);
 	return p;
 };
 
-window.setup = () => {
-	createCanvas(null, null, '#0c0f14');
-	setAutoResize(true);
+createSketch({
+	background: '#0c0f14',
 
-	for (let i = 0; i < COUNT; i++) {
-		particles.push(spawn({ trail: [], color: Color.hsl(random(160, 230), 0.7, random(0.5, 0.75), 0.6) }));
-	}
-};
+	setup(s) {
+		for (let i = 0; i < COUNT; i++) {
+			particles.push(spawn({ trail: [], color: Color.hsl(random(160, 230), 0.7, random(0.5, 0.75), 0.6) }, s));
+		}
 
-window.onClick = () => {
-	// another seed: another field
-	noiseSeed(randomInt(1, 99999));
-};
+		// another seed: another field
+		s.input.on('click', () => noiseSeed(randomInt(1, 99999)));
+	},
 
-window.update = (delta) => {
-	const seconds = min(delta, 100) / 1000;
-	t += seconds * 0.05;
+	update(dt, s) {
+		t += dt * 0.05;
 
-	for (const p of particles) {
-		const angle = perlin(p.x * SCALE, p.y * SCALE, t) * TAU * 1.5;
+		for (const p of particles) {
+			const angle = perlin(p.x * SCALE, p.y * SCALE, t) * TAU * 1.5;
 
-		p.x += cos(angle) * SPEED * seconds;
-		p.y += sin(angle) * SPEED * seconds;
-		p.life -= seconds;
+			p.x += Math.cos(angle) * SPEED * dt;
+			p.y += Math.sin(angle) * SPEED * dt;
+			p.life -= dt;
 
-		p.trail.push(p.x, p.y);
-		if (p.trail.length > TRAIL * 2) p.trail.splice(0, 2);
+			p.trail.push(p.x, p.y);
+			if (p.trail.length > TRAIL * 2) p.trail.splice(0, 2);
 
-		if (p.life <= 0 || abs(p.x) > width / 2 || abs(p.y) > height / 2) spawn(p);
-	}
-};
+			if (p.life <= 0 || Math.abs(p.x) > s.width / 2 || Math.abs(p.y) > s.height / 2) spawn(p, s);
+		}
+	},
 
-window.draw = () => {
-	noFill();
-	strokeWeight(1.5);
-	linecap('round');
+	draw(g) {
+		g.noFill().strokeWeight(1.5).lineCap('round');
 
-	for (const p of particles) {
-		if (p.trail.length < 4) continue;
-		stroke(p.color);
-		polyline(...p.trail);
-	}
-};
+		for (const p of particles) {
+			if (p.trail.length < 4) continue;
+			g.stroke(p.color).polyline(p.trail);
+		}
+	},
+});

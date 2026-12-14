@@ -125,6 +125,8 @@ export { SpatialHash } from './core/spatial/spatial-hash';
 export { Clock } from './core/time/clock';
 export { generateUUID } from './core/utils/uuid.helper';
 export { documentHeight, documentWidth, isDevice } from './platform/browser';
+export type { DebugPlugin, DebugPluginOptions } from './plugins/debug';
+export { debugPlugin } from './plugins/debug';
 export {
 	createImageData,
 	drawImage,
@@ -188,6 +190,7 @@ export { alignText, fontFamily, fontSize, measureText, setFont, text } from './r
 export { getTransform, resetTransform, rotate, scale, setTransform, translate } from './render/canvas2d/transform';
 export type { ArcMode, ColorStop, PaintArgs, Points } from './render/graphics';
 export { Graphics } from './render/graphics';
+export { loadImage } from './render/load-image';
 export { Path } from './render/path';
 export { pop, push } from './render/render-state';
 export { Camera, camera, mouseWorldPos } from './runtime/camera';
@@ -220,6 +223,7 @@ export type {
 	SwipeDirection,
 } from './sketch/input';
 export { GamepadState, Input, PointerState } from './sketch/input';
+export type { Plugin } from './sketch/plugin';
 export type { SketchOptions, SketchPhase, WorldOrigin } from './sketch/sketch';
 export { createSketch, Sketch } from './sketch/sketch';
 export type { SurfaceOptions, SurfaceResizeListener, SurfaceSize } from './sketch/surface';

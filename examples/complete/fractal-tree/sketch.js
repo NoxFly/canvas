@@ -1,7 +1,7 @@
 // A fractal tree: each branch draws two shorter branches at its tip, rotated left and right,
 // down to a given depth. The transform stack (push / pop) holds the position of every branch.
 // The mouse X sets the branch angle, the mouse Y the length ratio; the wind sways it.
-import '@noxfly/canvas/global';
+import { Color, createSketch, remap, toRadians } from '@noxfly/canvas';
 
 const DEPTH = 11;
 
@@ -14,54 +14,54 @@ const colors = Array.from({ length: DEPTH + 1 }, (_, depth) => {
 let spread = 25; // degrees
 let ratio = 0.72;
 
-window.setup = () => {
-	createCanvas(null, null, '#0f1410');
-	setAutoResize(true);
-};
-
-const branch = (length, depth, t) => {
+// Y up: a branch grows along +y, a positive rotation turns it to the left
+const branch = (g, length, depth, t) => {
 	const k = depth / DEPTH;
-	stroke(colors[depth]);
-	strokeWeight(max(1, depth * 1.2));
-	line(0, 0, 0, -length);
+	g.stroke(colors[depth])
+		.strokeWeight(Math.max(1, depth * 1.2))
+		.line(0, 0, 0, length);
 
 	if (depth === 0) return;
 
-	translate(0, -length);
+	g.translate(0, length);
 
 	// the wind: a slow sway, stronger on thin branches
-	const sway = 4 * sin(t * 1.3 + depth) * (1 - k);
+	const sway = 4 * Math.sin(t * 1.3 + depth) * (1 - k);
 
-	push();
-	rotate(spread + sway);
-	branch(length * ratio, depth - 1, t);
-	pop();
+	g.push().rotate(toRadians(spread + sway));
+	branch(g, length * ratio, depth - 1, t);
+	g.pop();
 
-	push();
-	rotate(-spread + sway);
-	branch(length * ratio, depth - 1, t);
-	pop();
+	g.push().rotate(toRadians(-spread + sway));
+	branch(g, length * ratio, depth - 1, t);
+	g.pop();
 };
 
-window.draw = () => {
-	if (mouseX > 0) {
-		spread = remap(mouseX, 0, width, 5, 60);
-		ratio = remap(mouseY, 0, height, 0.8, 0.55);
-	}
+createSketch({
+	background: '#0f1410',
 
-	linecap('round');
-	push();
-	translate(0, height / 2 - 20);
-	branch(height * 0.22, DEPTH, getSecondsPassed());
-	pop();
+	update(_dt, s) {
+		const { x, y } = s.input.pointer;
+		if (x > 0) {
+			spread = remap(x, 0, s.width, 5, 60);
+			ratio = remap(y, 0, s.height, 0.8, 0.55);
+		}
+	},
 
-	noStroke();
-	fill('#888');
-	setFont(14, 'monospace');
-	alignText('left');
-	text(
-		`angle ${spread.toFixed(1)}° · ratio ${ratio.toFixed(2)} · ${2 ** (DEPTH + 1) - 1} branches · move the mouse`,
-		-width / 2 + 16,
-		-height / 2 + 28,
-	);
-};
+	draw(g, _alpha, _camera, s) {
+		// the trunk starts at the bottom of the screen
+		g.lineCap('round').push();
+		g.translate(0, -s.height / 2 + 20);
+		branch(g, s.height * 0.22, DEPTH, s.time);
+		g.pop();
+	},
+
+	drawHud(g) {
+		g.noStroke().fill('#888').textSize(14).textFont('monospace').textAlign('left', 'alphabetic');
+		g.text(
+			`angle ${spread.toFixed(1)}° · ratio ${ratio.toFixed(2)} · ${2 ** (DEPTH + 1) - 1} branches · move the mouse`,
+			16,
+			28,
+		);
+	},
+});
