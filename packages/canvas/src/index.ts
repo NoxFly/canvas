@@ -17,10 +17,13 @@ export {
 } from './core/geometry/intersect.helper';
 export type { CanvasTransform, Matrix2DLike } from './core/geometry/mat3';
 export { Mat3 } from './core/geometry/mat3';
+export { Mat4 } from './core/geometry/mat4';
 export { Matrix } from './core/geometry/matrix';
 export type { PoissonDiskOptions } from './core/geometry/poisson.helper';
 export { poissonDisk } from './core/geometry/poisson.helper';
 export { convexHull, pointInPolygon, polygonArea, polygonCentroid } from './core/geometry/polygon.helper';
+export type { AxisAngle, EulerOrder, QuatLike } from './core/geometry/quat';
+export { Quat } from './core/geometry/quat';
 export type { RectLike } from './core/geometry/rect';
 export { Rect } from './core/geometry/rect';
 export type { ArcCenter, PathCommand, PathSource, Polyline } from './core/geometry/svg-path';

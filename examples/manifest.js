@@ -51,6 +51,11 @@ const notions = [
 	['camera', 'Camera', 'Zoom around the mouse, pan, eased moves, rotation, shake and bounds; exact screenToWorld.'],
 	['vectors', 'Vectors', 'Vec2 operations: add, rotate, normalize, dot, cross, perp, and swizzles.'],
 	['matrices', 'Matrices', 'Mat3: a scene graph of composed transforms, and picking with the inverse matrix.'],
+	[
+		'3d',
+		'3D: Mat4 and quaternions',
+		'perspective × lookAt × model on the 2D canvas, a trackball, slerp and Euler angles.',
+	],
 	['random', 'Seeded random', 'Random generators: the same seed gives the same sequence. Gaussian histogram.'],
 	[
 		'noise',
