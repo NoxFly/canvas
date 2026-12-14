@@ -1,0 +1,103 @@
+// A double pendulum: two masses on rigid rods, integrated from the equations of motion
+// (Lagrangian mechanics) with small fixed sub-steps. Chaotic: a tiny change in the start
+// gives a completely different path. Two pendulums start 0.001 rad apart. Click to restart.
+import '@noxfly/canvas/global';
+
+const L1 = 150;
+const L2 = 150;
+const M1 = 10;
+const M2 = 10;
+const G = 9.81 * 100; // px per second²
+const SUBSTEP = 1 / 600; // seconds
+const TRAIL = 600;
+
+let pendulums = [];
+
+const create = (a1, a2, color) => ({ a1, a2, w1: 0, w2: 0, trail: [], color });
+
+const restart = () => {
+	const a1 = random(PI * 0.5, PI * 0.9);
+	const a2 = random(PI * 0.5, PI);
+	pendulums = [create(a1, a2, Color.hex('#4fc3f7')), create(a1 + 0.001, a2, Color.hex('#ffb74d'))];
+};
+
+// angular accelerations, angles from the downward vertical
+const accelerate = (p) => {
+	const { a1, a2, w1, w2 } = p;
+	const d = a1 - a2;
+	const den = 2 * M1 + M2 - M2 * cos(2 * d);
+
+	const alpha1 =
+		(-G * (2 * M1 + M2) * sin(a1) -
+			M2 * G * sin(a1 - 2 * a2) -
+			2 * sin(d) * M2 * (w2 * w2 * L2 + w1 * w1 * L1 * cos(d))) /
+		(L1 * den);
+	const alpha2 =
+		(2 * sin(d) * (w1 * w1 * L1 * (M1 + M2) + G * (M1 + M2) * cos(a1) + w2 * w2 * L2 * M2 * cos(d))) / (L2 * den);
+
+	return [alpha1, alpha2];
+};
+
+const tip = (p) => {
+	const x1 = L1 * sin(p.a1);
+	const y1 = L1 * cos(p.a1);
+	return [x1, y1, x1 + L2 * sin(p.a2), y1 + L2 * cos(p.a2)];
+};
+
+window.setup = () => {
+	createCanvas(null, null, '#0d0d0d');
+	setAutoResize(true);
+	restart();
+};
+
+window.onClick = restart;
+
+window.update = (delta) => {
+	const steps = round(min(delta, 50) / 1000 / SUBSTEP);
+
+	for (const p of pendulums) {
+		// semi-implicit Euler: velocity first, then position
+		for (let i = 0; i < steps; i++) {
+			const [alpha1, alpha2] = accelerate(p);
+			p.w1 += alpha1 * SUBSTEP;
+			p.w2 += alpha2 * SUBSTEP;
+			p.a1 += p.w1 * SUBSTEP;
+			p.a2 += p.w2 * SUBSTEP;
+		}
+
+		const [, , x2, y2] = tip(p);
+		p.trail.push(x2, y2 - 100);
+		if (p.trail.length > TRAIL * 2) p.trail.splice(0, 2);
+	}
+};
+
+window.draw = () => {
+	for (const p of pendulums) {
+		noFill();
+		strokeWeight(1);
+		stroke(p.color.withAlpha(0.5));
+		if (p.trail.length >= 4) polyline(...p.trail);
+
+		const [x1, y1, x2, y2] = tip(p);
+
+		push();
+		translate(0, -100); // the pivot
+		stroke('#aaa');
+		strokeWeight(2);
+		line(0, 0, x1, y1);
+		line(x1, y1, x2, y2);
+		noStroke();
+		fill('#eee');
+		circle(0, 0, 4);
+		fill(p.color);
+		circle(x1, y1, 9);
+		circle(x2, y2, 9);
+		pop();
+	}
+
+	noStroke();
+	fill('#888');
+	setFont(14, 'monospace');
+	alignText('center');
+	text('two pendulums, 0.001 rad apart · click to restart', 0, height / 2 - 24);
+};

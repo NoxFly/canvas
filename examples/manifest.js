@@ -1,0 +1,63 @@
+// The examples of the gallery, in reading order.
+// Each entry is a page: <category>/<slug>/index.html, which loads <category>/<slug>/sketch.js.
+// The gallery menu (gallery.js) and the multi-page build (vite.config.ts) both read this list.
+
+/** @typedef {{ slug: string, title: string, category: 'notions' | 'complete', description: string }} Example */
+
+/** Atomic examples: one notion of the library each, from the simplest. */
+const notions = [
+	['hello-canvas', 'Hello canvas', 'createCanvas, the centered world origin, setup() and draw().'],
+	['shapes', 'Shapes', 'Lines, rectangles, circles, arcs, polylines, stroke weight and dashes.'],
+	['colors', 'Colors', 'Color.rgb / hsl / hex / parse, lerp, lighten, darken and alpha.'],
+	['styles', 'Gradients and shadows', 'Linear gradients, shadows, global alpha and composite operations.'],
+	['animation', 'Animation', 'update(delta) and draw(): velocity × elapsed time, and motion as a function of time.'],
+	[
+		'frame-rate',
+		'Frame rate',
+		'frameRate() caps the frame rate: update(delta) motion must stay in sync with the clock. Keys 1 to 4.',
+	],
+	['mouse', 'Mouse', 'Screen and world coordinates, clicks, drag and the guide lines.'],
+	['keyboard', 'Keyboard', 'isKeyDown() polling and the keyDown / keyUp events. Use the arrow keys.'],
+	['text', 'Text', 'setFont, alignText, measureText and multi-line text.'],
+	['transforms', 'Transforms', 'translate, rotate and scale, nested with push() and pop().'],
+	['camera', 'Camera', 'Camera moves with easing, zoom, and draw() vs drawHUD(). Click to move, wheel to zoom.'],
+	['vectors', 'Vectors', 'Vec2 operations: add, rotate, normalize, dot, cross, perp, and swizzles.'],
+	['random', 'Seeded random', 'Random generators: the same seed gives the same sequence. Gaussian histogram.'],
+	['noise', 'Perlin noise', 'perlin(x, y): a 1D curve and a 2D field.'],
+	['easings', 'Easings', 'Every easing of the easings table, animated side by side.'],
+	['paths', 'Paths', 'path() strings, the Path class and Bézier curves.'],
+	['pixels', 'Pixels', 'ImageData written pixel by pixel and put on the canvas.'],
+	['quadtree', 'Quadtree', 'Points in a Quadtree, queried around the mouse.'],
+];
+
+/** Complete examples: small programs that combine several notions. */
+const complete = [
+	['bouncing-balls', 'Bouncing balls', 'Balls bouncing on the borders of the screen.'],
+	['particles', 'Particle fountain', 'Particles with gravity, life time and color fading. Hold the mouse to emit.'],
+	['particle-network', 'Particle network', 'Drifting points linked to their neighbours, attracted by the mouse.'],
+	['boids', 'Boids', 'Flocking: separation, alignment and cohesion, with a Quadtree for the neighbours.'],
+	['game-of-life', 'Game of Life', "Conway's cellular automaton. Click to draw, space to pause, R to reset."],
+	['maze', 'Maze generation', 'A maze carved by a randomized depth-first search, step by step.'],
+	['flow-field', 'Flow field', 'Particles following a Perlin noise vector field.'],
+	['metaballs', 'Metaballs', 'Marching squares on a metaball field: smooth blobs that merge.'],
+	['double-pendulum', 'Double pendulum', 'A chaotic double pendulum and the trail of its tip.'],
+	['solar-system', 'Solar system', 'Orbiting planets and moons. The camera follows a planet: click to switch.'],
+	['snake', 'Snake', 'The snake game. Arrow keys to turn, space to restart.'],
+	['fractal-tree', 'Fractal tree', 'A recursive tree swaying in the wind. The mouse sets the branch angle.'],
+	['mandelbrot', 'Mandelbrot', 'The Mandelbrot set computed into pixels. Click to zoom in, right click to zoom out.'],
+	['breakout', 'Breakout', 'A brick breaker. Move the paddle with the mouse or the arrow keys.'],
+	['starfield', 'Starfield', 'Stars flying towards the viewer. The mouse sets the speed.'],
+	['clock', 'Clock', 'An analog clock with smooth hands and eased seconds.'],
+	['raycasting', 'Raycasting', '2D rays cast from the mouse against walls: light and shadows.'],
+];
+
+/** @type {Example[]} */
+export const examples = [
+	...notions.map(([slug, title, description]) => ({ slug, title, category: 'notions', description })),
+	...complete.map(([slug, title, description]) => ({ slug, title, category: 'complete', description })),
+];
+
+export const categories = [
+	{ id: 'notions', title: 'Notions' },
+	{ id: 'complete', title: 'Complete examples' },
+];
