@@ -1,267 +1,112 @@
-import { height, width } from '../../bindings';
-import { floor, remap } from '../math/scalar.helper';
+import { type NoiseSeed, permutation } from './permutation.helper';
 
-/** Internal state of the Perlin noise. */
-export interface PerlinState {
-	lod: number;
-	unit: number;
-	gradient: number[][];
-	seed: number[];
-	generateSeed: () => number[];
-	get: (x: number, y: number, lod?: number, seed?: number[]) => number;
-}
+/** Quintic fade 6t⁵ − 15t⁴ + 10t³: its first and second derivatives are 0 at 0 and 1. */
+const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 
-/** Internal Perlin noise state (also NOX_PV.perlin). */
-export const perlinState: PerlinState = {
-	lod: 10,
-	unit: 1.0,
-	gradient: [],
-	seed: [],
-	generateSeed: () => {
-		// Fisher-Yates shuffle of [0..255], duplicated to 512 entries so lookups never overflow
-		const p = Array.from({ length: 256 }, (_, i) => i);
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-		for (let i = 255; i > 0; i--) {
-			const j = Math.floor(Math.random() * (i + 1));
-			[p[i], p[j]] = [p[j]!, p[i]!];
-		}
-
-		return p.concat(p);
-	},
-	get: (x: number, y: number, lod = perlinState.lod, seed = perlinState.seed) => {
-		// adapt the resolution
-		x /= lod;
-		y /= lod;
-
-		// get table integer indexes
-		const [x0, y0] = [floor(x), floor(y)];
-
-		// get decimal part (dx,dy) & create mask (ii, jj)
-		const [dx, dy, ii, jj] = [x - x0, y - y0, x0 & 255, y0 & 255];
-
-		// recover vectors
-		const stuv: number[] = [];
-		for (let i = 0; i < 4; i++) {
-			const v = seed[ii + (i % 2) + seed[jj + floor(i / 2)]!]! % perlinState.gradient.length;
-			stuv.push(
-				perlinState.gradient[v]![0]! * (dx - (i % 2)) + perlinState.gradient[v]![1]! * (dy - floor(i / 2)),
-			);
-		}
-
-		// smoothing
-		const [Cx, Cy] = [3 * dx * dx - 2 * dx * dx * dx, 3 * dy * dy - 2 * dy * dy * dy];
-		const [Li1, Li2] = [stuv[0]! + Cx * (stuv[1]! - stuv[0]!), stuv[2]! + Cx * (stuv[3]! - stuv[2]!)];
-
-		return Li1 + Cy * (Li2 - Li1);
-	},
-};
-
-/**
- * Perlin Noise function.
- *
- * Code from : http://pub.phyks.me/sdz/sdz/bruit-de-perlin.html
- *
- * Returns the perlin noise value between 0 and 1 for a given point (x,y)
- *
- * Lazily generates the perlin seed if not existing.
- *
- * It's the perlin noise of the page, so seed will always be the same.
- *
- * To have multiple custom Perlin noise arrays, create PerlinNoise class instance instead.
- * @param {number} x X-axis point coordinate
- * @param {number} y Y-axis point coordinate
- * @return {number} floating point between 0 and 1
- * @example
- * const value = perlin(0, 0); // value between -1 and 1.
- */
-export const perlin = (x: number, y: number = 0): number => {
-	// create seed if never used perlin noise previously
-	if (!perlinState.seed || perlinState.seed.length === 0) {
-		perlinState.seed = perlinState.generateSeed();
-	}
-
-	return perlinState.get(x, y);
-};
-
-/**
- * Sets the level of details for the Perlin noise function.
- *
- * Default is 10. If given argument isn't a number, does nothing.
- * @param {number} detailLevel level of detail for Perlin noise function
- * @example
- * noiseDetails(200);
- */
-export const noiseDetails = (detailLevel: number) => {
-	if (typeof detailLevel === 'number') {
-		perlinState.lod = detailLevel;
+/** Dot product of one of 8 gradients (4 diagonals, 4 axes) with (x, y). */
+const grad2 = (hash: number, x: number, y: number): number => {
+	switch (hash & 7) {
+		case 0:
+			return x + y;
+		case 1:
+			return -x + y;
+		case 2:
+			return x - y;
+		case 3:
+			return -x - y;
+		case 4:
+			return x;
+		case 5:
+			return -x;
+		case 6:
+			return y;
+		default:
+			return -y;
 	}
 };
 
+/**
+ * Dot product of one of the 12 gradients to the middles of a cube's edges, (±1, ±1, 0)…,
+ * with (x, y, z). 16 cases: 4 of the 12 are repeated, which avoids a modulo 12.
+ */
+const grad3 = (hash: number, x: number, y: number, z: number): number => {
+	const h = hash & 15;
+	const u = h < 8 ? x : y;
+	const v = h < 4 ? y : h === 12 || h === 14 ? x : z;
+	return (h & 1 ? -u : u) + (h & 2 ? -v : v);
+};
+
+/**
+ * Seeded Perlin gradient noise ("Improving Noise", Ken Perlin 2002): quintic fade and a
+ * fixed set of gradients. Values are about -1 to 1, smooth, and 0 on every integer point.
+ * The same seed always gives the same noise. Periodic every 256 units on each axis.
+ */
 export class PerlinNoise {
-	static mapnumberTypes = ['default', 'rgb', 'hsl', 'bin'];
-	static getMapNumberTypeIndex = (typeStr: string): number => PerlinNoise.mapnumberTypes.indexOf(typeStr);
-	static bounds: Record<string, [number, number]> = {
-		default: [-1, 1],
-		rgb: [0, 255],
-		hsl: [0, 360],
-		bin: [0, 1],
-	};
-	numberMapStyle: number;
-	array: number[][];
-	size: { width: number; height: number };
-	start: { x: number; y: number };
-	seed: number[];
-	lod: number;
+	readonly #p: Uint8Array;
 
-	/**
-	 *
-	 * @param {number} lod level of details
-	 * @param {number} x start x of the array
-	 * @param {number} y start y of the array
-	 * @param {number} w width of the array
-	 * @param {number} h height of the array
-	 * @param {string} mapnumber map values to [auto: (-1,1)], [rgb: (0,255)], [hsl: (0, 360)], [bin: (0, 1)]
-	 */
-	constructor(
-		lod: number = 10,
-		x: number = 0,
-		y: number = 0,
-		w: number = width,
-		h: number = height,
-		mapnumber: string = 'default',
-	) {
-		this.lod = lod;
-		this.seed = perlinState.generateSeed();
-		this.start = { x, y };
-		this.size = { width: w, height: h };
-		this.array = [];
-		this.numberMapStyle = PerlinNoise.getMapNumberTypeIndex(mapnumber);
-		this.generate();
+	/** Seeded with `seed` (an integer or a string), or with a fresh random seed. */
+	constructor(seed?: NoiseSeed) {
+		this.#p = permutation(seed);
 	}
 
-	/**
-	 * Sets the level of detail for this class instance.
-	 *
-	 * If the lod changed, then it re-calculates the array.
-	 * @param {number} lod level of detail
-	 * @returns {PerlinNoise} - Returns itself
-	 * @example
-	 * const p = new PerlinNoise();
-	 * p.setLOD(200);
-	 */
-	setLOD(lod: number): PerlinNoise {
-		const tmp = this.lod;
-		this.lod = lod;
+	noise2(x: number, y: number): number {
+		const p = this.#p;
+		const fx = Math.floor(x);
+		const fy = Math.floor(y);
+		const X = fx & 255;
+		const Y = fy & 255;
+		x -= fx;
+		y -= fy;
+		const u = fade(x);
+		const v = fade(y);
 
-		if (tmp !== lod) {
-			this.generate();
-		}
+		const a = p[X] as number;
+		const b = p[X + 1] as number;
 
-		return this;
+		return lerp(
+			lerp(grad2(p[a + Y] as number, x, y), grad2(p[b + Y] as number, x - 1, y), u),
+			lerp(grad2(p[a + Y + 1] as number, x, y - 1), grad2(p[b + Y + 1] as number, x - 1, y - 1), u),
+			v,
+		);
 	}
 
-	/**
-	 * Regenerates the noise's seed.
-	 *
-	 * Then it re-calculates the array.
-	 * @returns {PerlinNoise} - Returns itself
-	 * @example
-	 * const p = new PerlinNoise();
-	 * p.regenerateSeed();
-	 */
-	regenerateSeed(): PerlinNoise {
-		this.seed = perlinState.generateSeed();
-		this.generate();
-		return this;
-	}
+	noise3(x: number, y: number, z: number): number {
+		const p = this.#p;
+		const fx = Math.floor(x);
+		const fy = Math.floor(y);
+		const fz = Math.floor(z);
+		const X = fx & 255;
+		const Y = fy & 255;
+		const Z = fz & 255;
+		x -= fx;
+		y -= fy;
+		z -= fz;
+		const u = fade(x);
+		const v = fade(y);
+		const w = fade(z);
 
-	/**
-	 * Sets the map number of the array.
-	 *
-	 * Default is [-1,1] (0).
-	 *
-	 * You can choose [0,255] (1), [0,360] (2) or [0,1] (3).
-	 * @param {0|1|2|3} mapnumber map style's index
-	 * @returns {PerlinNoise} - Returns itself
-	 * @example
-	 * const p = new PerlinNoise();
-	 * p.setMapnumber(1); // sets values between 0 and 255.
-	 */
-	// FIXME(v1): bounds are keyed by name but indexed by number below, and generate() never maps (same index)
-	setMapNumber(mapnumberName: string): PerlinNoise | undefined {
-		const mapnumber = PerlinNoise.getMapNumberTypeIndex(mapnumberName);
+		// hashes of the 8 corners
+		const a = (p[X] as number) + Y;
+		const aa = (p[a] as number) + Z;
+		const ab = (p[a + 1] as number) + Z;
+		const b = (p[X + 1] as number) + Y;
+		const ba = (p[b] as number) + Z;
+		const bb = (p[b + 1] as number) + Z;
 
-		if (this.numberMapStyle === mapnumber) {
-			return;
-		}
-
-		const [Lmin, Lmax] = PerlinNoise.bounds[this.numberMapStyle]!;
-		const [Rmin, Rmax] = PerlinNoise.bounds[mapnumber]!;
-
-		this.array.forEach((row, i) => {
-			this.array[i] = this.array[i]!.map((v) => remap(v, Lmin, Lmax, Rmin, Rmax));
-		});
-
-		return this;
-	}
-
-	/**
-	 * Returns the value of the noise at the given coordinates.
-	 *
-	 * @example
-	 * const p = new PerlinNoise();
-	 * console.info(p.get(0, 0)); // value between -1 and 1
-	 *
-	 * @param {number} x - The x coordinate of the noise
-	 * @param {number} y - The y coordinate of the noise
-	 * @returns {number} - The value of the noise at the given coordinates
-	 */
-	get(x: number, y: number): number {
-		return this.array[this.start.y + y]![this.start.x + x]!;
-	}
-
-	/**
-	 * @deprecated - Use {@link PerlinNoise.generate} instead
-	 */
-	calculate() {
-		return this.generate();
-	}
-
-	/**
-	 * Calculates the noised array.
-	 *
-	 * You normally don't have to call it.
-	 *
-	 * It's automatically called if an option is changed through methods.
-	 * @returns {PerlinNoise} - Returns itself
-	 * @example
-	 * const p = new PerlinNoise();
-	 * p.generate();
-	 */
-	generate(): PerlinNoise {
-		this.array = [];
-
-		for (let y = this.start.y; y < this.start.y + this.size.height; y++) {
-			const row: number[] = [];
-
-			for (let x = this.start.x; x < this.start.x + this.size.width; x++) {
-				row.push(perlinState.get(x, y, this.lod, this.seed));
-			}
-
-			this.array.push(row);
-		}
-
-		if (this.numberMapStyle > 0) {
-			this.setMapNumber(PerlinNoise.mapnumberTypes[this.numberMapStyle]!);
-		}
-
-		return this;
+		return lerp(
+			lerp(
+				lerp(grad3(p[aa] as number, x, y, z), grad3(p[ba] as number, x - 1, y, z), u),
+				lerp(grad3(p[ab] as number, x, y - 1, z), grad3(p[bb] as number, x - 1, y - 1, z), u),
+				v,
+			),
+			lerp(
+				lerp(grad3(p[aa + 1] as number, x, y, z - 1), grad3(p[ba + 1] as number, x - 1, y, z - 1), u),
+				lerp(grad3(p[ab + 1] as number, x, y - 1, z - 1), grad3(p[bb + 1] as number, x - 1, y - 1, z - 1), u),
+				v,
+			),
+			w,
+		);
 	}
 }
-
-perlinState.gradient = [
-	[perlinState.unit, perlinState.unit],
-	[-perlinState.unit, perlinState.unit],
-	[perlinState.unit, -perlinState.unit],
-	[-perlinState.unit, -perlinState.unit],
-];

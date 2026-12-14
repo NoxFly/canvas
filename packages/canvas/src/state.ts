@@ -31,7 +31,6 @@ import {
 	easeOutQuint,
 	easeOutSine,
 } from './core/math/easing.helper';
-import { type PerlinState, perlinState } from './core/noise/perlin';
 import type { Time } from './core/time/time';
 import type { Camera } from './runtime/camera';
 import type { NoxCanvasModule } from './runtime/plugin';
@@ -87,7 +86,6 @@ export interface NoxPrivateState {
 	pixels?: ImageData;
 	resizeEndedCallback?: ReturnType<typeof setTimeout>;
 	easeFuncMap?: Record<string, EaseFunction>;
-	perlin: PerlinState;
 }
 
 // private vars
@@ -169,8 +167,6 @@ export const NOX_PV: NoxPrivateState = {
 	delta: 0,
 	counter: 0,
 	time_el: 0,
-
-	perlin: perlinState,
 };
 
 NOX_PV.easeFuncMap = {
