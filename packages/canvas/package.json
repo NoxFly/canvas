@@ -40,7 +40,7 @@
 	},
 	"scripts": {
 		"build": "tsdown",
-		"typecheck": "tsc -p tsconfig.json"
+		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
 	},
 	"devDependencies": {
 		"tsdown": "^0.23.10"
