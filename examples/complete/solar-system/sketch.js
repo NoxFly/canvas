@@ -50,7 +50,7 @@ const bodies = []; // flattened, parents first
 let selected = 0;
 let t = 0;
 
-const flatten = (body, parent) => {
+function flatten(body, parent) {
     body.parent = parent;
     body.phase = random(TAU);
     body.pos = new Vec2();
@@ -59,7 +59,7 @@ const flatten = (body, parent) => {
     for (const child of body.children ?? []) {
         flatten(child, body);
     }
-};
+}
 
 flatten(SYSTEM, null);
 
@@ -79,7 +79,8 @@ createSketch({
         });
 
         s.input.on("wheel", e => {
-            s.camera.zoom = clamp(s.camera.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.3, 8);
+            const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+            s.camera.zoom = clamp(s.camera.zoom * factor, 0.3, 8);
         });
     },
 
@@ -92,7 +93,9 @@ createSketch({
             }
 
             const angle = b.phase + (TAU * t) / b.period;
-            b.pos.set(b.parent.pos).add(Math.cos(angle) * b.orbit, Math.sin(angle) * b.orbit);
+            const offsetX = Math.cos(angle) * b.orbit;
+            const offsetY = Math.sin(angle) * b.orbit;
+            b.pos.set(b.parent.pos).add(offsetX, offsetY);
         }
     },
 

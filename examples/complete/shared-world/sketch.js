@@ -9,14 +9,16 @@ const GRAVITY = -900;
 const rng = new Random(3);
 const balls = [];
 
-const spawn = (x, y, r = rng.float(8, 22), color = `hsl(${rng.int(180, 260)}, 70%, 60%)`) => {
+function spawn(x, y, r = rng.float(8, 22), color = `hsl(${rng.int(180, 260)}, 70%, 60%)`) {
     const ball = { x, y, px: x, py: y, vx: rng.float(-300, 300), vy: rng.float(0, 300), r, color };
     balls.push(ball);
     return ball;
-};
+}
 
 for (let i = 0; i < 160; i++) {
-    spawn(rng.float(WORLD.x + 50, WORLD.maxX - 50), rng.float(WORLD.y + 50, WORLD.maxY - 50));
+    const x = rng.float(WORLD.x + 50, WORLD.maxX - 50);
+    const y = rng.float(WORLD.y + 50, WORLD.maxY - 50);
+    spawn(x, y);
 }
 
 const hero = spawn(0, 0, 40, "#e57373");
@@ -24,7 +26,10 @@ const hero = spawn(0, 0, 40, "#e57373");
 const ticker = createTicker({
     update(dt, t) {
         // kick the hero every 2 seconds
-        if (Math.floor(t.time / 2) !== Math.floor((t.time - dt) / 2)) {
+        const period = Math.floor(t.time / 2);
+        const previousPeriod = Math.floor((t.time - dt) / 2);
+
+        if (period !== previousPeriod) {
             hero.vx = rng.float(-1200, 1200);
             hero.vy = rng.float(600, 1200);
         }
@@ -37,7 +42,9 @@ const ticker = createTicker({
             b.y += b.vy * dt;
 
             if (b.x - b.r < WORLD.x || b.x + b.r > WORLD.maxX) {
-                b.x = Math.min(Math.max(b.x, WORLD.x + b.r), WORLD.maxX - b.r);
+                const minX = WORLD.x + b.r;
+                const maxX = WORLD.maxX - b.r;
+                b.x = Math.min(Math.max(b.x, minX), maxX);
                 b.vx *= -0.9;
             }
 
@@ -54,7 +61,7 @@ const ticker = createTicker({
 });
 
 /** The world, seen by any camera. */
-const drawWorld = (g, alpha, camera) => {
+function drawWorld(g, alpha, camera) {
     g.noFill()
         .stroke("#555")
         .strokeWeight(4 / camera.zoom)
@@ -62,11 +69,13 @@ const drawWorld = (g, alpha, camera) => {
     g.noStroke();
 
     for (const b of balls) {
-        g.fill(b.color).circle(b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha, b.r);
+        const x = b.px + (b.x - b.px) * alpha;
+        const y = b.py + (b.y - b.py) * alpha;
+        g.fill(b.color).circle(x, y, b.r);
     }
-};
+}
 
-const panel = (container, label, background, options = {}) => {
+function panel(container, label, background, options = {}) {
     const sketch = createSketch({
         container,
         ticker,
@@ -74,27 +83,32 @@ const panel = (container, label, background, options = {}) => {
         draw: drawWorld,
         drawHud(g, s) {
             g.fill("#ddd").textSize(13).textFont("monospace").textAlign("left", "top");
-            g.text(`${label}\n${balls.length} balls · ${s.fps.toFixed(0)} fps · t = ${s.time.toFixed(1)} s`, 10, 10);
+            const status = `${label}\n${balls.length} balls · ${s.fps.toFixed(0)} fps · t = ${s.time.toFixed(1)} s`;
+            g.text(status, 10, 10);
         },
         ...options,
     });
 
     sketch.input.on("click", e => {
         for (let i = 0; i < 10; i++) {
-            spawn(e.world.x + rng.float(-20, 20), e.world.y + rng.float(-20, 20));
+            const x = e.world.x + rng.float(-20, 20);
+            const y = e.world.y + rng.float(-20, 20);
+            spawn(x, y);
         }
     });
 
     return sketch;
-};
+}
 
 // overview: the whole world fits in the panel
 const overview = panel("#a", "overview (zoom to fit)", "#15202b", {
     resize(w, h, s) {
-        s.camera.zoom = Math.min(w / WORLD.width, h / WORLD.height) * 0.95;
+        const fit = Math.min(w / WORLD.width, h / WORLD.height);
+        s.camera.zoom = fit * 0.95;
     },
 });
-overview.camera.zoom = Math.min(overview.width / WORLD.width, overview.height / WORLD.height) * 0.95;
+const overviewFit = Math.min(overview.width / WORLD.width, overview.height / WORLD.height);
+overview.camera.zoom = overviewFit * 0.95;
 
 // follows the red ball
 const follow = panel("#b", "following the red ball (zoom ×2)", "#1f1a24", { camera: { zoom: 2 } });

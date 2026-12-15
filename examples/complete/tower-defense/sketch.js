@@ -34,23 +34,25 @@ let pathLength = 0;
 let selected = 0;
 let state;
 
-const reset = () => {
+function reset() {
     world.clear();
     state = { money: 200, lives: 20, wave: 0, toSpawn: 0, spawnTimer: 0, nextWave: 3, over: false };
     world.spawn({ layer: -10, onDraw: drawPath });
-};
+}
 
-const layoutPath = (w, h) => {
+function layoutPath(w, h) {
     path = WAYPOINTS.map(([x, y]) => ({ x: x * w, y: y * h }));
     pathLength = 0;
 
     for (let i = 1; i < path.length; i++) {
-        pathLength += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+        const a = path[i - 1];
+        const b = path[i];
+        pathLength += Math.hypot(b.x - a.x, b.y - a.y);
     }
-};
+}
 
 /** Position on the path at a distance from its start. */
-const pointAt = (distance, out) => {
+function pointAt(distance, out) {
     let d = distance;
 
     for (let i = 1; i < path.length; i++) {
@@ -69,7 +71,7 @@ const pointAt = (distance, out) => {
     }
 
     return out;
-};
+}
 
 // the path is an entity too: drawn first (layer -10), with its own drawing
 function drawPath(g) {
@@ -82,21 +84,22 @@ function drawPath(g) {
 
 const spot = { x: 0, y: 0 };
 
-const spawnEnemy = () => {
+function spawnEnemy() {
     const wave = state.wave;
     const hp = Math.round(30 * 1.28 ** (wave - 1));
     const start = pointAt(0, spot);
+    const hue = (200 + wave * 37) % 360;
     world
         .spawn({
             x: start.x,
             y: start.y,
             shape: { type: "circle", radius: 9 },
-            fill: Color.hsl((200 + wave * 37) % 360, 0.65, 0.6),
+            fill: Color.hsl(hue, 0.65, 0.6),
             onUpdate: walk,
             onDraw: drawHealth,
         })
         .add(Enemy, { speed: 48 + wave * 3, hp, maxHp: hp, reward: 6 + wave });
-};
+}
 
 function walk(e, dt) {
     const enemy = e.get(Enemy);
@@ -119,10 +122,12 @@ function drawHealth(g, e) {
     }
 
     g.noStroke().fill("#00000099").rect(-11, 13, 22, 4);
-    g.fill(hp / maxHp > 0.4 ? "#7bd389" : "#ff6b6b").rect(-11, 13, (22 * hp) / maxHp, 4);
+    const healthColor = hp / maxHp > 0.4 ? "#7bd389" : "#ff6b6b";
+    const barWidth = (22 * hp) / maxHp;
+    g.fill(healthColor).rect(-11, 13, barWidth, 4);
 }
 
-const damage = (target, amount) => {
+function damage(target, amount) {
     if (!target.alive) {
         return;
     }
@@ -134,18 +139,19 @@ const damage = (target, amount) => {
         state.money += enemy.reward;
         target.destroy();
     }
-};
+}
 
 // ── towers and shells ─────────────────────────────────────────────────
 
-const build = (kind, x, y) => {
+function build(kind, x, y) {
     const spec = TOWERS[kind];
     state.money -= spec.cost;
+    const shape = kind === 0 ? { type: "circle", radius: 13 } : { type: "rect", width: 28, height: 28 };
     world
         .spawn({
             x,
             y,
-            shape: kind === 0 ? { type: "circle", radius: 13 } : { type: "rect", width: 28, height: 28 },
+            shape,
             fill: "#1e2530",
             stroke: spec.color,
             lineWidth: 2,
@@ -154,10 +160,10 @@ const build = (kind, x, y) => {
             onDraw: drawBarrel,
         })
         .add(Tower, { kind });
-};
+}
 
 /** The enemy furthest along the path within range, or null. */
-const targetFor = (x, y, range) => {
+function targetFor(x, y, range) {
     let best = null;
     let bestDistance = -1;
 
@@ -172,7 +178,7 @@ const targetFor = (x, y, range) => {
     }
 
     return best;
-};
+}
 
 function aim(e, dt) {
     const tower = e.get(Tower);
@@ -191,11 +197,15 @@ function aim(e, dt) {
     }
 
     tower.cooldown = spec.reload;
+    // the shell leaves from the end of the barrel
+    const muzzleX = e.x + Math.cos(e.rotation) * 18;
+    const muzzleY = e.y + Math.sin(e.rotation) * 18;
+    const radius = tower.kind === 0 ? 2.5 : 5;
     world
         .spawn({
-            x: e.x + Math.cos(e.rotation) * 18,
-            y: e.y + Math.sin(e.rotation) * 18,
-            shape: { type: "circle", radius: tower.kind === 0 ? 2.5 : 5 },
+            x: muzzleX,
+            y: muzzleY,
+            shape: { type: "circle", radius },
             fill: spec.color,
             layer: 2,
             onUpdate: fly,
@@ -205,10 +215,8 @@ function aim(e, dt) {
 
 function drawBarrel(g, e) {
     const kind = e.get(Tower).kind;
-    g.stroke(TOWERS[kind].color)
-        .strokeWeight(kind === 0 ? 4 : 8)
-        .lineCap("round")
-        .line(0, 0, 18, 0);
+    const weight = kind === 0 ? 4 : 8;
+    g.stroke(TOWERS[kind].color).strokeWeight(weight).lineCap("round").line(0, 0, 18, 0);
 }
 
 function fly(e, dt) {
@@ -247,7 +255,7 @@ function fly(e, dt) {
     e.vy = (dy / d) * spec.speed;
 }
 
-const canBuild = (x, y, s) => {
+function canBuild(x, y, s) {
     if (Math.abs(x) > s.width / 2 - 20 || Math.abs(y) > s.height / 2 - 20) {
         return false;
     }
@@ -267,7 +275,7 @@ const canBuild = (x, y, s) => {
     }
 
     return true;
-};
+}
 
 // ghost tower and range under the mouse: drawn after the shapes
 let sketch;
@@ -282,13 +290,10 @@ world.addDrawSystem(g => {
     const { x, y } = pointer.world;
     const spec = TOWERS[selected];
     const ok = canBuild(x, y, sketch) && state.money >= spec.cost;
-    g.noFill()
-        .stroke(ok ? "#ffffff40" : "#ff6b6b60")
-        .strokeWeight(1)
-        .circle(x, y, spec.range);
-    g.stroke(ok ? spec.color : "#ff6b6b")
-        .strokeWeight(2)
-        .circle(x, y, 13);
+    const rangeColor = ok ? "#ffffff40" : "#ff6b6b60";
+    const towerColor = ok ? spec.color : "#ff6b6b";
+    g.noFill().stroke(rangeColor).strokeWeight(1).circle(x, y, spec.range);
+    g.stroke(towerColor).strokeWeight(2).circle(x, y, 13);
 });
 
 // ── game ──────────────────────────────────────────────────────────────
@@ -357,12 +362,12 @@ sketch = createSketch({
         g.noStroke().textSize(15).textAlign("left", "top").fill("#e6edf3");
         g.text(`wave ${state.wave} · lives ${state.lives} · money ${state.money}`, 12, 12);
         g.fill("#8b98a8").textSize(13);
-        g.text(
-            TOWERS.map((t, i) => `${i + 1}: ${t.name} (${t.cost})${i === selected ? " ◀" : ""}`).join(" · ")
-                + " · click: build · R: restart",
-            12,
-            34,
-        );
+        const towerList = TOWERS.map((t, i) => {
+            const marker = i === selected ? " ◀" : "";
+            return `${i + 1}: ${t.name} (${t.cost})${marker}`;
+        }).join(" · ");
+
+        g.text(`${towerList} · click: build · R: restart`, 12, 34);
 
         if (state.over) {
             g.textAlign("center", "middle")

@@ -8,17 +8,18 @@ const SIZE = 500;
 const RANGE = 120;
 
 // bounds are half-open: [-250, 250)
-const tree = new Quadtree(new Rect(-SIZE / 2, -SIZE / 2, SIZE, SIZE), { capacity: 4 });
+const bounds = new Rect(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
+const tree = new Quadtree(bounds, { capacity: 4 });
 const dots = [];
 let byRadius = false;
 
-const add = (x, y) => {
+function add(x, y) {
     const dot = { x, y };
 
     if (tree.insert(x, y, dot)) {
         dots.push(dot);
     }
-};
+}
 
 window.setup = () => {
     createCanvas(null, null, { background: "#111" });
@@ -26,17 +27,23 @@ window.setup = () => {
 
     // clustered: the tree is deeper where the points are dense
     for (let i = 0; i < 300; i++) {
-        add(randomGaussian(-80, 70), randomGaussian(-50, 60));
+        const x = randomGaussian(-80, 70);
+        const y = randomGaussian(-50, 60);
+        add(x, y);
     }
 
     for (let i = 0; i < 100; i++) {
-        add(random(-250, 250), random(-250, 250));
+        const x = random(-250, 250);
+        const y = random(-250, 250);
+        add(x, y);
     }
 };
 
 window.click = e => {
     for (let i = 0; i < 20; i++) {
-        add(e.world.x + randomGaussian(0, 20), e.world.y + randomGaussian(0, 20));
+        const x = e.world.x + randomGaussian(0, 20);
+        const y = e.world.y + randomGaussian(0, 20);
+        add(x, y);
     }
 };
 
@@ -55,7 +62,8 @@ window.draw = () => {
             return;
         }
 
-        stroke(Color.hsl(210, 0.3, 0.12 + n.depth * 0.035)).rect(n.x, n.y, n.width, n.height);
+        const lightness = 0.12 + n.depth * 0.035;
+        stroke(Color.hsl(210, 0.3, lightness)).rect(n.x, n.y, n.width, n.height);
     });
 
     noStroke().fill("#555");
@@ -94,10 +102,7 @@ window.draw = () => {
         }
     }
 
+    const shape = byRadius ? "circle" : "rectangle";
     noStroke().fill("#ddd").textAlign("center");
-    text(
-        `${tree.size} points, ${found.length} in the ${byRadius ? "circle" : "rectangle"} · click to add · R: query`,
-        0,
-        -SIZE / 2 - 30,
-    );
+    text(`${tree.size} points, ${found.length} in the ${shape} · click to add · R: query`, 0, -SIZE / 2 - 30);
 };

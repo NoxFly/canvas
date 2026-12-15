@@ -15,7 +15,7 @@ const near = [];
 let tests = 0;
 let ms = 0;
 
-const step = (dt, s) => {
+function step(dt, s) {
     const halfW = s.width / 2;
     const halfH = s.height / 2;
     const mouse = s.input.isDown("Mouse0") ? s.input.pointer.world : null;
@@ -29,7 +29,9 @@ const step = (dt, s) => {
             const dSq = dx * dx + dy * dy;
 
             if (dSq < 120 * 120 && dSq > 1) {
-                b.vel.add((dx / dSq) * 40000 * dt, (dy / dSq) * 40000 * dt);
+                const pushX = (dx / dSq) * 40000 * dt;
+                const pushY = (dy / dSq) * 40000 * dt;
+                b.vel.add(pushX, pushY);
             }
         }
 
@@ -79,8 +81,10 @@ const step = (dt, s) => {
             const total = a.mass + b.mass;
 
             // push apart, the lighter ball moves more
-            a.pos.add(-n.x * depth * (b.mass / total), -n.y * depth * (b.mass / total));
-            b.pos.add(n.x * depth * (a.mass / total), n.y * depth * (a.mass / total));
+            const aShare = b.mass / total;
+            const bShare = a.mass / total;
+            a.pos.add(-n.x * depth * aShare, -n.y * depth * aShare);
+            b.pos.add(n.x * depth * bShare, n.y * depth * bShare);
 
             // impulse along the normal, only when they move towards each other
             const closing = (b.vel.x - a.vel.x) * n.x + (b.vel.y - a.vel.y) * n.y;
@@ -94,7 +98,7 @@ const step = (dt, s) => {
             b.vel.add((j * n.x) / b.mass, (j * n.y) / b.mass);
         }
     }
-};
+}
 
 createSketch({
     background: "#0e141b",
@@ -102,8 +106,11 @@ createSketch({
     setup(s) {
         for (let i = 0; i < COUNT; i++) {
             const r = random(2.5, MAX_R);
+            const x = random(-s.width / 2, s.width / 2);
+            const y = random(-s.height / 2, s.height / 2);
+
             balls.push({
-                pos: new Vec2(random(-s.width / 2, s.width / 2), random(-s.height / 2, s.height / 2)),
+                pos: new Vec2(x, y),
                 vel: Vec2.fromAngle(random(TAU), random(0, 100)),
                 r,
                 mass: r * r,
@@ -141,11 +148,11 @@ createSketch({
     drawHud(g, s) {
         g.noStroke().fill("#000a").rect(0, 0, s.width, 40);
         g.fill("#ccc").textSize(14).textFont("monospace").textAlign("left", "middle");
-        g.text(
-            `${COUNT} balls · ${Math.floor(tests / STEPS)} pair tests per step instead of ${(COUNT * (COUNT - 1)) / 2} · `
-                + `${ms.toFixed(1)} ms · hold the mouse · space: shake`,
-            16,
-            20,
-        );
+        const testsPerStep = Math.floor(tests / STEPS);
+        const allPairs = (COUNT * (COUNT - 1)) / 2;
+        const status =
+            `${COUNT} balls · ${testsPerStep} pair tests per step instead of ${allPairs} · `
+            + `${ms.toFixed(1)} ms · hold the mouse · space: shake`;
+        g.text(status, 16, 20);
     },
 });

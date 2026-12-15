@@ -8,18 +8,19 @@ const DEPTH = 11;
 // thicker and browner near the trunk, thin and green at the leaves
 const colors = Array.from({ length: DEPTH + 1 }, (_, depth) => {
     const k = depth / DEPTH;
-    return Color.hsl(30 + (1 - k) * 90, 0.5, 0.25 + (1 - k) * 0.35);
+    const hue = 30 + (1 - k) * 90;
+    const lightness = 0.25 + (1 - k) * 0.35;
+    return Color.hsl(hue, 0.5, lightness);
 });
 
 let spread = 25; // degrees
 let ratio = 0.72;
 
 // Y up: a branch grows along +y, a positive rotation turns it to the left
-const branch = (g, length, depth, t) => {
+function branch(g, length, depth, t) {
     const k = depth / DEPTH;
-    g.stroke(colors[depth])
-        .strokeWeight(Math.max(1, depth * 1.2))
-        .line(0, 0, 0, length);
+    const weight = Math.max(1, depth * 1.2);
+    g.stroke(colors[depth]).strokeWeight(weight).line(0, 0, 0, length);
 
     if (depth === 0) {
         return;
@@ -37,7 +38,7 @@ const branch = (g, length, depth, t) => {
     g.push().rotate(toRadians(-spread + sway));
     branch(g, length * ratio, depth - 1, t);
     g.pop();
-};
+}
 
 createSketch({
     background: "#0f1410",
@@ -61,10 +62,8 @@ createSketch({
 
     drawHud(g) {
         g.noStroke().fill("#888").textSize(14).textFont("monospace").textAlign("left", "alphabetic");
-        g.text(
-            `angle ${spread.toFixed(1)}° · ratio ${ratio.toFixed(2)} · ${2 ** (DEPTH + 1) - 1} branches · move the mouse`,
-            16,
-            28,
-        );
+        const branches = 2 ** (DEPTH + 1) - 1;
+        const status = `angle ${spread.toFixed(1)}° · ratio ${ratio.toFixed(2)} · ${branches} branches · move the mouse`;
+        g.text(status, 16, 28);
     },
 });

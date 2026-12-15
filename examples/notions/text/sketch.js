@@ -21,17 +21,18 @@ window.draw = () => {
     });
 
     // measureText: the box around a word whose size changes, vertically centered on y = -30
-    textFont("Georgia, serif")
-        .textSize(40 + 20 * sin(time))
-        .textAlign("center", "middle");
+    const size = 40 + 20 * sin(time);
+    textFont("Georgia, serif").textSize(size).textAlign("center", "middle");
 
     const m = measureText(WORD);
     const ascent = m.actualBoundingBoxAscent;
     const descent = m.actualBoundingBoxDescent;
     // Y up: the ascent is above y, the descent below
+    const bottom = -30 - descent;
+    const boxHeight = ascent + descent;
     noFill()
         .stroke("#4fc3f7")
-        .rect(-m.width / 2, -30 - descent, m.width, ascent + descent);
+        .rect(-m.width / 2, bottom, m.width, boxHeight);
     noStroke().fill("#eee").text(WORD, 0, -30);
 
     textFont("monospace").textSize(14).textAlign("center", "alphabetic").fill("#888");

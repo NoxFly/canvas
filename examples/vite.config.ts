@@ -3,8 +3,15 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { examples } from "./manifest.js";
 
-const src = (file: string): string => fileURLToPath(new URL(`../packages/canvas/src/${file}`, import.meta.url));
-const here = (file: string): string => fileURLToPath(new URL(file, import.meta.url));
+function src(file: string): string {
+    const url = new URL(`../packages/canvas/src/${file}`, import.meta.url);
+    return fileURLToPath(url);
+}
+
+function here(file: string): string {
+    const url = new URL(file, import.meta.url);
+    return fileURLToPath(url);
+}
 
 // One page per example: global mode needs a fresh window for each sketch.
 const pages: Record<string, string> = { gallery: here("index.html") };

@@ -32,14 +32,19 @@ const sketch = createSketch({
     draw(g, _alpha, camera) {
         // only the visible part of the grid
         const view = camera.visibleBounds();
+        const firstX = Math.floor(view.x / GRID) * GRID;
+        const firstY = Math.floor(view.y / GRID) * GRID;
         g.strokeWeight(1 / camera.zoom);
 
-        for (let x = Math.floor(view.x / GRID) * GRID; x <= view.maxX; x += GRID) {
-            g.stroke(x === 0 ? "#4fc3f7" : "#2a2a2a").line(x, view.y, x, view.maxY);
+        // the axes in color
+        for (let x = firstX; x <= view.maxX; x += GRID) {
+            const color = x === 0 ? "#4fc3f7" : "#2a2a2a";
+            g.stroke(color).line(x, view.y, x, view.maxY);
         }
 
-        for (let y = Math.floor(view.y / GRID) * GRID; y <= view.maxY; y += GRID) {
-            g.stroke(y === 0 ? "#e57373" : "#2a2a2a").line(view.x, y, view.maxX, y);
+        for (let y = firstY; y <= view.maxY; y += GRID) {
+            const color = y === 0 ? "#e57373" : "#2a2a2a";
+            g.stroke(color).line(view.x, y, view.maxX, y);
         }
 
         g.noFill()
@@ -51,9 +56,12 @@ const sketch = createSketch({
             .fill("#666")
             .textSize(12 / camera.zoom);
 
-        for (let x = Math.floor(view.x / GRID) * GRID; x <= view.maxX; x += GRID * 2) {
-            for (let y = Math.floor(view.y / GRID) * GRID; y <= view.maxY; y += GRID * 2) {
-                g.text(`${x}, ${y}`, x + 4 / camera.zoom, y + 4 / camera.zoom);
+        // the same gap on screen, whatever the zoom
+        const offset = 4 / camera.zoom;
+
+        for (let x = firstX; x <= view.maxX; x += GRID * 2) {
+            for (let y = firstY; y <= view.maxY; y += GRID * 2) {
+                g.text(`${x}, ${y}`, x + offset, y + offset);
             }
         }
 
@@ -70,16 +78,16 @@ const sketch = createSketch({
     drawHud(g, s) {
         const { x, y, world } = s.input.pointer;
         const view = s.camera.visibleBounds();
-        g.fill("#ddd").textSize(14).textFont("monospace").textAlign("left", "top");
-        g.text(
+        const degrees = (s.camera.rotation * 180) / Math.PI;
+        const boundsState = s.camera.bounds ? "on" : "off";
+        const status =
             `mouse: screen ${x.toFixed(0)}, ${y.toFixed(0)} → world ${world.x.toFixed(1)}, ${world.y.toFixed(1)}\n`
-                + `camera ${s.camera.x.toFixed(0)}, ${s.camera.y.toFixed(0)} · zoom ×${s.camera.zoom.toFixed(2)} · `
-                + `rotation ${((s.camera.rotation * 180) / Math.PI).toFixed(0)}° · bounds ${s.camera.bounds ? "on" : "off"}\n`
-                + `visible ${view.width.toFixed(0)} × ${view.height.toFixed(0)} world units\n\n`
-                + "wheel: zoom · drag: pan · click: move · Q / E: rotate · space: shake · B: bounds · R: reset",
-            12,
-            12,
-        );
+            + `camera ${s.camera.x.toFixed(0)}, ${s.camera.y.toFixed(0)} · zoom ×${s.camera.zoom.toFixed(2)} · `
+            + `rotation ${degrees.toFixed(0)}° · bounds ${boundsState}\n`
+            + `visible ${view.width.toFixed(0)} × ${view.height.toFixed(0)} world units\n\n`
+            + "wheel: zoom · drag: pan · click: move · Q / E: rotate · space: shake · B: bounds · R: reset";
+        g.fill("#ddd").textSize(14).textFont("monospace").textAlign("left", "top");
+        g.text(status, 12, 12);
     },
 });
 
@@ -88,7 +96,8 @@ const { camera, input } = sketch;
 // zoom around the mouse: the world point under it stays under it
 input.on("wheel", e => {
     const before = e.world;
-    camera.zoom = Math.min(Math.max(camera.zoom * Math.exp(-e.deltaY * 0.001), 0.1), 10);
+    const zoom = camera.zoom * Math.exp(-e.deltaY * 0.001);
+    camera.zoom = Math.min(Math.max(zoom, 0.1), 10);
     const after = camera.screenToWorld(e.x, e.y);
     camera.position.add(before.x - after.x, before.y - after.y);
 });

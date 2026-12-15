@@ -12,22 +12,27 @@ window.setup = () => {
     createCanvas(null, null, { background: "#111" });
 };
 
-const held = (...keys) => (keys.some(k => isKeyDown(k)) ? 1 : 0);
+// 1 when one of the keys is held, else 0
+function held(...keys) {
+    const down = keys.some(k => isKeyDown(k));
+    return Number(down);
+}
 
 window.update = dt => {
     // polling: smooth motion while the keys are held; Y goes up
-    dir.set(
-        held("ArrowRight", "KeyD") - held("ArrowLeft", "KeyA"),
-        held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS"),
-    );
+    const dx = held("ArrowRight", "KeyD") - held("ArrowLeft", "KeyA");
+    const dy = held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS");
+    dir.set(dx, dy);
 
     // normalized: diagonals are not faster
     if (!dir.isZero) {
         player.add(dir.normalize().scale(SPEED * dt));
     }
 
-    player.x = clamp(player.x, -width / 2 + 20, width / 2 - 20);
-    player.y = clamp(player.y, -height / 2 + 20, height / 2 - 20);
+    const limitX = width / 2 - 20;
+    const limitY = height / 2 - 20;
+    player.x = clamp(player.x, -limitX, limitX);
+    player.y = clamp(player.y, -limitY, limitY);
 
     // a letter shortcut goes by character: the same key on every layout prints 'c'
     if (justPressed("c")) {
@@ -35,14 +40,16 @@ window.update = dt => {
     }
 };
 
-const record = type => e => {
-    if (e.repeat) {
-        return;
-    }
+function record(type) {
+    return e => {
+        if (e.repeat) {
+            return;
+        }
 
-    log.unshift(`${type.padEnd(7)} ${e.code.padEnd(12)} '${e.key}'`);
-    log.length = min(log.length, 10);
-};
+        log.unshift(`${type.padEnd(7)} ${e.code.padEnd(12)} '${e.key}'`);
+        log.length = min(log.length, 10);
+    };
+}
 
 window.keyDown = record("keyDown");
 window.keyUp = record("keyUp");
@@ -60,7 +67,8 @@ window.drawHud = () => {
     fill("#888").text(`arrows or ${wasd}: move (isKeyDown) · c: clear the log (justPressed)`, 20, 30);
 
     log.forEach((line, i) => {
-        fill(Color.hex("#dddddd").withAlpha(1 - i / log.length));
+        const alpha = 1 - i / log.length;
+        fill(Color.hex("#dddddd").withAlpha(alpha));
         text(line, 20, 60 + i * 18);
     });
 };

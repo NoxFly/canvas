@@ -12,7 +12,7 @@ window.setup = () => {
     createCanvas(null, null, { background: "#111" });
 };
 
-const arrow = (from, to, color, label) => {
+function arrow(from, to, color, label) {
     stroke(color).fill(color).strokeWeight(2).line(from.x, from.y, to.x, to.y);
 
     // the head: the direction, rotated by ±150°
@@ -22,7 +22,7 @@ const arrow = (from, to, color, label) => {
     noStroke().triangle(to.x, to.y, left.x, left.y, right.x, right.y);
 
     text(label, to.x + 8, to.y + 8);
-};
+}
 
 window.update = dt => {
     a.rotate(0.3 * dt); // radians per second, anticlockwise
@@ -46,22 +46,21 @@ window.draw = () => {
     arrow(origin, mouse, "#ffb74d", "m");
     arrow(a, sum, "#555", "");
     arrow(origin, sum, "#81c784", "a + m");
-    arrow(origin, a.clone().perp().scale(0.5), "#ba68c8", "perp(a) / 2");
+    const halfPerp = a.clone().perp().scale(0.5);
+    arrow(origin, halfPerp, "#ba68c8", "perp(a) / 2");
     arrow(origin, projection, "#e57373", "projection");
 };
 
 window.drawHud = () => {
+    const angle = toDegrees(a.angleTo(mouse));
+    const lines = [
+        `m = ${mouse.clone().round()}   |m| = ${mouse.magnitude.toFixed(1)}`,
+        `m.yx = ${mouse.yx.round()}`,
+        `a · m = ${a.dot(mouse).toFixed(0)}   a × m = ${a.cross(mouse).toFixed(0)}`,
+        `angle(a, m) = ${angle.toFixed(1)}°`,
+        `distance(a, m) = ${a.distance(mouse).toFixed(1)}`,
+    ];
     noStroke().fill("#ddd").textFont("monospace").textSize(14).textLeading(20).textAlign("left", "top");
-    text(
-        [
-            `m = ${mouse.clone().round()}   |m| = ${mouse.magnitude.toFixed(1)}`,
-            `m.yx = ${mouse.yx.round()}`,
-            `a · m = ${a.dot(mouse).toFixed(0)}   a × m = ${a.cross(mouse).toFixed(0)}`,
-            `angle(a, m) = ${toDegrees(a.angleTo(mouse)).toFixed(1)}°`,
-            `distance(a, m) = ${a.distance(mouse).toFixed(1)}`,
-        ].join("\n"),
-        20,
-        20,
-    );
+    text(lines.join("\n"), 20, 20);
     fill("#888").text("move the mouse", 20, 20 + 5 * 20);
 };

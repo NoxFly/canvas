@@ -9,7 +9,7 @@ window.setup = () => {
 };
 
 // an arm of three segments: each one is placed relative to its parent
-const arm = t => {
+function arm(t) {
     push();
     rotate(toRadians(30) * sin(t));
     fill("#4fc3f7").rect(0, -10, 120, 20);
@@ -20,7 +20,7 @@ const arm = t => {
     translate(90, 0).rotate(toRadians(90) * sin(t * 1.7));
     fill("#ffb74d").rect(0, -6, 60, 12);
     pop();
-};
+}
 
 window.draw = () => {
     noStroke();
@@ -33,8 +33,9 @@ window.draw = () => {
     }
 
     // scale: a pulsing square near the top-left corner, its stroke scales too
+    const pulse = 1 + 0.5 * sin(time * 2);
     push();
-    translate(-width / 2 + 100, height / 2 - 100).scale(1 + 0.5 * sin(time * 2));
+    translate(-width / 2 + 100, height / 2 - 100).scale(pulse);
     noFill().stroke("#e57373").strokeWeight(2).rect(-30, -30, 60, 60);
     pop();
 

@@ -48,7 +48,8 @@ window.draw = () => {
         }
     }
 
-    const dot = pointAtLength(heart, (time * 120) % heartLength);
+    const walked = (time * 120) % heartLength;
+    const dot = pointAtLength(heart, walked);
 
     if (dot) {
         noStroke().fill("#fff").circle(dot.x, dot.y, 6);

@@ -49,34 +49,37 @@ const animals = world.query([Animal]);
 const plants = world.query([Plant]);
 
 // shapes shared by every entity of a species: same fill, so the world draws each group in one batch
-const triangle = size => ({
-    type: "polygon",
-    points: [
-        { x: size * 1.4, y: 0 },
-        { x: -size, y: size * 0.8 },
-        { x: -size, y: -size * 0.8 },
-    ],
-});
+function triangle(size) {
+    return {
+        type: "polygon",
+        points: [
+            { x: size * 1.4, y: 0 },
+            { x: -size, y: size * 0.8 },
+            { x: -size, y: -size * 0.8 },
+        ],
+    };
+}
+
 const SHAPES = SPECIES.map(s => triangle(s.size));
 
 let bounds = { hw: 400, hh: 300 };
 
-const spawnAnimal = (species, x, y, energy = SPECIES[species].start) => {
+function spawnAnimal(species, x, y, energy = SPECIES[species].start) {
     const e = world.create(Transform, Velocity, Shape, Animal);
     world.set(e, Transform, { x, y, prevX: x, prevY: y });
     world.set(e, Animal, { species, energy, heading: random(TAU), age: random(5) });
     world.set(e, Shape, { fill: SPECIES[species].color, layer: species + 1 });
     world.setShape(e, SHAPES[species]);
     return e;
-};
+}
 
-const spawnPlant = (x, y) => {
+function spawnPlant(x, y) {
     const e = world.create(Transform, Shape, Plant);
     world.set(e, Transform, { x, y, prevX: x, prevY: y });
     world.set(e, Plant, { energy: PLANTS.energy });
     world.set(e, Shape, { fill: PLANTS.color });
     world.setShape(e, { type: "circle", radius: 2.5 });
-};
+}
 
 // neighbour search: rebuilt at each step
 const plantGrid = new SpatialHash(40);
@@ -84,7 +87,7 @@ const preyGrid = new SpatialHash(60);
 const predatorGrid = new SpatialHash(60);
 const found = [];
 
-const nearest = (grid, x, y, radius) => {
+function nearest(grid, x, y, radius) {
     found.length = 0;
     grid.queryRadius(x, y, radius, found);
     const t = world.fields(Transform);
@@ -105,17 +108,21 @@ const nearest = (grid, x, y, radius) => {
     }
 
     return best;
-};
+}
 
 // ── systems, in order ─────────────────────────────────────────────────
 
 world.addSystem(
     dt => {
         // plants sprout at random places, up to a maximum
-        let budget = PLANTS.perSecond * dt + (random() < (PLANTS.perSecond * dt) % 1 ? 1 : 0);
+        const expected = PLANTS.perSecond * dt;
+        const extra = random() < expected % 1 ? 1 : 0;
+        let budget = expected + extra;
 
         while (budget-- >= 1 && plants.count < PLANTS.max) {
-            spawnPlant(random(-bounds.hw, bounds.hw), random(-bounds.hh, bounds.hh));
+            const x = random(-bounds.hw, bounds.hw);
+            const y = random(-bounds.hh, bounds.hh);
+            spawnPlant(x, y);
         }
 
         const t = world.fields(Transform);
@@ -131,7 +138,8 @@ world.addSystem(
 
         for (let i = 0; i < animals.count; i++) {
             const e = animals.entities[i];
-            (a.species[e] === PREY ? preyGrid : predatorGrid).insert(t.x[e], t.y[e], e);
+            const grid = a.species[e] === PREY ? preyGrid : predatorGrid;
+            grid.insert(t.x[e], t.y[e], e);
         }
     },
     { phase: "preUpdate" },
@@ -170,9 +178,14 @@ world.addSystem(dt => {
         let heading = a.heading[e];
 
         if (target >= 0) {
-            const wanted = Math.atan2(t.y[target] - t.y[e], t.x[target] - t.x[e]) + (away ? Math.PI : 0);
-            const turn = Math.atan2(Math.sin(wanted - heading), Math.cos(wanted - heading));
-            heading += Math.max(-6 * dt, Math.min(6 * dt, turn));
+            const dx = t.x[target] - t.x[e];
+            const dy = t.y[target] - t.y[e];
+            const fleeOffset = away ? Math.PI : 0;
+            const wanted = Math.atan2(dy, dx) + fleeOffset;
+            const delta = wanted - heading;
+            const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+            const maxTurn = 6 * dt;
+            heading += Math.max(-maxTurn, Math.min(maxTurn, turn));
         } else {
             heading += random(-3, 3) * dt;
         }
@@ -200,7 +213,9 @@ world.addSystem(dt => {
 
         const s = SPECIES[a.species[e]];
         const prey = a.species[e] === PREY;
-        const food = nearest(prey ? plantGrid : preyGrid, t.x[e], t.y[e], s.size + (prey ? 3 : 5));
+        const foodGrid = prey ? plantGrid : preyGrid;
+        const reachMargin = prey ? 3 : 5;
+        const food = nearest(foodGrid, t.x[e], t.y[e], s.size + reachMargin);
 
         if (food >= 0) {
             a.energy[e] += prey ? p.energy[food] : s.food;
@@ -265,7 +280,8 @@ world.addSystem(
         const a = world.fields(Animal);
 
         for (let i = 0; i < animals.count; i++) {
-            counts[a.species[animals.entities[i]] + 1]++;
+            const species = a.species[animals.entities[i]];
+            counts[species + 1]++;
         }
 
         counts.forEach((n, k) => {
@@ -279,13 +295,17 @@ world.addSystem(
         // never let a species die out: a few newcomers walk in
         if (counts[1] === 0) {
             for (let k = 0; k < 20; k++) {
-                spawnAnimal(PREY, random(-bounds.hw, bounds.hw), random(-bounds.hh, bounds.hh));
+                const x = random(-bounds.hw, bounds.hw);
+                const y = random(-bounds.hh, bounds.hh);
+                spawnAnimal(PREY, x, y);
             }
         }
 
         if (counts[2] === 0) {
             for (let k = 0; k < 3; k++) {
-                spawnAnimal(PREDATOR, random(-bounds.hw, bounds.hw), random(-bounds.hh, bounds.hh));
+                const x = random(-bounds.hw, bounds.hw);
+                const y = random(-bounds.hh, bounds.hh);
+                spawnAnimal(PREDATOR, x, y);
             }
         }
     },
@@ -304,15 +324,21 @@ createSketch({
         bounds = { hw: s.width / 2, hh: s.height / 2 };
 
         for (let i = 0; i < 900; i++) {
-            spawnPlant(random(-bounds.hw, bounds.hw), random(-bounds.hh, bounds.hh));
+            const x = random(-bounds.hw, bounds.hw);
+            const y = random(-bounds.hh, bounds.hh);
+            spawnPlant(x, y);
         }
 
         for (let i = 0; i < 160; i++) {
-            spawnAnimal(PREY, random(-bounds.hw, bounds.hw), random(-bounds.hh, bounds.hh));
+            const x = random(-bounds.hw, bounds.hw);
+            const y = random(-bounds.hh, bounds.hh);
+            spawnAnimal(PREY, x, y);
         }
 
         for (let i = 0; i < 10; i++) {
-            spawnAnimal(PREDATOR, random(-bounds.hw, bounds.hw), random(-bounds.hh, bounds.hh));
+            const x = random(-bounds.hw, bounds.hw);
+            const y = random(-bounds.hh, bounds.hh);
+            spawnAnimal(PREDATOR, x, y);
         }
     },
 
@@ -325,7 +351,9 @@ createSketch({
 
         if (s.input.justPressed("p") && pointer.over) {
             for (let k = 0; k < 2; k++) {
-                spawnAnimal(PREDATOR, pointer.world.x + random(-10, 10), pointer.world.y + random(-10, 10));
+                const x = pointer.world.x + random(-10, 10);
+                const y = pointer.world.y + random(-10, 10);
+                spawnAnimal(PREDATOR, x, y);
             }
         }
     },
@@ -346,26 +374,30 @@ createSketch({
                 return;
             }
 
-            const points = values.map((n, i) => ({
-                x: x0 + (i / (HISTORY - 1)) * w,
-                y: y0 + h - (n / peak) * (h - 8),
-            }));
-            g.noFill()
-                .stroke(COLORS[k])
-                .strokeWeight(k === 0 ? 1 : 1.5)
-                .polyline(points);
+            const points = values.map((n, i) => {
+                const x = x0 + (i / (HISTORY - 1)) * w;
+                const y = y0 + h - (n / peak) * (h - 8);
+                return { x, y };
+            });
+
+            const weight = k === 0 ? 1 : 1.5;
+            g.noFill().stroke(COLORS[k]).strokeWeight(weight).polyline(points);
         });
 
         g.noStroke().textSize(13).textAlign("left", "top");
 
         history.forEach((values, k) => {
-            g.fill(LABEL_COLORS[k]).text(`${LABELS[k]}: ${values.at(-1) ?? 0}`, 12 + k * 110, 12);
+            const latest = values.at(-1) ?? 0;
+            const x = 12 + k * 110;
+            g.fill(LABEL_COLORS[k]).text(`${LABELS[k]}: ${latest}`, x, 12);
         });
 
         g.fill("#7d8b84").text(`${world.count} entities · click: 10 prey · P: 2 predators at the mouse`, 12, 32);
     },
 }).input.on("click", e => {
     for (let k = 0; k < 10; k++) {
-        spawnAnimal(PREY, e.world.x + random(-15, 15), e.world.y + random(-15, 15));
+        const x = e.world.x + random(-15, 15);
+        const y = e.world.y + random(-15, 15);
+        spawnAnimal(PREY, x, y);
     }
 });

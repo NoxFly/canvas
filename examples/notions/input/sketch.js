@@ -11,10 +11,10 @@ const trails = new Map(); // pointer id → points of the current drag
 const notes = []; // { text, age }
 let wheel = 0;
 
-const note = text => {
+function note(text) {
     notes.unshift({ text, age: 0 });
     notes.length = Math.min(notes.length, 8);
-};
+}
 
 const sketch = createSketch({
     background: "#111",
@@ -59,7 +59,9 @@ const sketch = createSketch({
 
         for (const pointer of s.input.pointers.values()) {
             const p = camera.screenToWorld(pointer.x, pointer.y);
-            g.fill(pointer.down ? "#e57373" : "#555").circle(p.x, p.y, pointer.down ? 18 : 8);
+            const color = pointer.down ? "#e57373" : "#555";
+            const radius = pointer.down ? 18 : 8;
+            g.fill(color).circle(p.x, p.y, radius);
         }
     },
 
@@ -72,25 +74,33 @@ const sketch = createSketch({
         const pad = input.gamepad(0);
         const { x, y, world } = input.pointer;
 
+        const heldLabel = held.join(" ") || "—";
+        let gamepadInfo = "gamepad: press a button of a plugged gamepad";
+
+        if (pad) {
+            const axes = pad.axes.map(a => a.toFixed(2)).join(" ");
+            const buttons = pad.buttons.map(b => (b > 0.5 ? "■" : "□")).join("");
+            gamepadInfo = `gamepad: ${pad.id.slice(0, 40)}\n  axes ${axes}\n  buttons ${buttons}`;
+        }
+
+        const moveKeys = ["KeyW", "KeyA", "KeyS", "KeyD"].map(c => input.keyLabel(c)).join("");
+        const status =
+            `held: ${heldLabel}\n`
+            + `pointer: ${x.toFixed(0)}, ${y.toFixed(0)} px → world ${world.x.toFixed(0)}, ${world.y.toFixed(0)}\n`
+            + `active pointers: ${input.pointers.size} · wheel total: ${wheel.toFixed(0)} px\n`
+            + gamepadInfo
+            + `\n\n${moveKeys} / arrows: move · `
+            + "space: jump · drag, swipe, wheel, touch";
+
         g.fill("#ddd").textSize(14).textFont("monospace").textAlign("left", "top");
-        g.text(
-            `held: ${held.join(" ") || "—"}\n`
-                + `pointer: ${x.toFixed(0)}, ${y.toFixed(0)} px → world ${world.x.toFixed(0)}, ${world.y.toFixed(0)}\n`
-                + `active pointers: ${input.pointers.size} · wheel total: ${wheel.toFixed(0)} px\n`
-                + (pad
-                    ? `gamepad: ${pad.id.slice(0, 40)}\n  axes ${pad.axes.map(a => a.toFixed(2)).join(" ")}\n`
-                      + `  buttons ${pad.buttons.map(b => (b > 0.5 ? "■" : "□")).join("")}`
-                    : "gamepad: press a button of a plugged gamepad")
-                + `\n\n${["KeyW", "KeyA", "KeyS", "KeyD"].map(c => input.keyLabel(c)).join("")} / arrows: move · `
-                + "space: jump · drag, swipe, wheel, touch",
-            12,
-            12,
-        );
+        g.text(status, 12, 12);
 
         g.textAlign("right", "top");
 
         notes.forEach((n, i) => {
-            g.fill(255, 255, 255, Math.max(1 - n.age / 3, 0)).text(n.text, s.width - 12, 12 + i * 18);
+            const alpha = Math.max(1 - n.age / 3, 0);
+            const y = 12 + i * 18;
+            g.fill(255, 255, 255, alpha).text(n.text, s.width - 12, y);
         });
     },
 });

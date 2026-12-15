@@ -29,13 +29,13 @@ let over;
 let score;
 let best = 0;
 
-const placeFood = () => {
+function placeFood() {
     do {
         food = [randomInt(COLS - 1), randomInt(ROWS - 1)];
     } while (snake.some(([x, y]) => x === food[0] && y === food[1]));
-};
+}
 
-const restart = () => {
+function restart() {
     snake = [
         [6, 10],
         [5, 10],
@@ -48,9 +48,9 @@ const restart = () => {
     over = false;
     score = 0;
     placeFood();
-};
+}
 
-const turn = next => {
+function turn(next) {
     if (queue.length >= 3) {
         return;
     }
@@ -61,9 +61,9 @@ const turn = next => {
     if (next[0] !== -last[0] || next[1] !== -last[1]) {
         queue.push(next);
     }
-};
+}
 
-const move = () => {
+function move() {
     if (queue.length > 0) {
         dir = queue.shift();
     }
@@ -89,7 +89,7 @@ const move = () => {
     } else {
         snake.pop();
     }
-};
+}
 
 restart();
 
@@ -132,12 +132,17 @@ createSketch({
         // food, pulsing
         const [fx, fy] = food;
         const pulse = CELL * (0.3 + 0.05 * Math.sin(s.time * 8));
-        g.fill("#e57373").circle(x0 + (fx + 0.5) * CELL, y0 + (fy + 0.5) * CELL, pulse);
+        const foodX = x0 + (fx + 0.5) * CELL;
+        const foodY = y0 + (fy + 0.5) * CELL;
+        g.fill("#e57373").circle(foodX, foodY, pulse);
 
         // snake: the head is brighter, the tail fades
         snake.forEach(([x, y], i) => {
-            g.fill(Color.hsl(140, 0.6, 0.6 - (i / snake.length) * 0.3));
-            g.rect(x0 + x * CELL + 1, y0 + y * CELL + 1, CELL - 2, CELL - 2, 5);
+            const lightness = 0.6 - (i / snake.length) * 0.3;
+            const left = x0 + x * CELL + 1;
+            const bottom = y0 + y * CELL + 1;
+            g.fill(Color.hsl(140, 0.6, lightness));
+            g.rect(left, bottom, CELL - 2, CELL - 2, 5);
         });
 
         g.fill("#ddd").textFont("monospace").textSize(16).textAlign("left");

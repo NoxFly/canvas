@@ -13,13 +13,17 @@ let byFrame = 0; // distance stepped in draw()
 let updates = 0; // update() calls since the last draw()
 let updatesPerFrame = 0;
 
-const wrap = d => (((d % 600) + 600) % 600) - 300;
+// the balls loop over the 600 px between the two lines
+function wrap(d) {
+    const along = ((d % 600) + 600) % 600;
+    return along - 300;
+}
 
-const reset = () => {
+function reset() {
     start = null;
     byUpdate = 0;
     byFrame = 0;
-};
+}
 
 const sketch = createSketch({
     background: "#111",
@@ -32,7 +36,8 @@ const sketch = createSketch({
 
     draw(g) {
         start ??= performance.now();
-        const byClock = (SPEED * (performance.now() - start)) / 1000;
+        const elapsedMs = performance.now() - start;
+        const byClock = (SPEED * elapsedMs) / 1000;
         byFrame += SPEED / 60;
         updatesPerFrame = updates;
         updates = 0;
@@ -50,16 +55,15 @@ const sketch = createSketch({
         ball(byFrame, -70, "#ffb74d", "draw(): fixed distance per frame");
 
         const drift = byUpdate - byClock;
-        g.fill(Math.abs(drift) > 20 ? "#e57373" : "#81c784");
-        g.text(
-            `drift of update(dt): ${drift.toFixed(1)} px (×${(byUpdate / Math.max(byClock, 1)).toFixed(3)})`,
-            -300,
-            -150,
-        );
+        const driftColor = Math.abs(drift) > 20 ? "#e57373" : "#81c784";
+        const ratio = byUpdate / Math.max(byClock, 1);
+        g.fill(driftColor);
+        g.text(`drift of update(dt): ${drift.toFixed(1)} px (×${ratio.toFixed(3)})`, -300, -150);
+
+        const stepMode = sketch.fixedStep === null ? "variable step" : "fixed step 1/60 s";
         g.fill("#ddd");
         g.text(
-            `frameRate ${sketch.frameRate} → ${sketch.fps.toFixed(0)} fps, ${updatesPerFrame} update() per draw(), `
-                + (sketch.fixedStep === null ? "variable step" : "fixed step 1/60 s"),
+            `frameRate ${sketch.frameRate} → ${sketch.fps.toFixed(0)} fps, ${updatesPerFrame} update() per draw(), ${stepMode}`,
             -300,
             -175,
         );

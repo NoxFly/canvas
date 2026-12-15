@@ -14,16 +14,20 @@ const PIVOT_Y = 100; // the pivot, above the center
 
 let pendulums = [];
 
-const create = (a1, a2, color) => ({ a1, a2, w1: 0, w2: 0, trail: [], color });
+function create(a1, a2, color) {
+    return { a1, a2, w1: 0, w2: 0, trail: [], color };
+}
 
-const restart = () => {
+function restart() {
     const a1 = random(Math.PI * 0.5, Math.PI * 0.9);
     const a2 = random(Math.PI * 0.5, Math.PI);
-    pendulums = [create(a1, a2, Color.hex("#4fc3f7")), create(a1 + 0.001, a2, Color.hex("#ffb74d"))];
-};
+    const blue = create(a1, a2, Color.hex("#4fc3f7"));
+    const orange = create(a1 + 0.001, a2, Color.hex("#ffb74d"));
+    pendulums = [blue, orange];
+}
 
 // angular accelerations, angles from the downward vertical
-const accelerate = p => {
+function accelerate(p) {
     const { a1, a2, w1, w2 } = p;
     const { sin, cos } = Math;
     const d = a1 - a2;
@@ -38,14 +42,16 @@ const accelerate = p => {
         (2 * sin(d) * (w1 * w1 * L1 * (M1 + M2) + G * (M1 + M2) * cos(a1) + w2 * w2 * L2 * M2 * cos(d))) / (L2 * den);
 
     return [alpha1, alpha2];
-};
+}
 
 // both masses, relative to the pivot (Y up: hanging down is -y)
-const tip = p => {
+function tip(p) {
     const x1 = L1 * Math.sin(p.a1);
     const y1 = -L1 * Math.cos(p.a1);
-    return [x1, y1, x1 + L2 * Math.sin(p.a2), y1 - L2 * Math.cos(p.a2)];
-};
+    const x2 = x1 + L2 * Math.sin(p.a2);
+    const y2 = y1 - L2 * Math.cos(p.a2);
+    return [x1, y1, x2, y2];
+}
 
 createSketch({
     background: "#0d0d0d",

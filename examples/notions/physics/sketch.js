@@ -19,19 +19,23 @@ let friction = 1;
 let boxes = false;
 let grabbed = null;
 
-const drop = (x, y, velocity) =>
-    world.spawn({
+function drop(x, y, velocity) {
+    const shape = boxes
+        ? { type: "rect", width: random(20, 44), height: random(20, 44) }
+        : { type: "circle", radius: random(8, 20) };
+    const color = COLORS[randomInt(0, COLORS.length - 1)];
+
+    return world.spawn({
         x,
         y,
         velocity,
-        shape: boxes
-            ? { type: "rect", width: random(20, 44), height: random(20, 44) }
-            : { type: "circle", radius: random(8, 20) },
-        fill: COLORS[randomInt(0, COLORS.length - 1)],
+        shape,
+        fill: color,
         body: { restitution: RESTITUTIONS[restitution], friction: FRICTIONS[friction] },
     });
+}
 
-const scenery = () => {
+function scenery() {
     const w = width / 2;
     const h = height / 2;
     const wall = { fill: "#2b3542", body: "static" };
@@ -70,7 +74,7 @@ const scenery = () => {
             e.vx = Math.cos(world.time * 0.8) * 120;
         },
     });
-};
+}
 
 window.setup = () => {
     createCanvas(null, null, { background: "#141a21", plugins: [debugPlugin({ guides: false }), world] });
@@ -135,11 +139,10 @@ window.update = () => {
 };
 
 window.drawHud = () => {
+    const kind = boxes ? "box" : "ball";
+    const gravityState = physics.gravity.y === 0 ? "off" : "on";
+    const status = `next body: ${kind} · restitution ${RESTITUTIONS[restitution]} (R) · friction ${FRICTIONS[friction]} (F) · gravity ${gravityState} (G)`;
     noStroke().fill("#cfd8e3").textSize(14).textAlign("left", "top");
-    text(
-        `next body: ${boxes ? "box" : "ball"} · restitution ${RESTITUTIONS[restitution]} (R) · friction ${FRICTIONS[friction]} (F) · gravity ${physics.gravity.y === 0 ? "off" : "on"} (G)`,
-        40,
-        16,
-    );
+    text(status, 40, 16);
     fill("#7b8a9a").text("click: drop · drag: throw · B: ball / box · C: clear · F3: debug overlay", 40, 36);
 };

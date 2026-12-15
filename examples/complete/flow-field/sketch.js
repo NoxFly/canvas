@@ -11,20 +11,21 @@ const SCALE = 0.006; // noise units per px
 const particles = [];
 let t = 0;
 
-const spawn = (p, s) => {
+function spawn(p, s) {
     p.x = random(-s.width / 2, s.width / 2);
     p.y = random(-s.height / 2, s.height / 2);
     p.trail.length = 0;
     p.life = random(3, 8);
     return p;
-};
+}
 
 createSketch({
     background: "#0c0f14",
 
     setup(s) {
         for (let i = 0; i < COUNT; i++) {
-            particles.push(spawn({ trail: [], color: Color.hsl(random(160, 230), 0.7, random(0.5, 0.75), 0.6) }, s));
+            const color = Color.hsl(random(160, 230), 0.7, random(0.5, 0.75), 0.6);
+            particles.push(spawn({ trail: [], color }, s));
         }
 
         // another seed: another field

@@ -49,12 +49,18 @@ let slerp = null; // { from, to, t }
 let grab = null; // last point of the trackball sphere
 
 // the screen point on a sphere of radius R around the center (outside: on its rim)
-const sphere = (x, y) => {
+function sphere(x, y) {
     const R = Math.min(width, height) * 0.4;
     const p = new Vec3(x / R, y / R, 0);
     const d = p.x * p.x + p.y * p.y;
-    return d <= 1 ? p.set(p.x, p.y, Math.sqrt(1 - d)) : p.normalize();
-};
+
+    if (d <= 1) {
+        const z = Math.sqrt(1 - d);
+        return p.set(p.x, p.y, z);
+    }
+
+    return p.normalize();
+}
 
 window.setup = () => {
     createCanvas(null, null, { background: "#111" });
@@ -88,7 +94,8 @@ window.keyDown = e => {
 };
 
 window.wheel = e => {
-    fov = clamp(fov + e.deltaY * 0.001, toRadians(15), toRadians(120));
+    const wanted = fov + e.deltaY * 0.001;
+    fov = clamp(wanted, toRadians(15), toRadians(120));
 };
 
 window.update = dt => {
@@ -100,7 +107,8 @@ window.update = dt => {
             slerp = null;
         }
     } else if (spin) {
-        rotation.premultiply(Quat.fromAxisAngle({ x: 0.3, y: 1, z: 0 }, 0.6 * dt));
+        const turn = Quat.fromAxisAngle({ x: 0.3, y: 1, z: 0 }, 0.6 * dt);
+        rotation.premultiply(turn);
     }
 };
 
@@ -113,7 +121,9 @@ window.draw = () => {
     // normalized device coordinates → canvas (Y-up, origin at the center, like the NDC)
     const toScreen = v => {
         const p = mvp.transformPoint(v);
-        return [(p.x * width) / 2, (p.y * height) / 2];
+        const x = (p.x * width) / 2;
+        const y = (p.y * height) / 2;
+        return [x, y];
     };
 
     // view-space depth: the camera looks down -z, so the nearer the larger z
@@ -124,7 +134,8 @@ window.draw = () => {
     for (const [i, j] of edges) {
         const a = vertices[i];
         const b = vertices[j];
-        const near = clamp(remap((depth(a) + depth(b)) / 2, -5, -3, 0.2, 1), 0.2, 1);
+        const edgeDepth = (depth(a) + depth(b)) / 2;
+        const near = clamp(remap(edgeDepth, -5, -3, 0.2, 1), 0.2, 1);
         const [x1, y1] = toScreen(a);
         const [x2, y2] = toScreen(b);
         stroke("#ffb74d").alpha(near).line(x1, y1, x2, y2);
@@ -145,29 +156,33 @@ window.draw = () => {
 
     for (const [axis, color, name] of AXES) {
         const [x, y] = toScreen(axis);
+        // the label a little beyond the tip of the axis
+        const labelX = x + (x - ox) * 0.1;
+        const labelY = y + (y - oy) * 0.1;
         stroke(color).strokeWeight(2).line(ox, oy, x, y);
-        noStroke()
-            .fill(color)
-            .text(name, x + (x - ox) * 0.1, y + (y - oy) * 0.1);
+        noStroke().fill(color).text(name, labelX, labelY);
     }
 };
 
 window.drawHud = () => {
     const { axis, angle } = rotation.toAxisAngle();
     const euler = rotation.toEuler("XYZ");
-    const f = n => (Math.abs(n) < 5e-4 ? 0 : n).toFixed(3).padStart(7); // no -0.000
+
+    const f = n => {
+        const value = Math.abs(n) < 5e-4 ? 0 : n; // no -0.000
+        return value.toFixed(3).padStart(7);
+    };
+
     const deg = n => `${toDegrees(n).toFixed(1)}°`.padStart(7);
+    const spinState = spin ? "on" : "off";
+    const lines = [
+        `quaternion  x ${f(rotation.x)}  y ${f(rotation.y)}  z ${f(rotation.z)}  w ${f(rotation.w)}`,
+        `axis-angle  (${f(axis.x)}, ${f(axis.y)}, ${f(axis.z)})  ${deg(angle)}`,
+        `euler XYZ   ${deg(euler.x)} ${deg(euler.y)} ${deg(euler.z)}`,
+        `fov ${toDegrees(fov).toFixed(0)}°`,
+        "",
+        `drag: trackball · S: slerp to a random orientation · wheel: fov · space: spin ${spinState}`,
+    ];
     noStroke().fill("#ddd").textFont("monospace").textSize(13).textAlign("left", "top");
-    text(
-        [
-            `quaternion  x ${f(rotation.x)}  y ${f(rotation.y)}  z ${f(rotation.z)}  w ${f(rotation.w)}`,
-            `axis-angle  (${f(axis.x)}, ${f(axis.y)}, ${f(axis.z)})  ${deg(angle)}`,
-            `euler XYZ   ${deg(euler.x)} ${deg(euler.y)} ${deg(euler.z)}`,
-            `fov ${toDegrees(fov).toFixed(0)}°`,
-            "",
-            `drag: trackball · S: slerp to a random orientation · wheel: fov · space: spin ${spin ? "on" : "off"}`,
-        ].join("\n"),
-        16,
-        16,
-    );
+    text(lines.join("\n"), 16, 16);
 };

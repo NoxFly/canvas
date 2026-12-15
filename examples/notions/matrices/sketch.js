@@ -8,15 +8,17 @@ import "@noxfly/canvas/global";
 
 const CORNERS = [new Vec2(-0.5, -0.5), new Vec2(0.5, -0.5), new Vec2(0.5, 0.5), new Vec2(-0.5, 0.5)];
 
-const node = (name, color, update, children = []) => ({
-    name,
-    color: Color.hex(color),
-    update,
-    children,
-    local: new Mat3(),
-    world: new Mat3(),
-    inverse: new Mat3(),
-});
+function node(name, color, update, children = []) {
+    return {
+        name,
+        color: Color.hex(color),
+        update,
+        children,
+        local: new Mat3(),
+        world: new Mat3(),
+        inverse: new Mat3(),
+    };
+}
 
 // each update(local, t) rebuilds the local matrix from the time
 const root = node(
@@ -60,10 +62,10 @@ const root = node(
 
 const nodes = [];
 
-const collect = n => {
+function collect(n) {
     nodes.push(n);
     n.children.forEach(collect);
-};
+}
 
 collect(root);
 
@@ -72,7 +74,7 @@ const local = new Vec2();
 const corner = new Vec2();
 let hovered = null;
 
-const updateWorld = (n, parentWorld, t) => {
+function updateWorld(n, parentWorld, t) {
     n.update(n.local, t);
     Mat3.multiply(n.world, parentWorld, n.local); // world = parent × local
 
@@ -83,7 +85,7 @@ const updateWorld = (n, parentWorld, t) => {
     for (const child of n.children) {
         updateWorld(child, n.world, t);
     }
-};
+}
 
 window.setup = () => {
     createCanvas(null, null, { background: "#111" });
@@ -110,14 +112,15 @@ window.draw = () => {
         const points = [];
 
         for (const c of CORNERS) {
-            points.push(...Vec2.transform(corner, c, n.world).toArray());
+            const transformed = Vec2.transform(corner, c, n.world);
+            points.push(...transformed.toArray());
         }
 
-        fill(n === hovered ? n.color.clone().lighten(0.2) : n.color.withAlpha(0.7));
-
         if (n === hovered) {
+            fill(n.color.clone().lighten(0.2));
             stroke("#fff").strokeWeight(2);
         } else {
+            fill(n.color.withAlpha(0.7));
             noStroke();
         }
 

@@ -3,7 +3,7 @@
 import { createSketch } from "@noxfly/canvas";
 
 /** The same scene for every sketch: a spinning square and a dot orbiting the axes' crossing at (ox, oy). */
-const scene = (label, color, ox = 0, oy = 0) => {
+function scene(label, color, ox = 0, oy = 0) {
     let angle = 0;
     return {
         update(dt) {
@@ -12,23 +12,22 @@ const scene = (label, color, ox = 0, oy = 0) => {
         draw(g) {
             g.translate(ox, oy);
             g.stroke("#333").strokeWeight(1).line(-1000, 0, 1000, 0).line(0, -1000, 0, 1000);
-            g.noStroke()
-                .fill(color)
-                .circle(Math.cos(angle) * 80, Math.sin(angle) * 80, 10);
+            const x = Math.cos(angle) * 80;
+            const y = Math.sin(angle) * 80;
+            g.noStroke().fill(color).circle(x, y, 10);
             g.push().translate(40, 40).rotate(angle).fill("#eee").rect(-15, -15, 30, 30).pop();
             g.fill("#888").textSize(12).text("(+40, +40)", 60, 40);
         },
         drawHud(g, s) {
-            g.fill("#ddd").textSize(13).textFont("monospace").textAlign("left", "top");
-            g.text(
+            const state = s.running ? "running" : "paused";
+            const status =
                 `${label}\n${s.width.toFixed(0)} × ${s.height.toFixed(0)} px · ratio ${s.pixelRatio}\n`
-                    + `${s.fps.toFixed(0)} fps · ${s.running ? "running" : "paused"}`,
-                10,
-                10,
-            );
+                + `${s.fps.toFixed(0)} fps · ${state}`;
+            g.fill("#ddd").textSize(13).textFont("monospace").textAlign("left", "top");
+            g.text(status, 10, 10);
         },
     };
-};
+}
 
 const sketches = [
     createSketch({ container: "#a", background: "#15202b", ...scene("Y-up, origin at the center", "#4fc3f7") }),

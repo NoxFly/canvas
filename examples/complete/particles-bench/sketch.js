@@ -20,12 +20,13 @@ const balls = world.query([Transform, Velocity]);
 let level = 3;
 let radius = 4;
 
-const fill = sketch => {
+function fill(sketch) {
     world.clear();
     const count = COUNTS[level];
     const { width, height } = sketch;
     // about 40% of the screen covered, whatever the count
-    radius = Math.max(1.2, Math.min(10, Math.sqrt((0.4 * width * height) / (count * Math.PI))));
+    const coverRadius = Math.sqrt((0.4 * width * height) / (count * Math.PI));
+    radius = Math.max(1.2, Math.min(10, coverRadius));
     physics.bounds = new Rect(-width / 2, -height / 2, width, height);
 
     // a jittered grid from the bottom: no overlap at the start
@@ -44,7 +45,7 @@ const fill = sketch => {
             body: { restitution: 0.2, friction: 0.1 },
         });
     }
-};
+}
 
 createSketch({
     background: "#0e141b",
@@ -96,11 +97,10 @@ createSketch({
     drawHud(g) {
         const { stats } = physics;
         g.noStroke().fill("#e6edf3").textSize(15).textAlign("left", "top");
-        g.text(
-            `${stats.colliders} balls · physics ${stats.time.toFixed(1)} ms · ${stats.contacts} contacts · grid ${physics.lastCellSize.toFixed(1)}`,
-            12,
-            12,
-        );
+        const physicsTime = stats.time.toFixed(1);
+        const cellSize = physics.lastCellSize.toFixed(1);
+        const status = `${stats.colliders} balls · physics ${physicsTime} ms · ${stats.contacts} contacts · grid ${cellSize}`;
+        g.text(status, 12, 12);
         g.fill("#8b98a8").textSize(13);
         g.text("↑ / ↓: number of balls · hold the mouse: stir · G: gravity · F3: debug panel", 12, 34);
     },

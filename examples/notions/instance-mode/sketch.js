@@ -25,7 +25,9 @@ const sketch = createSketch({
         g.triangle(200, 0, 190, 5, 190, -5).triangle(0, 200, 5, 190, -5, 190);
 
         // a positive angle turns anticlockwise
-        g.fill("#4fc3f7").circle(Math.cos(angle) * 150, Math.sin(angle) * 150, 16);
+        const x = Math.cos(angle) * 150;
+        const y = Math.sin(angle) * 150;
+        g.fill("#4fc3f7").circle(x, y, 16);
 
         g.push().rotate(angle).fill("#ffb74d").rect(-30, -30, 60, 60, 8).pop();
 
@@ -33,14 +35,13 @@ const sketch = createSketch({
     },
 
     drawHud(g, s) {
-        g.fill("#ddd").textSize(14).textAlign("left", "top");
-        g.text(
+        const hint = s.running ? "click to pause" : "paused: click to resume";
+        const status =
             `${s.width} × ${s.height} px · ratio ${s.pixelRatio}\n`
-                + `${s.fps.toFixed(0)} fps · time ${s.time.toFixed(2)} s · frame ${s.frameCount}\n`
-                + (s.running ? "click to pause" : "paused: click to resume"),
-            12,
-            12,
-        );
+            + `${s.fps.toFixed(0)} fps · time ${s.time.toFixed(2)} s · frame ${s.frameCount}\n`
+            + hint;
+        g.fill("#ddd").textSize(14).textAlign("left", "top");
+        g.text(status, 12, 12);
     },
 });
 

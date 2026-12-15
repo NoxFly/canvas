@@ -33,10 +33,8 @@ const LUT = Array.from({ length: 256 }, (_, i) => {
 
     const [h0, c0] = STOPS[k - 1];
     const [h1, c1] = STOPS[k];
-    return c0
-        .clone()
-        .lerp(c1, (h - h0) / (h1 - h0))
-        .toRgb();
+    const t = (h - h0) / (h1 - h0);
+    return c0.clone().lerp(c1, t).toRgb();
 });
 
 const BIOMES = [
@@ -56,7 +54,7 @@ let rows = 0;
 let heights = new Float32Array(0);
 let buffer = null; // the map, one pixel per cell
 
-const generate = (width, height) => {
+function generate(width, height) {
     const base = new SimplexNoise(seed);
     const warpX = new SimplexNoise(`${seed}x`);
     const warpY = new SimplexNoise(`${seed}y`);
@@ -89,7 +87,9 @@ const generate = (width, height) => {
             let h = (shapes * 0.88 + details * 0.12 + 1) / 2;
 
             // island falloff: lower towards the borders
-            const d = Math.hypot((i / cols - 0.5) * 2, (j / rows - 0.5) * 2);
+            const fromCenterX = (i / cols - 0.5) * 2;
+            const fromCenterY = (j / rows - 0.5) * 2;
+            const d = Math.hypot(fromCenterX, fromCenterY);
             h = h + 0.25 - d * d * 0.55;
             heights[j * cols + i] = clamp(h, 0, 1);
         }
@@ -123,7 +123,7 @@ const generate = (width, height) => {
     // an ImageData cannot be drawn scaled: put it on a canvas, which g.image() takes
     buffer = new OffscreenCanvas(cols, rows);
     buffer.getContext("2d").putImageData(image, 0, 0);
-};
+}
 
 createSketch({
     background: "#0b1e3f",
@@ -158,8 +158,15 @@ createSketch({
 
         g.noStroke().fill("#000000aa").rect(0, 0, 520, 40);
         g.fill("#eee").textFont("monospace").textSize(13).textAlign("left");
-        const where =
-            h === null ? "" : ` · ${BIOMES.find(([limit]) => h < limit)[1]} ${Math.round((h - SEA) * 3000)} m`;
-        g.text(`seed ${seed} · warping ${warp ? "on" : "off"} (W) · click: new island${where}`, 12, 25);
+        let where = "";
+
+        if (h !== null) {
+            const biome = BIOMES.find(([limit]) => h < limit)[1];
+            const altitude = Math.round((h - SEA) * 3000);
+            where = ` · ${biome} ${altitude} m`;
+        }
+
+        const warpState = warp ? "on" : "off";
+        g.text(`seed ${seed} · warping ${warpState} (W) · click: new island${where}`, 12, 25);
     },
 });

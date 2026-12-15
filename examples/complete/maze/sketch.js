@@ -26,7 +26,7 @@ let stack;
 let seed = 1;
 let rng;
 
-const start = s => {
+function start(s) {
     cols = Math.floor((s.width - 40) / CELL);
     rows = Math.floor((s.height - 80) / CELL);
     walls = new Uint8Array(cols * rows).fill(N | E | S | W);
@@ -34,9 +34,9 @@ const start = s => {
     rng = new Random(seed);
     stack = [0];
     visited[0] = 1;
-};
+}
 
-const step = () => {
+function step() {
     const current = stack[stack.length - 1];
     const cx = current % cols;
     const cy = Math.floor(current / cols);
@@ -44,7 +44,8 @@ const step = () => {
     const options = DIRS.filter(([, dx, dy]) => {
         const x = cx + dx;
         const y = cy + dy;
-        return x >= 0 && x < cols && y >= 0 && y < rows && !visited[y * cols + x];
+        const inside = x >= 0 && x < cols && y >= 0 && y < rows;
+        return inside && !visited[y * cols + x];
     });
 
     if (options.length === 0) {
@@ -59,7 +60,7 @@ const step = () => {
     walls[next] &= ~opposite;
     visited[next] = 1;
     stack.push(next);
-};
+}
 
 createSketch({
     background: "#101010",
@@ -100,8 +101,11 @@ createSketch({
         }
 
         stack.forEach((i, k) => {
-            g.fill(Color.hsl(20 + (k / stack.length) * 40, 0.8, 0.45));
-            g.rect(cellX(i) + 6, cellY(i) - CELL + 6, CELL - 12, CELL - 12);
+            const hue = 20 + (k / stack.length) * 40;
+            const x = cellX(i) + 6;
+            const y = cellY(i) - CELL + 6;
+            g.fill(Color.hsl(hue, 0.8, 0.45));
+            g.rect(x, y, CELL - 12, CELL - 12);
         });
 
         // walls, in a single path
@@ -134,6 +138,7 @@ createSketch({
 
         const done = stack.length === 0;
         g.noStroke().fill("#888").textSize(14).textFont("monospace").textAlign("center");
-        g.text(`seed ${seed} · ${done ? "done" : `stack depth ${stack.length}`} · click: new maze`, 0, top + 16);
+        const progress = done ? "done" : `stack depth ${stack.length}`;
+        g.text(`seed ${seed} · ${progress} · click: new maze`, 0, top + 16);
     },
 });

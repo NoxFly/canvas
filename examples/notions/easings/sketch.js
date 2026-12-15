@@ -8,12 +8,14 @@ const names = Object.keys(easings);
 const DURATION = 2; // seconds per run
 
 // the column count that makes the cells largest, whatever the shape of the window
-const layout = () => {
+function layout() {
     let best = { cols: 1, rows: names.length, cell: 0 };
 
     for (let cols = 1; cols <= names.length; cols++) {
         const rows = ceil(names.length / cols);
-        const cell = min(width / cols, (height - 40) / rows);
+        const cellWidth = width / cols;
+        const cellHeight = (height - 40) / rows;
+        const cell = min(cellWidth, cellHeight);
 
         if (cell > best.cell) {
             best = { cols, rows, cell };
@@ -21,20 +23,21 @@ const layout = () => {
     }
 
     return best;
-};
+}
 
 window.setup = () => {
     createCanvas(null, null, { background: "#111" });
 };
 
-const progress = () => {
+function progress() {
     if (mouseIsOver) {
         return clamp(mouseScreenX / width, 0, 1);
     }
 
     // t goes 0 → 1, then pauses for half a run
-    return clamp((time % (DURATION * 1.5)) / DURATION, 0, 1);
-};
+    const elapsed = (time % (DURATION * 1.5)) / DURATION;
+    return clamp(elapsed, 0, 1);
+}
 
 window.draw = () => {
     const { cols, rows, cell } = layout();
@@ -43,10 +46,10 @@ window.draw = () => {
     // 0.37 out of [0, 1]) and for the name
     const s = cell * 0.42;
     const dot = max(2, cell * 0.025);
+    const labelSize = max(10, cell * 0.075);
+    const curveWeight = max(1.5, cell * 0.012);
 
-    textFont("monospace")
-        .textSize(max(10, cell * 0.075))
-        .textAlign("center", "top");
+    textFont("monospace").textSize(labelSize).textAlign("center", "top");
 
     names.forEach((name, i) => {
         const ease = easings[name];
@@ -57,17 +60,17 @@ window.draw = () => {
         push().translate(cx - s / 2, cy - s / 2);
 
         // the unit box, t on it, and the curve: with Y up, the graph is drawn as on paper
+        const tx = t * s;
         noFill().stroke("#333").strokeWeight(1).rect(0, 0, s, s);
-        stroke("#2a3a44").line(t * s, -0.37 * s, t * s, 1.37 * s);
+        stroke("#2a3a44").line(tx, -0.37 * s, tx, 1.37 * s);
         const points = [];
 
         for (let k = 0; k <= 80; k++) {
-            points.push((k / 80) * s, ease(k / 80) * s);
+            const along = k / 80;
+            points.push(along * s, ease(along) * s);
         }
 
-        stroke("#4fc3f7")
-            .strokeWeight(max(1.5, cell * 0.012))
-            .polyline(points);
+        stroke("#4fc3f7").strokeWeight(curveWeight).polyline(points);
 
         // the point on the curve, and its value on the right edge
         const v = ease(t);
@@ -82,11 +85,9 @@ window.draw = () => {
 };
 
 window.drawHud = () => {
-    noStroke()
-        .fill("#ddd")
-        .textFont("monospace")
-        .textSize(max(14, layout().cell * 0.06))
-        .textAlign("center", "bottom");
+    const size = max(14, layout().cell * 0.06);
+    noStroke().fill("#ddd").textFont("monospace").textSize(size).textAlign("center", "bottom");
     const t = progress().toFixed(2);
-    text(mouseIsOver ? `t = ${t} (mouse x)` : `t = ${t} · move the mouse to set t`, width / 2, height - 12);
+    const label = mouseIsOver ? `t = ${t} (mouse x)` : `t = ${t} · move the mouse to set t`;
+    text(label, width / 2, height - 12);
 };

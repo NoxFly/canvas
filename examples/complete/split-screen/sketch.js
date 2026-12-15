@@ -36,7 +36,7 @@ while (obstacles.length < 45) {
     }
 }
 
-const freeSpot = () => {
+function freeSpot() {
     for (;;) {
         const x = rng.float(WORLD.x + 40, WORLD.maxX - 40);
         const y = rng.float(WORLD.y + 40, WORLD.maxY - 40);
@@ -45,7 +45,7 @@ const freeSpot = () => {
             return { x, y };
         }
     }
-};
+}
 
 const coins = Array.from({ length: 70 }, freeSpot);
 
@@ -72,6 +72,12 @@ const sketch = createSketch({
             layout();
         }
 
+        // the player centers stay inside the world
+        const minX = WORLD.x + RADIUS;
+        const maxX = WORLD.maxX - RADIUS;
+        const minY = WORLD.y + RADIUS;
+        const maxY = WORLD.maxY - RADIUS;
+
         PLAYERS.slice(0, count).forEach((p, i) => {
             const pad = input.gamepad(i);
             const [left, right, down, up] = p.keys;
@@ -81,8 +87,10 @@ const sketch = createSketch({
             p.vy += (ay * 2400 - p.vy * 5) * dt;
             p.px = p.x;
             p.py = p.y;
-            p.x = Math.min(Math.max(p.x + p.vx * dt, WORLD.x + RADIUS), WORLD.maxX - RADIUS);
-            p.y = Math.min(Math.max(p.y + p.vy * dt, WORLD.y + RADIUS), WORLD.maxY - RADIUS);
+            const nextX = p.x + p.vx * dt;
+            const nextY = p.y + p.vy * dt;
+            p.x = Math.min(Math.max(nextX, minX), maxX);
+            p.y = Math.min(Math.max(nextY, minY), maxY);
 
             for (const o of obstacles) {
                 const contact = circleRect(p, RADIUS, o);
@@ -102,7 +110,9 @@ const sketch = createSketch({
             }
 
             coins.forEach((c, j) => {
-                if (Math.hypot(c.x - p.x, c.y - p.y) < RADIUS + 10) {
+                const distance = Math.hypot(c.x - p.x, c.y - p.y);
+
+                if (distance < RADIUS + 10) {
                     p.score++;
                     coins[j] = freeSpot();
                 }
@@ -112,35 +122,42 @@ const sketch = createSketch({
             p.at.y = p.y;
         });
 
-        minimap.zoom = Math.min((s.width * 0.22) / WORLD.width, (s.height * 0.22) / WORLD.height);
+        const fitX = (s.width * 0.22) / WORLD.width;
+        const fitY = (s.height * 0.22) / WORLD.height;
+        minimap.zoom = Math.min(fitX, fitY);
     },
 
     draw(g, alpha, camera) {
         const small = camera === minimap;
         const view = camera.visibleBounds();
+        // the minimap zooms far out: thicker lines and bigger dots keep it readable
+        const borderWeight = small ? 30 : 4;
+        const corner = small ? 0 : 8;
+        const coinRadius = small ? 20 : 8;
+        const playerRadius = small ? 60 : RADIUS;
 
         if (!small) {
+            // the first grid lines inside the view
+            const firstX = Math.ceil(view.x / 100) * 100;
+            const firstY = Math.ceil(view.y / 100) * 100;
             g.stroke("#1c1c1c").strokeWeight(1);
 
-            for (let x = Math.ceil(view.x / 100) * 100; x < view.maxX; x += 100) {
+            for (let x = firstX; x < view.maxX; x += 100) {
                 g.line(x, view.y, x, view.maxY);
             }
 
-            for (let y = Math.ceil(view.y / 100) * 100; y < view.maxY; y += 100) {
+            for (let y = firstY; y < view.maxY; y += 100) {
                 g.line(view.x, y, view.maxX, y);
             }
         }
 
-        g.noFill()
-            .stroke("#555")
-            .strokeWeight(small ? 30 : 4)
-            .rect(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
+        g.noFill().stroke("#555").strokeWeight(borderWeight).rect(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
 
         g.noStroke().fill("#37474f");
 
         for (const o of obstacles) {
             if (o.intersects(view)) {
-                g.rect(o.x, o.y, o.width, o.height, small ? 0 : 8);
+                g.rect(o.x, o.y, o.width, o.height, corner);
             }
         }
 
@@ -148,14 +165,14 @@ const sketch = createSketch({
 
         for (const c of coins) {
             if (view.contains(c)) {
-                g.circle(c.x, c.y, small ? 20 : 8);
+                g.circle(c.x, c.y, coinRadius);
             }
         }
 
         PLAYERS.slice(0, count).forEach(p => {
             const x = p.px + (p.x - p.px) * alpha;
             const y = p.py + (p.y - p.py) * alpha;
-            g.fill(p.color).circle(x, y, small ? 60 : RADIUS);
+            g.fill(p.color).circle(x, y, playerRadius);
 
             if (!small) {
                 g.fill("#111").textSize(14).textAlign("center", "middle").text(p.name, x, y);
@@ -175,10 +192,8 @@ const sketch = createSketch({
 
     drawCameraHud(g, camera) {
         const vp = camera.screenViewport();
-        g.noFill()
-            .stroke("#000")
-            .strokeWeight(camera === minimap ? 2 : 6)
-            .rect(0, 0, vp.width, vp.height);
+        const frameWeight = camera === minimap ? 2 : 6;
+        g.noFill().stroke("#000").strokeWeight(frameWeight).rect(0, 0, vp.width, vp.height);
 
         if (camera === minimap) {
             return;
@@ -195,7 +210,9 @@ const sketch = createSketch({
         // keys listed up, left, down, right, in the user's layout
         const label = p => {
             const keys = [3, 0, 2, 1].map(i => s.input.keyLabel(p.keys[i]));
-            return keys.join(keys.every(k => k.length === 1) ? "" : " ");
+            // single characters read well side by side: "WASD", but "↑ ← ↓ →" needs spaces
+            const separator = keys.every(k => k.length === 1) ? "" : " ";
+            return keys.join(separator);
         };
 
         const players = PLAYERS.map(p => `${p.name} ${label(p)}`).join(" · ");
@@ -242,7 +259,8 @@ function layout() {
         }
     });
 
-    minimap.viewport.set(0.39, count === 2 ? 0.72 : 0.39, 0.22, 0.22);
+    const minimapY = count === 2 ? 0.72 : 0.39;
+    minimap.viewport.set(0.39, minimapY, 0.22, 0.22);
 
     if (minimapOn) {
         sketch.addCamera(minimap);

@@ -11,14 +11,14 @@ let cols;
 let rows;
 let field;
 
-const resize = s => {
+function resize(s) {
     cols = Math.ceil(s.width / RES) + 1;
     rows = Math.ceil(s.height / RES) + 1;
     field = new Float32Array(cols * rows);
-};
+}
 
 // samples the field at the grid points, from the bottom-left corner of the canvas
-const sample = (x0, y0) => {
+function sample(x0, y0) {
     for (let j = 0; j < rows; j++) {
         for (let i = 0; i < cols; i++) {
             const x = x0 + i * RES;
@@ -34,10 +34,12 @@ const sample = (x0, y0) => {
             field[j * cols + i] = f;
         }
     }
-};
+}
 
 // where the contour crosses the edge between two samples
-const cross = (a, b) => (1 - a) / (b - a);
+function cross(a, b) {
+    return (1 - a) / (b - a);
+}
 
 createSketch({
     background: "#0b0b12",
@@ -47,8 +49,11 @@ createSketch({
         resize(s);
 
         for (let i = 0; i < 8; i++) {
+            const x = random(-200, 200);
+            const y = random(-150, 150);
+
             balls.push({
-                pos: new Vec2(random(-200, 200), random(-150, 150)),
+                pos: new Vec2(x, y),
                 vel: Vec2.fromAngle(random(TAU), random(60, 140)),
                 r: random(30, 70),
             });
@@ -94,7 +99,9 @@ createSketch({
         for (let j = 0; j < rows; j++) {
             for (let i = 0; i < cols; i++) {
                 if (field[j * cols + i] >= 1) {
-                    g.rect(x0 + i * RES - 1, y0 + j * RES - 1, 2, 2);
+                    const x = x0 + i * RES;
+                    const y = y0 + j * RES;
+                    g.rect(x - 1, y - 1, 2, 2);
                 }
             }
         }
@@ -110,7 +117,8 @@ createSketch({
                 const b = field[j * cols + i + 1];
                 const c = field[(j + 1) * cols + i + 1];
                 const d = field[(j + 1) * cols + i];
-                const index = (a >= 1 ? 8 : 0) | (b >= 1 ? 4 : 0) | (c >= 1 ? 2 : 0) | (d >= 1 ? 1 : 0);
+                // one bit per corner inside the contour: 16 cases
+                const index = Number(a >= 1) * 8 + Number(b >= 1) * 4 + Number(c >= 1) * 2 + Number(d >= 1);
 
                 if (index === 0 || index === 15) {
                     continue;

@@ -9,13 +9,13 @@ const FOCAL = 300; // px
 
 const stars = [];
 
-const reset = (star, z = random(1, DEPTH)) => {
+function reset(star, z = random(1, DEPTH)) {
     star.x = random(-1, 1) * DEPTH;
     star.y = random(-1, 1) * DEPTH;
     star.z = z;
     star.pz = z;
     return star;
-};
+}
 
 for (let i = 0; i < COUNT; i++) {
     stars.push(reset({}));
@@ -26,7 +26,9 @@ createSketch({
 
     update(dt, s) {
         const { world } = s.input.pointer;
-        const d = Math.hypot(world.x, world.y) / Math.hypot(s.width / 2, s.height / 2);
+        const fromCenter = Math.hypot(world.x, world.y);
+        const toCorner = Math.hypot(s.width / 2, s.height / 2);
+        const d = fromCenter / toCorner;
         const speed = lerp(50, 1500, clamp(d, 0, 1)); // depth units per second
 
         for (const star of stars) {
@@ -50,8 +52,12 @@ createSketch({
             const py = (star.y / star.pz) * FOCAL;
             const k = 1 - star.z / DEPTH; // 0 far, 1 near
 
-            g.stroke(Color.rgb(200 + 55 * k, 220 + 35 * k, 255, k))
-                .strokeWeight(0.5 + k * 2.5)
+            const red = 200 + 55 * k;
+            const green = 220 + 35 * k;
+            const weight = 0.5 + k * 2.5;
+
+            g.stroke(Color.rgb(red, green, 255, k))
+                .strokeWeight(weight)
                 .line(px, py, x, y);
         }
     },

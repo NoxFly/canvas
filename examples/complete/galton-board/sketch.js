@@ -18,7 +18,7 @@ let dropped;
 let dropTimer;
 let restartTimer;
 
-const binomial = (n, k) => {
+function binomial(n, k) {
     let c = 1;
 
     for (let i = 1; i <= k; i++) {
@@ -26,10 +26,12 @@ const binomial = (n, k) => {
     }
 
     return c;
-};
+}
 
-const layout = (width, height) => {
-    const dx = Math.min((height * 0.92) / 16.5, (width * 0.9) / (BINS + 1));
+function layout(width, height) {
+    const dxByHeight = (height * 0.92) / 16.5;
+    const dxByWidth = (width * 0.9) / (BINS + 1);
+    const dx = Math.min(dxByHeight, dxByWidth);
     const dy = dx * 0.866;
     const top = height / 2 - dx * 1.6;
     const binTop = top - ROWS * dy - dx * 0.2;
@@ -38,11 +40,13 @@ const layout = (width, height) => {
     const ball = dx * 0.2;
     // stack height per ball in a bin: ball area / (inner width × packing)
     const perBall = (Math.PI * ball * ball) / (dx * 0.9 * 0.75);
-    const capacity = Math.floor((0.85 * binHeight) / perBall / (binomial(ROWS, ROWS / 2) / 2 ** ROWS));
+    // the central bin gets the largest share of the balls: it must not overflow
+    const centralShare = binomial(ROWS, ROWS / 2) / 2 ** ROWS;
+    const capacity = Math.floor((0.85 * binHeight) / perBall / centralShare);
     return { dx, dy, top, binTop, binHeight, floor, ball, perBall, capacity };
-};
+}
 
-const build = s => {
+function build(s) {
     world.clear();
     geo = layout(s.width, s.height);
     counts = new Array(BINS).fill(0);
@@ -79,12 +83,14 @@ const build = s => {
     world.spawn({ ...solid, y: floor - wall / 2, shape: { type: "rect", width: (BINS + 0.2) * dx, height: wall } });
 
     // side walls along the pegs: no ball leaves the board
+    const sideTop = top + dx;
+
     for (const side of [-1, 1]) {
         world.spawn({
             ...solid,
             x: side * (BINS / 2 + 0.5) * dx,
-            y: (top + dx + binTop) / 2,
-            shape: { type: "rect", width: dx, height: top + dx - binTop },
+            y: (sideTop + binTop) / 2,
+            shape: { type: "rect", width: dx, height: sideTop - binTop },
         });
     }
 
@@ -105,9 +111,9 @@ const build = s => {
             },
         });
     }
-};
+}
 
-const dropBall = () => {
+function dropBall() {
     dropped++;
     world.spawn({
         x: random(-0.15, 0.15) * geo.dx,
@@ -119,7 +125,7 @@ const dropBall = () => {
         // the board slowing it down; without it, the balls speed up row after row and fly sideways
         body: { restitution: 0.3, friction: 0, damping: 7.1 },
     });
-};
+}
 
 // the binomial law, scaled to the height of the piles: the bins should follow it
 world.addDrawSystem(g => {
@@ -136,8 +142,11 @@ world.addDrawSystem(g => {
         // a smooth curve through the binomial values (normal approximation)
         const mean = ROWS / 2;
         const sd = Math.sqrt(ROWS / 4);
-        const p = Math.exp(-((k - mean) ** 2) / (2 * sd * sd)) / (sd * Math.sqrt(2 * Math.PI));
-        points.push({ x: (k - ROWS / 2) * geo.dx, y: geo.floor + total * p * geo.perBall });
+        const exponent = -((k - mean) ** 2) / (2 * sd * sd);
+        const p = Math.exp(exponent) / (sd * Math.sqrt(2 * Math.PI));
+        const x = (k - ROWS / 2) * geo.dx;
+        const y = geo.floor + total * p * geo.perBall;
+        points.push({ x, y });
     }
 
     g.noFill().stroke("#ff6b6b").strokeWeight(2).polyline(points);
@@ -156,7 +165,8 @@ createSketch({
         }
 
         if (dropped < geo.capacity) {
-            dropTimer -= dt * (s.input.isDown("Space") ? 4 : 1);
+            const dropRate = s.input.isDown("Space") ? 4 : 1;
+            dropTimer -= dt * dropRate;
 
             if (dropTimer <= 0) {
                 dropBall();
@@ -179,12 +189,13 @@ createSketch({
 
         // counts under the bins
         const camera = s.camera;
-        g.fill("#cfd8e3")
-            .textAlign("center", "top")
-            .textSize(Math.max(10, geo.dx * 0.32));
+        const countSize = Math.max(10, geo.dx * 0.32);
+        g.fill("#cfd8e3").textAlign("center", "top").textSize(countSize);
 
         for (let k = 0; k < BINS; k++) {
-            const p = camera.worldToScreen((k - ROWS / 2) * geo.dx, geo.floor - geo.dx * 0.15);
+            const x = (k - ROWS / 2) * geo.dx;
+            const y = geo.floor - geo.dx * 0.15;
+            const p = camera.worldToScreen(x, y);
             g.text(String(counts[k]), p.x, p.y);
         }
     },

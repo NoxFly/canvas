@@ -33,11 +33,10 @@ window.pointerUp = () => {
     dragged = null;
 };
 
-const handle = (p, color) => {
-    noStroke()
-        .fill(color)
-        .circle(p.x, p.y, p === dragged ? 7 : 5);
-};
+function handle(p, color) {
+    const radius = p === dragged ? 7 : 5;
+    noStroke().fill(color).circle(p.x, p.y, radius);
+}
 
 window.draw = () => {
     mouse.set(mouseX, mouseY);
@@ -59,37 +58,42 @@ window.draw = () => {
         noFill().stroke("#ffb74d").strokeWeight(2).circle(hit.x, hit.y, 9);
     }
 
+    const distance = distanceToSegment(mouse, ...segments[0]);
     noStroke().fill("#888");
-    text(`distance: ${distanceToSegment(mouse, ...segments[0]).toFixed(0)} px`, -260, -120);
+    text(`distance: ${distance.toFixed(0)} px`, -260, -120);
 
     // the cloud and its convex hull
     const hull = convexHull(cloud);
     const inside = pointInPolygon(mouse, hull);
     const centroid = polygonCentroid(hull);
+    const hullFill = inside ? "#81c78455" : "#81c78522";
 
-    fill(inside ? "#81c78455" : "#81c78522")
-        .stroke("#81c784")
-        .strokeWeight(2)
-        .polygon(hull);
+    fill(hullFill).stroke("#81c784").strokeWeight(2).polygon(hull);
 
     for (const p of cloud) {
-        handle(p, hull.includes(p) ? "#81c784" : "#666");
+        const color = hull.includes(p) ? "#81c784" : "#666";
+        handle(p, color);
     }
 
+    const area = polygonArea(hull);
+    const where = inside ? "inside" : "outside";
     fill("#e57373").circle(centroid.x, centroid.y, 4);
-    fill("#888").text(`area ${polygonArea(hull).toFixed(0)} px² · ${inside ? "inside" : "outside"}`, 250, -120);
+    fill("#888").text(`area ${area.toFixed(0)} px² · ${where}`, 250, -120);
 
     // circle against rectangle
     const contact = circleRect(mouse, 30, box);
-    fill(contact ? "#e5737333" : "#ffffff11")
-        .stroke(contact ? "#e57373" : "#555")
-        .strokeWeight(2);
+    const boxFill = contact ? "#e5737333" : "#ffffff11";
+    const boxStroke = contact ? "#e57373" : "#555";
+    fill(boxFill).stroke(boxStroke).strokeWeight(2);
     rect(box.x, box.y, box.width, box.height);
     noFill().stroke("#ffffff33").circle(mouse.x, mouse.y, 30);
 
     if (contact) {
         const { point, normal, depth } = contact;
-        stroke("#ffb74d").line(point.x, point.y, point.x + normal.x * 30, point.y + normal.y * 30);
+        // the normal, 30 px long
+        const tipX = point.x + normal.x * 30;
+        const tipY = point.y + normal.y * 30;
+        stroke("#ffb74d").line(point.x, point.y, tipX, tipY);
         handle(point, "#ffb74d");
         fill("#888").text(`depth ${depth.toFixed(1)}`, 0, -200);
     }

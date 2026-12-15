@@ -43,12 +43,15 @@ window.draw = () => {
     noStroke().fill("#4fc3f7").circle(ball.pos.x, ball.pos.y, 16);
 
     // a hand turning at a constant angular speed
+    const handX = 50 * cos(angle);
+    const handY = 160 + 50 * sin(angle);
     stroke("#81c784").strokeWeight(4);
-    line(0, 160, 50 * cos(angle), 160 + 50 * sin(angle));
+    line(0, 160, handX, handY);
 
     // motion as a function of time
+    const radius = 20 + 10 * sin(time * TAU);
     noStroke().fill(Color.hsl(time * 90, 0.7, 0.6));
-    circle(-200, 160, 20 + 10 * sin(time * TAU));
+    circle(-200, 160, radius);
 
     fill("#888").textSize(14).textFont("monospace").textAlign("center");
     text("velocity × dt", 0, -150);

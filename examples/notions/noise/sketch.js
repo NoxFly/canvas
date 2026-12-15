@@ -18,19 +18,27 @@ let seed = 1;
 let distance = 0;
 let fbmGenerator = new SimplexNoise(seed);
 let cells = new WorleyNoise(seed, { distance: DISTANCES[distance] });
-const fbmNoise = (x, y) => fbmGenerator.noise2(x, y);
+
+function fbmNoise(x, y) {
+    return fbmGenerator.noise2(x, y);
+}
+
 const cell = { f1: 0, f2: 0, x: 0, y: 0, id: 0 }; // reused by cell2(): no allocation per pixel
 
 // cell colors, picked by id
-const PALETTE = Array.from({ length: 64 }, (_, i) => Color.hsl((i * 137.5) % 360, 0.55, 0.55).toRgb());
+const PALETTE = Array.from({ length: 64 }, (_, i) => {
+    // the golden angle: consecutive ids get far apart hues
+    const hue = (i * 137.5) % 360;
+    return Color.hsl(hue, 0.55, 0.55).toRgb();
+});
 
 // gradient noise in [-1, 1] as a blue tint
-const tint = (v, data, k) => {
+function tint(v, data, k) {
     const l = 128 + 127 * v;
     data[k] = l * 0.55;
     data[k + 1] = l * 0.85;
     data[k + 2] = l;
-};
+}
 
 const panels = [
     { label: () => "perlin(x, y, t)", pixel: (x, y, t, data, k) => tint(perlin(x, y, t), data, k) },
@@ -95,7 +103,7 @@ window.click = () => {
     cells = new WorleyNoise(seed, { distance: DISTANCES[distance] });
 };
 
-const curve = (f, y0, color, weight) => {
+function curve(f, y0, color, weight) {
     const points = [];
 
     for (let x = -360; x <= 360; x += 3) {
@@ -103,7 +111,7 @@ const curve = (f, y0, color, weight) => {
     }
 
     noFill().stroke(color).strokeWeight(weight).polyline(points);
-};
+}
 
 window.draw = () => {
     const t = time * 0.5;
@@ -137,7 +145,8 @@ window.draw = () => {
         p.buffer.getContext("2d").putImageData(p.image, 0, 0);
 
         // image(source, x, y, w, h) covers (x, y) to (x + w, y + h), upright: (x, y) is its bottom left here
-        const x0 = -(panels.length * (w + GAP) - GAP) / 2 + i * (w + GAP);
+        const rowWidth = panels.length * (w + GAP) - GAP;
+        const x0 = -rowWidth / 2 + i * (w + GAP);
         image(p.buffer, x0, -20 - w, w, w);
         fill("#888");
         text(p.label(), x0, -40 - w);

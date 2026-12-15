@@ -13,8 +13,11 @@ createSketch({
 
     setup(s) {
         for (let i = 0; i < COUNT; i++) {
+            const x = random(-s.width / 2, s.width / 2);
+            const y = random(-s.height / 2, s.height / 2);
+
             points.push({
-                pos: new Vec2(random(-s.width / 2, s.width / 2), random(-s.height / 2, s.height / 2)),
+                pos: new Vec2(x, y),
                 vel: Vec2.fromAngle(random(TAU), random(10, 40)),
             });
         }
@@ -31,7 +34,8 @@ createSketch({
             const d = force.magnitude;
 
             if (d < 200 && d > 1) {
-                p.vel.add(force.setMagnitude((1 - d / 200) * 200 * dt));
+                const pull = (1 - d / 200) * 200 * dt;
+                p.vel.add(force.setMagnitude(pull));
             }
 
             p.vel.limit(80);
@@ -54,7 +58,8 @@ createSketch({
                 const dSq = a.distanceSq(b);
 
                 if (dSq < LINK * LINK) {
-                    g.stroke(120, 190, 255, 1 - Math.sqrt(dSq) / LINK).line(a.x, a.y, b.x, b.y);
+                    const alpha = 1 - Math.sqrt(dSq) / LINK;
+                    g.stroke(120, 190, 255, alpha).line(a.x, a.y, b.x, b.y);
                 }
             }
         }

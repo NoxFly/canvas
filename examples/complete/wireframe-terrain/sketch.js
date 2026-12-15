@@ -21,7 +21,11 @@ const WATER_LINE = Color.hex("#3b6cff");
 
 let seed = 1;
 let generator = new SimplexNoise(seed);
-const noise = (x, y) => generator.noise2(x, y);
+
+function noise(x, y) {
+    return generator.noise2(x, y);
+}
+
 const camera3d = { x: 0, y: 0, z: 0, speed: 260 };
 const previous = { x: 0, y: 0, z: 0 }; // camera3d before the last step, for the interpolation
 
@@ -29,12 +33,20 @@ const rng = new Random(3);
 const stars = Array.from({ length: 160 }, () => [rng.float(-1, 1), rng.float(0, 1), rng.float(0.5, 1.6)]);
 
 /** Ground height at a world point, and whether it is water. */
-const ground = (x, z) => {
-    const h = (fbm(noise, x * 0.0022, z * 0.0022, { octaves: 5, gain: 0.5 }) + 1) / 2;
+function ground(x, z) {
+    const value = fbm(noise, x * 0.0022, z * 0.0022, { octaves: 5, gain: 0.5 });
+    const h = (value + 1) / 2;
+    // flat water up to the lake level
+    let shaped = LAKE;
+
     // ridges: sharpen the peaks a little
-    const shaped = h < LAKE ? LAKE : LAKE + ((h - LAKE) / (1 - LAKE)) ** 1.4 * (1 - LAKE);
+    if (h >= LAKE) {
+        const aboveLake = (h - LAKE) / (1 - LAKE);
+        shaped = LAKE + aboveLake ** 1.4 * (1 - LAKE);
+    }
+
     return shaped * AMPLITUDE;
-};
+}
 
 camera3d.y = ground(0, STEP * 3) + ALTITUDE; // start above the ground
 Object.assign(previous, camera3d);
@@ -73,13 +85,15 @@ createSketch({
 
         // steer with the mouse while it is over the canvas: its offset from the center sets the sideways speed
         const { x, over } = input.pointer;
-        const steer = over ? (x / s.width - 0.5) * 2 : 0;
+        const offset = (x / s.width - 0.5) * 2;
+        const steer = over ? offset : 0;
         cam.x += steer * cam.speed * dt;
         cam.z += cam.speed * dt;
 
         // fly above the ground ahead, smoothed
         const target = ground(cam.x, cam.z + STEP * 3) + ALTITUDE;
-        cam.y += (target - cam.y) * Math.min(1, dt * 2);
+        const smoothing = Math.min(1, dt * 2);
+        cam.y += (target - cam.y) * smoothing;
     },
 
     draw(g, alpha, _camera, s) {
@@ -95,7 +109,9 @@ createSketch({
         g.noStroke().fill("#ffffffaa");
 
         for (const [x, y, r] of stars) {
-            g.circle(x * width * 0.5, horizon + y * height * 0.4, r);
+            const starX = x * width * 0.5;
+            const starY = horizon + y * height * 0.4;
+            g.circle(starX, starY, r);
         }
 
         const sun = g.linearGradient(0, horizon + 160, 0, horizon, [
@@ -107,13 +123,16 @@ createSketch({
 
         for (let k = 0; k < 6; k++) {
             const h = 2 + k * 1.2; // the stripes thicken towards the horizon
-            g.rect(-160, horizon + 60 - k * 11 - h, 320, h);
+            const stripeY = horizon + 60 - k * 11 - h;
+            g.rect(-160, stripeY, 320, h);
         }
 
         // the grid: rows at world z on multiples of STEP, ahead of the camera
         const z0 = (Math.floor(cam.z / STEP) + 2) * STEP;
         const x0 = Math.floor(cam.x / STEP) * STEP;
-        const halfCols = Math.ceil(((width / 2) * ROWS * STEP) / FOCAL / STEP) + 1;
+        // the farthest row is the widest one on the ground: it sets the number of columns
+        const farHalfWidth = ((width / 2) * ROWS * STEP) / FOCAL;
+        const halfCols = Math.ceil(farHalfWidth / STEP) + 1;
 
         // project every grid point once: screen x, screen y and water per point
         const cols = halfCols * 2 + 1;
@@ -155,12 +174,17 @@ createSketch({
                 const d = a + cols; // far left
                 const e = d + 1; // far right
 
+                const left = Math.min(sx[a], sx[b], sx[d], sx[e]);
+                const right = Math.max(sx[a], sx[b], sx[d], sx[e]);
+
                 // off screen: skip
-                if (Math.max(sx[a], sx[b], sx[d], sx[e]) < -halfW || Math.min(sx[a], sx[b], sx[d], sx[e]) > halfW) {
+                if (right < -halfW || left > halfW) {
                     continue;
                 }
 
-                g.stroke(water[a] && water[b] && water[d] && water[e] ? waterLine : line);
+                const allWater = water[a] && water[b] && water[d] && water[e];
+                const quadLine = allWater ? waterLine : line;
+                g.stroke(quadLine);
                 g.polygon([sx[a], sy[a], sx[b], sy[b], sx[e], sy[e], sx[d], sy[d]]);
             }
         }
@@ -169,10 +193,7 @@ createSketch({
     drawHud(g) {
         const { z, speed } = camera3d;
         g.noStroke().fill("#ffffff99").textFont("monospace").textSize(13).textAlign("left");
-        g.text(
-            `seed ${seed} · speed ${Math.round(speed)} · z ${Math.round(z)} · mouse: steer · ↑ ↓: speed · click: new seed`,
-            16,
-            28,
-        );
+        const status = `seed ${seed} · speed ${Math.round(speed)} · z ${Math.round(z)} · mouse: steer · ↑ ↓: speed · click: new seed`;
+        g.text(status, 16, 28);
     },
 });

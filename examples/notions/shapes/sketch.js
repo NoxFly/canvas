@@ -54,7 +54,8 @@ const demos = [
             stroke("#4dd0e1");
 
             for (let i = 1; i <= 6; i++) {
-                strokeWeight(i).line(-50, 42 - i * 12, 50, 42 - i * 12);
+                const y = 42 - i * 12;
+                strokeWeight(i).line(-50, y, 50, y);
             }
         },
     ],

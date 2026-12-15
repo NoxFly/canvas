@@ -8,8 +8,11 @@ createSketch({
 
     setup(s) {
         for (let i = 0; i < 60; i++) {
+            const x = random(-s.width / 2, s.width / 2);
+            const y = random(-s.height / 2, s.height / 2);
+
             balls.push({
-                pos: new Vec2(random(-s.width / 2, s.width / 2), random(-s.height / 2, s.height / 2)),
+                pos: new Vec2(x, y),
                 vel: Vec2.fromAngle(random(TAU), random(60, 220)), // px per second
                 r: random(4, 14),
                 color: Color.hsl(random(180, 220), 0.8, random(0.5, 0.75)),

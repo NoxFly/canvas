@@ -19,21 +19,24 @@ let lives = 3;
 let score = 0;
 let lastPointerX = 0;
 
-const resetBall = () => {
+function resetBall() {
     ball.stuck = true;
     ball.vel.set(0, 0);
-};
+}
 
-const restart = () => {
+function restart() {
     const bw = W / BRICK_COLS;
     bricks = [];
 
     // rows from the top: a Rect goes from (x, y) to (x + width, y + height), so y is the bottom edge
     for (let r = 0; r < BRICK_ROWS; r++) {
         for (let c = 0; c < BRICK_COLS; c++) {
+            const x = -W / 2 + c * bw + 2;
+            const y = H / 2 - 50 - r * (BRICK_H + 4) - BRICK_H;
+
             bricks.push({
-                x: -W / 2 + c * bw + 2,
-                y: H / 2 - 50 - r * (BRICK_H + 4) - BRICK_H,
+                x,
+                y,
                 width: bw - 4,
                 height: BRICK_H,
                 color: Color.hsl(r * 35, 0.7, 0.55),
@@ -45,9 +48,9 @@ const restart = () => {
     lives = 3;
     score = 0;
     resetBall();
-};
+}
 
-const launch = () => {
+function launch() {
     if (lives === 0 || bricks.every(b => !b.alive)) {
         return restart();
     }
@@ -57,11 +60,12 @@ const launch = () => {
     }
 
     ball.stuck = false;
-    ball.vel.copy(Vec2.fromAngle(HALF_PI + random(-0.4, 0.4), SPEED));
-};
+    const angle = HALF_PI + random(-0.4, 0.4);
+    ball.vel.copy(Vec2.fromAngle(angle, SPEED));
+}
 
 // circle against rectangle: pushes the ball out and returns the hit normal, or null
-const collide = r => {
+function collide(r) {
     const contact = circleRect(ball.pos, BALL_R, r);
 
     if (!contact || contact.depth === 0) {
@@ -70,16 +74,16 @@ const collide = r => {
 
     ball.pos.add(contact.normal.x * contact.depth, contact.normal.y * contact.depth);
     return contact.normal;
-};
+}
 
-const bounce = n => {
+function bounce(n) {
     // reflect: v - 2 (v · n) n, only when moving into the surface
     const dot = ball.vel.dot(n);
 
     if (dot < 0) {
         ball.vel.sub(n.x * 2 * dot, n.y * 2 * dot);
     }
-};
+}
 
 restart();
 
@@ -99,19 +103,23 @@ createSketch({
             lastPointerX = input.pointer.x;
         }
 
+        const paddleLimit = W / 2 - PADDLE.w / 2;
         paddle.x += input.axis("ArrowLeft", "ArrowRight") * 500 * dt;
-        paddle.x = clamp(paddle.x, -W / 2 + PADDLE.w / 2, W / 2 - PADDLE.w / 2);
+        paddle.x = clamp(paddle.x, -paddleLimit, paddleLimit);
 
         if (ball.stuck) {
-            ball.pos.set(paddle.x, PADDLE.y + PADDLE.h + BALL_R + 1);
+            const restY = PADDLE.y + PADDLE.h + BALL_R + 1;
+            ball.pos.set(paddle.x, restY);
             return;
         }
 
         ball.pos.add(ball.vel.x * dt, ball.vel.y * dt);
 
         // walls
-        if (ball.pos.x < -W / 2 + BALL_R || ball.pos.x > W / 2 - BALL_R) {
-            ball.pos.x = clamp(ball.pos.x, -W / 2 + BALL_R, W / 2 - BALL_R);
+        const wallX = W / 2 - BALL_R;
+
+        if (ball.pos.x < -wallX || ball.pos.x > wallX) {
+            ball.pos.x = clamp(ball.pos.x, -wallX, wallX);
             ball.vel.x *= -1;
         }
 
@@ -130,8 +138,11 @@ createSketch({
         const p = new Rect(paddle.x - PADDLE.w / 2, PADDLE.y, PADDLE.w, PADDLE.h);
 
         if (collide(p) && ball.vel.y < 0) {
-            const offset = clamp((ball.pos.x - paddle.x) / (PADDLE.w / 2), -1, 1);
-            ball.vel.copy(Vec2.fromAngle(HALF_PI - offset * toRadians(60), SPEED + score * 2));
+            const hitX = (ball.pos.x - paddle.x) / (PADDLE.w / 2);
+            const offset = clamp(hitX, -1, 1);
+            const angle = HALF_PI - offset * toRadians(60);
+            const speed = SPEED + score * 2;
+            ball.vel.copy(Vec2.fromAngle(angle, speed));
         }
 
         // bricks: one per step
@@ -184,11 +195,9 @@ createSketch({
                 message = "You win · click";
             }
 
-            g.fill("#eee")
-                .textSize(lives === 0 || won ? 30 : 16)
-                .textFont("sans-serif")
-                .textAlign("center")
-                .text(message, 0, -60);
+            const messageSize = lives === 0 || won ? 30 : 16;
+
+            g.fill("#eee").textSize(messageSize).textFont("sans-serif").textAlign("center").text(message, 0, -60);
         }
     },
 });

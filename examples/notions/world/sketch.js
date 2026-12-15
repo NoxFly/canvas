@@ -16,7 +16,7 @@ const world = createWorld();
 const pulsing = world.query([Shape, Pulse]);
 const bouncing = world.query([Transform, Velocity, Shape]);
 
-const randomShape = () => {
+function randomShape() {
     const size = random(10, 26);
 
     switch (randomInt(0, 2)) {
@@ -29,16 +29,17 @@ const randomShape = () => {
 
             for (let i = 0; i < 10; i++) {
                 const r = i % 2 === 0 ? size * 1.2 : size * 0.5;
-                points.push({ x: r * Math.cos((i * TAU) / 10), y: r * Math.sin((i * TAU) / 10) });
+                const angle = (i * TAU) / 10;
+                points.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
             }
 
             return { type: "polygon", points };
         }
     }
-};
+}
 
-const addShape = (x, y) =>
-    world
+function addShape(x, y) {
+    return world
         .spawn({
             x,
             y,
@@ -49,9 +50,10 @@ const addShape = (x, y) =>
             fill: COLORS[randomInt(0, COLORS.length - 1)],
         })
         .add(Pulse, { phase: random(TAU), speed: random(1, 3) });
+}
 
 // sparks: one entity each, with its own update (fade, then destroy itself)
-const burst = (x, y, color) => {
+function burst(x, y, color) {
     for (let i = 0; i < 14; i++) {
         world.spawn({
             x,
@@ -69,7 +71,7 @@ const burst = (x, y, color) => {
             },
         });
     }
-};
+}
 
 // systems: plain loops over the arrays
 world.addSystem(() => {
@@ -110,7 +112,9 @@ window.setup = () => {
     createCanvas(null, null, { background: "#10151c", plugins: [world] });
 
     for (let i = 0; i < 24; i++) {
-        addShape(random(-width / 3, width / 3), random(-height / 3, height / 3));
+        const x = random(-width / 3, width / 3);
+        const y = random(-height / 3, height / 3);
+        addShape(x, y);
     }
 
     // onDraw: drawing of its own, in the entity's space (origin on it, turning with it)
@@ -133,8 +137,10 @@ window.click = e => {
 
     for (const index of world.query([Pulse])) {
         const entity = world.entity(index);
+        const distance = Math.hypot(entity.x - e.world.x, entity.y - e.world.y);
+        const reach = world.fields(Shape).radius[index] * 0.8;
 
-        if (Math.hypot(entity.x - e.world.x, entity.y - e.world.y) < world.fields(Shape).radius[index] * 0.8) {
+        if (distance < reach) {
             hit = entity;
         }
     }
@@ -149,7 +155,11 @@ window.click = e => {
 
 window.keyDown = e => {
     if (e.key === " ") {
-        sketch.running ? pause() : resume();
+        if (sketch.running) {
+            pause();
+        } else {
+            resume();
+        }
     }
 };
 

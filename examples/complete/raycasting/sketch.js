@@ -11,7 +11,7 @@ const light = new Vec2();
 const direction = new Vec2();
 const points = new Float32Array(RAYS * 2); // ends of the rays, as x0, y0, x1, y1…
 
-const generate = s => {
+function generate(s) {
     const w = s.width / 2;
     const h = s.height / 2;
 
@@ -24,22 +24,28 @@ const generate = s => {
     wall(-w, h, -w, -h);
 
     for (let i = 0; i < 8; i++) {
-        wall(random(-w, w), random(-h, h), random(-w, w), random(-h, h));
+        const ax = random(-w, w);
+        const ay = random(-h, h);
+        const bx = random(-w, w);
+        const by = random(-h, h);
+        wall(ax, ay, bx, by);
     }
 
     for (let i = 0; i < 5; i++) {
         const x = random(-w + 50, w - 100);
         const y = random(-h + 50, h - 100);
         const size = random(30, 80);
-        wall(x, y, x + size, y);
-        wall(x + size, y, x + size, y + size);
-        wall(x + size, y + size, x, y + size);
-        wall(x, y + size, x, y);
+        const right = x + size;
+        const top = y + size;
+        wall(x, y, right, y);
+        wall(right, y, right, top);
+        wall(right, top, x, top);
+        wall(x, top, x, y);
     }
-};
+}
 
 // casts the rays from the light: no simulation here, the lit area only depends on the pointer
-const cast = () => {
+function cast() {
     for (let i = 0; i < RAYS; i++) {
         const a = (i / RAYS) * TAU;
         direction.set(Math.cos(a), Math.sin(a)); // a unit vector: distances in pixels
@@ -56,7 +62,7 @@ const cast = () => {
         points[i * 2] = light.x + direction.x * nearest;
         points[i * 2 + 1] = light.y + direction.y * nearest;
     }
-};
+}
 
 createSketch({
     background: "#08090c",

@@ -14,7 +14,9 @@ let previous = x;
 let velocity = SPEED;
 const trail = [];
 
-const lerp = (a, b, t) => a + (b - a) * t;
+function lerp(a, b, t) {
+    return a + (b - a) * t;
+}
 
 const sketch = createSketch({
     background: "#111",
@@ -48,7 +50,8 @@ const sketch = createSketch({
         g.fill("#ffb74d").circle(x, 60, 14);
         g.fill("#888").text("state of the last step", -HALF, 90);
 
-        g.fill("#4fc3f7").circle(lerp(previous, x, alpha), -60, 14);
+        const smoothX = lerp(previous, x, alpha);
+        g.fill("#4fc3f7").circle(smoothX, -60, 14);
         g.fill("#888").text("lerp(previous, current, alpha)", -HALF, -30);
 
         g.fill("#ddd").text(`alpha ${alpha.toFixed(2)}`, -HALF, -120);
@@ -56,12 +59,12 @@ const sketch = createSketch({
 
     drawHud(g, s) {
         g.fill("#ddd").textSize(14).textFont("monospace").textAlign("left", "top");
-        g.text(
-            `fixed step ${(s.fixedStep * 1000).toFixed(0)} ms (${(1 / s.fixedStep).toFixed(0)} updates/s) · `
-                + `${s.fps.toFixed(0)} fps\nUp / Down: change the step`,
-            12,
-            12,
-        );
+        const stepMs = s.fixedStep * 1000;
+        const updatesPerSecond = 1 / s.fixedStep;
+        const status =
+            `fixed step ${stepMs.toFixed(0)} ms (${updatesPerSecond.toFixed(0)} updates/s) · `
+            + `${s.fps.toFixed(0)} fps\nUp / Down: change the step`;
+        g.text(status, 12, 12);
     },
 });
 

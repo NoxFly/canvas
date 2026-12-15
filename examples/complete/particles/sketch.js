@@ -11,15 +11,17 @@ const old = Color.hex("#e53935").withAlpha(0);
 const particles = [];
 let toEmit = 0;
 
-const emit = (x, y) => {
+function emit(x, y) {
+    const upwards = Math.PI / 2 + randomGaussian(0, 0.25);
+
     particles.push({
         pos: new Vec2(x, y),
-        vel: Vec2.fromAngle(Math.PI / 2 + randomGaussian(0, 0.25), random(250, 450)), // upwards
+        vel: Vec2.fromAngle(upwards, random(250, 450)),
         age: 0,
         size: random(2, 4),
         color: new Color(),
     });
-};
+}
 
 createSketch({
     background: "#0b0b0b",
@@ -39,7 +41,8 @@ createSketch({
             p.age += dt;
             p.vel.y -= GRAVITY * dt;
             p.pos.add(p.vel.x * dt, p.vel.y * dt);
-            p.color.copy(young).lerp(old, easeInQuad(Math.min(p.age / LIFE, 1)));
+            const ageRatio = Math.min(p.age / LIFE, 1);
+            p.color.copy(young).lerp(old, easeInQuad(ageRatio));
         }
 
         // remove the dead ones, in place

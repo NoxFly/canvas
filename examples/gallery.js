@@ -28,14 +28,16 @@ const KEYWORDS = new Set(
     ).split(" "),
 );
 
-const escapeHtml = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function escapeHtml(text) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 /** Minimal JavaScript highlighter: comments, strings, numbers, keywords, calls and CONSTANTS. */
 const TOKEN =
     /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?\b)|([A-Za-z_$][\w$]*)(?=\s*(\())?/g;
 
 /** Highlight class of a TOKEN match (null: plain text), checked in the regex group order. */
-const tokenKind = ([, comment, string, number, word, call]) => {
+function tokenKind([, comment, string, number, word, call]) {
     if (comment) {
         return "comment";
     }
@@ -61,9 +63,9 @@ const tokenKind = ([, comment, string, number, word, call]) => {
     }
 
     return null;
-};
+}
 
-const highlight = code => {
+function highlight(code) {
     let html = "";
     let last = 0;
 
@@ -76,11 +78,11 @@ const highlight = code => {
     }
 
     return html + escapeHtml(code.slice(last));
-};
+}
 
 let shownPath = null;
 
-const showCode = async path => {
+async function showCode(path) {
     if (codePanel.hidden || shownPath === path) {
         return;
     }
@@ -95,9 +97,9 @@ const showCode = async path => {
         codeContent.dataset.raw = code;
         codePanel.querySelector("pre").scrollTop = 0;
     }
-};
+}
 
-const setCodeOpen = open => {
+function setCodeOpen(open) {
     codePanel.hidden = !open;
     codeToggle.setAttribute("aria-pressed", String(open));
     localStorage.setItem(CODE_KEY, open ? "1" : "0");
@@ -105,7 +107,7 @@ const setCodeOpen = open => {
     if (open) {
         void showCode(currentPath());
     }
-};
+}
 
 codeToggle.addEventListener("click", () => setCodeOpen(codePanel.hidden));
 
@@ -138,11 +140,19 @@ for (const category of categories) {
     }
 }
 
-const pathOf = example => `${example.category}/${example.slug}`;
-const selected = () => examples.find(e => e.slug === location.hash.slice(1)) ?? examples[0];
-const currentPath = () => pathOf(selected());
+function pathOf(example) {
+    return `${example.category}/${example.slug}`;
+}
 
-const show = () => {
+function selected() {
+    return examples.find(e => e.slug === location.hash.slice(1)) ?? examples[0];
+}
+
+function currentPath() {
+    return pathOf(selected());
+}
+
+function show() {
     const slug = location.hash.slice(1);
     const example = examples.find(e => e.slug === slug) ?? examples[0];
 
@@ -157,7 +167,7 @@ const show = () => {
     source.href = `${SOURCE_URL}/${path}/sketch.js`;
     document.title = `${example.title} — @noxfly/canvas`;
     void showCode(path);
-};
+}
 
 // keyboard examples need the focus inside the iframe
 viewer.addEventListener("load", () => viewer.contentWindow?.focus());
@@ -167,7 +177,8 @@ filter.addEventListener("input", () => {
 
     for (const example of examples) {
         const text = `${example.title} ${example.description}`.toLowerCase();
-        links.get(example.slug).classList.toggle("hidden", !words.every(w => text.includes(w)));
+        const matches = words.every(w => text.includes(w));
+        links.get(example.slug).classList.toggle("hidden", !matches);
     }
 
     for (const heading of menu.querySelectorAll("h3")) {

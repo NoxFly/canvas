@@ -16,24 +16,24 @@ let elapsed = 0;
 let generation = 0;
 
 // the grid lives in screen pixels: one cell = CELL px from the top left
-const allocate = (width, height) => {
+function allocate(width, height) {
     cols = Math.ceil(width / CELL);
     rows = Math.ceil(height / CELL);
     cells = new Uint8Array(cols * rows);
     next = new Uint8Array(cols * rows);
     age = new Uint16Array(cols * rows);
-};
+}
 
-const randomize = () => {
+function randomize() {
     for (let i = 0; i < cells.length; i++) {
         cells[i] = random() < 0.25 ? 1 : 0;
     }
 
     age.fill(0);
     generation = 0;
-};
+}
 
-const step = () => {
+function step() {
     for (let y = 0; y < rows; y++) {
         const up = ((y - 1 + rows) % rows) * cols;
         const row = y * cols;
@@ -64,19 +64,23 @@ const step = () => {
     }
 
     generation++;
-};
+}
 
-const paint = (px, py) => {
+function paint(px, py) {
     const x = Math.floor(px / CELL);
     const y = Math.floor(py / CELL);
 
     if (x >= 0 && x < cols && y >= 0 && y < rows) {
         cells[y * cols + x] = 1;
     }
-};
+}
 
 // young cells are bright, old ones settle to blue
-const palette = Array.from({ length: 61 }, (_, a) => Color.hsl(60 + a * 3, 0.8, 0.7 - a * 0.004));
+const palette = Array.from({ length: 61 }, (_, a) => {
+    const hue = 60 + a * 3;
+    const lightness = 0.7 - a * 0.004;
+    return Color.hsl(hue, 0.8, lightness);
+});
 
 createSketch({
     background: "#0b0b0b",
@@ -140,6 +144,7 @@ createSketch({
 
         g.fill("#0b0b0bcc").rect(0, 0, 470, 40);
         g.fill("#ddd").textSize(14).textFont("monospace").textAlign("left", "alphabetic");
-        g.text(`generation ${generation}${paused ? " (paused)" : ""} · drag: draw · space · R · C`, 12, 26);
+        const pausedLabel = paused ? " (paused)" : "";
+        g.text(`generation ${generation}${pausedLabel} · drag: draw · space · R · C`, 12, 26);
     },
 });

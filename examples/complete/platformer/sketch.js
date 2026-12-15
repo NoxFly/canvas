@@ -42,9 +42,13 @@ let player;
 let start;
 let state;
 
-const at = (row, col) => ({ x: col * T + T / 2, y: (ROWS - 1 - row) * T + T / 2 });
+function at(row, col) {
+    const x = col * T + T / 2;
+    const y = (ROWS - 1 - row) * T + T / 2;
+    return { x, y };
+}
 
-const build = () => {
+function build() {
     world.clear();
     state = { coins: 0, total: 0, time: 0, won: false };
 
@@ -63,11 +67,15 @@ const build = () => {
 
             const left = at(row, col);
             const w = (end - col + 1) * T;
+            const x = left.x - T / 2 + w / 2;
+            // earth under another row of ground, grass on the surface
+            const buried = row > 0 && LEVEL[row - 1][col] === "#";
+            const fill = buried ? "#3b2f2a" : "#5a8f3c";
             world.spawn({
-                x: left.x - T / 2 + w / 2,
+                x,
                 y: left.y,
                 shape: { type: "rect", width: w, height: T },
-                fill: row > 0 && LEVEL[row - 1][col] === "#" ? "#3b2f2a" : "#5a8f3c",
+                fill,
                 body: "static",
             });
             col = end;
@@ -160,42 +168,59 @@ const build = () => {
         onDraw: (g, e) => {
             // eyes looking where it goes
             const look = Math.sign(e.vx) * 3;
+            const pupil = look * 1.4;
             g.noStroke()
                 .fill("#fff")
                 .circle(-5 + look, 8, 4)
                 .circle(5 + look, 8, 4);
             g.fill("#141a21")
-                .circle(-5 + look * 1.4, 8, 2)
-                .circle(5 + look * 1.4, 8, 2);
+                .circle(-5 + pupil, 8, 2)
+                .circle(5 + pupil, 8, 2);
         },
     });
-};
+}
 
 // the camera follows the drawn (interpolated) position, so that the player does not shake
 const view = {
     get x() {
-        return player.alive ? lerpOf("x") : 0;
+        if (!player.alive) {
+            return 0;
+        }
+
+        return lerpOf("x");
     },
     get y() {
-        return player.alive ? lerpOf("y") : 0;
+        if (!player.alive) {
+            return 0;
+        }
+
+        return lerpOf("y");
     },
 };
 let sketch;
 
-const lerpOf = axis => {
+function lerpOf(axis) {
     const t = world.get(player.index, Transform);
     const prev = axis === "x" ? t.prevX : t.prevY;
-    return prev + (t[axis] - prev) * sketch.ticker.alpha;
-};
+    const interpolated = prev + (t[axis] - prev) * sketch.ticker.alpha;
+    return interpolated;
+}
 
 /** Standing on something: a contact whose normal (from the player to the other) points down. */
-const grounded = () => physics.contactsOf(player).some(c => c.normalY < -0.5);
+function grounded() {
+    return physics.contactsOf(player).some(c => c.normalY < -0.5);
+}
 
 /** Velocity of the kinematic body the player stands on, to ride it. */
-const carrier = () => {
+function carrier() {
     const c = physics.contactsOf(player).find(c => c.normalY < -0.5 && c.other.bodyType === "kinematic");
-    return c ? c.other.vx : 0;
-};
+
+    if (!c) {
+        return 0;
+    }
+
+    return c.other.vx;
+}
 
 createSketch({
     background: "#87b5d9",
@@ -221,14 +246,16 @@ createSketch({
 
         state.time += dt;
 
-        const dir =
-            (input.isDown("KeyD") || input.isDown("ArrowRight") ? 1 : 0)
-            - (input.isDown("KeyA") || input.isDown("ArrowLeft") ? 1 : 0);
+        const right = input.isDown("KeyD") || input.isDown("ArrowRight");
+        const left = input.isDown("KeyA") || input.isDown("ArrowLeft");
+        const dir = Number(right) - Number(left);
         const onGround = grounded();
-        const target = dir * RUN + (onGround ? carrier() : 0);
+        const ride = onGround ? carrier() : 0;
+        const target = dir * RUN + ride;
         // quick on the ground, a bit floaty in the air
         const accel = onGround ? 18 : 7;
-        player.vx += (target - player.vx) * Math.min(1, accel * dt);
+        const response = Math.min(1, accel * dt);
+        player.vx += (target - player.vx) * response;
 
         const jump = input.justPressed("Space") || input.justPressed("KeyW") || input.justPressed("ArrowUp");
 
@@ -254,11 +281,9 @@ createSketch({
         g.noStroke().fill("#0d1b2a").textSize(16).textAlign("left", "top");
         g.text(`coins ${state.coins} / ${state.total} · ${state.time.toFixed(1)} s`, 12, 12);
         g.fill("#1b263b").textSize(13);
-        g.text(
-            `${input.keyLabel("KeyA")} ${input.keyLabel("KeyD")} or ← →: run · ${input.keyLabel("KeyW")}, ↑ or space: jump · R: restart · F3: colliders`,
-            12,
-            34,
-        );
+        const runKeys = `${input.keyLabel("KeyA")} ${input.keyLabel("KeyD")}`;
+        const jumpKey = input.keyLabel("KeyW");
+        g.text(`${runKeys} or ← →: run · ${jumpKey}, ↑ or space: jump · R: restart · F3: colliders`, 12, 34);
 
         if (state.won) {
             g.textAlign("center", "middle").textSize(34).fill("#0d1b2a");

@@ -38,7 +38,9 @@ window.draw = () => {
 
     for (const c of clicks) {
         const age = time - c.t;
-        stroke(Color.hex("#4fc3f7").withAlpha(1 - age)).circle(c.x, c.y, 10 + age * 60);
+        const alpha = 1 - age;
+        const radius = 10 + age * 60;
+        stroke(Color.hex("#4fc3f7").withAlpha(alpha)).circle(c.x, c.y, radius);
     }
 
     while (clicks.length > 0 && time - clicks[0].t > 1) {
@@ -47,9 +49,8 @@ window.draw = () => {
 
     // drag: the path drawn while the button is down
     if (trail.length >= 4) {
-        stroke(dragging ? "#ffb74d" : "#666")
-            .strokeWeight(3)
-            .polyline(trail);
+        const color = dragging ? "#ffb74d" : "#666";
+        stroke(color).strokeWeight(3).polyline(trail);
     }
 };
 
@@ -62,10 +63,7 @@ window.drawHud = () => {
         return;
     }
 
+    const coordinates = `world (${mouseX.toFixed(0)}, ${mouseY.toFixed(0)}) · screen (${mouseScreenX.toFixed(0)}, ${mouseScreenY.toFixed(0)})`;
     fill("#ddd");
-    text(
-        `world (${mouseX.toFixed(0)}, ${mouseY.toFixed(0)}) · screen (${mouseScreenX.toFixed(0)}, ${mouseScreenY.toFixed(0)})`,
-        width / 2,
-        52,
-    );
+    text(coordinates, width / 2, 52);
 };

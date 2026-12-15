@@ -32,11 +32,12 @@ window.draw = () => {
     // a plasma: sums of sines of the position and the time
     for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
+            const fromCenter = Math.hypot(x - W / 2, y - H / 2);
             const v =
                 sin(x * 0.06 + time)
                 + sin(y * 0.08 - time * 1.3)
                 + sin((x + y) * 0.04 + time * 0.7)
-                + sin(Math.hypot(x - W / 2, y - H / 2) * 0.1 - time * 2);
+                + sin(fromCenter * 0.1 - time * 2);
             const i = (y * W + x) * 4;
 
             data[i] = 128 + 127 * sin(v * PI);
@@ -49,8 +50,11 @@ window.draw = () => {
     buffer.getContext("2d").putImageData(plasma, 0, 0);
 
     // centered: from its bottom left corner (Y up) to its top right one
-    smoothing(smooth).image(buffer, (-W * SCALE) / 2, (-H * SCALE) / 2, W * SCALE, H * SCALE);
+    const w = W * SCALE;
+    const h = H * SCALE;
+    smoothing(smooth).image(buffer, -w / 2, -h / 2, w, h);
 
+    const smoothState = smooth ? "on" : "off";
     noStroke().fill("#888").textAlign("center");
-    text(`${W} × ${H} pixels, scaled ×${SCALE}, smoothing ${smooth ? "on" : "off"} (click)`, 0, (-H * SCALE) / 2 - 30);
+    text(`${W} × ${H} pixels, scaled ×${SCALE}, smoothing ${smoothState} (click)`, 0, -h / 2 - 30);
 };

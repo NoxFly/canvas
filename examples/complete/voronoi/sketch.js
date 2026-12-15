@@ -21,16 +21,18 @@ let showDelaunay = false;
 let delaunay = null;
 let cells = [];
 
-const addSite = (x, y) => {
+function addSite(x, y) {
     sites.push({
         pos: new Vec2(x, y),
         vel: Vec2.fromAngle(random(TAU), random(10, 35)),
         color: Color.hsl(random(180, 320), random(0.4, 0.7), random(0.35, 0.6)),
     });
-};
+}
 
 // the visible world: centered on the origin
-const bounds = s => new Rect(-s.width / 2, -s.height / 2, s.width, s.height);
+function bounds(s) {
+    return new Rect(-s.width / 2, -s.height / 2, s.width, s.height);
+}
 
 createSketch({
     background: "#111",
@@ -75,7 +77,9 @@ createSketch({
         if (relax) {
             cells.forEach((cell, i) => {
                 if (cell.length > 2) {
-                    sites[i].pos.lerp(polygonCentroid(cell), Math.min(1, dt * 3));
+                    const centroid = polygonCentroid(cell);
+                    const amount = Math.min(1, dt * 3);
+                    sites[i].pos.lerp(centroid, amount);
                 }
             });
         }
@@ -96,7 +100,9 @@ createSketch({
                 return;
             }
 
-            g.fill(i === hovered ? sites[i].color.clone().lighten(0.2) : sites[i].color).polygon(cell);
+            const { color } = sites[i];
+            const fill = i === hovered ? color.clone().lighten(0.2) : color;
+            g.fill(fill).polygon(cell);
         });
 
         if (showDelaunay) {
@@ -111,7 +117,9 @@ createSketch({
                 }
 
                 const a = t[e];
-                const b = t[e % 3 === 2 ? e - 2 : e + 1];
+                // the next half-edge of the same triangle
+                const next = e % 3 === 2 ? e - 2 : e + 1;
+                const b = t[next];
                 g.line(c[2 * a], c[2 * a + 1], c[2 * b], c[2 * b + 1]);
             }
         }
@@ -126,10 +134,7 @@ createSketch({
     drawHud(g, s) {
         g.noStroke().fill("#000a").rect(0, 0, s.width, 40);
         g.fill("#ccc").textFont("monospace").textSize(14).textAlign("left");
-        g.text(
-            `${sites.length} sites · click: add · L: Lloyd relaxation ${relax ? "on" : "off"} · D: Delaunay`,
-            16,
-            26,
-        );
+        const relaxState = relax ? "on" : "off";
+        g.text(`${sites.length} sites · click: add · L: Lloyd relaxation ${relaxState} · D: Delaunay`, 16, 26);
     },
 });
