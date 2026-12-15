@@ -61,16 +61,27 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
 
     public static normalize(out: Vec3, a: Vec3Like): Vec3 {
         const m = Math.hypot(a.x, a.y, a.z);
-        return m === 0 ? out.set(0, 0, 0) : out.set(a.x / m, a.y / m, a.z / m);
+
+        if (m === 0) {
+            return out.set(0, 0, 0);
+        }
+
+        return out.set(a.x / m, a.y / m, a.z / m);
     }
 
     public static lerp(out: Vec3, a: Vec3Like, b: Vec3Like, t: number): Vec3 {
-        return out.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t;
+        const z = a.z + (b.z - a.z) * t;
+        return out.set(x, y, z);
     }
 
     /** `out = a × b` (`out` may be `a` or `b`). */
     public static cross(out: Vec3, a: Vec3Like, b: Vec3Like): Vec3 {
-        return out.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+        const x = a.y * b.z - a.z * b.y;
+        const y = a.z * b.x - a.x * b.z;
+        const z = a.x * b.y - a.y * b.x;
+        return out.set(x, y, z);
     }
 
     /** `out = m × (a, 1)`, divided by w: a point, the translation (and a projection) applies. */
@@ -79,22 +90,20 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
         const { x, y, z } = a;
         const w = (e[3] as number) * x + (e[7] as number) * y + (e[11] as number) * z + (e[15] as number);
         const inv = w === 1 || w === 0 ? 1 : 1 / w; // affine matrices keep w = 1
-        return out.set(
-            ((e[0] as number) * x + (e[4] as number) * y + (e[8] as number) * z + (e[12] as number)) * inv,
-            ((e[1] as number) * x + (e[5] as number) * y + (e[9] as number) * z + (e[13] as number)) * inv,
-            ((e[2] as number) * x + (e[6] as number) * y + (e[10] as number) * z + (e[14] as number)) * inv,
-        );
+        const outX = ((e[0] as number) * x + (e[4] as number) * y + (e[8] as number) * z + (e[12] as number)) * inv;
+        const outY = ((e[1] as number) * x + (e[5] as number) * y + (e[9] as number) * z + (e[13] as number)) * inv;
+        const outZ = ((e[2] as number) * x + (e[6] as number) * y + (e[10] as number) * z + (e[14] as number)) * inv;
+        return out.set(outX, outY, outZ);
     }
 
     /** `out = m × (a, 0)`: a direction, the translation does not apply (not normalized). */
     public static transformDirection(out: Vec3, a: Vec3Like, m: Mat4): Vec3 {
         const e = m.elements;
         const { x, y, z } = a;
-        return out.set(
-            (e[0] as number) * x + (e[4] as number) * y + (e[8] as number) * z,
-            (e[1] as number) * x + (e[5] as number) * y + (e[9] as number) * z,
-            (e[2] as number) * x + (e[6] as number) * y + (e[10] as number) * z,
-        );
+        const outX = (e[0] as number) * x + (e[4] as number) * y + (e[8] as number) * z;
+        const outY = (e[1] as number) * x + (e[5] as number) * y + (e[9] as number) * z;
+        const outZ = (e[2] as number) * x + (e[6] as number) * y + (e[10] as number) * z;
+        return out.set(outX, outY, outZ);
     }
 
     /** `out = a` rotated by the unit quaternion `q`. */
@@ -104,11 +113,10 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
         const tx = 2 * (q.y * z - q.z * y);
         const ty = 2 * (q.z * x - q.x * z);
         const tz = 2 * (q.x * y - q.y * x);
-        return out.set(
-            x + q.w * tx + q.y * tz - q.z * ty,
-            y + q.w * ty + q.z * tx - q.x * tz,
-            z + q.w * tz + q.x * ty - q.y * tx,
-        );
+        const outX = x + q.w * tx + q.y * tz - q.z * ty;
+        const outY = y + q.w * ty + q.z * tx - q.x * tz;
+        const outZ = z + q.w * tz + q.x * ty - q.y * tx;
+        return out.set(outX, outY, outZ);
     }
 
     public static min(out: Vec3, a: Vec3Like, b: Vec3Like): Vec3 {
@@ -126,7 +134,10 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
     }
 
     public static distance(a: Vec3Like, b: Vec3Like): number {
-        return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dz = b.z - a.z;
+        return Math.hypot(dx, dy, dz);
     }
 
     public static distanceSq(a: Vec3Like, b: Vec3Like): number {
@@ -268,7 +279,12 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
 
     public limit(max: number): this {
         const sq = this.magnitudeSq;
-        return sq > max * max ? this.scale(max / Math.sqrt(sq)) : this;
+
+        if (sq > max * max) {
+            return this.scale(max / Math.sqrt(sq));
+        }
+
+        return this;
     }
 
     /** `this = this × v`. */
@@ -279,7 +295,13 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
 
     public angleTo(v: Vec3Like): number {
         const m = this.magnitude * Math.hypot(v.x, v.y, v.z);
-        return m === 0 ? 0 : Math.acos(Math.min(1, Math.max(-1, this.dot(v) / m)));
+
+        if (m === 0) {
+            return 0;
+        }
+
+        const cos = Math.min(1, Math.max(-1, this.dot(v) / m));
+        return Math.acos(cos);
     }
 
     public dot(v: Vec3Like): number {

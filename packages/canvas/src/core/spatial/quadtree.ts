@@ -31,20 +31,22 @@ interface Node<T> {
     children: [Node<T>, Node<T>, Node<T>, Node<T>] | null;
 }
 
-const createNode = <T>(x: number, y: number, width: number, height: number, depth: number): Node<T> => ({
-    x,
-    y,
-    width,
-    height,
-    depth,
-    xs: [],
-    ys: [],
-    items: [],
-    children: null,
-});
+function createNode<T>(x: number, y: number, width: number, height: number, depth: number): Node<T> {
+    return {
+        x,
+        y,
+        width,
+        height,
+        depth,
+        xs: [],
+        ys: [],
+        items: [],
+        children: null,
+    };
+}
 
 /** Squared distance from (x, y) to the node's area (0 inside). */
-const nodeDistSq = (n: Node<unknown>, x: number, y: number): number => {
+function nodeDistSq(n: Node<unknown>, x: number, y: number): number {
     let dx = 0;
     let dy = 0;
 
@@ -61,7 +63,7 @@ const nodeDistSq = (n: Node<unknown>, x: number, y: number): number => {
     }
 
     return dx * dx + dy * dy;
-};
+}
 
 /**
  * Point quadtree: items stored at a position, found by area, radius or nearest.

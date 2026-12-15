@@ -61,7 +61,9 @@ export class Rect implements RectLike {
 
     /** A rectangle of `width` × `height` around `center`. */
     public static fromCenter(center: Vec2Like, width: number, height = width): Rect {
-        return new Rect(center.x - width / 2, center.y - height / 2, width, height);
+        const x = center.x - width / 2;
+        const y = center.y - height / 2;
+        return new Rect(x, y, width, height);
     }
 
     public get minX(): number {
@@ -81,7 +83,9 @@ export class Rect implements RectLike {
     }
 
     public get center(): Vec2 {
-        return new Vec2(this.x + this.width / 2, this.y + this.height / 2);
+        const cx = this.x + this.width / 2;
+        const cy = this.y + this.height / 2;
+        return new Vec2(cx, cy);
     }
 
     public get area(): number {
@@ -123,12 +127,9 @@ export class Rect implements RectLike {
     public union(r: RectLike): this {
         const minX = Math.min(this.x, r.x);
         const minY = Math.min(this.y, r.y);
-        return this.set(
-            minX,
-            minY,
-            Math.max(this.maxX, r.x + r.width) - minX,
-            Math.max(this.maxY, r.y + r.height) - minY,
-        );
+        const width = Math.max(this.maxX, r.x + r.width) - minX;
+        const height = Math.max(this.maxY, r.y + r.height) - minY;
+        return this.set(minX, minY, width, height);
     }
 
     /** Grows by `dx` on the left and right and `dy` on the top and bottom (shrinks when negative). */

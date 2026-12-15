@@ -12,17 +12,20 @@ const EPSILON = 2 ** -52;
 const edgeStack = new Uint32Array(512);
 
 /** > 0, < 0 or 0 depending on the side of [a, b] where c lies. */
-const orient = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number =>
-    (ay - cy) * (bx - cx) - (ax - cx) * (by - cy);
+function orient(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+    const left = (ay - cy) * (bx - cx);
+    const right = (ax - cx) * (by - cy);
+    return left - right;
+}
 
-const distSq = (ax: number, ay: number, bx: number, by: number): number => {
+function distSq(ax: number, ay: number, bx: number, by: number): number {
     const dx = ax - bx;
     const dy = ay - by;
     return dx * dx + dy * dy;
-};
+}
 
 /** True when p is inside the circumcircle of the triangle a, b, c. */
-const inCircle = (
+function inCircle(
     ax: number,
     ay: number,
     bx: number,
@@ -31,7 +34,7 @@ const inCircle = (
     cy: number,
     px: number,
     py: number,
-): boolean => {
+): boolean {
     const dx = ax - px;
     const dy = ay - py;
     const ex = bx - px;
@@ -41,18 +44,19 @@ const inCircle = (
     const ap = dx * dx + dy * dy;
     const bp = ex * ex + ey * ey;
     const cp = fx * fx + fy * fy;
-    return dx * (ey * cp - bp * fy) - dy * (ex * cp - bp * fx) + ap * (ex * fy - ey * fx) < 0;
-};
+    const det = dx * (ey * cp - bp * fy) - dy * (ex * cp - bp * fx) + ap * (ex * fy - ey * fx);
+    return det < 0;
+}
 
 /** Offset from a to the circumcenter of a, b, c (NaN or infinite when they are collinear). */
-const circumOffset = (
+function circumOffset(
     ax: number,
     ay: number,
     bx: number,
     by: number,
     cx: number,
     cy: number,
-): { x: number; y: number } => {
+): { x: number; y: number } {
     const dx = bx - ax;
     const dy = by - ay;
     const ex = cx - ax;
@@ -60,15 +64,17 @@ const circumOffset = (
     const bl = dx * dx + dy * dy;
     const cl = ex * ex + ey * ey;
     const d = 0.5 / (dx * ey - dy * ex);
-    return { x: (ey * bl - dy * cl) * d, y: (dx * cl - ex * bl) * d };
-};
+    const x = (ey * bl - dy * cl) * d;
+    const y = (dx * cl - ex * bl) * d;
+    return { x, y };
+}
 
 /** Monotonic in the angle of (dx, dy), in [0, 1): cheaper than atan2 for hashing. */
-const pseudoAngle = (dx: number, dy: number): number => {
+function pseudoAngle(dx: number, dy: number): number {
     const p = dx / (Math.abs(dx) + Math.abs(dy));
     const quadrantAngle = dy > 0 ? 3 - p : 1 + p;
     return quadrantAngle / 4;
-};
+}
 
 export class Delaunay {
     /** Flat coordinates: x0, y0, x1, y1… */
@@ -210,7 +216,9 @@ export class Delaunay {
 
                 if (sa < 0 !== sb < 0 && sa !== 0 && sb !== 0) {
                     const t = sa / (sa - sb);
-                    clipped.push(new Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+                    const crossX = a.x + (b.x - a.x) * t;
+                    const crossY = a.y + (b.y - a.y) * t;
+                    clipped.push(new Vec2(crossX, crossY));
                 }
             }
 
@@ -457,8 +465,10 @@ export class Delaunay {
     }
 
     #hashKey(x: number, y: number): number {
-        const key = Math.floor(pseudoAngle(x - this.#cx, y - this.#cy) * this.#hashSize) % this.#hashSize;
-        return Number.isNaN(key) ? 0 : key;
+        const angle = pseudoAngle(x - this.#cx, y - this.#cy);
+        const key = Math.floor(angle * this.#hashSize) % this.#hashSize;
+        const safeKey = Number.isNaN(key) ? 0 : key;
+        return safeKey;
     }
 
     #link(a: number, b: number): void {

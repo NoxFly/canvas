@@ -59,12 +59,14 @@ export class SimplexNoise {
         const ii = i & 255;
         const jj = j & 255;
 
-        return (
-            SCALE2
-            * (corner2(m[ii + (p[jj] as number)] as number, x0, y0)
-                + corner2(m[ii + i1 + (p[jj + j1] as number)] as number, x1, y1)
-                + corner2(m[ii + 1 + (p[jj + 1] as number)] as number, x2, y2))
-        );
+        // gradient index of each corner
+        const g0 = m[ii + (p[jj] as number)] as number;
+        const g1 = m[ii + i1 + (p[jj + j1] as number)] as number;
+        const g2 = m[ii + 1 + (p[jj + 1] as number)] as number;
+        const n0 = corner2(g0, x0, y0);
+        const n1 = corner2(g1, x1, y1);
+        const n2 = corner2(g2, x2, y2);
+        return SCALE2 * (n0 + n1 + n2);
     }
 
     public noise3(x: number, y: number, z: number): number {
@@ -120,18 +122,16 @@ export class SimplexNoise {
         const hash = (di: number, dj: number, dk: number): number =>
             m[ii + di + (p[jj + dj + (p[kk + dk] as number)] as number)] as number;
 
-        return (
-            SCALE3
-            * (corner3(hash(0, 0, 0), x0, y0, z0)
-                + corner3(hash(i1, j1, k1), x1, y1, z1)
-                + corner3(hash(i2, j2, k2), x2, y2, z2)
-                + corner3(hash(1, 1, 1), x3, y3, z3))
-        );
+        const n0 = corner3(hash(0, 0, 0), x0, y0, z0);
+        const n1 = corner3(hash(i1, j1, k1), x1, y1, z1);
+        const n2 = corner3(hash(i2, j2, k2), x2, y2, z2);
+        const n3 = corner3(hash(1, 1, 1), x3, y3, z3);
+        return SCALE3 * (n0 + n1 + n2 + n3);
     }
 }
 
 /** Contribution of one corner: a radial falloff (0.5 − d²)⁴ times the gradient's dot product. */
-const corner2 = (gi: number, x: number, y: number): number => {
+function corner2(gi: number, x: number, y: number): number {
     const t = 0.5 - x * x - y * y;
 
     if (t < 0) {
@@ -139,10 +139,11 @@ const corner2 = (gi: number, x: number, y: number): number => {
     }
 
     const t2 = t * t;
-    return t2 * t2 * ((GRAD3[gi * 3] as number) * x + (GRAD3[gi * 3 + 1] as number) * y);
-};
+    const dot = (GRAD3[gi * 3] as number) * x + (GRAD3[gi * 3 + 1] as number) * y;
+    return t2 * t2 * dot;
+}
 
-const corner3 = (gi: number, x: number, y: number, z: number): number => {
+function corner3(gi: number, x: number, y: number, z: number): number {
     // 0.5 rather than the 0.6 of the reference code, which leaves small discontinuities
     const t = 0.5 - x * x - y * y - z * z;
 
@@ -151,9 +152,6 @@ const corner3 = (gi: number, x: number, y: number, z: number): number => {
     }
 
     const t2 = t * t;
-    return (
-        t2
-        * t2
-        * ((GRAD3[gi * 3] as number) * x + (GRAD3[gi * 3 + 1] as number) * y + (GRAD3[gi * 3 + 2] as number) * z)
-    );
-};
+    const dot = (GRAD3[gi * 3] as number) * x + (GRAD3[gi * 3 + 1] as number) * y + (GRAD3[gi * 3 + 2] as number) * z;
+    return t2 * t2 * dot;
+}

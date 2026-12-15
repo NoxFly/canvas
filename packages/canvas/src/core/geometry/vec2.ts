@@ -32,7 +32,9 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
 
     /** Unit vector at `angle` radians (anticlockwise from +X), scaled by `magnitude`. */
     public static fromAngle(angle: number, magnitude = 1): Vec2 {
-        return new Vec2(Math.cos(angle) * magnitude, Math.sin(angle) * magnitude);
+        const x = Math.cos(angle) * magnitude;
+        const y = Math.sin(angle) * magnitude;
+        return new Vec2(x, y);
     }
 
     // --- no-allocation variants: write the result into `out` and return it ---
@@ -75,7 +77,12 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
 
     public static normalize(out: Vec2, a: Vec2Like): Vec2 {
         const m = Math.hypot(a.x, a.y);
-        return m === 0 ? out.set(0, 0) : out.set(a.x / m, a.y / m);
+
+        if (m === 0) {
+            return out.set(0, 0);
+        }
+
+        return out.set(a.x / m, a.y / m);
     }
 
     public static lerp(out: Vec2, a: Vec2Like, b: Vec2Like, t: number): Vec2 {
@@ -87,7 +94,9 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
     public static rotate(out: Vec2, a: Vec2Like, angle: number): Vec2 {
         const c = Math.cos(angle);
         const s = Math.sin(angle);
-        return out.set(a.x * c - a.y * s, a.x * s + a.y * c);
+        const x = a.x * c - a.y * s;
+        const y = a.x * s + a.y * c;
+        return out.set(x, y);
     }
 
     /** `out = m × (a, 1)`: a point, the translation applies. */
@@ -97,10 +106,9 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
         const y = a.y;
         const w = (e[2] as number) * x + (e[5] as number) * y + (e[8] as number);
         const inv = w === 1 || w === 0 ? 1 : 1 / w; // affine matrices keep w = 1
-        return out.set(
-            ((e[0] as number) * x + (e[3] as number) * y + (e[6] as number)) * inv,
-            ((e[1] as number) * x + (e[4] as number) * y + (e[7] as number)) * inv,
-        );
+        const outX = ((e[0] as number) * x + (e[3] as number) * y + (e[6] as number)) * inv;
+        const outY = ((e[1] as number) * x + (e[4] as number) * y + (e[7] as number)) * inv;
+        return out.set(outX, outY);
     }
 
     /** `out = m × (a, 0)`: a direction, the translation does not apply. */
@@ -108,7 +116,9 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
         const e = m.elements;
         const x = a.x;
         const y = a.y;
-        return out.set((e[0] as number) * x + (e[3] as number) * y, (e[1] as number) * x + (e[4] as number) * y);
+        const outX = (e[0] as number) * x + (e[3] as number) * y;
+        const outY = (e[1] as number) * x + (e[4] as number) * y;
+        return out.set(outX, outY);
     }
 
     public static min(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
@@ -131,7 +141,9 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
     }
 
     public static distance(a: Vec2Like, b: Vec2Like): number {
-        return Math.hypot(b.x - a.x, b.y - a.y);
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        return Math.hypot(dx, dy);
     }
 
     public static distanceSq(a: Vec2Like, b: Vec2Like): number {
@@ -266,7 +278,12 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
 
     public limit(max: number): this {
         const sq = this.magnitudeSq;
-        return sq > max * max ? this.scale(max / Math.sqrt(sq)) : this;
+
+        if (sq > max * max) {
+            return this.scale(max / Math.sqrt(sq));
+        }
+
+        return this;
     }
 
     /** Perpendicular, turned a quarter anticlockwise: (x, y) → (-y, x). */
@@ -290,7 +307,13 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
 
     public angleTo(v: Vec2Like): number {
         const m = this.magnitude * Math.hypot(v.x, v.y);
-        return m === 0 ? 0 : Math.acos(Math.min(1, Math.max(-1, this.dot(v) / m)));
+
+        if (m === 0) {
+            return 0;
+        }
+
+        const cos = Math.min(1, Math.max(-1, this.dot(v) / m));
+        return Math.acos(cos);
     }
 
     public dot(v: Vec2Like): number {

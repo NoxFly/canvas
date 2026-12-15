@@ -15,7 +15,7 @@ export interface PoissonDiskOptions {
  * Poisson-disk sampling (Bridson, O(n)): points spread evenly over `bounds`,
  * no two closer than `minDistance`, none further than about twice that from its nearest neighbour.
  */
-export const poissonDisk = (bounds: RectLike, minDistance: number, options: PoissonDiskOptions = {}): Vec2[] => {
+export function poissonDisk(bounds: RectLike, minDistance: number, options: PoissonDiskOptions = {}): Vec2[] {
     const { rng = defaultRandom, tries = 30, max = Infinity } = options;
 
     if (minDistance <= 0 || bounds.width <= 0 || bounds.height <= 0 || max <= 0) {
@@ -34,7 +34,9 @@ export const poissonDisk = (bounds: RectLike, minDistance: number, options: Pois
         const i = points.length;
         points.push(new Vec2(x, y));
         active.push(i);
-        grid[Math.floor((y - bounds.y) / cell) * cols + Math.floor((x - bounds.x) / cell)] = i;
+        const cx = Math.floor((x - bounds.x) / cell);
+        const cy = Math.floor((y - bounds.y) / cell);
+        grid[cy * cols + cx] = i;
     };
 
     const isFree = (x: number, y: number): boolean => {
@@ -62,7 +64,9 @@ export const poissonDisk = (bounds: RectLike, minDistance: number, options: Pois
         return true;
     };
 
-    add(bounds.x + rng.next() * bounds.width, bounds.y + rng.next() * bounds.height);
+    const startX = bounds.x + rng.next() * bounds.width;
+    const startY = bounds.y + rng.next() * bounds.height;
+    add(startX, startY);
 
     while (active.length > 0 && points.length < max) {
         const slot = Math.floor(rng.next() * active.length);
@@ -96,4 +100,4 @@ export const poissonDisk = (bounds: RectLike, minDistance: number, options: Pois
     }
 
     return points;
-};
+}

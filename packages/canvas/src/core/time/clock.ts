@@ -14,7 +14,8 @@ export class Clock {
 
     /** Milliseconds counted, pauses excluded. */
     public get elapsed(): number {
-        return (this.#pausedAt ?? performance.now()) - this.#start;
+        const now = this.#pausedAt ?? performance.now();
+        return now - this.#start;
     }
 
     public get elapsedSeconds(): number {

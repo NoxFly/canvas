@@ -2,7 +2,7 @@ import { Vec2 } from "./vec";
 import type { Vec2Like } from "./vec-like";
 
 /** Even-odd rule: true when `p` is inside `polygon` (its vertices in order, open or closed). */
-export const pointInPolygon = (p: Vec2Like, polygon: readonly Vec2Like[]): boolean => {
+export function pointInPolygon(p: Vec2Like, polygon: readonly Vec2Like[]): boolean {
     let inside = false;
 
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -15,10 +15,10 @@ export const pointInPolygon = (p: Vec2Like, polygon: readonly Vec2Like[]): boole
     }
 
     return inside;
-};
+}
 
 /** Signed area (shoelace): positive when the vertices turn from +X towards +Y. */
-export const polygonArea = (polygon: readonly Vec2Like[]): number => {
+export function polygonArea(polygon: readonly Vec2Like[]): number {
     let sum = 0;
 
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -28,10 +28,10 @@ export const polygonArea = (polygon: readonly Vec2Like[]): number => {
     }
 
     return sum / 2;
-};
+}
 
 /** Centroid (center of mass) of a simple polygon; the mean of the vertices when its area is 0. */
-export const polygonCentroid = (polygon: readonly Vec2Like[]): Vec2 => {
+export function polygonCentroid(polygon: readonly Vec2Like[]): Vec2 {
     let cx = 0;
     let cy = 0;
     let twiceArea = 0;
@@ -47,17 +47,20 @@ export const polygonCentroid = (polygon: readonly Vec2Like[]): Vec2 => {
 
     if (twiceArea === 0) {
         const n = Math.max(polygon.length, 1);
-        return new Vec2(polygon.reduce((s, p) => s + p.x, 0) / n, polygon.reduce((s, p) => s + p.y, 0) / n);
+        const meanX = polygon.reduce((s, p) => s + p.x, 0) / n;
+        const meanY = polygon.reduce((s, p) => s + p.y, 0) / n;
+        return new Vec2(meanX, meanY);
     }
 
-    return new Vec2(cx / (3 * twiceArea), cy / (3 * twiceArea));
-};
+    const sixTimesArea = 3 * twiceArea;
+    return new Vec2(cx / sixTimesArea, cy / sixTimesArea);
+}
 
 /**
  * Convex hull (Andrew's monotone chain, O(n log n)): the points of `points` on the hull,
  * from +X towards +Y (positive area), without collinear points.
  */
-export const convexHull = <T extends Vec2Like>(points: readonly T[]): T[] => {
+export function convexHull<T extends Vec2Like>(points: readonly T[]): T[] {
     const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
 
     if (sorted.length < 3) {
@@ -82,5 +85,7 @@ export const convexHull = <T extends Vec2Like>(points: readonly T[]): T[] => {
         return chain;
     };
 
-    return [...half(sorted), ...half(sorted.reverse())];
-};
+    const lower = half(sorted);
+    const upper = half(sorted.reverse());
+    return [...lower, ...upper];
+}

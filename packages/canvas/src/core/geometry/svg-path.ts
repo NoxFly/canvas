@@ -32,7 +32,7 @@ const SEPARATORS = /[\s,]*/y;
  * implicit repeats, packed numbers like `1-2.5.5`) into normalized commands.
  * @throws SyntaxError with the position of the first invalid character.
  */
-export const parseSvgPath = (d: string): PathCommand[] => {
+export function parseSvgPath(d: string): PathCommand[] {
     const out: PathCommand[] = [];
     let i = 0;
 
@@ -194,11 +194,11 @@ export const parseSvgPath = (d: string): PathCommand[] => {
                         break; // the spec omits such an arc
                     }
 
-                    out.push(
+                    const command: PathCommand =
                         rx === 0 || ry === 0
                             ? { type: "L", x, y }
-                            : { type: "A", rx, ry, rotation, largeArc, sweep, x, y },
-                    );
+                            : { type: "A", rx, ry, rotation, largeArc, sweep, x, y };
+                    out.push(command);
                     break;
                 }
             }
@@ -209,13 +209,16 @@ export const parseSvgPath = (d: string): PathCommand[] => {
     }
 
     return out;
-};
+}
 
-const fmt = (n: number): string => String(Math.round(n * 1e6) / 1e6);
+function fmt(n: number): string {
+    const rounded = Math.round(n * 1e6) / 1e6;
+    return String(rounded);
+}
 
 /** The `d` string of normalized commands (absolute, so it may be longer than the source). */
-export const serializePath = (commands: readonly PathCommand[]): string =>
-    commands
+export function serializePath(commands: readonly PathCommand[]): string {
+    return commands
         .map(c => {
             switch (c.type) {
                 case "M":
@@ -225,16 +228,22 @@ export const serializePath = (commands: readonly PathCommand[]): string =>
                     return `C${fmt(c.x1)} ${fmt(c.y1)} ${fmt(c.x2)} ${fmt(c.y2)} ${fmt(c.x)} ${fmt(c.y)}`;
                 case "Q":
                     return `Q${fmt(c.x1)} ${fmt(c.y1)} ${fmt(c.x)} ${fmt(c.y)}`;
-                case "A":
-                    return `A${fmt(c.rx)} ${fmt(c.ry)} ${fmt(c.rotation)} ${c.largeArc ? 1 : 0} ${c.sweep ? 1 : 0} ${fmt(c.x)} ${fmt(c.y)}`;
+                case "A": {
+                    const largeArc = c.largeArc ? 1 : 0;
+                    const sweep = c.sweep ? 1 : 0;
+                    return `A${fmt(c.rx)} ${fmt(c.ry)} ${fmt(c.rotation)} ${largeArc} ${sweep} ${fmt(c.x)} ${fmt(c.y)}`;
+                }
                 default:
                     return "Z";
             }
         })
         .join(" ");
+}
 
-const toCommands = (source: PathSource): readonly PathCommand[] =>
-    typeof source === "string" ? parseSvgPath(source) : source;
+function toCommands(source: PathSource): readonly PathCommand[] {
+    const commands = typeof source === "string" ? parseSvgPath(source) : source;
+    return commands;
+}
 
 /** Center parameterization of an SVG arc (W3C SVG, appendix F.6.5), angles in radians. */
 export interface ArcCenter {
@@ -249,7 +258,7 @@ export interface ArcCenter {
     deltaAngle: number;
 }
 
-export const arcToCenter = (x1: number, y1: number, arc: Extract<PathCommand, { type: "A" }>): ArcCenter => {
+export function arcToCenter(x1: number, y1: number, arc: Extract<PathCommand, { type: "A" }>): ArcCenter {
     const { x: x2, y: y2, largeArc, sweep } = arc;
     const phi = (arc.rotation * Math.PI) / 180;
     const cos = Math.cos(phi);
@@ -270,14 +279,19 @@ export const arcToCenter = (x1: number, y1: number, arc: Extract<PathCommand, { 
 
     const num = rx * rx * ry * ry - rx * rx * yp * yp - ry * ry * xp * xp;
     const den = rx * rx * yp * yp + ry * ry * xp * xp;
-    const coef = (largeArc !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, num / den));
+    const sign = largeArc !== sweep ? 1 : -1;
+    const coef = sign * Math.sqrt(Math.max(0, num / den));
     const cxp = (coef * rx * yp) / ry;
     const cyp = (-coef * ry * xp) / rx;
 
     const angle = (ux: number, uy: number, vx: number, vy: number): number =>
         Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
-    const startAngle = angle(1, 0, (xp - cxp) / rx, (yp - cyp) / ry);
-    let deltaAngle = angle((xp - cxp) / rx, (yp - cyp) / ry, (-xp - cxp) / rx, (-yp - cyp) / ry);
+    const fromX = (xp - cxp) / rx;
+    const fromY = (yp - cyp) / ry;
+    const toX = (-xp - cxp) / rx;
+    const toY = (-yp - cyp) / ry;
+    const startAngle = angle(1, 0, fromX, fromY);
+    let deltaAngle = angle(fromX, fromY, toX, toY);
 
     if (!sweep && deltaAngle > 0) {
         deltaAngle -= 2 * Math.PI;
@@ -285,25 +299,21 @@ export const arcToCenter = (x1: number, y1: number, arc: Extract<PathCommand, { 
         deltaAngle += 2 * Math.PI;
     }
 
-    return {
-        cx: cos * cxp - sin * cyp + (x1 + x2) / 2,
-        cy: sin * cxp + cos * cyp + (y1 + y2) / 2,
-        rx,
-        ry,
-        phi,
-        startAngle,
-        deltaAngle,
-    };
-};
+    const cx = cos * cxp - sin * cyp + (x1 + x2) / 2;
+    const cy = sin * cxp + cos * cyp + (y1 + y2) / 2;
+    return { cx, cy, rx, ry, phi, startAngle, deltaAngle };
+}
 
-const segmentsFor = (curvature: number, tolerance: number): number =>
-    Math.min(1000, Math.max(1, Math.ceil(Math.sqrt(curvature / (8 * tolerance)))));
+function segmentsFor(curvature: number, tolerance: number): number {
+    const segments = Math.ceil(Math.sqrt(curvature / (8 * tolerance)));
+    return Math.min(1000, Math.max(1, segments));
+}
 
 /**
  * Turns every subpath into a polyline, no further than `tolerance` from the curves.
  * A closed subpath does not repeat its first point.
  */
-export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] => {
+export function flattenPath(source: PathSource, tolerance = 0.25): Polyline[] {
     const polylines: Polyline[] = [];
     let current: Polyline | null = null;
     let x = 0;
@@ -334,12 +344,15 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
             case "Q": {
                 const x0 = x;
                 const y0 = y;
-                const n = segmentsFor(2 * Math.hypot(x0 - 2 * c.x1 + c.x, y0 - 2 * c.y1 + c.y), tolerance);
+                const bend = Math.hypot(x0 - 2 * c.x1 + c.x, y0 - 2 * c.y1 + c.y);
+                const n = segmentsFor(2 * bend, tolerance);
 
                 for (let k = 1; k <= n; k++) {
                     const t = k / n;
                     const u = 1 - t;
-                    lineTo(u * u * x0 + 2 * u * t * c.x1 + t * t * c.x, u * u * y0 + 2 * u * t * c.y1 + t * t * c.y);
+                    const px = u * u * x0 + 2 * u * t * c.x1 + t * t * c.x;
+                    const py = u * u * y0 + 2 * u * t * c.y1 + t * t * c.y;
+                    lineTo(px, py);
                 }
 
                 break;
@@ -347,10 +360,9 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
             case "C": {
                 const x0 = x;
                 const y0 = y;
-                const dd = Math.max(
-                    Math.hypot(x0 - 2 * c.x1 + c.x2, y0 - 2 * c.y1 + c.y2),
-                    Math.hypot(c.x1 - 2 * c.x2 + c.x, c.y1 - 2 * c.y2 + c.y),
-                );
+                const startBend = Math.hypot(x0 - 2 * c.x1 + c.x2, y0 - 2 * c.y1 + c.y2);
+                const endBend = Math.hypot(c.x1 - 2 * c.x2 + c.x, c.y1 - 2 * c.y2 + c.y);
+                const dd = Math.max(startBend, endBend);
                 const n = segmentsFor(6 * dd, tolerance);
 
                 for (let k = 1; k <= n; k++) {
@@ -360,7 +372,9 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                     const b = 3 * u * u * t;
                     const e = 3 * u * t * t;
                     const f = t * t * t;
-                    lineTo(a * x0 + b * c.x1 + e * c.x2 + f * c.x, a * y0 + b * c.y1 + e * c.y2 + f * c.y);
+                    const px = a * x0 + b * c.x1 + e * c.x2 + f * c.x;
+                    const py = a * y0 + b * c.y1 + e * c.y2 + f * c.y;
+                    lineTo(px, py);
                 }
 
                 break;
@@ -369,7 +383,8 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                 const { cx, cy, rx, ry, phi, startAngle, deltaAngle } = arcToCenter(x, y, c);
                 const r = Math.max(rx, ry);
                 const step = r > tolerance ? 2 * Math.acos(1 - tolerance / r) : Math.PI;
-                const n = Math.min(1000, Math.max(1, Math.ceil(Math.abs(deltaAngle) / step)));
+                const steps = Math.ceil(Math.abs(deltaAngle) / step);
+                const n = Math.min(1000, Math.max(1, steps));
                 const cos = Math.cos(phi);
                 const sin = Math.sin(phi);
 
@@ -377,7 +392,9 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                     const a = startAngle + (deltaAngle * k) / n;
                     const ex = rx * Math.cos(a);
                     const ey = ry * Math.sin(a);
-                    lineTo(cx + cos * ex - sin * ey, cy + sin * ex + cos * ey);
+                    const px = cx + cos * ex - sin * ey;
+                    const py = cy + sin * ex + cos * ey;
+                    lineTo(px, py);
                 }
 
                 lineTo(c.x, c.y); // exactly on the end point
@@ -397,13 +414,15 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
     }
 
     return polylines;
-};
+}
 
 /** Bounding box of the path (within the flattening tolerance). */
-export const pathBounds = (source: PathSource, tolerance = 0.01): Rect =>
-    Rect.fromPoints(flattenPath(source, tolerance).flatMap(p => p.points));
+export function pathBounds(source: PathSource, tolerance = 0.01): Rect {
+    const points = flattenPath(source, tolerance).flatMap(p => p.points);
+    return Rect.fromPoints(points);
+}
 
-const polylineLength = ({ points, closed }: Polyline): number => {
+function polylineLength({ points, closed }: Polyline): number {
     let length = 0;
 
     for (let k = 1; k < points.length; k++) {
@@ -415,17 +434,18 @@ const polylineLength = ({ points, closed }: Polyline): number => {
     }
 
     return length;
-};
+}
 
 /** Length of the path (within the flattening tolerance); moves between subpaths do not count. */
-export const pathLength = (source: PathSource, tolerance = 0.01): number =>
-    flattenPath(source, tolerance).reduce((sum, p) => sum + polylineLength(p), 0);
+export function pathLength(source: PathSource, tolerance = 0.01): number {
+    return flattenPath(source, tolerance).reduce((sum, p) => sum + polylineLength(p), 0);
+}
 
 /**
  * The point at `distance` along the path, clamped to its ends; null for an empty path.
  * It flattens the path at each call: for many samples of one path, flatten it once instead.
  */
-export const pointAtLength = (source: PathSource, distance: number, tolerance = 0.01): Vec2 | null => {
+export function pointAtLength(source: PathSource, distance: number, tolerance = 0.01): Vec2 | null {
     const polylines = flattenPath(source, tolerance);
     let left = Math.max(0, distance);
     let last: Vec2 | null = null;
@@ -440,7 +460,8 @@ export const pointAtLength = (source: PathSource, distance: number, tolerance = 
             const length = Vec2.distance(a, b);
 
             if (left <= length) {
-                return length === 0 ? a.clone() : Vec2.lerp(new Vec2(), a, b, left / length);
+                const point = length === 0 ? a.clone() : Vec2.lerp(new Vec2(), a, b, left / length);
+                return point;
             }
 
             left -= length;
@@ -452,5 +473,6 @@ export const pointAtLength = (source: PathSource, distance: number, tolerance = 
         }
     }
 
-    return last ? last.clone() : null;
-};
+    const end = last ? last.clone() : null;
+    return end;
+}

@@ -23,7 +23,10 @@ type Sixteen = [
     number,
     number,
 ];
-const el = (m: Mat4): Sixteen => m.elements as unknown as Sixteen;
+
+function el(m: Mat4): Sixteen {
+    return m.elements as unknown as Sixteen;
+}
 
 /**
  * Mutable 4×4 matrix for 3D transforms and projections (homogeneous coordinates).
@@ -428,24 +431,10 @@ export class Mat4 {
         const w = 1 / (right - left);
         const h = 1 / (top - bottom);
         const d = 1 / (far - near);
-        return this.set(
-            2 * w,
-            0,
-            0,
-            -(right + left) * w,
-            0,
-            2 * h,
-            0,
-            -(top + bottom) * h,
-            0,
-            0,
-            -2 * d,
-            -(far + near) * d,
-            0,
-            0,
-            0,
-            1,
-        );
+        const tx = -(right + left) * w;
+        const ty = -(top + bottom) * h;
+        const tz = -(far + near) * d;
+        return this.set(2 * w, 0, 0, tx, 0, 2 * h, 0, ty, 0, 0, -2 * d, tz, 0, 0, 0, 1);
     }
 
     /**
@@ -490,29 +479,19 @@ export class Mat4 {
         const yy = zz * xx - zx * xz;
         const yz = zx * xy - zy * xx;
 
-        return this.set(
-            xx,
-            xy,
-            xz,
-            -(xx * eye.x + xy * eye.y + xz * eye.z),
-            yx,
-            yy,
-            yz,
-            -(yx * eye.x + yy * eye.y + yz * eye.z),
-            zx,
-            zy,
-            zz,
-            -(zx * eye.x + zy * eye.y + zz * eye.z),
-            0,
-            0,
-            0,
-            1,
-        );
+        // translation: the eye expressed in the camera axes, negated
+        const tx = -(xx * eye.x + xy * eye.y + xz * eye.z);
+        const ty = -(yx * eye.x + yy * eye.y + yz * eye.z);
+        const tz = -(zx * eye.x + zy * eye.y + zz * eye.z);
+
+        return this.set(xx, xy, xz, tx, yx, yy, yz, ty, zx, zy, zz, tz, 0, 0, 0, 1);
     }
 
     /** Inverts in place; returns null and leaves the matrix unchanged when it is singular. */
     public invert(): this | null {
-        return Mat4.invert(this, this) === null ? null : this;
+        const inverted = Mat4.invert(this, this);
+        const result = inverted === null ? null : this;
+        return result;
     }
 
     public transpose(): this {

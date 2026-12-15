@@ -5,7 +5,7 @@
  */
 
 /** FNV-1a: turns a string seed into 32 bits. */
-const hashString = (s: string): number => {
+function hashString(s: string): number {
     let h = 0x811c9dc5;
 
     for (let i = 0; i < s.length; i++) {
@@ -13,14 +13,21 @@ const hashString = (s: string): number => {
     }
 
     return h >>> 0;
-};
+}
 
-const freshSeed = (): number => {
+function freshSeed(): number {
     const c = globalThis.crypto;
-    return c?.getRandomValues ? (c.getRandomValues(new Uint32Array(1))[0] as number) : (Math.random() * 2 ** 32) >>> 0;
-};
 
-const rotl = (x: number, k: number): number => (x << k) | (x >>> (32 - k));
+    if (c?.getRandomValues) {
+        return c.getRandomValues(new Uint32Array(1))[0] as number;
+    }
+
+    return (Math.random() * 2 ** 32) >>> 0;
+}
+
+function rotl(x: number, k: number): number {
+    return (x << k) | (x >>> (32 - k));
+}
 
 export class Random {
     private s0 = 0;
@@ -44,7 +51,8 @@ export class Random {
             t = Math.imul(t, 0x21f0aaad);
             t ^= t >>> 15;
             t = Math.imul(t, 0x735a2d97);
-            return (t ^ (t >>> 15)) >>> 0;
+            const mixed = t ^ (t >>> 15);
+            return mixed >>> 0;
         };
 
         this.s0 = splitmix32();
@@ -57,7 +65,8 @@ export class Random {
 
     /** Next 32-bit unsigned integer. */
     public nextUint32(): number {
-        const result = Math.imul(rotl(Math.imul(this.s1, 5), 7), 9) >>> 0;
+        const rotated = rotl(Math.imul(this.s1, 5), 7);
+        const result = Math.imul(rotated, 9) >>> 0;
         const t = this.s1 << 9;
         this.s2 ^= this.s0;
         this.s3 ^= this.s1;
@@ -93,7 +102,8 @@ export class Random {
         const [lo, hi] = b === undefined ? [0, a] : [a, b];
         const from = Math.ceil(Math.min(lo, hi));
         const to = Math.floor(Math.max(lo, hi));
-        return from + Math.floor(this.next() * (to - from + 1));
+        const offset = Math.floor(this.next() * (to - from + 1));
+        return from + offset;
     }
 
     /** True with probability `p`. */
@@ -103,7 +113,12 @@ export class Random {
 
     /** A random element, or undefined for an empty array. */
     public pick<T>(items: ArrayLike<T>): T | undefined {
-        return items.length === 0 ? undefined : items[Math.floor(this.next() * items.length)];
+        if (items.length === 0) {
+            return undefined;
+        }
+
+        const index = Math.floor(this.next() * items.length);
+        return items[index];
     }
 
     /** Shuffles `items` in place (Fisher-Yates) and returns it. */
@@ -149,20 +164,30 @@ export function random(a?: number, b?: number): number {
         return defaultRandom.next();
     }
 
-    return b === undefined ? defaultRandom.float(a) : defaultRandom.float(a, b);
+    if (b === undefined) {
+        return defaultRandom.float(a);
+    }
+
+    return defaultRandom.float(a, b);
 }
 
 /** Integer in [0, max] or [min, max], both bounds included, from the default generator. */
 export function randomInt(max: number): number;
 export function randomInt(min: number, max: number): number;
 export function randomInt(a: number, b?: number): number {
-    return b === undefined ? defaultRandom.int(a) : defaultRandom.int(a, b);
+    if (b === undefined) {
+        return defaultRandom.int(a);
+    }
+
+    return defaultRandom.int(a, b);
 }
 
 /** Normally distributed number from the default generator. */
-export const randomGaussian = (mean = 0, std = 1): number => defaultRandom.gaussian(mean, std);
+export function randomGaussian(mean = 0, std = 1): number {
+    return defaultRandom.gaussian(mean, std);
+}
 
 /** Reseeds the default generator: the same seed replays the same sequence. */
-export const randomSeed = (seed: number | string): void => {
+export function randomSeed(seed: number | string): void {
     defaultRandom.seed(seed);
-};
+}

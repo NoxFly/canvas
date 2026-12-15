@@ -62,11 +62,20 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
 
     public static normalize(out: Vec4, a: Vec4Like): Vec4 {
         const m = Math.hypot(a.x, a.y, a.z, a.w);
-        return m === 0 ? out.set(0, 0, 0, 0) : out.set(a.x / m, a.y / m, a.z / m, a.w / m);
+
+        if (m === 0) {
+            return out.set(0, 0, 0, 0);
+        }
+
+        return out.set(a.x / m, a.y / m, a.z / m, a.w / m);
     }
 
     public static lerp(out: Vec4, a: Vec4Like, b: Vec4Like, t: number): Vec4 {
-        return out.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t;
+        const z = a.z + (b.z - a.z) * t;
+        const w = a.w + (b.w - a.w) * t;
+        return out.set(x, y, z, w);
     }
 
     public static min(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
@@ -84,7 +93,11 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
     }
 
     public static distance(a: Vec4Like, b: Vec4Like): number {
-        return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z, b.w - a.w);
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dz = b.z - a.z;
+        const dw = b.w - a.w;
+        return Math.hypot(dx, dy, dz, dw);
     }
 
     public static distanceSq(a: Vec4Like, b: Vec4Like): number {
@@ -219,7 +232,12 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
 
     public normalize(): this {
         const m = this.magnitude;
-        return m === 0 ? this : this.scale(1 / m);
+
+        if (m === 0) {
+            return this;
+        }
+
+        return this.scale(1 / m);
     }
 
     public setMagnitude(magnitude: number): this {
@@ -228,12 +246,23 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
 
     public limit(max: number): this {
         const sq = this.magnitudeSq;
-        return sq > max * max ? this.scale(max / Math.sqrt(sq)) : this;
+
+        if (sq > max * max) {
+            return this.scale(max / Math.sqrt(sq));
+        }
+
+        return this;
     }
 
     public angleTo(v: Vec4Like): number {
         const m = this.magnitude * Math.hypot(v.x, v.y, v.z, v.w);
-        return m === 0 ? 0 : Math.acos(Math.min(1, Math.max(-1, this.dot(v) / m)));
+
+        if (m === 0) {
+            return 0;
+        }
+
+        const cos = Math.min(1, Math.max(-1, this.dot(v) / m));
+        return Math.acos(cos);
     }
 
     public dot(v: Vec4Like): number {

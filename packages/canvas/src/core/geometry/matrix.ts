@@ -1,10 +1,10 @@
 const EPSILON = 1e-9;
 
-const assertSize = (rows: number, cols: number): void => {
+function assertSize(rows: number, cols: number): void {
     if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) {
         throw new RangeError(`Matrix: invalid size ${rows}×${cols}`);
     }
-};
+}
 
 /**
  * Mutable matrix of any size, stored flat and row by row in a `Float64Array`
@@ -161,7 +161,9 @@ export class Matrix {
     /** Replaces every element by `fn(value, row, col)`. */
     public map(fn: (value: number, row: number, col: number) => number): this {
         for (let i = 0; i < this.data.length; i++) {
-            this.data[i] = fn(this.data[i] as number, Math.floor(i / this.cols), i % this.cols);
+            const row = Math.floor(i / this.cols);
+            const col = i % this.cols;
+            this.data[i] = fn(this.data[i] as number, row, col);
         }
 
         return this;
@@ -275,7 +277,14 @@ export class Matrix {
     // --- predicates ---
 
     public get isIdentity(): boolean {
-        return this.isSquare && this.data.every((v, i) => v === (Math.floor(i / this.cols) === i % this.cols ? 1 : 0));
+        return (
+            this.isSquare
+            && this.data.every((v, i) => {
+                const onDiagonal = Math.floor(i / this.cols) === i % this.cols;
+                const expected = onDiagonal ? 1 : 0;
+                return v === expected;
+            })
+        );
     }
 
     public get isDiagonal(): boolean {
@@ -309,7 +318,8 @@ export class Matrix {
     }
 
     public diagonal(): number[] {
-        return Array.from({ length: Math.min(this.rows, this.cols) }, (_, i) => this.data[i * this.cols + i] as number);
+        const length = Math.min(this.rows, this.cols);
+        return Array.from({ length }, (_, i) => this.data[i * this.cols + i] as number);
     }
 
     public equals(m: Matrix): boolean {
@@ -326,9 +336,10 @@ export class Matrix {
     }
 
     public toString(): string {
-        return `Matrix ${this.rows}×${this.cols} [${this.toArray()
+        const rows = this.toArray()
             .map(r => r.join(", "))
-            .join(" | ")}]`;
+            .join(" | ");
+        return `Matrix ${this.rows}×${this.cols} [${rows}]`;
     }
 
     // --- internals ---
@@ -370,7 +381,8 @@ export class Matrix {
         let sign = 1;
 
         // a pivot below this, relative to the largest element, counts as zero
-        const tolerance = Number.EPSILON * n * data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+        const largest = data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+        const tolerance = Number.EPSILON * n * largest;
 
         for (let k = 0; k < n; k++) {
             // pivot: the largest value of the column, for stability

@@ -81,10 +81,12 @@ export function easeOutCirc(t: number): number {
 
 export function easeInOutCirc(t: number): number {
     if (t < 0.5) {
-        return (1 - Math.sqrt(1 - (2 * t) ** 2)) / 2;
+        const arc = Math.sqrt(1 - (2 * t) ** 2);
+        return (1 - arc) / 2;
     }
 
-    return (Math.sqrt(1 - (-2 * t + 2) ** 2) + 1) / 2;
+    const mirroredArc = Math.sqrt(1 - (-2 * t + 2) ** 2);
+    return (mirroredArc + 1) / 2;
 }
 
 export function easeInCubic(t: number): number {
@@ -149,7 +151,8 @@ export function easeOutBack(t: number): number {
         return t;
     }
 
-    return 1 + (BACK + 1) * (t - 1) ** 3 + BACK * (t - 1) ** 2;
+    const u = t - 1;
+    return 1 + (BACK + 1) * u ** 3 + BACK * u ** 2;
 }
 
 export function easeInOutBack(t: number): number {
@@ -158,10 +161,12 @@ export function easeInOutBack(t: number): number {
     }
 
     if (t < 0.5) {
-        return ((2 * t) ** 2 * ((BACK_IN_OUT + 1) * 2 * t - BACK_IN_OUT)) / 2;
+        const inCurve = (BACK_IN_OUT + 1) * 2 * t - BACK_IN_OUT;
+        return ((2 * t) ** 2 * inCurve) / 2;
     }
 
-    return ((2 * t - 2) ** 2 * ((BACK_IN_OUT + 1) * (t * 2 - 2) + BACK_IN_OUT) + 2) / 2;
+    const outCurve = (BACK_IN_OUT + 1) * (t * 2 - 2) + BACK_IN_OUT;
+    return ((2 * t - 2) ** 2 * outCurve + 2) / 2;
 }
 
 export function easeInElastic(t: number): number {
@@ -169,7 +174,9 @@ export function easeInElastic(t: number): number {
         return t;
     }
 
-    return -(2 ** (10 * t - 10)) * Math.sin((t * 10 - 10.75) * ELASTIC);
+    const amplitude = 2 ** (10 * t - 10);
+    const wave = Math.sin((t * 10 - 10.75) * ELASTIC);
+    return -amplitude * wave;
 }
 
 export function easeOutElastic(t: number): number {
@@ -177,7 +184,9 @@ export function easeOutElastic(t: number): number {
         return t;
     }
 
-    return 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ELASTIC) + 1;
+    const amplitude = 2 ** (-10 * t);
+    const wave = Math.sin((t * 10 - 0.75) * ELASTIC);
+    return amplitude * wave + 1;
 }
 
 export function easeInOutElastic(t: number): number {

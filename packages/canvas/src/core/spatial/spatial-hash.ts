@@ -29,7 +29,9 @@ export class SpatialHash<T> {
     }
 
     public insert(x: number, y: number, item: T): void {
-        const key = this.#key(Math.floor(x / this.cellSize), Math.floor(y / this.cellSize));
+        const cx = Math.floor(x / this.cellSize);
+        const cy = Math.floor(y / this.cellSize);
+        const key = this.#key(cx, cy);
         let bucket = this.#buckets.get(key);
 
         if (!bucket) {
@@ -97,9 +99,10 @@ export class SpatialHash<T> {
         // past 65536 cells per axis, keys wrap: clamp so that each bucket is visited once
         const x1 = Math.min(Math.floor(maxX / s), x0 + 0xffff);
         const y1 = Math.min(Math.floor(maxY / s), y0 + 0xffff);
+        const cellCount = (x1 - x0 + 1) * (y1 - y0 + 1);
 
         // a huge area: fewer buckets than cells to look up, so walk the buckets
-        if ((x1 - x0 + 1) * (y1 - y0 + 1) > this.#buckets.size) {
+        if (cellCount > this.#buckets.size) {
             for (const bucket of this.#buckets.values()) {
                 for (let i = 0; i < bucket.items.length; i++) {
                     visit(bucket.xs[i] as number, bucket.ys[i] as number, bucket.items[i] as T);

@@ -8,7 +8,7 @@ export interface VarianceOptions {
     sample?: boolean;
 }
 
-export const sum = (values: ArrayLike<number>): number => {
+export function sum(values: ArrayLike<number>): number {
     let s = 0;
 
     for (let i = 0; i < values.length; i++) {
@@ -16,11 +16,17 @@ export const sum = (values: ArrayLike<number>): number => {
     }
 
     return s;
-};
+}
 
-export const mean = (values: ArrayLike<number>): number => (values.length === 0 ? NaN : sum(values) / values.length);
+export function mean(values: ArrayLike<number>): number {
+    if (values.length === 0) {
+        return NaN;
+    }
 
-export const median = (values: ArrayLike<number>): number => {
+    return sum(values) / values.length;
+}
+
+export function median(values: ArrayLike<number>): number {
     const n = values.length;
 
     if (n === 0) {
@@ -29,11 +35,18 @@ export const median = (values: ArrayLike<number>): number => {
 
     const sorted = Float64Array.from(values).sort();
     const half = n >> 1;
-    return n % 2 === 1 ? (sorted[half] as number) : ((sorted[half - 1] as number) + (sorted[half] as number)) / 2;
-};
+
+    if (n % 2 === 1) {
+        return sorted[half] as number;
+    }
+
+    const lower = sorted[half - 1] as number;
+    const upper = sorted[half] as number;
+    return (lower + upper) / 2;
+}
 
 /** Most frequent value; on a tie, the one seen first. */
-export const mode = (values: ArrayLike<number>): number => {
+export function mode(values: ArrayLike<number>): number {
     // a Map iterates in insertion order: the first value seen comes first
     const counts = new Map<number, number>();
 
@@ -53,10 +66,10 @@ export const mode = (values: ArrayLike<number>): number => {
     }
 
     return best;
-};
+}
 
 /** Population variance by default; `{ sample: true }` for the sample variance (NaN below 2 values). */
-export const variance = (values: ArrayLike<number>, options: VarianceOptions = {}): number => {
+export function variance(values: ArrayLike<number>, options: VarianceOptions = {}): number {
     const n = values.length;
     const divisor = options.sample ? n - 1 : n;
 
@@ -73,8 +86,9 @@ export const variance = (values: ArrayLike<number>, options: VarianceOptions = {
     }
 
     return s / divisor;
-};
+}
 
 /** Standard deviation: square root of `variance`. */
-export const std = (values: ArrayLike<number>, options: VarianceOptions = {}): number =>
-    Math.sqrt(variance(values, options));
+export function std(values: ArrayLike<number>, options: VarianceOptions = {}): number {
+    return Math.sqrt(variance(values, options));
+}

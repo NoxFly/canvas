@@ -1,11 +1,23 @@
 import { hslToRgb, rgbToHsl } from "./convert.helper";
 import { parseCssColor, parseHex } from "./parse.helper";
 
-const clamp01 = (x: number): number => Math.min(Math.max(x, 0), 1);
-const byte = (x: number): number => Math.round(x * 255);
-const hex2 = (x: number): string => byte(x).toString(16).padStart(2, "0");
+function clamp01(x: number): number {
+    return Math.min(Math.max(x, 0), 1);
+}
+
+function byte(x: number): number {
+    return Math.round(x * 255);
+}
+
+function hex2(x: number): string {
+    return byte(x).toString(16).padStart(2, "0");
+}
+
 /** Alpha with at most 3 decimals, without trailing zeros. */
-const alphaText = (a: number): string => String(Math.round(a * 1000) / 1000);
+function alphaText(a: number): string {
+    const rounded = Math.round(a * 1000) / 1000;
+    return String(rounded);
+}
 
 export interface RgbaObject {
     /** 0–255 */
@@ -66,7 +78,10 @@ export class Color {
                 throw new RangeError(`Color.hex: ${value} is not a 0xRRGGBB number`);
             }
 
-            return Color.rgb((value >>> 16) & 255, (value >>> 8) & 255, value & 255);
+            const r = (value >>> 16) & 255;
+            const g = (value >>> 8) & 255;
+            const b = value & 255;
+            return Color.rgb(r, g, b);
         }
 
         const rgba = parseHex(value);
@@ -92,7 +107,8 @@ export class Color {
     /** Like `parse`, but returns null instead of throwing. */
     public static tryParse(css: string): Color | null {
         const rgba = parseCssColor(css);
-        return rgba ? new Color(...rgba) : null;
+        const color = rgba ? new Color(...rgba) : null;
+        return color;
     }
 
     public get r(): number {
@@ -164,12 +180,11 @@ export class Color {
 
     /** Interpolates every channel, alpha included, towards `other` (in sRGB). */
     public lerp(other: Color, t: number): this {
-        return this.set(
-            this.#r + (other.r - this.#r) * t,
-            this.#g + (other.g - this.#g) * t,
-            this.#b + (other.b - this.#b) * t,
-            this.#a + (other.a - this.#a) * t,
-        );
+        const r = this.#r + (other.r - this.#r) * t;
+        const g = this.#g + (other.g - this.#g) * t;
+        const b = this.#b + (other.b - this.#b) * t;
+        const a = this.#a + (other.a - this.#a) * t;
+        return this.set(r, g, b, a);
     }
 
     /** Adds `amount` (0–1) to the HSL lightness. */
@@ -197,7 +212,8 @@ export class Color {
     /** `#rrggbb`, or `#rrggbbaa` when not opaque. */
     public toHex(): string {
         const rgb = `#${hex2(this.#r)}${hex2(this.#g)}${hex2(this.#b)}`;
-        return this.#a === 1 ? rgb : rgb + hex2(this.#a);
+        const hex = this.#a === 1 ? rgb : rgb + hex2(this.#a);
+        return hex;
     }
 
     /**

@@ -4,17 +4,22 @@ import { NAMED_COLORS } from "./named-colors";
 /** RGBA channels, each in [0, 1]. */
 export type Rgba = [number, number, number, number];
 
-const clamp01 = (x: number): number => Math.min(Math.max(x, 0), 1);
+function clamp01(x: number): number {
+    return Math.min(Math.max(x, 0), 1);
+}
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 const HEX = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNCTIONAL = /^(rgba?|hsla?)\(\s*(.*?)\s*\)$/i;
 const HUE_UNITS: Record<string, number> = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
 
-const toNumber = (s: string): number | null => (NUMBER.test(s) ? Number(s) : null);
+function toNumber(s: string): number | null {
+    const value = NUMBER.test(s) ? Number(s) : null;
+    return value;
+}
 
 /** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` (the `#` is optional). */
-export const parseHex = (hex: string): Rgba | null => {
+export function parseHex(hex: string): Rgba | null {
     const m = HEX.exec(hex.trim());
 
     if (!m) {
@@ -28,26 +33,37 @@ export const parseHex = (hex: string): Rgba | null => {
     }
 
     const n = Number.parseInt(digits, 16);
-    return digits.length === 6
-        ? [((n >>> 16) & 255) / 255, ((n >>> 8) & 255) / 255, (n & 255) / 255, 1]
-        : [((n >>> 24) & 255) / 255, ((n >>> 16) & 255) / 255, ((n >>> 8) & 255) / 255, (n & 255) / 255];
-};
+
+    if (digits.length === 6) {
+        const r = ((n >>> 16) & 255) / 255;
+        const g = ((n >>> 8) & 255) / 255;
+        const b = (n & 255) / 255;
+        return [r, g, b, 1];
+    }
+
+    const r = ((n >>> 24) & 255) / 255;
+    const g = ((n >>> 16) & 255) / 255;
+    const b = ((n >>> 8) & 255) / 255;
+    const a = (n & 255) / 255;
+    return [r, g, b, a];
+}
 
 /** A number, or a percentage of `percentOf`; `none` is 0. */
-const component = (token: string, percentOf: number): number | null => {
+function component(token: string, percentOf: number): number | null {
     if (token.toLowerCase() === "none") {
         return 0;
     }
 
     if (token.endsWith("%")) {
         const p = toNumber(token.slice(0, -1));
-        return p === null ? null : (p / 100) * percentOf;
+        const value = p === null ? null : (p / 100) * percentOf;
+        return value;
     }
 
     return toNumber(token);
-};
+}
 
-const hue = (token: string): number | null => {
+function hue(token: string): number | null {
     const m = /^(.*?)(deg|grad|rad|turn)?$/i.exec(token);
     const value = m ? component(m[1] as string, Number.NaN) : null;
 
@@ -55,14 +71,17 @@ const hue = (token: string): number | null => {
         return null;
     }
 
-    return value * (HUE_UNITS[(m?.[2] ?? "deg").toLowerCase()] as number);
-};
+    const unit = (m?.[2] ?? "deg").toLowerCase();
+    const degreesPerUnit = HUE_UNITS[unit] as number;
+    return value * degreesPerUnit;
+}
 
 /** Splits the arguments of `rgb()`/`hsl()`: legacy `a, b, c[, alpha]` or modern `a b c [/ alpha]`. */
-const splitArgs = (args: string): string[] | null => {
+function splitArgs(args: string): string[] | null {
     if (args.includes(",")) {
         const parts = args.split(",").map(p => p.trim());
-        return parts.length === 3 || parts.length === 4 ? parts : null;
+        const legacyArgs = parts.length === 3 || parts.length === 4 ? parts : null;
+        return legacyArgs;
     }
 
     const [main, alpha, extra] = args.split("/").map(p => p.trim());
@@ -77,10 +96,11 @@ const splitArgs = (args: string): string[] | null => {
         return null;
     }
 
-    return alpha === undefined ? parts : [...parts, alpha];
-};
+    const modernArgs = alpha === undefined ? parts : [...parts, alpha];
+    return modernArgs;
+}
 
-const parseFunctional = (css: string): Rgba | null => {
+function parseFunctional(css: string): Rgba | null {
     const m = FUNCTIONAL.exec(css);
 
     if (!m) {
@@ -119,12 +139,14 @@ const parseFunctional = (css: string): Rgba | null => {
         return null;
     }
 
-    const [r, g, b] = hslToRgb(h, clamp01(s / 100), clamp01(l / 100));
+    const saturation = clamp01(s / 100);
+    const lightness = clamp01(l / 100);
+    const [r, g, b] = hslToRgb(h, saturation, lightness);
     return [r, g, b, clamp01(alpha)];
-};
+}
 
 /** Any CSS color this library understands, as RGBA in [0, 1]; null when not recognized. */
-export const parseCssColor = (css: string): Rgba | null => {
+export function parseCssColor(css: string): Rgba | null {
     const s = css.trim();
 
     if (s.startsWith("#")) {
@@ -140,8 +162,11 @@ export const parseCssColor = (css: string): Rgba | null => {
     const named = NAMED_COLORS[lower];
 
     if (named !== undefined) {
-        return [((named >>> 16) & 255) / 255, ((named >>> 8) & 255) / 255, (named & 255) / 255, 1];
+        const r = ((named >>> 16) & 255) / 255;
+        const g = ((named >>> 8) & 255) / 255;
+        const b = (named & 255) / 255;
+        return [r, g, b, 1];
     }
 
     return parseFunctional(s);
-};
+}

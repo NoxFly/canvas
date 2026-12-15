@@ -73,12 +73,11 @@ export class Quat implements QuatLike {
     public static multiply(out: Quat, a: QuatLike, b: QuatLike): Quat {
         const { x: ax, y: ay, z: az, w: aw } = a;
         const { x: bx, y: by, z: bz, w: bw } = b;
-        return out.set(
-            ax * bw + aw * bx + ay * bz - az * by,
-            ay * bw + aw * by + az * bx - ax * bz,
-            az * bw + aw * bz + ax * by - ay * bx,
-            aw * bw - ax * bx - ay * by - az * bz,
-        );
+        const x = ax * bw + aw * bx + ay * bz - az * by;
+        const y = ay * bw + aw * by + az * bx - ax * bz;
+        const z = az * bw + aw * bz + ax * by - ay * bx;
+        const w = aw * bw - ax * bx - ay * by - az * bz;
+        return out.set(x, y, z, w);
     }
 
     /** Spherical interpolation from `a` (t = 0) to `b` (t = 1), the shortest way. `out` may be `a` or `b`. */
@@ -106,8 +105,13 @@ export class Quat implements QuatLike {
         }
 
         // nearly the same rotation: a linear blend, normalized
-        out.set(a.x * ka + bx * kb, a.y * ka + by * kb, a.z * ka + bz * kb, a.w * ka + bw * kb);
-        return cos < 1 - EPSILON ? out : out.normalize();
+        const x = a.x * ka + bx * kb;
+        const y = a.y * ka + by * kb;
+        const z = a.z * ka + bz * kb;
+        const w = a.w * ka + bw * kb;
+        out.set(x, y, z, w);
+        const result = cos < 1 - EPSILON ? out : out.normalize();
+        return result;
     }
 
     // --- instance methods: mutate this and return it ---
@@ -153,7 +157,10 @@ export class Quat implements QuatLike {
         for (const axis of order as Iterable<"X" | "Y" | "Z">) {
             const half = angles[axis] / 2;
             const s = Math.sin(half);
-            AXIS.set(axis === "X" ? s : 0, axis === "Y" ? s : 0, axis === "Z" ? s : 0, Math.cos(half));
+            const sx = axis === "X" ? s : 0;
+            const sy = axis === "Y" ? s : 0;
+            const sz = axis === "Z" ? s : 0;
+            AXIS.set(sx, sy, sz, Math.cos(half));
             this.multiply(AXIS);
         }
 
@@ -166,17 +173,17 @@ export class Quat implements QuatLike {
 
         if (r < EPSILON) {
             // opposite vectors: half a turn around any axis perpendicular to `from`
-            return Math.abs(from.x) > Math.abs(from.z)
-                ? this.set(-from.y, from.x, 0, 0).normalize()
-                : this.set(0, -from.z, from.y, 0).normalize();
+            if (Math.abs(from.x) > Math.abs(from.z)) {
+                return this.set(-from.y, from.x, 0, 0).normalize();
+            }
+
+            return this.set(0, -from.z, from.y, 0).normalize();
         }
 
-        return this.set(
-            from.y * to.z - from.z * to.y,
-            from.z * to.x - from.x * to.z,
-            from.x * to.y - from.y * to.x,
-            r,
-        ).normalize();
+        const x = from.y * to.z - from.z * to.y;
+        const y = from.z * to.x - from.x * to.z;
+        const z = from.x * to.y - from.y * to.x;
+        return this.set(x, y, z, r).normalize();
     }
 
     /** The rotation of a matrix whose upper 3×3 is a pure rotation (no scale). */
@@ -227,17 +234,23 @@ export class Quat implements QuatLike {
 
     /** `this = this × rotation around x`. */
     public rotateX(angle: number): this {
-        return this.multiply(AXIS.set(Math.sin(angle / 2), 0, 0, Math.cos(angle / 2)));
+        const half = angle / 2;
+        const rotation = AXIS.set(Math.sin(half), 0, 0, Math.cos(half));
+        return this.multiply(rotation);
     }
 
     /** `this = this × rotation around y`. */
     public rotateY(angle: number): this {
-        return this.multiply(AXIS.set(0, Math.sin(angle / 2), 0, Math.cos(angle / 2)));
+        const half = angle / 2;
+        const rotation = AXIS.set(0, Math.sin(half), 0, Math.cos(half));
+        return this.multiply(rotation);
     }
 
     /** `this = this × rotation around z`. */
     public rotateZ(angle: number): this {
-        return this.multiply(AXIS.set(0, 0, Math.sin(angle / 2), Math.cos(angle / 2)));
+        const half = angle / 2;
+        const rotation = AXIS.set(0, 0, Math.sin(half), Math.cos(half));
+        return this.multiply(rotation);
     }
 
     /** Spherical interpolation towards `q`, the shortest way. */
@@ -287,7 +300,8 @@ export class Quat implements QuatLike {
 
     /** Angle in radians (0 to π) of the rotation from this one to `q`. */
     public angleTo(q: QuatLike): number {
-        return 2 * Math.acos(Math.min(Math.abs(this.dot(q)), 1));
+        const cos = Math.min(Math.abs(this.dot(q)), 1);
+        return 2 * Math.acos(cos);
     }
 
     /** Axis and angle (0 to 2π) of this unit quaternion; no rotation gives the x axis and 0. */
@@ -295,7 +309,8 @@ export class Quat implements QuatLike {
         const w = Math.min(Math.max(this.w, -1), 1);
         const s = Math.sqrt(1 - w * w);
         const axis = s < EPSILON ? new Vec3(1, 0, 0) : new Vec3(this.x / s, this.y / s, this.z / s);
-        return { axis, angle: 2 * Math.acos(w) };
+        const angle = 2 * Math.acos(w);
+        return { axis, angle };
     }
 
     /**
@@ -320,29 +335,41 @@ export class Quat implements QuatLike {
 
         switch (order) {
             case "XYZ":
-                return free(m13)
-                    ? out.set(Math.atan2(-m23, m33), asin(m13), Math.atan2(-m12, m11))
-                    : out.set(Math.atan2(m32, m22), asin(m13), 0);
+                if (free(m13)) {
+                    return out.set(Math.atan2(-m23, m33), asin(m13), Math.atan2(-m12, m11));
+                }
+
+                return out.set(Math.atan2(m32, m22), asin(m13), 0);
             case "YXZ":
-                return free(m23)
-                    ? out.set(asin(-m23), Math.atan2(m13, m33), Math.atan2(m21, m22))
-                    : out.set(asin(-m23), Math.atan2(-m31, m11), 0);
+                if (free(m23)) {
+                    return out.set(asin(-m23), Math.atan2(m13, m33), Math.atan2(m21, m22));
+                }
+
+                return out.set(asin(-m23), Math.atan2(-m31, m11), 0);
             case "ZXY":
-                return free(m32)
-                    ? out.set(asin(m32), Math.atan2(-m31, m33), Math.atan2(-m12, m22))
-                    : out.set(asin(m32), 0, Math.atan2(m21, m11));
+                if (free(m32)) {
+                    return out.set(asin(m32), Math.atan2(-m31, m33), Math.atan2(-m12, m22));
+                }
+
+                return out.set(asin(m32), 0, Math.atan2(m21, m11));
             case "ZYX":
-                return free(m31)
-                    ? out.set(Math.atan2(m32, m33), asin(-m31), Math.atan2(m21, m11))
-                    : out.set(0, asin(-m31), Math.atan2(-m12, m22));
+                if (free(m31)) {
+                    return out.set(Math.atan2(m32, m33), asin(-m31), Math.atan2(m21, m11));
+                }
+
+                return out.set(0, asin(-m31), Math.atan2(-m12, m22));
             case "YZX":
-                return free(m21)
-                    ? out.set(Math.atan2(-m23, m22), Math.atan2(-m31, m11), asin(m21))
-                    : out.set(0, Math.atan2(m13, m33), asin(m21));
+                if (free(m21)) {
+                    return out.set(Math.atan2(-m23, m22), Math.atan2(-m31, m11), asin(m21));
+                }
+
+                return out.set(0, Math.atan2(m13, m33), asin(m21));
             case "XZY":
-                return free(m12)
-                    ? out.set(Math.atan2(m32, m22), Math.atan2(m13, m11), asin(-m12))
-                    : out.set(Math.atan2(-m23, m33), 0, asin(-m12));
+                if (free(m12)) {
+                    return out.set(Math.atan2(m32, m22), Math.atan2(m13, m11), asin(-m12));
+                }
+
+                return out.set(Math.atan2(-m23, m33), 0, asin(-m12));
         }
     }
 

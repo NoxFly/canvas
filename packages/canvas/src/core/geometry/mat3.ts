@@ -15,7 +15,10 @@ const EPSILON = 1e-6;
 
 /** The 9 elements, typed as a tuple: indexes 0–8 always exist. */
 type Nine = [number, number, number, number, number, number, number, number, number];
-const el = (m: Mat3): Nine => m.elements as unknown as Nine;
+
+function el(m: Mat3): Nine {
+    return m.elements as unknown as Nine;
+}
 
 /**
  * Mutable 3×3 matrix for 2D affine transforms (homogeneous coordinates).
@@ -220,7 +223,9 @@ export class Mat3 {
 
     /** Inverts in place; returns null and leaves the matrix unchanged when it is singular. */
     public invert(): this | null {
-        return Mat3.invert(this, this) === null ? null : this;
+        const inverted = Mat3.invert(this, this);
+        const result = inverted === null ? null : this;
+        return result;
     }
 
     public transpose(): this {
@@ -233,7 +238,10 @@ export class Mat3 {
 
     public get determinant(): number {
         const [e0, e1, e2, e3, e4, e5, e6, e7, e8] = el(this);
-        return e0 * (e4 * e8 - e5 * e7) + e1 * (e5 * e6 - e3 * e8) + e2 * (e3 * e7 - e4 * e6);
+        const c0 = e4 * e8 - e5 * e7;
+        const c1 = e5 * e6 - e3 * e8;
+        const c2 = e3 * e7 - e4 * e6;
+        return e0 * c0 + e1 * c1 + e2 * c2;
     }
 
     public get isIdentity(): boolean {

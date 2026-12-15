@@ -30,11 +30,12 @@ const MAX_RING = 3;
 const U16 = 1 / 65536;
 
 /** Integer hash (the murmur3 finalizer): 32 well-mixed bits. */
-const mix = (h: number): number => {
+function mix(h: number): number {
     h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
     h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-    return (h ^ (h >>> 16)) >>> 0;
-};
+    const mixed = h ^ (h >>> 16);
+    return mixed >>> 0;
+}
 
 /**
  * Seeded Worley (cellular) noise, Steven Worley 1996: one feature point per grid cell, at a
@@ -59,7 +60,8 @@ export class WorleyNoise {
 
     /** Seeded with `seed` (an integer or a string), or with a fresh random seed. */
     public constructor(seed?: NoiseSeed, { distance = "euclidean", jitter = 1 }: WorleyOptions = {}) {
-        this.#seed = (seed === undefined ? new Random() : new Random(seed)).nextUint32();
+        const rng = seed === undefined ? new Random() : new Random(seed);
+        this.#seed = rng.nextUint32();
         this.distance = distance;
         this.#metric = DISTANCES[distance];
         this.jitter = Math.min(Math.max(jitter, 0), 1);
@@ -121,7 +123,8 @@ export class WorleyNoise {
         out.f2 = this.#f2;
         out.x = this.#x;
         out.y = this.#y;
-        out.id = (mix(this.#hash ^ 0x85ebca6b) >>> 8) / 16777216;
+        const idBits = mix(this.#hash ^ 0x85ebca6b) >>> 8;
+        out.id = idBits / 16777216;
         return out;
     }
 
@@ -160,7 +163,9 @@ export class WorleyNoise {
             }
 
             // any point further out is at least `r + edge` away
-            if ((second ? f2 : f1) <= r + edge) {
+            const wanted = second ? f2 : f1;
+
+            if (wanted <= r + edge) {
                 break;
             }
         }
@@ -177,14 +182,21 @@ export class WorleyNoise {
         const ax = Math.abs(dx);
         const ay = Math.abs(dy);
         const az = Math.abs(dz);
-        return this.#metric === 1 ? ax + ay + az : Math.max(ax, ay, az);
+
+        if (this.#metric === 1) {
+            return ax + ay + az;
+        }
+
+        return Math.max(ax, ay, az);
     }
 
     #hash2(i: number, j: number): number {
-        return mix(Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1) ^ this.#seed);
+        const key = Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1) ^ this.#seed;
+        return mix(key);
     }
 
     #hash3(i: number, j: number, k: number): number {
-        return mix(Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1) ^ Math.imul(k, 0x9e3779b1) ^ this.#seed);
+        const key = Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1) ^ Math.imul(k, 0x9e3779b1) ^ this.#seed;
+        return mix(key);
     }
 }
