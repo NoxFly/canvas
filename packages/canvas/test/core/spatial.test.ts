@@ -12,20 +12,20 @@ const items = (n: number, seed = 1, size = 100): Item[] => {
     return Array.from({ length: n }, (_, id) => ({ id, x: r.float(0, size), y: r.float(0, size) }));
 };
 
-const ids = (list: Item[]) => list.map(i => i.id).sort((a, b) => a - b);
-const bruteRect = (all: Item[], r: Rect) => all.filter(i => r.contains(i));
-const bruteRadius = (all: Item[], x: number, y: number, radius: number) =>
+const ids = (list: Item[]): number[] => list.map(i => i.id).sort((a, b) => a - b);
+const bruteRect = (all: Item[], r: Rect): Item[] => all.filter(i => r.contains(i));
+const bruteRadius = (all: Item[], x: number, y: number, radius: number): Item[] =>
     all.filter(i => Math.hypot(i.x - x, i.y - y) <= radius);
 
 const structures = [
-    ["Quadtree", () => new Quadtree<Item>(new Rect(0, 0, 100, 100), { capacity: 4 })],
-    ["SpatialHash", () => new SpatialHash<Item>(7)],
+    ["Quadtree", (): Quadtree<Item> => new Quadtree<Item>(new Rect(0, 0, 100, 100), { capacity: 4 })],
+    ["SpatialHash", (): SpatialHash<Item> => new SpatialHash<Item>(7)],
 ] as const;
 
 describe.each(structures)("%s", (_, create) => {
     const all = items(500);
 
-    const filled = () => {
+    const filled = (): Quadtree<Item> | SpatialHash<Item> => {
         const s = create();
 
         for (const i of all) {

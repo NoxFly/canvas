@@ -30,12 +30,12 @@ export class Random {
     private spareGaussian: number | null = null;
 
     /** Seeded with `seed` (an integer or a string), or with a fresh random seed. */
-    constructor(seed: number | string = freshSeed()) {
+    public constructor(seed: number | string = freshSeed()) {
         this.seed(seed);
     }
 
     /** Restarts the sequence from `seed`. */
-    seed(seed: number | string): this {
+    public seed(seed: number | string): this {
         let a = typeof seed === "string" ? hashString(seed) : Math.trunc(seed) >>> 0;
 
         const splitmix32 = (): number => {
@@ -56,7 +56,7 @@ export class Random {
     }
 
     /** Next 32-bit unsigned integer. */
-    nextUint32(): number {
+    public nextUint32(): number {
         const result = Math.imul(rotl(Math.imul(this.s1, 5), 7), 9) >>> 0;
         const t = this.s1 << 9;
         this.s2 ^= this.s0;
@@ -69,15 +69,15 @@ export class Random {
     }
 
     /** Float in [0, 1). */
-    next(): number {
+    public next(): number {
         return this.nextUint32() / 4294967296;
     }
 
     /** Float in [0, 1), [0, max) or [min, max). */
-    float(): number;
-    float(max: number): number;
-    float(min: number, max: number): number;
-    float(a?: number, b?: number): number {
+    public float(): number;
+    public float(max: number): number;
+    public float(min: number, max: number): number;
+    public float(a?: number, b?: number): number {
         if (a === undefined) {
             return this.next();
         }
@@ -87,9 +87,9 @@ export class Random {
     }
 
     /** Integer in [0, max] or [min, max], both bounds included. */
-    int(max: number): number;
-    int(min: number, max: number): number;
-    int(a: number, b?: number): number {
+    public int(max: number): number;
+    public int(min: number, max: number): number;
+    public int(a: number, b?: number): number {
         const [lo, hi] = b === undefined ? [0, a] : [a, b];
         const from = Math.ceil(Math.min(lo, hi));
         const to = Math.floor(Math.max(lo, hi));
@@ -97,17 +97,17 @@ export class Random {
     }
 
     /** True with probability `p`. */
-    bool(p = 0.5): boolean {
+    public bool(p = 0.5): boolean {
         return this.next() < p;
     }
 
     /** A random element, or undefined for an empty array. */
-    pick<T>(items: ArrayLike<T>): T | undefined {
+    public pick<T>(items: ArrayLike<T>): T | undefined {
         return items.length === 0 ? undefined : items[Math.floor(this.next() * items.length)];
     }
 
     /** Shuffles `items` in place (Fisher-Yates) and returns it. */
-    shuffle<T>(items: T[]): T[] {
+    public shuffle<T>(items: T[]): T[] {
         for (let i = items.length - 1; i > 0; i--) {
             const j = Math.floor(this.next() * (i + 1));
             [items[i], items[j]] = [items[j] as T, items[i] as T];
@@ -117,7 +117,7 @@ export class Random {
     }
 
     /** Normally distributed number (Box-Muller). */
-    gaussian(mean = 0, std = 1): number {
+    public gaussian(mean = 0, std = 1): number {
         if (this.spareGaussian !== null) {
             const spare = this.spareGaussian;
             this.spareGaussian = null;

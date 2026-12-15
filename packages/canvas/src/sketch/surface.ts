@@ -48,8 +48,8 @@ const devicePixelRatio = (): number => (typeof window !== "undefined" && window.
  * - the context state (styles, font…) survives a resize.
  */
 export class Surface {
-    readonly canvas: HTMLCanvasElement;
-    readonly context: CanvasRenderingContext2D;
+    public readonly canvas: HTMLCanvasElement;
+    public readonly context: CanvasRenderingContext2D;
     readonly #container: HTMLElement;
     readonly #ownsCanvas: boolean;
     #size: SurfaceSize = "fill";
@@ -64,7 +64,7 @@ export class Surface {
     #untrackRatio: (() => void) | null = null;
     #destroyed = false;
 
-    constructor({ container, canvas, size = "fill", pixelRatio = "auto" }: SurfaceOptions = {}) {
+    public constructor({ container, canvas, size = "fill", pixelRatio = "auto" }: SurfaceOptions = {}) {
         this.#ownsCanvas = !canvas;
         this.canvas = canvas ?? document.createElement("canvas");
         this.#container = container ?? this.canvas.parentElement ?? document.body;
@@ -90,26 +90,26 @@ export class Surface {
     }
 
     /** Width in CSS pixels. */
-    get width(): number {
+    public get width(): number {
         return this.#width;
     }
 
     /** Height in CSS pixels. */
-    get height(): number {
+    public get height(): number {
         return this.#height;
     }
 
     /** Device pixels per CSS pixel currently applied. */
-    get pixelRatio(): number {
+    public get pixelRatio(): number {
         return this.#pixelRatio;
     }
 
-    get size(): SurfaceSize {
+    public get size(): SurfaceSize {
         return this.#size;
     }
 
     /** Switches between `'fill'` and a fixed size. */
-    setSize(size: SurfaceSize): this {
+    public setSize(size: SurfaceSize): this {
         if (this.#destroyed) {
             return this;
         }
@@ -129,14 +129,14 @@ export class Surface {
             style.height = `${size.height}px`;
             this.#apply(size.width, size.height, this.#pixelRatio);
         } else if (this.#container === document.body && this.#ownsCanvas) {
-            const onResize = () => {
+            const onResize = (): void => {
                 style.width = `${window.innerWidth}px`;
                 style.height = `${window.innerHeight}px`;
                 this.#apply(window.innerWidth, window.innerHeight, this.#pixelRatio);
             };
 
             window.addEventListener("resize", onResize);
-            this.#untrackSize = () => window.removeEventListener("resize", onResize);
+            this.#untrackSize = (): void => window.removeEventListener("resize", onResize);
             onResize();
         } else {
             if (this.#ownsCanvas) {
@@ -144,12 +144,13 @@ export class Surface {
                 style.height = "100%";
             }
 
-            const measure = () => this.#apply(this.canvas.clientWidth, this.canvas.clientHeight, this.#pixelRatio);
+            const measure = (): void =>
+                this.#apply(this.canvas.clientWidth, this.canvas.clientHeight, this.#pixelRatio);
 
             if (typeof ResizeObserver !== "undefined") {
                 const observer = new ResizeObserver(measure);
                 observer.observe(this.canvas);
-                this.#untrackSize = () => observer.disconnect();
+                this.#untrackSize = (): void => observer.disconnect();
             }
 
             measure();
@@ -159,7 +160,7 @@ export class Surface {
     }
 
     /** Fixes the pixel ratio, or follows the device with `'auto'`. */
-    setPixelRatio(pixelRatio: number | "auto"): this {
+    public setPixelRatio(pixelRatio: number | "auto"): this {
         if (this.#destroyed) {
             return this;
         }
@@ -175,13 +176,13 @@ export class Surface {
     }
 
     /** Calls `listener` after each resize; returns the function that unsubscribes it. */
-    onResize(listener: SurfaceResizeListener): () => void {
+    public onResize(listener: SurfaceResizeListener): () => void {
         this.#listeners.add(listener);
-        return () => this.#listeners.delete(listener);
+        return (): boolean => this.#listeners.delete(listener);
     }
 
     /** Stops tracking sizes and removes the canvas if the surface created it. */
-    destroy(): void {
+    public destroy(): void {
         if (this.#destroyed) {
             return;
         }
@@ -207,13 +208,13 @@ export class Surface {
 
         const query = matchMedia(`(resolution: ${devicePixelRatio()}dppx)`);
 
-        const onChange = () => {
+        const onChange = (): void => {
             this.#trackRatio();
             this.#apply(this.#width, this.#height, devicePixelRatio());
         };
 
         query.addEventListener("change", onChange, { once: true });
-        this.#untrackRatio = () => query.removeEventListener("change", onChange);
+        this.#untrackRatio = (): void => query.removeEventListener("change", onChange);
     }
 
     #apply(width: number, height: number, pixelRatio: number): void {

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { defineConfig, type UserConfig } from "tsdown";
+import { defineConfig, type OutExtensionObject, type UserConfig } from "tsdown";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -10,12 +10,12 @@ const banner = `/**
  * @see https://github.com/NoxFly/canvas
  */`;
 
-const common = {
+const common: UserConfig = {
     platform: "browser",
     target: "es2022",
     sourcemap: true,
     banner,
-} satisfies UserConfig;
+};
 
 /** IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global mode). */
 const globalBuild = (minify: boolean): UserConfig => ({
@@ -25,7 +25,7 @@ const globalBuild = (minify: boolean): UserConfig => ({
     dts: false,
     clean: false,
     minify,
-    outExtensions: () => ({ js: minify ? ".min.js" : ".js" }),
+    outExtensions: (): OutExtensionObject => ({ js: minify ? ".min.js" : ".js" }),
 });
 
 export default defineConfig([

@@ -4,7 +4,7 @@ export class Clock {
     #pausedAt: number | null = null;
 
     /** Starts running at once, unless `autoStart` is false (then it waits for `resume()`). */
-    constructor(autoStart = true) {
+    public constructor(autoStart = true) {
         this.#start = performance.now();
 
         if (!autoStart) {
@@ -13,20 +13,20 @@ export class Clock {
     }
 
     /** Milliseconds counted, pauses excluded. */
-    get elapsed(): number {
+    public get elapsed(): number {
         return (this.#pausedAt ?? performance.now()) - this.#start;
     }
 
-    get elapsedSeconds(): number {
+    public get elapsedSeconds(): number {
         return this.elapsed / 1000;
     }
 
-    get running(): boolean {
+    public get running(): boolean {
         return this.#pausedAt === null;
     }
 
     /** Returns the milliseconds counted, then starts again from 0 (a paused clock stays paused). */
-    restart(): number {
+    public restart(): number {
         const now = performance.now();
         const elapsed = (this.#pausedAt ?? now) - this.#start;
         this.#start = now;
@@ -39,7 +39,7 @@ export class Clock {
     }
 
     /** Stops counting; `elapsed` is frozen until `resume()`. */
-    pause(): this {
+    public pause(): this {
         if (this.#pausedAt === null) {
             this.#pausedAt = performance.now();
         }
@@ -47,7 +47,7 @@ export class Clock {
         return this;
     }
 
-    resume(): this {
+    public resume(): this {
         if (this.#pausedAt !== null) {
             this.#start += performance.now() - this.#pausedAt;
             this.#pausedAt = null;

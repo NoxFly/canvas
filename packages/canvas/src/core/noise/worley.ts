@@ -45,8 +45,8 @@ const mix = (h: number): number => {
  * there: the result is exact for any jitter and distance. The same seed always gives the same noise.
  */
 export class WorleyNoise {
-    readonly distance: WorleyDistance;
-    readonly jitter: number;
+    public readonly distance: WorleyDistance;
+    public readonly jitter: number;
     readonly #seed: number;
     readonly #metric: number;
 
@@ -58,7 +58,7 @@ export class WorleyNoise {
     #hash = 0;
 
     /** Seeded with `seed` (an integer or a string), or with a fresh random seed. */
-    constructor(seed?: NoiseSeed, { distance = "euclidean", jitter = 1 }: WorleyOptions = {}) {
+    public constructor(seed?: NoiseSeed, { distance = "euclidean", jitter = 1 }: WorleyOptions = {}) {
         this.#seed = (seed === undefined ? new Random() : new Random(seed)).nextUint32();
         this.distance = distance;
         this.#metric = DISTANCES[distance];
@@ -66,13 +66,13 @@ export class WorleyNoise {
     }
 
     /** F1: the distance to the nearest feature point. */
-    noise2(x: number, y: number): number {
+    public noise2(x: number, y: number): number {
         this.#search2(x, y, false);
         return this.#f1;
     }
 
     /** F1 in 3D: the third input is often time, to animate a 2D slice. */
-    noise3(x: number, y: number, z: number): number {
+    public noise3(x: number, y: number, z: number): number {
         const xi = Math.floor(x);
         const yi = Math.floor(y);
         const zi = Math.floor(z);
@@ -115,7 +115,7 @@ export class WorleyNoise {
     }
 
     /** F1, F2, the nearest feature point and the id of its cell, written into `out` (reused if given). */
-    cell2(x: number, y: number, out: WorleyCell = { f1: 0, f2: 0, x: 0, y: 0, id: 0 }): WorleyCell {
+    public cell2(x: number, y: number, out: WorleyCell = { f1: 0, f2: 0, x: 0, y: 0, id: 0 }): WorleyCell {
         this.#search2(x, y, true);
         out.f1 = this.#f1;
         out.f2 = this.#f2;

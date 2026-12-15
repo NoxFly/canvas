@@ -44,9 +44,22 @@ const createNode = <T>(x: number, y: number, width: number, height: number, dept
 });
 
 /** Squared distance from (x, y) to the node's area (0 inside). */
-const nodeDistSq = (n: Node<unknown>, x: number, y: number) => {
-    const dx = x < n.x ? n.x - x : x > n.x + n.width ? x - n.x - n.width : 0;
-    const dy = y < n.y ? n.y - y : y > n.y + n.height ? y - n.y - n.height : 0;
+const nodeDistSq = (n: Node<unknown>, x: number, y: number): number => {
+    let dx = 0;
+    let dy = 0;
+
+    if (x < n.x) {
+        dx = n.x - x;
+    } else if (x > n.x + n.width) {
+        dx = x - n.x - n.width;
+    }
+
+    if (y < n.y) {
+        dy = n.y - y;
+    } else if (y > n.y + n.height) {
+        dy = y - n.y - n.height;
+    }
+
     return dx * dx + dy * dy;
 };
 
@@ -55,28 +68,28 @@ const nodeDistSq = (n: Node<unknown>, x: number, y: number) => {
  * Bounds are half-open, `[x, x + width) × [y, y + height)`: a point outside is refused.
  */
 export class Quadtree<T> {
-    readonly capacity: number;
-    readonly maxDepth: number;
+    public readonly capacity: number;
+    public readonly maxDepth: number;
     #root: Node<T>;
     #size = 0;
 
-    constructor(bounds: RectLike, options: QuadtreeOptions = {}) {
+    public constructor(bounds: RectLike, options: QuadtreeOptions = {}) {
         this.capacity = Math.max(1, options.capacity ?? 8);
         this.maxDepth = Math.max(0, options.maxDepth ?? 8);
         this.#root = createNode(bounds.x, bounds.y, bounds.width, bounds.height, 0);
     }
 
-    get size(): number {
+    public get size(): number {
         return this.#size;
     }
 
-    get bounds(): RectLike {
+    public get bounds(): RectLike {
         const { x, y, width, height } = this.#root;
         return { x, y, width, height };
     }
 
     /** Stores `item` at (x, y). False, and nothing stored, when the point is outside the bounds. */
-    insert(x: number, y: number, item: T): boolean {
+    public insert(x: number, y: number, item: T): boolean {
         const r = this.#root;
 
         if (!(x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)) {
@@ -102,7 +115,7 @@ export class Quadtree<T> {
     }
 
     /** Items whose point is in `rect` (edges included), appended to `out`. */
-    query(rect: RectLike, out: T[] = []): T[] {
+    public query(rect: RectLike, out: T[] = []): T[] {
         const minX = rect.x;
         const minY = rect.y;
         const maxX = rect.x + rect.width;
@@ -135,7 +148,7 @@ export class Quadtree<T> {
     }
 
     /** Items within `radius` of (x, y) (boundary included), appended to `out`. */
-    queryRadius(x: number, y: number, radius: number, out: T[] = []): T[] {
+    public queryRadius(x: number, y: number, radius: number, out: T[] = []): T[] {
         const rSq = radius * radius;
         const stack: Node<T>[] = [this.#root];
 
@@ -165,11 +178,11 @@ export class Quadtree<T> {
     }
 
     /** The item nearest to (x, y), within `maxDistance`; undefined when there is none. */
-    nearest(x: number, y: number, maxDistance = Infinity): T | undefined {
+    public nearest(x: number, y: number, maxDistance = Infinity): T | undefined {
         let bestSq = maxDistance * maxDistance;
         let best: T | undefined;
 
-        const visit = (n: Node<T>) => {
+        const visit = (n: Node<T>): void => {
             if (nodeDistSq(n, x, y) > bestSq) {
                 return;
             }
@@ -202,7 +215,7 @@ export class Quadtree<T> {
     }
 
     /** Calls `callback` for every node, parents before children: to draw the tree, for instance. */
-    forEachNode(callback: (node: QuadtreeNodeInfo) => void): void {
+    public forEachNode(callback: (node: QuadtreeNodeInfo) => void): void {
         const stack: Node<T>[] = [this.#root];
 
         while (stack.length > 0) {
@@ -224,7 +237,7 @@ export class Quadtree<T> {
     }
 
     /** Removes every item; the bounds are kept. */
-    clear(): void {
+    public clear(): void {
         const { x, y, width, height } = this.#root;
         this.#root = createNode(x, y, width, height, 0);
         this.#size = 0;

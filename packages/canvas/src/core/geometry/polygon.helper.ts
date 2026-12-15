@@ -64,9 +64,10 @@ export const convexHull = <T extends Vec2Like>(points: readonly T[]): T[] => {
         return sorted;
     }
 
-    const turn = (o: Vec2Like, a: Vec2Like, b: Vec2Like) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const turn = (o: Vec2Like, a: Vec2Like, b: Vec2Like): number =>
+        (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 
-    const half = (list: T[]) => {
+    const half = (list: T[]): T[] => {
         const chain: T[] = [];
 
         for (const p of list) {

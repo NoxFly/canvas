@@ -30,12 +30,12 @@ export class SimplexNoise {
     readonly #mod12: Uint8Array;
 
     /** Seeded with `seed` (an integer or a string), or with a fresh random seed. */
-    constructor(seed?: NoiseSeed) {
+    public constructor(seed?: NoiseSeed) {
         this.#p = permutation(seed);
         this.#mod12 = this.#p.map(v => v % 12);
     }
 
-    noise2(x: number, y: number): number {
+    public noise2(x: number, y: number): number {
         const p = this.#p;
         const m = this.#mod12;
 
@@ -67,7 +67,7 @@ export class SimplexNoise {
         );
     }
 
-    noise3(x: number, y: number, z: number): number {
+    public noise3(x: number, y: number, z: number): number {
         const p = this.#p;
         const m = this.#mod12;
 
@@ -117,7 +117,7 @@ export class SimplexNoise {
         const ii = i & 255;
         const jj = j & 255;
         const kk = k & 255;
-        const hash = (di: number, dj: number, dk: number) =>
+        const hash = (di: number, dj: number, dk: number): number =>
             m[ii + di + (p[jj + dj + (p[kk + dk] as number)] as number)] as number;
 
         return (

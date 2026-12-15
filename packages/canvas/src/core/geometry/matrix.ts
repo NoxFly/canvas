@@ -1,6 +1,6 @@
 const EPSILON = 1e-9;
 
-const assertSize = (rows: number, cols: number) => {
+const assertSize = (rows: number, cols: number): void => {
     if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) {
         throw new RangeError(`Matrix: invalid size ${rows}×${cols}`);
     }
@@ -16,12 +16,12 @@ const assertSize = (rows: number, cols: number) => {
  * For 2D transforms, `Mat3` is faster.
  */
 export class Matrix {
-    readonly rows: number;
-    readonly cols: number;
-    readonly data: Float64Array;
+    public readonly rows: number;
+    public readonly cols: number;
+    public readonly data: Float64Array;
 
     /** A `rows × cols` matrix of zeros, or of the given elements (row by row). */
-    constructor(rows: number, cols: number, data?: ArrayLike<number>) {
+    public constructor(rows: number, cols: number, data?: ArrayLike<number>) {
         assertSize(rows, cols);
         this.rows = rows;
         this.cols = cols;
@@ -36,11 +36,11 @@ export class Matrix {
         }
     }
 
-    static zeros(rows: number, cols = rows): Matrix {
+    public static zeros(rows: number, cols = rows): Matrix {
         return new Matrix(rows, cols);
     }
 
-    static identity(n: number): Matrix {
+    public static identity(n: number): Matrix {
         const m = new Matrix(n, n);
 
         for (let i = 0; i < n; i++) {
@@ -51,7 +51,7 @@ export class Matrix {
     }
 
     /** From an array of rows: `Matrix.from([[1, 2], [3, 4]])`. Throws on an empty or ragged array. */
-    static from(rows: readonly (readonly number[])[]): Matrix {
+    public static from(rows: readonly (readonly number[])[]): Matrix {
         const cols = rows[0]?.length ?? 0;
 
         if (rows.some(r => r.length !== cols)) {
@@ -78,26 +78,26 @@ export class Matrix {
         return row * this.cols + col;
     }
 
-    get(row: number, col: number): number {
+    public get(row: number, col: number): number {
         return this.data[this.#index(row, col)] as number;
     }
 
-    set(row: number, col: number, value: number): this {
+    public set(row: number, col: number, value: number): this {
         this.data[this.#index(row, col)] = value;
         return this;
     }
 
-    getRow(row: number): number[] {
+    public getRow(row: number): number[] {
         const start = this.#index(row, 0);
         return Array.from(this.data.subarray(start, start + this.cols));
     }
 
-    getColumn(col: number): number[] {
+    public getColumn(col: number): number[] {
         this.#index(0, col);
         return Array.from({ length: this.rows }, (_, row) => this.data[row * this.cols + col] as number);
     }
 
-    setRow(row: number, values: readonly number[]): this {
+    public setRow(row: number, values: readonly number[]): this {
         if (values.length !== this.cols) {
             throw new RangeError(`Matrix.setRow: ${this.cols} values expected`);
         }
@@ -106,7 +106,7 @@ export class Matrix {
         return this;
     }
 
-    setColumn(col: number, values: readonly number[]): this {
+    public setColumn(col: number, values: readonly number[]): this {
         if (values.length !== this.rows) {
             throw new RangeError(`Matrix.setColumn: ${this.rows} values expected`);
         }
@@ -120,37 +120,37 @@ export class Matrix {
         return this;
     }
 
-    get isSquare(): boolean {
+    public get isSquare(): boolean {
         return this.rows === this.cols;
     }
 
-    sameSize(m: Matrix): boolean {
+    public sameSize(m: Matrix): boolean {
         return this.rows === m.rows && this.cols === m.cols;
     }
 
     // --- in place ---
 
-    copy(m: Matrix): this {
+    public copy(m: Matrix): this {
         this.#assertSameSize(m, "copy");
         this.data.set(m.data);
         return this;
     }
 
-    clone(): Matrix {
+    public clone(): Matrix {
         return new Matrix(this.rows, this.cols, this.data);
     }
 
     /** Adds a matrix of the same size, or a number to every element. */
-    add(m: Matrix | number): this {
+    public add(m: Matrix | number): this {
         return this.#combine(m, "add", (a, b) => a + b);
     }
 
     /** Subtracts a matrix of the same size, or a number from every element. */
-    sub(m: Matrix | number): this {
+    public sub(m: Matrix | number): this {
         return this.#combine(m, "sub", (a, b) => a - b);
     }
 
-    scale(s: number): this {
+    public scale(s: number): this {
         for (let i = 0; i < this.data.length; i++) {
             this.data[i] = (this.data[i] as number) * s;
         }
@@ -159,7 +159,7 @@ export class Matrix {
     }
 
     /** Replaces every element by `fn(value, row, col)`. */
-    map(fn: (value: number, row: number, col: number) => number): this {
+    public map(fn: (value: number, row: number, col: number) => number): this {
         for (let i = 0; i < this.data.length; i++) {
             this.data[i] = fn(this.data[i] as number, Math.floor(i / this.cols), i % this.cols);
         }
@@ -170,7 +170,7 @@ export class Matrix {
     // --- new matrices ---
 
     /** Matrix product `this × m` (`this.cols` must equal `m.rows`): a new `this.rows × m.cols` matrix. */
-    multiply(m: Matrix): Matrix {
+    public multiply(m: Matrix): Matrix {
         if (this.cols !== m.rows) {
             throw new RangeError(`Matrix.multiply: ${this.rows}×${this.cols} × ${m.rows}×${m.cols}`);
         }
@@ -197,7 +197,7 @@ export class Matrix {
         return out;
     }
 
-    transpose(): Matrix {
+    public transpose(): Matrix {
         const out = new Matrix(this.cols, this.rows);
 
         for (let i = 0; i < this.rows; i++) {
@@ -210,7 +210,7 @@ export class Matrix {
     }
 
     /** Determinant by LU decomposition, O(n³). Square matrices only. */
-    determinant(): number {
+    public determinant(): number {
         const lu = this.#lu("determinant");
 
         if (lu === null) {
@@ -227,7 +227,7 @@ export class Matrix {
     }
 
     /** Inverse by LU decomposition, or null when the matrix is singular. Square matrices only. */
-    inverse(): Matrix | null {
+    public inverse(): Matrix | null {
         const lu = this.#lu("inverse");
 
         if (lu === null) {
@@ -274,15 +274,15 @@ export class Matrix {
 
     // --- predicates ---
 
-    get isIdentity(): boolean {
+    public get isIdentity(): boolean {
         return this.isSquare && this.data.every((v, i) => v === (Math.floor(i / this.cols) === i % this.cols ? 1 : 0));
     }
 
-    get isDiagonal(): boolean {
+    public get isDiagonal(): boolean {
         return this.isSquare && this.data.every((v, i) => v === 0 || Math.floor(i / this.cols) === i % this.cols);
     }
 
-    get isSymmetric(): boolean {
+    public get isSymmetric(): boolean {
         if (!this.isSquare) {
             return false;
         }
@@ -299,33 +299,33 @@ export class Matrix {
     }
 
     /** Zeros above the diagonal. */
-    get isLowerTriangular(): boolean {
+    public get isLowerTriangular(): boolean {
         return this.isSquare && this.data.every((v, i) => v === 0 || i % this.cols <= Math.floor(i / this.cols));
     }
 
     /** Zeros below the diagonal. */
-    get isUpperTriangular(): boolean {
+    public get isUpperTriangular(): boolean {
         return this.isSquare && this.data.every((v, i) => v === 0 || i % this.cols >= Math.floor(i / this.cols));
     }
 
-    diagonal(): number[] {
+    public diagonal(): number[] {
         return Array.from({ length: Math.min(this.rows, this.cols) }, (_, i) => this.data[i * this.cols + i] as number);
     }
 
-    equals(m: Matrix): boolean {
+    public equals(m: Matrix): boolean {
         return this.sameSize(m) && this.data.every((v, i) => v === m.data[i]);
     }
 
-    approxEquals(m: Matrix, epsilon = EPSILON): boolean {
+    public approxEquals(m: Matrix, epsilon = EPSILON): boolean {
         return this.sameSize(m) && this.data.every((v, i) => Math.abs(v - (m.data[i] as number)) <= epsilon);
     }
 
     /** Rows as arrays. */
-    toArray(): number[][] {
+    public toArray(): number[][] {
         return Array.from({ length: this.rows }, (_, i) => this.getRow(i));
     }
 
-    toString(): string {
+    public toString(): string {
         return `Matrix ${this.rows}×${this.cols} [${this.toArray()
             .map(r => r.join(", "))
             .join(" | ")}]`;
@@ -333,7 +333,7 @@ export class Matrix {
 
     // --- internals ---
 
-    #assertSameSize(m: Matrix, op: string) {
+    #assertSameSize(m: Matrix, op: string): void {
         if (!this.sameSize(m)) {
             throw new RangeError(`Matrix.${op}: ${this.rows}×${this.cols} and ${m.rows}×${m.cols} differ`);
         }

@@ -40,7 +40,15 @@
         "rules": {
             "preset": "recommended",
             "style": {
-                "useBlockStatements": "error"
+                "useBlockStatements": "error",
+                "useConsistentMemberAccessibility": { "level": "error", "options": { "accessibility": "explicit" } },
+                "useConsistentTypeDefinitions": { "level": "error", "options": { "style": "interface" } },
+                "noNestedTernary": "error",
+                "noNonNullAssertion": "error",
+                "useFilenamingConvention": "error"
+            },
+            "nursery": {
+                "useExplicitType": "error"
             }
         }
     },

@@ -34,26 +34,43 @@ const escapeHtml = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
 const TOKEN =
     /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?\b)|([A-Za-z_$][\w$]*)(?=\s*(\())?/g;
 
+/** Highlight class of a TOKEN match (null: plain text), checked in the regex group order. */
+const tokenKind = ([, comment, string, number, word, call]) => {
+    if (comment) {
+        return "comment";
+    }
+
+    if (string) {
+        return "string";
+    }
+
+    if (number) {
+        return "number";
+    }
+
+    if (KEYWORDS.has(word)) {
+        return "keyword";
+    }
+
+    if (call) {
+        return "call";
+    }
+
+    if (/^[A-Z][A-Z0-9_]+$/.test(word)) {
+        return "const";
+    }
+
+    return null;
+};
+
 const highlight = code => {
     let html = "";
     let last = 0;
 
     for (const m of code.matchAll(TOKEN)) {
         html += escapeHtml(code.slice(last, m.index));
-        const [text, comment, string, number, word, call] = m;
-        const kind = comment
-            ? "comment"
-            : string
-              ? "string"
-              : number
-                ? "number"
-                : KEYWORDS.has(word)
-                  ? "keyword"
-                  : call
-                    ? "call"
-                    : /^[A-Z][A-Z0-9_]+$/.test(word)
-                      ? "const"
-                      : null;
+        const text = m[0];
+        const kind = tokenKind(m);
         html += kind ? `<span class="tok-${kind}">${escapeHtml(text)}</span>` : escapeHtml(text);
         last = m.index + text.length;
     }

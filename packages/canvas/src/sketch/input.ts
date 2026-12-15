@@ -93,71 +93,71 @@ export interface InputOptions {
 
 /** State of one pointer (mouse, pen or finger), in canvas CSS pixels. */
 export class PointerState {
-    readonly id: number;
-    readonly type: string;
-    x = 0;
-    y = 0;
+    public readonly id: number;
+    public readonly type: string;
+    public x = 0;
+    public y = 0;
     /** Position of the last press. */
-    startX = 0;
-    startY = 0;
+    public startX = 0;
+    public startY = 0;
     /** Timestamp of the last press, ms. */
-    startTime = 0;
-    down = false;
-    dragging = false;
-    buttons = 0;
+    public startTime = 0;
+    public down = false;
+    public dragging = false;
+    public buttons = 0;
     /** True while the pointer is over the canvas (false before it first enters). */
-    over = false;
+    public over = false;
     readonly #host: InputHost;
     readonly #world = new Vec2();
 
-    constructor(id: number, type: string, host: InputHost) {
+    public constructor(id: number, type: string, host: InputHost) {
         this.id = id;
         this.type = type;
         this.#host = host;
     }
 
     /** Camera whose viewport holds the pointer (the main one when none does). */
-    get camera(): Camera {
+    public get camera(): Camera {
         return this.#host.cameraAt(this.x, this.y) ?? this.#host.camera;
     }
 
     /** World point under the pointer, computed on read (the vector is reused). */
-    get world(): Vec2 {
+    public get world(): Vec2 {
         return this.camera.screenToWorld(this.x, this.y, this.#world);
     }
 }
 
 /** One gamepad, polled once per frame. Buttons and axes follow the standard mapping. */
 export class GamepadState {
-    readonly index: number;
-    id = "";
-    connected = false;
+    public readonly index: number;
+    public id = "";
+    public connected = false;
     /** Axis values in [-1, 1], deadzone applied. */
-    readonly axes: number[] = [];
+    public readonly axes: number[] = [];
     /** Button values in [0, 1]. */
-    readonly buttons: number[] = [];
+    public readonly buttons: number[] = [];
     readonly #down = new Set<number>();
     readonly #pressed = new Set<number>();
     readonly #released = new Set<number>();
 
-    constructor(index: number) {
+    public constructor(index: number) {
         this.index = index;
     }
 
-    isDown(button: number): boolean {
+    public isDown(button: number): boolean {
         return this.#down.has(button);
     }
 
-    justPressed(button: number): boolean {
+    public justPressed(button: number): boolean {
         return this.#pressed.has(button);
     }
 
-    justReleased(button: number): boolean {
+    public justReleased(button: number): boolean {
         return this.#released.has(button);
     }
 
     /** Reads the browser gamepad: runtime use. */
-    read(pad: Gamepad | null, deadzone: number): void {
+    public read(pad: Gamepad | null, deadzone: number): void {
         this.connected = pad?.connected ?? false;
 
         if (!pad || !this.connected) {
@@ -192,7 +192,7 @@ export class GamepadState {
     }
 
     /** Forgets the edges once the simulation has seen them: runtime use. */
-    consume(): void {
+    public consume(): void {
         this.#pressed.clear();
         this.#released.clear();
     }
@@ -258,7 +258,7 @@ export class Input {
     readonly #cleanup: (() => void)[] = [];
     #primary: PointerState;
 
-    constructor(host: InputHost, options: InputOptions = {}) {
+    public constructor(host: InputHost, options: InputOptions = {}) {
         this.#host = host;
         this.#onError = options.onError;
         this.#options = {
@@ -295,22 +295,22 @@ export class Input {
     // ── polling ──────────────────────────────────────────────────────────
 
     /** Key held: position (`'KeyW'`, `'Space'`, `'ArrowUp'`), character (`'w'`, lower case) or `'Mouse0'`–`'Mouse2'`. */
-    isDown(code: string): boolean {
+    public isDown(code: string): boolean {
         return this.#down.has(code);
     }
 
     /** Pressed since the last update step. */
-    justPressed(code: string): boolean {
+    public justPressed(code: string): boolean {
         return this.#pressed.has(code);
     }
 
     /** Released since the last update step. */
-    justReleased(code: string): boolean {
+    public justReleased(code: string): boolean {
         return this.#released.has(code);
     }
 
     /** -1, 0 or 1 from two keys: `axis('KeyA', 'KeyD')`. */
-    axis(negative: string, positive: string): number {
+    public axis(negative: string, positive: string): number {
         return (this.#down.has(positive) ? 1 : 0) - (this.#down.has(negative) ? 1 : 0);
     }
 
@@ -319,7 +319,7 @@ export class Input {
      * and `'Z'` in AZERTY, `keyLabel('ArrowUp')` is `'↑'`. Without the Keyboard Layout Map API
      * (Firefox, Safari), the layout is learnt from the keys typed: QWERTY until then.
      */
-    keyLabel(code: string): string {
+    public keyLabel(code: string): string {
         // digit keycaps always show the digit (on AZERTY, the unshifted character is a symbol)
         if (code.startsWith("Digit")) {
             return code.slice(5);
@@ -347,17 +347,17 @@ export class Input {
     }
 
     /** The mouse, or the last finger or pen that touched the canvas. */
-    get pointer(): PointerState {
+    public get pointer(): PointerState {
         return this.#primary;
     }
 
     /** Pointers over the canvas or pressed on it, by pointer id. */
-    get pointers(): ReadonlyMap<number, PointerState> {
+    public get pointers(): ReadonlyMap<number, PointerState> {
         return this.#pointers;
     }
 
     /** Gamepad `index`, or `null` when none is plugged there. */
-    gamepad(index = 0): GamepadState | null {
+    public gamepad(index = 0): GamepadState | null {
         const state = this.#gamepads[index];
         return state?.connected ? state : null;
     }
@@ -365,7 +365,7 @@ export class Input {
     // ── events ───────────────────────────────────────────────────────────
 
     /** Listens to an input event; returns the function that unsubscribes it. */
-    on<K extends keyof InputEventMap>(type: K, listener: Listener<K>): () => void {
+    public on<K extends keyof InputEventMap>(type: K, listener: Listener<K>): () => void {
         let set = this.#listeners.get(type);
 
         if (!set) {
@@ -374,13 +374,13 @@ export class Input {
         }
 
         set.add(listener as (event: never) => void);
-        return () => set.delete(listener as (event: never) => void);
+        return (): boolean => set.delete(listener as (event: never) => void);
     }
 
     // ── runtime ──────────────────────────────────────────────────────────
 
     /** Reads the gamepads: once per frame, before the update steps. */
-    poll(): void {
+    public poll(): void {
         const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
         const count = Math.max(pads.length, this.#gamepads.length);
 
@@ -391,7 +391,7 @@ export class Input {
     }
 
     /** Forgets the pressed / released edges: after an update step. */
-    consume(): void {
+    public consume(): void {
         this.#pressed.clear();
         this.#released.clear();
 
@@ -400,7 +400,7 @@ export class Input {
         }
     }
 
-    destroy(): void {
+    public destroy(): void {
         for (const undo of this.#cleanup) {
             undo();
         }
@@ -596,8 +596,14 @@ export class Input {
         const duration = (e.timeStamp - state.startTime) / 1000;
 
         if (distance >= this.#options.swipeDistance && duration <= this.#options.swipeDuration) {
-            const direction: SwipeDirection =
-                Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+            let direction: SwipeDirection;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                direction = dx > 0 ? "right" : "left";
+            } else {
+                direction = dy > 0 ? "down" : "up";
+            }
+
             this.#emit("swipe", { direction, distance, duration, original: e });
         }
     };
@@ -622,7 +628,15 @@ export class Input {
         const rect = this.#host.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
-        const scale = e.deltaMode === 1 ? DELTA_LINE : e.deltaMode === 2 ? rect.height : 1;
+        // deltaMode: 0 pixels, 1 lines, 2 pages (one page = the canvas height)
+        let scale = 1;
+
+        if (e.deltaMode === 1) {
+            scale = DELTA_LINE;
+        } else if (e.deltaMode === 2) {
+            scale = rect.height;
+        }
+
         const camera = this.#host.cameraAt(x, y) ?? this.#host.camera;
         this.#emit("wheel", {
             x,

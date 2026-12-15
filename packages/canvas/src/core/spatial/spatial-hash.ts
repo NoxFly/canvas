@@ -12,11 +12,11 @@ interface Bucket<T> {
  * choose a cell about the size of a typical query.
  */
 export class SpatialHash<T> {
-    readonly cellSize: number;
+    public readonly cellSize: number;
     #buckets = new Map<number, Bucket<T>>();
     #size = 0;
 
-    constructor(cellSize: number) {
+    public constructor(cellSize: number) {
         if (!(cellSize > 0)) {
             throw new RangeError(`SpatialHash: cellSize must be positive, got ${cellSize}`);
         }
@@ -24,11 +24,11 @@ export class SpatialHash<T> {
         this.cellSize = cellSize;
     }
 
-    get size(): number {
+    public get size(): number {
         return this.#size;
     }
 
-    insert(x: number, y: number, item: T): void {
+    public insert(x: number, y: number, item: T): void {
         const key = this.#key(Math.floor(x / this.cellSize), Math.floor(y / this.cellSize));
         let bucket = this.#buckets.get(key);
 
@@ -44,7 +44,7 @@ export class SpatialHash<T> {
     }
 
     /** Items whose point is in `rect` (edges included), appended to `out`. */
-    query(rect: RectLike, out: T[] = []): T[] {
+    public query(rect: RectLike, out: T[] = []): T[] {
         const maxX = rect.x + rect.width;
         const maxY = rect.y + rect.height;
 
@@ -58,7 +58,7 @@ export class SpatialHash<T> {
     }
 
     /** Items within `radius` of (x, y) (boundary included), appended to `out`. */
-    queryRadius(x: number, y: number, radius: number, out: T[] = []): T[] {
+    public queryRadius(x: number, y: number, radius: number, out: T[] = []): T[] {
         const rSq = radius * radius;
 
         this.#scan(x - radius, y - radius, x + radius, y + radius, (px, py, item) => {
@@ -74,7 +74,7 @@ export class SpatialHash<T> {
     }
 
     /** Removes every item. The cells are kept, so refilling the hash allocates little. */
-    clear(): void {
+    public clear(): void {
         for (const bucket of this.#buckets.values()) {
             bucket.xs.length = 0;
             bucket.ys.length = 0;
@@ -84,7 +84,13 @@ export class SpatialHash<T> {
         this.#size = 0;
     }
 
-    #scan(minX: number, minY: number, maxX: number, maxY: number, visit: (x: number, y: number, item: T) => void) {
+    #scan(
+        minX: number,
+        minY: number,
+        maxX: number,
+        maxY: number,
+        visit: (x: number, y: number, item: T) => void,
+    ): void {
         const s = this.cellSize;
         const x0 = Math.floor(minX / s);
         const y0 = Math.floor(minY / s);

@@ -2,8 +2,8 @@ import type { RectLike } from "./rect";
 import { Vec2 } from "./vec";
 import type { Vec2Like } from "./vec-like";
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-const cross = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
+const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
+const cross = (ax: number, ay: number, bx: number, by: number): number => ax * by - ay * bx;
 
 /**
  * Where segments [a, b] and [c, d] cross, or null (parallel or apart).
@@ -115,7 +115,17 @@ export const circleRect = (
     const top = center.y - r.y;
     const bottom = r.y + r.height - center.y;
     const m = Math.min(left, right, top, bottom);
-    const normal =
-        m === left ? new Vec2(-1, 0) : m === right ? new Vec2(1, 0) : m === top ? new Vec2(0, -1) : new Vec2(0, 1);
+    let normal: Vec2;
+
+    if (m === left) {
+        normal = new Vec2(-1, 0);
+    } else if (m === right) {
+        normal = new Vec2(1, 0);
+    } else if (m === top) {
+        normal = new Vec2(0, -1);
+    } else {
+        normal = new Vec2(0, 1);
+    }
+
     return { point, normal, depth: radius + m };
 };

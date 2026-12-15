@@ -3,13 +3,13 @@
  * angle turns anticlockwise.
  */
 
-export const PI = Math.PI;
+export const PI: number = Math.PI;
 /** A full turn, 2π. */
-export const TAU = 2 * Math.PI;
-export const HALF_PI = Math.PI / 2;
+export const TAU: number = 2 * Math.PI;
+export const HALF_PI: number = Math.PI / 2;
 
-const DEG_TO_RAD = Math.PI / 180;
-const RAD_TO_DEG = 180 / Math.PI;
+const DEG_TO_RAD: number = Math.PI / 180;
+const RAD_TO_DEG: number = 180 / Math.PI;
 
 export const toRadians = (degrees: number): number => degrees * DEG_TO_RAD;
 

@@ -34,25 +34,26 @@ const viewClass = (type: ComponentType): ViewClass => {
 
     if (!View) {
         View = class implements ViewBase {
-            [COLUMNS]: Record<string, unknown[]>;
-            [INDEX]: number;
+            public [COLUMNS]: Record<string, unknown[]>;
+            public [INDEX]: number;
 
-            constructor(columns: Columns<Schema>, index: number) {
+            public constructor(columns: Columns<Schema>, index: number) {
                 this[COLUMNS] = columns as unknown as Record<string, unknown[]>;
                 this[INDEX] = index;
             }
 
-            toJSON(): Record<string, unknown> {
+            public toJSON(): Record<string, unknown> {
                 return Object.fromEntries(type.fields.map(field => [field, this[COLUMNS][field]?.[this[INDEX]]]));
             }
         };
 
         for (const field of type.fields) {
             Object.defineProperty(View.prototype, field, {
-                get(this: ViewBase) {
+                get(this: ViewBase): unknown {
                     return this[COLUMNS][field]?.[this[INDEX]];
                 },
-                set(this: ViewBase, value: unknown) {
+
+                set(this: ViewBase, value: unknown): void {
                     (this[COLUMNS][field] as unknown[])[this[INDEX]] = value;
                 },
                 enumerable: true,
@@ -71,54 +72,54 @@ const viewClass = (type: ComponentType): ViewClass => {
  * accessor throws (`alive` tells).
  */
 export class Entity {
-    readonly world: World;
+    public readonly world: World;
     /** Slot in the world's arrays. */
-    readonly index: number;
+    public readonly index: number;
     /** Generation of the slot when the facade was made. */
-    readonly generation: number;
+    public readonly generation: number;
     #views: Map<ComponentType, object> | undefined;
 
     /** @internal Use `world.spawn()` or `world.entity(index)`. */
-    constructor(world: World, index: number, generation: number) {
+    public constructor(world: World, index: number, generation: number) {
         this.world = world;
         this.index = index;
         this.generation = generation;
     }
 
     /** False once destroyed (right away, even inside a system). */
-    get alive(): boolean {
+    public get alive(): boolean {
         return this.world.isAlive(this.index) && this.world.generation(this.index) === this.generation;
     }
 
     // ── transform ────────────────────────────────────────────────────────
 
-    get x(): number {
+    public get x(): number {
         return this.#transform().x[this.index] as number;
     }
 
-    set x(value: number) {
+    public set x(value: number) {
         this.#transform().x[this.index] = value;
     }
 
-    get y(): number {
+    public get y(): number {
         return this.#transform().y[this.index] as number;
     }
 
-    set y(value: number) {
+    public set y(value: number) {
         this.#transform().y[this.index] = value;
     }
 
     /** Radians, anticlockwise in a Y-up world. */
-    get rotation(): number {
+    public get rotation(): number {
         return this.#transform().rotation[this.index] as number;
     }
 
-    set rotation(value: number) {
+    public set rotation(value: number) {
         this.#transform().rotation[this.index] = value;
     }
 
     /** Moves without interpolation from the old position (a jump, not a motion). */
-    teleport(x: number, y: number, rotation = this.rotation): this {
+    public teleport(x: number, y: number, rotation = this.rotation): this {
         const t = this.#transform();
         t.x[this.index] = t.prevX[this.index] = x;
         t.y[this.index] = t.prevY[this.index] = y;
@@ -128,34 +129,34 @@ export class Entity {
 
     // ── velocity (added on first write) ──────────────────────────────────
 
-    get vx(): number {
+    public get vx(): number {
         return this.#read(Velocity, "x", 0);
     }
 
-    set vx(value: number) {
+    public set vx(value: number) {
         this.#velocity().x[this.index] = value;
     }
 
-    get vy(): number {
+    public get vy(): number {
         return this.#read(Velocity, "y", 0);
     }
 
-    set vy(value: number) {
+    public set vy(value: number) {
         this.#velocity().y[this.index] = value;
     }
 
     /** Radians per second. */
-    get angularVelocity(): number {
+    public get angularVelocity(): number {
         return this.#read(Velocity, "angular", 0);
     }
 
-    set angularVelocity(value: number) {
+    public set angularVelocity(value: number) {
         this.#velocity().angular[this.index] = value;
     }
 
     // ── appearance (Shape added on first write) ──────────────────────────
 
-    get shape(): ShapeSpec {
+    public get shape(): ShapeSpec {
         if (!this.has(Shape)) {
             return { type: "none" };
         }
@@ -183,65 +184,65 @@ export class Entity {
         }
     }
 
-    set shape(spec: ShapeSpec) {
+    public set shape(spec: ShapeSpec) {
         this.#check();
         this.world.setShape(this.index, spec);
     }
 
-    get fill(): Paint | undefined {
+    public get fill(): Paint | undefined {
         return this.#read(Shape, "fill", undefined);
     }
 
-    set fill(value: Paint | null | undefined) {
+    public set fill(value: Paint | null | undefined) {
         this.#shape().fill[this.index] = value ?? undefined;
     }
 
-    get stroke(): Paint | undefined {
+    public get stroke(): Paint | undefined {
         return this.#read(Shape, "stroke", undefined);
     }
 
-    set stroke(value: Paint | null | undefined) {
+    public set stroke(value: Paint | null | undefined) {
         this.#shape().stroke[this.index] = value ?? undefined;
     }
 
-    get lineWidth(): number {
+    public get lineWidth(): number {
         return this.#read(Shape, "lineWidth", 1);
     }
 
-    set lineWidth(value: number) {
+    public set lineWidth(value: number) {
         this.#shape().lineWidth[this.index] = value;
     }
 
     /** 0–1. */
-    get alpha(): number {
+    public get alpha(): number {
         return this.#read(Shape, "alpha", 1);
     }
 
-    set alpha(value: number) {
+    public set alpha(value: number) {
         this.#shape().alpha[this.index] = value;
     }
 
     /** Drawing order: higher layers on top. */
-    get layer(): number {
+    public get layer(): number {
         return this.#read(Shape, "layer", 0);
     }
 
-    set layer(value: number) {
+    public set layer(value: number) {
         this.#shape().layer[this.index] = value;
     }
 
-    get visible(): boolean {
+    public get visible(): boolean {
         return this.#read(Shape, "visible", 1) === 1;
     }
 
-    set visible(value: boolean) {
+    public set visible(value: boolean) {
         this.#shape().visible[this.index] = value ? 1 : 0;
     }
 
     // ── logic ────────────────────────────────────────────────────────────
 
     /** Runs `fn` at each step (`null` removes it). */
-    onUpdate(fn: EntityUpdate | null): this {
+    public onUpdate(fn: EntityUpdate | null): this {
         this.#check();
 
         if (fn) {
@@ -254,12 +255,12 @@ export class Entity {
     }
 
     /** Draws in the entity's space (origin on it, rotated with it), after its shape; `null` removes it. */
-    onDraw(fn: EntityDraw | null): this {
+    public onDraw(fn: EntityDraw | null): this {
         this.#shape().draw[this.index] = fn ?? undefined;
         return this;
     }
 
-    destroy(): void {
+    public destroy(): void {
         if (this.alive) {
             this.world.destroy(this.index);
         }
@@ -268,19 +269,36 @@ export class Entity {
     // ── physics (see createPhysics) ──────────────────────────────────────
 
     /** `null` without a `Body`. */
-    get bodyType(): "static" | "dynamic" | "kinematic" | null {
+    public get bodyType(): "static" | "dynamic" | "kinematic" | null {
         if (!this.has(Body)) {
             return null;
         }
 
         const type = this.world.fields(Body).type[this.index];
-        return type === BodyType.Static ? "static" : type === BodyType.Kinematic ? "kinematic" : "dynamic";
+
+        if (type === BodyType.Static) {
+            return "static";
+        }
+
+        if (type === BodyType.Kinematic) {
+            return "kinematic";
+        }
+
+        return "dynamic";
     }
 
-    set bodyType(type: "static" | "dynamic" | "kinematic") {
+    public set bodyType(type: "static" | "dynamic" | "kinematic") {
         const b = this.#body();
         const i = this.index;
-        b.type[i] = type === "static" ? BodyType.Static : type === "kinematic" ? BodyType.Kinematic : BodyType.Dynamic;
+        let bodyType: BodyType = BodyType.Dynamic;
+
+        if (type === "static") {
+            bodyType = BodyType.Static;
+        } else if (type === "kinematic") {
+            bodyType = BodyType.Kinematic;
+        }
+
+        b.type[i] = bodyType;
         b.invMass[i] = type === "dynamic" ? 1 / (b.mass[i] as number) : 0;
 
         if (type === "static") {
@@ -288,11 +306,11 @@ export class Entity {
         }
     }
 
-    get mass(): number {
+    public get mass(): number {
         return this.#read(Body, "mass", 0);
     }
 
-    set mass(value: number) {
+    public set mass(value: number) {
         const b = this.#body();
         const i = this.index;
         b.mass[i] = value;
@@ -300,32 +318,32 @@ export class Entity {
     }
 
     /** Bounciness, 0–1. */
-    get restitution(): number {
+    public get restitution(): number {
         return this.#read(Body, "restitution", 0);
     }
 
-    set restitution(value: number) {
+    public set restitution(value: number) {
         this.#body().restitution[this.index] = value;
     }
 
-    get friction(): number {
+    public get friction(): number {
         return this.#read(Body, "friction", 0);
     }
 
-    set friction(value: number) {
+    public set friction(value: number) {
         this.#body().friction[this.index] = value;
     }
 
-    get gravityScale(): number {
+    public get gravityScale(): number {
         return this.#read(Body, "gravityScale", 0);
     }
 
-    set gravityScale(value: number) {
+    public set gravityScale(value: number) {
         this.#body().gravityScale[this.index] = value;
     }
 
     /** Adds a force (mass × units per second²) for the next step. */
-    applyForce(x: number, y: number): this {
+    public applyForce(x: number, y: number): this {
         const b = this.#body();
         b.forceX[this.index] = (b.forceX[this.index] as number) + x;
         b.forceY[this.index] = (b.forceY[this.index] as number) + y;
@@ -333,7 +351,7 @@ export class Entity {
     }
 
     /** Changes the velocity at once by impulse / mass (dynamic bodies only). */
-    applyImpulse(x: number, y: number): this {
+    public applyImpulse(x: number, y: number): this {
         const inv = this.#body().invMass[this.index] as number;
         this.vx += x * inv;
         this.vy += y * inv;
@@ -341,38 +359,38 @@ export class Entity {
     }
 
     /** Called when its collider starts touching another one (`null` removes it). */
-    onCollisionStart(fn: CollisionCallback | null): this {
+    public onCollisionStart(fn: CollisionCallback | null): this {
         this.#collider().onStart[this.index] = fn ?? undefined;
         return this;
     }
 
     /** Called when its collider stops touching another one (`null` removes it). */
-    onCollisionEnd(fn: CollisionCallback | null): this {
+    public onCollisionEnd(fn: CollisionCallback | null): this {
         this.#collider().onEnd[this.index] = fn ?? undefined;
         return this;
     }
 
     // ── components ───────────────────────────────────────────────────────
 
-    has(type: ComponentType): boolean {
+    public has(type: ComponentType): boolean {
         this.#check();
         return this.world.has(this.index, type);
     }
 
     /** Adds a component (or sets `values` if it has it). */
-    add<S extends Schema>(type: ComponentType<S>, values?: Partial<Values<S>>): this {
+    public add<S extends Schema>(type: ComponentType<S>, values?: Partial<Values<S>>): this {
         this.#check();
         this.world.add(this.index, type, values);
         return this;
     }
 
-    set<S extends Schema>(type: ComponentType<S>, values: Partial<Values<S>>): this {
+    public set<S extends Schema>(type: ComponentType<S>, values: Partial<Values<S>>): this {
         this.#check();
         this.world.set(this.index, type, values);
         return this;
     }
 
-    remove(type: ComponentType): this {
+    public remove(type: ComponentType): this {
         this.#check();
         this.world.remove(this.index, type);
         return this;
@@ -382,7 +400,7 @@ export class Entity {
      * Live accessors on a component of the entity: `e.get(Energy).value -= 1`. Keep it only while
      * the entity is alive: it does not check.
      */
-    get<S extends Schema>(type: ComponentType<S>): Values<S> {
+    public get<S extends Schema>(type: ComponentType<S>): Values<S> {
         if (!this.has(type)) {
             throw new Error(`Entity ${this.index} has no ${type.name}`);
         }
@@ -399,7 +417,7 @@ export class Entity {
         return view as Values<S>;
     }
 
-    toString(): string {
+    public toString(): string {
         return `Entity(${this.index}${this.alive ? "" : ", destroyed"})`;
     }
 
@@ -456,15 +474,18 @@ export class Entity {
         return this.world.fields(Shape);
     }
 
-    #read<S extends Schema, F extends keyof S & string, D>(type: ComponentType<S>, field: F, fallback: D) {
+    #read<S extends Schema, F extends keyof S & string, D>(
+        type: ComponentType<S>,
+        field: F,
+        fallback: D,
+    ): Values<S>[F] | D {
         this.#check();
 
         if (!this.world.has(this.index, type)) {
             return fallback;
         }
 
-        return (this.world.fields(type) as unknown as Record<string, unknown[]>)[field]?.[this.index] as
-            | Values<S>[F]
-            | D;
+        const column = (this.world.fields(type) as unknown as Record<string, unknown[]>)[field];
+        return column?.[this.index] as Values<S>[F] | D;
     }
 }

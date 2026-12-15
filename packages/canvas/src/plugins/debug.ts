@@ -1,4 +1,7 @@
+import type { Graphics } from "../render/graphics";
+import type { Camera } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
+import type { Sketch } from "../sketch/sketch";
 
 /** Settings of {@link debugPlugin}. */
 export interface DebugPluginOptions {
@@ -68,15 +71,15 @@ export const debugPlugin = ({
         name: "debug",
         visible,
 
-        get updateTime() {
+        get updateTime(): number {
             return average(updates, count);
         },
 
-        get drawTime() {
+        get drawTime(): number {
             return average(draws, count);
         },
 
-        install(sketch) {
+        install(sketch: Sketch): (() => void) | undefined {
             if (toggleKey === null) {
                 return;
             }
@@ -88,22 +91,22 @@ export const debugPlugin = ({
             });
         },
 
-        beforeUpdate() {
+        beforeUpdate(): void {
             stepStart = performance.now();
         },
 
-        afterUpdate() {
+        afterUpdate(): void {
             updateTime += performance.now() - stepStart;
             steps++;
         },
 
-        beforeDraw(_g, camera, sketch) {
+        beforeDraw(_g: Graphics, camera: Camera, sketch: Sketch): void {
             if (camera === sketch.cameras[0]) {
                 drawStart = performance.now();
             }
         },
 
-        afterDraw(g, camera, sketch) {
+        afterDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
             if (!plugin.visible) {
                 return;
             }
@@ -120,7 +123,7 @@ export const debugPlugin = ({
             }
         },
 
-        drawHud(g, sketch) {
+        drawHud(g: Graphics, sketch: Sketch): void {
             // one entry per rendered frame
             const drawTime = Number.isNaN(drawStart) ? 0 : performance.now() - drawStart;
             updates[index] = updateTime;

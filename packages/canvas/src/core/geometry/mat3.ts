@@ -32,10 +32,10 @@ const el = (m: Mat3): Nine => m.elements as unknown as Nine;
  * called applies first to the points. Angles are in radians, anticlockwise in a Y-up world.
  */
 export class Mat3 {
-    readonly elements: Float64Array;
+    public readonly elements: Float64Array;
 
     /** Identity, or the 9 given elements in column-major order. */
-    constructor(elements?: ArrayLike<number>) {
+    public constructor(elements?: ArrayLike<number>) {
         this.elements = new Float64Array(9);
 
         if (elements === undefined) {
@@ -49,36 +49,36 @@ export class Mat3 {
         }
     }
 
-    static identity(): Mat3 {
+    public static identity(): Mat3 {
         return new Mat3();
     }
 
-    static fromTranslation(x: number, y: number): Mat3 {
+    public static fromTranslation(x: number, y: number): Mat3 {
         return new Mat3().translate(x, y);
     }
 
-    static fromRotation(angle: number): Mat3 {
+    public static fromRotation(angle: number): Mat3 {
         return new Mat3().rotate(angle);
     }
 
-    static fromScale(x: number, y = x): Mat3 {
+    public static fromScale(x: number, y = x): Mat3 {
         return new Mat3().scale(x, y);
     }
 
     /** From the `setTransform(a, b, c, d, e, f)` numbers. */
-    static fromCanvasTransform(a: number, b: number, c: number, d: number, e: number, f: number): Mat3 {
+    public static fromCanvasTransform(a: number, b: number, c: number, d: number, e: number, f: number): Mat3 {
         return new Mat3().setCanvasTransform(a, b, c, d, e, f);
     }
 
     /** From a `DOMMatrix`, e.g. `ctx.getTransform()`. */
-    static fromDOMMatrix(m: Matrix2DLike): Mat3 {
+    public static fromDOMMatrix(m: Matrix2DLike): Mat3 {
         return new Mat3().setCanvasTransform(m.a, m.b, m.c, m.d, m.e, m.f);
     }
 
     // --- no-allocation variants: write the result into `out` and return it ---
 
     /** `out = a × b`: applies `b` first, then `a`. `out` may be `a` or `b`. */
-    static multiply(out: Mat3, a: Mat3, b: Mat3): Mat3 {
+    public static multiply(out: Mat3, a: Mat3, b: Mat3): Mat3 {
         const [a0, a1, a2, a3, a4, a5, a6, a7, a8] = el(a);
         const [b0, b1, b2, b3, b4, b5, b6, b7, b8] = el(b);
         const o = el(out);
@@ -96,7 +96,7 @@ export class Mat3 {
     }
 
     /** `out = m⁻¹`, or null (and `out` unchanged) when `m` is singular. `out` may be `m`. */
-    static invert(out: Mat3, m: Mat3): Mat3 | null {
+    public static invert(out: Mat3, m: Mat3): Mat3 | null {
         const [e0, e1, e2, e3, e4, e5, e6, e7, e8] = el(m);
 
         // cofactors of the first column, reused by the determinant
@@ -127,7 +127,7 @@ export class Mat3 {
     // --- instance methods: mutate this and return it ---
 
     /** Elements in reading order (row by row), unlike `elements`. */
-    set(
+    public set(
         n11: number,
         n12: number,
         n13: number,
@@ -151,37 +151,37 @@ export class Mat3 {
         return this;
     }
 
-    setCanvasTransform(a: number, b: number, c: number, d: number, e: number, f: number): this {
+    public setCanvasTransform(a: number, b: number, c: number, d: number, e: number, f: number): this {
         return this.set(a, c, e, b, d, f, 0, 0, 1);
     }
 
-    identity(): this {
+    public identity(): this {
         return this.set(1, 0, 0, 0, 1, 0, 0, 0, 1);
     }
 
-    copy(m: Mat3): this {
+    public copy(m: Mat3): this {
         this.elements.set(m.elements);
         return this;
     }
 
-    clone(): Mat3 {
+    public clone(): Mat3 {
         return new Mat3(this.elements);
     }
 
     /** `this = this × m`: `m` applies first. */
-    multiply(m: Mat3): this {
+    public multiply(m: Mat3): this {
         Mat3.multiply(this, this, m);
         return this;
     }
 
     /** `this = m × this`: `m` applies last. */
-    premultiply(m: Mat3): this {
+    public premultiply(m: Mat3): this {
         Mat3.multiply(this, m, this);
         return this;
     }
 
     /** `this = this × translation(x, y)`, like `ctx.translate`. */
-    translate(x: number, y: number): this {
+    public translate(x: number, y: number): this {
         // third column += first column × x + second column × y
         const e = el(this);
         e[6] += e[0] * x + e[3] * y;
@@ -191,7 +191,7 @@ export class Mat3 {
     }
 
     /** `this = this × rotation(angle)`, angle in radians. */
-    rotate(angle: number): this {
+    public rotate(angle: number): this {
         // first and second columns: (c0, c1) → (c0 cos + c1 sin, c1 cos - c0 sin)
         const c = Math.cos(angle);
         const s = Math.sin(angle);
@@ -207,7 +207,7 @@ export class Mat3 {
     }
 
     /** `this = this × scaling(x, y)`, like `ctx.scale`. */
-    scale(x: number, y = x): this {
+    public scale(x: number, y = x): this {
         const e = el(this);
         e[0] *= x;
         e[1] *= x;
@@ -219,11 +219,11 @@ export class Mat3 {
     }
 
     /** Inverts in place; returns null and leaves the matrix unchanged when it is singular. */
-    invert(): this | null {
+    public invert(): this | null {
         return Mat3.invert(this, this) === null ? null : this;
     }
 
-    transpose(): this {
+    public transpose(): this {
         const e = el(this);
         [e[1], e[3]] = [e[3], e[1]];
         [e[2], e[6]] = [e[6], e[2]];
@@ -231,35 +231,35 @@ export class Mat3 {
         return this;
     }
 
-    get determinant(): number {
+    public get determinant(): number {
         const [e0, e1, e2, e3, e4, e5, e6, e7, e8] = el(this);
         return e0 * (e4 * e8 - e5 * e7) + e1 * (e5 * e6 - e3 * e8) + e2 * (e3 * e7 - e4 * e6);
     }
 
-    get isIdentity(): boolean {
+    public get isIdentity(): boolean {
         return this.equals(IDENTITY);
     }
 
-    equals(m: Mat3): boolean {
+    public equals(m: Mat3): boolean {
         return this.elements.every((v, i) => v === m.elements[i]);
     }
 
-    approxEquals(m: Mat3, epsilon = EPSILON): boolean {
+    public approxEquals(m: Mat3, epsilon = EPSILON): boolean {
         return this.elements.every((v, i) => Math.abs(v - (m.elements[i] ?? Number.NaN)) <= epsilon);
     }
 
     /** The `setTransform(a, b, c, d, e, f)` numbers: `ctx.setTransform(...m.toCanvasTransform())`. */
-    toCanvasTransform(): CanvasTransform {
+    public toCanvasTransform(): CanvasTransform {
         const e = el(this);
         return [e[0], e[1], e[3], e[4], e[6], e[7]];
     }
 
     /** Column-major, as `elements`. */
-    toArray(): number[] {
+    public toArray(): number[] {
         return Array.from(this.elements);
     }
 
-    toString(): string {
+    public toString(): string {
         const e = el(this);
         return `Mat3(${e[0]}, ${e[3]}, ${e[6]} | ${e[1]}, ${e[4]}, ${e[7]} | ${e[2]}, ${e[5]}, ${e[8]})`;
     }

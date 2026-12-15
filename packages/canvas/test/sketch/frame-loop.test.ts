@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { FrameLoop, type FrameLoopOptions } from "../../src/index";
 
+/** What a simulated run asked of the loop. */
+interface SimulationResult {
+    simulated: number;
+    real: number;
+    renders: number;
+    steps: number;
+    stepsPerRender: number[];
+    maxAlpha: number;
+    minAlpha: number;
+}
+
 /** Runs `seconds` of frames at `hz` (with ±0.05 ms jitter) and sums what the loop asked for. */
-const simulate = (options: FrameLoopOptions, hz: number, seconds: number) => {
+const simulate = (options: FrameLoopOptions, hz: number, seconds: number): SimulationResult => {
     const loop = new FrameLoop(options);
     const period = 1000 / hz;
     let simulated = 0;

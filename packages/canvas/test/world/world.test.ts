@@ -18,8 +18,8 @@ const Energy = defineComponent("Energy", { value: "f32", max: "f32" }, { max: 10
 const Frozen = defineComponent("Frozen");
 const Target = defineComponent("Target", { entity: "ref" as Ref<Entity> });
 
-const names = (entries: unknown[][]) => entries.map(([name]) => name);
-const count = (entries: unknown[][], name: string) => entries.filter(([n]) => n === name).length;
+const names = (entries: unknown[][]): unknown[] => entries.map(([name]) => name);
+const count = (entries: unknown[][], name: string): number => entries.filter(([n]) => n === name).length;
 
 describe("defineComponent", () => {
     it("keeps the name, the fields and the defaults", () => {
@@ -316,7 +316,7 @@ describe("Entity", () => {
 });
 
 describe("drawing", () => {
-    const graphics = () => {
+    const graphics = (): Graphics => {
         (fakeCtx as Record<string, unknown>).globalAlpha = 1;
         return new Graphics(fakeCtx as unknown as CanvasRenderingContext2D);
     };
@@ -351,7 +351,8 @@ describe("drawing", () => {
         const world = new World();
         world.spawn({ shape: { type: "circle", radius: 1 }, velocity: { x: 10, y: 0 } });
         world.step(1);
-        const at = (alpha: number) => record(() => world.draw(graphics(), alpha)).find(([n]) => n === "arc")?.[1];
+        const at = (alpha: number): unknown =>
+            record(() => world.draw(graphics(), alpha)).find(([n]) => n === "arc")?.[1];
         expect(at(0.25)).toBe(2.5);
         world.interpolate = false;
         expect(at(0.25)).toBe(10);
@@ -390,7 +391,7 @@ describe("plugin", () => {
     let nextId = 1;
     let now = 1000;
 
-    const frame = (ms = 1000 / 60) => {
+    const frame = (ms = 1000 / 60): void => {
         now += ms;
         const pending = [...callbacks.values()];
         callbacks.clear();
@@ -404,11 +405,11 @@ describe("plugin", () => {
     const tickers: Ticker[] = [];
 
     beforeEach(() => {
-        window.requestAnimationFrame = cb => {
+        window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
             callbacks.set(nextId, cb);
             return nextId++;
         };
-        window.cancelAnimationFrame = id => {
+        window.cancelAnimationFrame = (id: number): void => {
             callbacks.delete(id);
         };
     });

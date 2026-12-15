@@ -3,7 +3,7 @@
  * happy-dom has no 2D canvas: the context is a recording fake, so each test can
  * snapshot the exact sequence of calls and property writes the library makes.
  */
-import { vi } from "vitest";
+import { type MockInstance, vi } from "vitest";
 
 export type CtxEntry = [string, ...unknown[]];
 
@@ -32,7 +32,7 @@ const returns: Record<string, (...args: any[]) => unknown> = {
         const gradient = Object.assign(new GradientCtor(), {
             args,
             stops: [] as unknown[][],
-            addColorStop(offset: number, color: string) {
+            addColorStop(offset: number, color: string): void {
                 this.stops.push([offset, color]);
             },
         });
@@ -47,8 +47,10 @@ const returns: Record<string, (...args: any[]) => unknown> = {
     }),
 };
 
-export const fakeCtx = new Proxy(Object.create(ContextCtor.prototype) as Record<string | symbol, unknown>, {
-    get: (target, key) => {
+type FakeCtxTarget = Record<string | symbol, unknown>;
+
+export const fakeCtx = new Proxy(Object.create(ContextCtor.prototype) as FakeCtxTarget, {
+    get: (target: FakeCtxTarget, key: string | symbol): unknown => {
         if (typeof key === "symbol" || Object.hasOwn(target, key)) {
             return target[key];
         }
@@ -57,12 +59,12 @@ export const fakeCtx = new Proxy(Object.create(ContextCtor.prototype) as Record<
             return ContextCtor;
         }
 
-        return (...args: unknown[]) => {
+        return (...args: unknown[]): unknown => {
             ctxLog.push([key, ...args]);
             return returns[key]?.(...args);
         };
     },
-    set: (target, key, value) => {
+    set: (target: FakeCtxTarget, key: string | symbol, value: unknown): boolean => {
         if (typeof key === "string") {
             ctxLog.push([`${key}=`, value]);
         }
@@ -75,7 +77,7 @@ export const fakeCtx = new Proxy(Object.create(ContextCtor.prototype) as Record<
 HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as HTMLCanvasElement["getContext"];
 
 /** Empties the context log. */
-export const clearCtxLog = () => {
+export const clearCtxLog = (): void => {
     ctxLog.length = 0;
 };
 
@@ -102,18 +104,19 @@ export const probe = (fn: () => unknown): { value: unknown } | { throws: string 
 };
 
 /** Deterministic Math.random (mulberry32), so seeds, noise and UUIDs can be snapshotted. */
-export const seedRandom = (seed = 42) => {
+export const seedRandom = (seed = 42): MockInstance<() => number> => {
     let a = seed >>> 0;
     return vi.spyOn(Math, "random").mockImplementation(() => {
         a = (a + 0x6d2b79f5) >>> 0;
         let t = a;
         t = Math.imul(t ^ (t >>> 15), t | 1);
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        const unit = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        return unit;
     });
 };
 
 /** Sets window.devicePixelRatio. */
-export const setPixelRatio = (ratio: number) => {
+export const setPixelRatio = (ratio: number): void => {
     Object.defineProperty(window, "devicePixelRatio", { value: ratio, configurable: true });
 };

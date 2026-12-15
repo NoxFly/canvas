@@ -176,7 +176,14 @@ createSketch({
         const won = bricks.every(b => !b.alive);
 
         if (lives === 0 || won || ball.stuck) {
-            const message = lives === 0 ? "Game over · click" : won ? "You win · click" : "click or space to launch";
+            let message = "click or space to launch";
+
+            if (lives === 0) {
+                message = "Game over · click";
+            } else if (won) {
+                message = "You win · click";
+            }
+
             g.fill("#eee")
                 .textSize(lives === 0 || won ? 30 : 16)
                 .textFont("sans-serif")

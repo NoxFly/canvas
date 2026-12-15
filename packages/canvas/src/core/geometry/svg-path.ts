@@ -36,7 +36,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
     const out: PathCommand[] = [];
     let i = 0;
 
-    const skip = () => {
+    const skip = (): void => {
         SEPARATORS.lastIndex = i;
         SEPARATORS.test(d);
         i = SEPARATORS.lastIndex;
@@ -71,7 +71,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
         return c === "1";
     };
 
-    const startsNumber = () => {
+    const startsNumber = (): boolean => {
         skip();
         return i < d.length && /[\d.+-]/.test(d[i] as string);
     };
@@ -211,7 +211,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
     return out;
 };
 
-const fmt = (n: number) => String(Math.round(n * 1e6) / 1e6);
+const fmt = (n: number): string => String(Math.round(n * 1e6) / 1e6);
 
 /** The `d` string of normalized commands (absolute, so it may be longer than the source). */
 export const serializePath = (commands: readonly PathCommand[]): string =>
@@ -274,7 +274,8 @@ export const arcToCenter = (x1: number, y1: number, arc: Extract<PathCommand, { 
     const cxp = (coef * rx * yp) / ry;
     const cyp = (-coef * ry * xp) / rx;
 
-    const angle = (ux: number, uy: number, vx: number, vy: number) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    const angle = (ux: number, uy: number, vx: number, vy: number): number =>
+        Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
     const startAngle = angle(1, 0, (xp - cxp) / rx, (yp - cyp) / ry);
     let deltaAngle = angle((xp - cxp) / rx, (yp - cyp) / ry, (-xp - cxp) / rx, (-yp - cyp) / ry);
 
@@ -295,7 +296,7 @@ export const arcToCenter = (x1: number, y1: number, arc: Extract<PathCommand, { 
     };
 };
 
-const segmentsFor = (curvature: number, tolerance: number) =>
+const segmentsFor = (curvature: number, tolerance: number): number =>
     Math.min(1000, Math.max(1, Math.ceil(Math.sqrt(curvature / (8 * tolerance)))));
 
 /**
@@ -308,7 +309,7 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
     let x = 0;
     let y = 0;
 
-    const lineTo = (px: number, py: number) => {
+    const lineTo = (px: number, py: number): void => {
         if (!current) {
             current = { points: [new Vec2(x, y)], closed: false };
             polylines.push(current);
@@ -402,7 +403,7 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
 export const pathBounds = (source: PathSource, tolerance = 0.01): Rect =>
     Rect.fromPoints(flattenPath(source, tolerance).flatMap(p => p.points));
 
-const polylineLength = ({ points, closed }: Polyline) => {
+const polylineLength = ({ points, closed }: Polyline): number => {
     let length = 0;
 
     for (let k = 1; k < points.length; k++) {

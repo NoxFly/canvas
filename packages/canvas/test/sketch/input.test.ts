@@ -5,13 +5,22 @@ let canvas: HTMLCanvasElement;
 let camera: Camera;
 let input: Input;
 
-const make = (options: InputOptions = {}) => {
-    input = new Input({ canvas, camera, cameraAt: (x, y) => (camera.containsScreen(x, y) ? camera : null) }, options);
+/** The camera under a screen point: the only one, when the point is inside its viewport. */
+const cameraAt = (x: number, y: number): Camera | null => {
+    if (camera.containsScreen(x, y)) {
+        return camera;
+    }
+
+    return null;
+};
+
+const make = (options: InputOptions = {}): Input => {
+    input = new Input({ canvas, camera, cameraAt }, options);
     return input;
 };
 
 /** happy-dom has no layout: the canvas sits at (10, 20) of the page. */
-const pointer = (type: string, x: number, y: number, init: PointerEventInit = {}) =>
+const pointer = (type: string, x: number, y: number, init: PointerEventInit = {}): boolean =>
     canvas.dispatchEvent(
         new PointerEvent(type, {
             clientX: x + 10,
@@ -24,14 +33,14 @@ const pointer = (type: string, x: number, y: number, init: PointerEventInit = {}
         }),
     );
 
-const key = (type: "keydown" | "keyup", code: string, key = code, init: KeyboardEventInit = {}) =>
+const key = (type: "keydown" | "keyup", code: string, key = code, init: KeyboardEventInit = {}): boolean =>
     window.dispatchEvent(new KeyboardEvent(type, { code, key, ...init }));
 
 beforeEach(() => {
     canvas = document.createElement("canvas");
     document.body.append(canvas);
-    canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 100 }) as DOMRect;
-    canvas.setPointerCapture = () => {};
+    canvas.getBoundingClientRect = (): DOMRect => ({ left: 10, top: 20, width: 200, height: 100 }) as DOMRect;
+    canvas.setPointerCapture = (): void => {};
     camera = new Camera().setScreen(200, 100, true, "center");
 });
 

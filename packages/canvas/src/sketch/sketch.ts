@@ -93,12 +93,12 @@ const resolveContainer = (container: HTMLElement | string | undefined): HTMLElem
  * on the same page, each with its own loop or sharing one (`ticker`). Created by {@link createSketch}.
  */
 export class Sketch {
-    readonly canvas: HTMLCanvasElement;
-    readonly graphics: Graphics;
-    readonly input: Input;
-    readonly ticker: Ticker;
+    public readonly canvas: HTMLCanvasElement;
+    public readonly graphics: Graphics;
+    public readonly input: Input;
+    public readonly ticker: Ticker;
     /** Resolves once `setup` has finished (or failed): the sketch then runs. */
-    readonly ready: Promise<void>;
+    public readonly ready: Promise<void>;
 
     readonly #options: SketchOptions;
     readonly #surface: Surface;
@@ -126,7 +126,7 @@ export class Sketch {
     #frameCount = 0;
     #resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
 
-    constructor(options: SketchOptions = {}) {
+    public constructor(options: SketchOptions = {}) {
         this.#options = options;
         this.#yUp = options.yUp ?? true;
         this.#origin = options.origin ?? "center";
@@ -147,7 +147,7 @@ export class Sketch {
         this.#cameras = [this.#screen(new Camera(options.camera))];
         this.input = new Input(this, {
             ...options.input,
-            onError: options.input?.onError ?? (error => this.#fail(error, "input")),
+            onError: options.input?.onError ?? ((error: unknown): ErrorOutcome => this.#fail(error, "input")),
         });
         this.#cleanup.push(() => this.input.destroy());
         this.#cleanup.push(this.#surface.onResize(this.#onResize));
@@ -163,9 +163,9 @@ export class Sketch {
                 autoStart: false,
             });
         this.#client = {
-            beginFrame: () => this.#beginFrame(),
-            step: dt => this.#step(dt),
-            render: alpha => this.#renderFrame(alpha),
+            beginFrame: (): boolean => this.#beginFrame(),
+            step: (dt: number): boolean => this.#step(dt),
+            render: (alpha: number): void => this.#renderFrame(alpha),
         };
         this.ticker.add(this.#client);
 
@@ -185,93 +185,93 @@ export class Sketch {
     // ── state ────────────────────────────────────────────────────────────
 
     /** Width in CSS pixels. */
-    get width(): number {
+    public get width(): number {
         return this.#surface.width;
     }
 
     /** Height in CSS pixels. */
-    get height(): number {
+    public get height(): number {
         return this.#surface.height;
     }
 
-    get pixelRatio(): number {
+    public get pixelRatio(): number {
         return this.#surface.pixelRatio;
     }
 
     /** Simulated time in seconds (of the ticker, shared or not). */
-    get time(): number {
+    public get time(): number {
         return this.ticker.time;
     }
 
     /** Number of frames this sketch rendered. */
-    get frameCount(): number {
+    public get frameCount(): number {
         return this.#frameCount;
     }
 
     /** Number of update steps of the ticker. */
-    get stepCount(): number {
+    public get stepCount(): number {
         return this.ticker.stepCount;
     }
 
     /** Real duration of the last frame, in seconds (capped at `maxFrameTime`). */
-    get deltaTime(): number {
+    public get deltaTime(): number {
         return this.ticker.deltaTime;
     }
 
     /** Frames per second of the ticker. */
-    get fps(): number {
+    public get fps(): number {
         return this.ticker.fps;
     }
 
     /** False when paused, stopped by an error, destroyed, or before `setup` has finished. */
-    get running(): boolean {
+    public get running(): boolean {
         return this.#active && this.ticker.running;
     }
 
     /** The error that stopped the sketch, if any. */
-    get error(): unknown {
+    public get error(): unknown {
         return this.#error;
     }
 
-    get destroyed(): boolean {
+    public get destroyed(): boolean {
         return this.#destroyed;
     }
 
     /** The main camera (the first one). */
-    get camera(): Camera {
+    public get camera(): Camera {
         return this.#cameras[0] as Camera;
     }
 
     /** Cameras in drawing order. */
-    get cameras(): readonly Camera[] {
+    public get cameras(): readonly Camera[] {
         return this.#cameras;
     }
 
     // ── settings ─────────────────────────────────────────────────────────
 
     /** Render cap of the ticker: shared by every sketch of a shared ticker. */
-    get frameRate(): number | null {
+    public get frameRate(): number | null {
         return this.ticker.frameRate;
     }
 
-    set frameRate(rate: number | null) {
+    public set frameRate(rate: number | null) {
         this.ticker.frameRate = rate;
     }
 
     /** Simulation step of the ticker: shared by every sketch of a shared ticker. */
-    get fixedStep(): number | null {
+    public get fixedStep(): number | null {
         return this.ticker.fixedStep;
     }
 
-    set fixedStep(step: number | null) {
+    public set fixedStep(step: number | null) {
         this.ticker.fixedStep = step;
     }
 
-    get yUp(): boolean {
+    public get yUp(): boolean {
         return this.#yUp;
     }
 
-    set yUp(yUp: boolean) {
+    public set yUp(yUp: boolean) {
         this.#yUp = yUp;
 
         for (const camera of this.#cameras) {
@@ -279,11 +279,11 @@ export class Sketch {
         }
     }
 
-    get origin(): WorldOrigin {
+    public get origin(): WorldOrigin {
         return this.#origin;
     }
 
-    set origin(origin: WorldOrigin) {
+    public set origin(origin: WorldOrigin) {
         this.#origin = origin;
 
         for (const camera of this.#cameras) {
@@ -291,21 +291,21 @@ export class Sketch {
         }
     }
 
-    get background(): Paint | null {
+    public get background(): Paint | null {
         return this.#background;
     }
 
-    set background(background: Paint | null) {
+    public set background(background: Paint | null) {
         this.#background = background;
     }
 
     /** `'fill'` or a fixed size in CSS pixels. */
-    setSize(size: SurfaceSize): this {
+    public setSize(size: SurfaceSize): this {
         this.#surface.setSize(size);
         return this;
     }
 
-    setPixelRatio(pixelRatio: number | "auto"): this {
+    public setPixelRatio(pixelRatio: number | "auto"): this {
         this.#surface.setPixelRatio(pixelRatio);
         return this;
     }
@@ -313,14 +313,14 @@ export class Sketch {
     // ── cameras ──────────────────────────────────────────────────────────
 
     /** Adds a camera, drawn after the others: split screen, minimap, zoom… */
-    addCamera(camera: Camera | CameraOptions = {}): Camera {
+    public addCamera(camera: Camera | CameraOptions = {}): Camera {
         const added = camera instanceof Camera ? camera : new Camera(camera);
         this.#cameras.push(this.#screen(added));
         return added;
     }
 
     /** Removes a camera; the last one left stays. */
-    removeCamera(camera: Camera): this {
+    public removeCamera(camera: Camera): this {
         const i = this.#cameras.indexOf(camera);
 
         if (i >= 0 && this.#cameras.length > 1) {
@@ -331,7 +331,7 @@ export class Sketch {
     }
 
     /** Topmost camera whose viewport holds the canvas point (CSS pixels), or `null`. */
-    cameraAt(x: number, y: number): Camera | null {
+    public cameraAt(x: number, y: number): Camera | null {
         for (let i = this.#cameras.length - 1; i >= 0; i--) {
             const camera = this.#cameras[i] as Camera;
 
@@ -344,14 +344,14 @@ export class Sketch {
     }
 
     /** Canvas CSS pixels → world, through the camera under the point (or the main one). */
-    screenToWorld(x: number, y: number, out?: Vec2): Vec2 {
+    public screenToWorld(x: number, y: number, out?: Vec2): Vec2 {
         return (this.cameraAt(x, y) ?? this.camera).screenToWorld(x, y, out);
     }
 
     // ── plugins ──────────────────────────────────────────────────────────
 
     /** Adds a plugin; throws if its name is taken or a dependency is missing. */
-    use(plugin: Plugin): this {
+    public use(plugin: Plugin): this {
         if (this.plugin(plugin.name)) {
             throw new Error(`Sketch: the plugin "${plugin.name}" is already used`);
         }
@@ -368,7 +368,7 @@ export class Sketch {
     }
 
     /** Removes a plugin; throws if another plugin depends on it. */
-    unuse(name: string): this {
+    public unuse(name: string): this {
         const i = this.#plugins.findIndex(entry => entry.plugin.name === name);
 
         if (i < 0) {
@@ -388,26 +388,26 @@ export class Sketch {
     }
 
     /** The plugin named `name`, if used. */
-    plugin<T extends Plugin = Plugin>(name: string): T | undefined {
+    public plugin<T extends Plugin = Plugin>(name: string): T | undefined {
         return this.#plugins.find(entry => entry.plugin.name === name)?.plugin as T | undefined;
     }
 
     /** Plugins in hook order. */
-    get plugins(): readonly Plugin[] {
+    public get plugins(): readonly Plugin[] {
         return this.#plugins.map(entry => entry.plugin);
     }
 
     // ── lifecycle ────────────────────────────────────────────────────────
 
     /** Runs `setup`, then starts the sketch. Called by the constructor unless `autoStart` is false. */
-    start(): Promise<void> {
+    public start(): Promise<void> {
         if (this.#started || this.#destroyed) {
             return this.ready;
         }
 
         this.#started = true;
 
-        const finish = () => {
+        const finish = (): void => {
             this.#setupDone = true;
 
             if (this.#error === null) {
@@ -441,7 +441,7 @@ export class Sketch {
     }
 
     /** Stops this sketch (and its own ticker); `resume()` continues without a time jump. */
-    pause(): this {
+    public pause(): this {
         this.#active = false;
 
         if (this.#ownsTicker) {
@@ -452,7 +452,7 @@ export class Sketch {
     }
 
     /** Restarts after `pause()` (or after an error, once fixed). */
-    resume(): this {
+    public resume(): this {
         if (this.#destroyed || !this.#setupDone) {
             return this;
         }
@@ -468,7 +468,7 @@ export class Sketch {
     }
 
     /** Renders one frame without stepping the simulation (useful while paused). */
-    redraw(): this {
+    public redraw(): this {
         if (!this.#destroyed && this.#setupDone) {
             this.#render(this.ticker.alpha, 0);
         }
@@ -477,7 +477,7 @@ export class Sketch {
     }
 
     /** Stops, removes the listeners and the canvas the sketch created. */
-    destroy(): void {
+    public destroy(): void {
         if (this.#destroyed) {
             return;
         }
@@ -611,7 +611,7 @@ export class Sketch {
                 this.#yUp,
             );
             let ok =
-                this.#drawHooks(p => p.beforeDraw && (() => p.beforeDraw?.(g, camera, this)))
+                this.#drawHooks(p => p.beforeDraw && ((): void => p.beforeDraw?.(g, camera, this)))
                 && (!draw
                     || this.#guard("draw", () => {
                         const depth = g.stackDepth;
@@ -619,7 +619,7 @@ export class Sketch {
                         draw(g, alpha, camera, this);
                         g.popTo(depth);
                     }))
-                && this.#drawHooks(p => p.afterDraw && (() => p.afterDraw?.(g, camera, this)));
+                && this.#drawHooks(p => p.afterDraw && ((): void => p.afterDraw?.(g, camera, this)));
             g.popTo(1);
 
             if (ok && drawCameraHud) {
@@ -638,7 +638,7 @@ export class Sketch {
         g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
 
         if (!drawHud || this.#guard("drawHud", () => drawHud(g, this))) {
-            this.#drawHooks(p => p.drawHud && (() => p.drawHud?.(g, this)));
+            this.#drawHooks(p => p.drawHud && ((): void => p.drawHud?.(g, this)));
         }
 
         g.popTo(0);

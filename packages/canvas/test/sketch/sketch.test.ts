@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import {
     type Camera,
     createSketch,
@@ -17,7 +17,7 @@ const callbacks = new Map<number, FrameRequestCallback>();
 let nextId = 1;
 let now = 1000;
 
-const frame = (ms = 1000 / 60) => {
+const frame = (ms = 1000 / 60): void => {
     now += ms;
     const pending = [...callbacks.values()];
     callbacks.clear();
@@ -27,37 +27,37 @@ const frame = (ms = 1000 / 60) => {
     }
 };
 
-const frames = (count: number, ms?: number) => {
+const frames = (count: number, ms?: number): void => {
     for (let i = 0; i < count; i++) {
         frame(ms);
     }
 };
 
 /** Signed zeros come and go with the matrix products: compare them as 0. */
-const unsigned = (entry: unknown[]) => entry.map(v => (typeof v === "number" ? v + 0 : v));
+const unsigned = (entry: unknown[]): unknown[] => entry.map(v => (typeof v === "number" ? v + 0 : v));
 /** The transform the context had when a callback ran. */
-const lastTransform = () => ctxLog.filter(([name]) => name === "setTransform").at(-1) ?? [];
+const lastTransform = (): unknown[] => ctxLog.filter(([name]) => name === "setTransform").at(-1) ?? [];
 
 const sketches: Sketch[] = [];
 const tickers: Ticker[] = [];
 
-const make = (options: SketchOptions = {}) => {
+const make = (options: SketchOptions = {}): Sketch => {
     const sketch = createSketch({ size: { width: 200, height: 100 }, pixelRatio: 2, ...options });
     sketches.push(sketch);
     return sketch;
 };
 
-const setHidden = (hidden: boolean) => {
+const setHidden = (hidden: boolean): void => {
     Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
 };
 
 beforeEach(() => {
-    window.requestAnimationFrame = cb => {
+    window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
         callbacks.set(nextId, cb);
         return nextId++;
     };
-    window.cancelAnimationFrame = id => {
+    window.cancelAnimationFrame = (id: number): void => {
         callbacks.delete(id);
     };
 
@@ -92,10 +92,10 @@ describe("createSketch", () => {
             setup: () => {
                 calls.push("setup");
             },
-            update: dt => {
+            update: (dt: number) => {
                 calls.push(`update ${dt.toFixed(4)}`);
             },
-            draw: (_g, alpha) => {
+            draw: (_g: Graphics, alpha: number) => {
                 calls.push(`draw ${alpha.toFixed(2)}`);
             },
             drawHud: () => {
@@ -161,10 +161,10 @@ describe("createSketch", () => {
 
     it("keeps setup styles across frames, but not the ones set in draw", async () => {
         const sketch = make({
-            setup: s => {
+            setup: (s: Sketch) => {
                 s.graphics.noStroke();
             },
-            draw: (g, _alpha, _camera, s) => {
+            draw: (g: Graphics, _alpha: number, _camera: Camera, s: Sketch) => {
                 if (s.frameCount === 0) {
                     g.noFill().push().push();
                 } else {
@@ -258,7 +258,7 @@ describe("createSketch", () => {
     it("repaints on resize, after the resize callback", async () => {
         const calls: string[] = [];
         const sketch = make({
-            resize: (w, h) => {
+            resize: (w: number, h: number) => {
                 calls.push(`resize ${w}×${h}`);
             },
             draw: () => {
@@ -317,7 +317,7 @@ describe("createSketch", () => {
 });
 
 describe("error policies", () => {
-    const boom = () => {
+    const boom = (): never => {
         throw new Error("boom");
     };
 
@@ -388,7 +388,7 @@ describe("cameras", () => {
     it("draws once per camera, clipped to its viewport", async () => {
         const seen: string[] = [];
         const sketch = make({
-            draw: (_g, _alpha, camera) => {
+            draw: (_g: Graphics, _alpha: number, camera: Camera) => {
                 seen.push(camera.name);
             },
         });
@@ -443,7 +443,7 @@ describe("input edges", () => {
     it("shows a press to exactly one update step", async () => {
         const seen: boolean[] = [];
         const sketch = make({
-            update: (_dt, s) => {
+            update: (_dt: number, s: Sketch) => {
                 seen.push(s.input.justPressed("Space"));
             },
         });
@@ -458,7 +458,7 @@ describe("input edges", () => {
     it("shows a press to draw when there is no update", async () => {
         const seen: boolean[] = [];
         const sketch = make({
-            draw: (_g, _alpha, _camera: Camera, s) => {
+            draw: (_g: Graphics, _alpha: number, _camera: Camera, s: Sketch) => {
                 seen.push(s.input.justPressed("Space"));
             },
         });
@@ -470,8 +470,14 @@ describe("input edges", () => {
     });
 });
 
+/** A shared ticker and the update it runs. */
+interface SharedTicker {
+    ticker: Ticker;
+    update: Mock;
+}
+
 describe("shared ticker", () => {
-    const shared = (update = vi.fn()) => {
+    const shared = (update: Mock = vi.fn()): SharedTicker => {
         const ticker = createTicker({ update });
         tickers.push(ticker);
         return { ticker, update };
@@ -549,9 +555,11 @@ describe("shared ticker", () => {
 describe("plugins", () => {
     it("runs the hooks around update, each draw and the HUD, in order", async () => {
         const calls: string[] = [];
-        const log = (name: string) => () => {
-            calls.push(name);
-        };
+        const log =
+            (name: string): (() => void) =>
+            (): void => {
+                calls.push(name);
+            };
         const plugin = (name: string): Plugin => ({
             name,
             beforeUpdate: log(`${name}.beforeUpdate`),
@@ -633,18 +641,18 @@ describe("plugins", () => {
             plugins: [
                 {
                     name: "messy",
-                    beforeDraw: g => {
+                    beforeDraw: (g: Graphics) => {
                         g.fill("#ff0000").push().push();
                     },
                 },
             ],
-            draw: g => {
+            draw: (g: Graphics) => {
                 depth = g.stackDepth;
             },
         });
         await sketch.ready;
         const log = record(() => frame());
-        const count = (name: string) => log.filter(([entry]) => entry === name).length;
+        const count = (name: string): number => log.filter(([entry]) => entry === name).length;
         // the hook ran inside a save / restore, its pushes popped before draw
         const fill = log.findIndex(([name, value]) => name === "fillStyle=" && value === "#ff0000");
         expect(log.slice(fill).some(([name]) => name === "restore")).toBe(true);
@@ -678,7 +686,7 @@ describe("plugins", () => {
             plugins: [
                 {
                     name: "p",
-                    resize: (w, h) => {
+                    resize: (w: number, h: number) => {
                         calls.push(`p ${w}×${h}`);
                     },
                 },
@@ -699,7 +707,7 @@ describe("plugins", () => {
 });
 
 describe("debugPlugin", () => {
-    const texts = () => ctxLog.filter(([name]) => name === "fillText").map(([, text]) => text as string);
+    const texts = (): string[] => ctxLog.filter(([name]) => name === "fillText").map(([, text]) => text as string);
 
     it("shows the stats and the pointer guides", async () => {
         const sketch = make({ plugins: [debugPlugin()], update: () => {} });
@@ -708,7 +716,7 @@ describe("debugPlugin", () => {
         record(() => frame());
         expect(texts().join("\n")).not.toMatch(/world/);
 
-        sketch.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
+        sketch.canvas.getBoundingClientRect = (): DOMRect => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
         sketch.canvas.dispatchEvent(
             new PointerEvent("pointermove", { clientX: 50, clientY: 40, pointerType: "mouse" }),
         );

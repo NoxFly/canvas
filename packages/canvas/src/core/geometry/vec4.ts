@@ -11,22 +11,22 @@ export interface Vec4 extends Vec4Swizzles {}
  */
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface only declares the swizzles that ./swizzle defines on the prototype
 export class Vec4 implements Vec<Vec4, Vec4Like> {
-    x: number;
-    y: number;
-    z: number;
-    w: number;
+    public x: number;
+    public y: number;
+    public z: number;
+    public w: number;
 
     /**
      * `new Vec4()` → (0, 0, 0, 0), `new Vec4(s)` → (s, s, s, s), `new Vec4(x, y, z, w)`,
      * `new Vec4(v)` copies `v`, `new Vec4(xyz, w)` and `new Vec4(xy, z, w)` extend smaller vectors.
      */
-    constructor();
-    constructor(s: number);
-    constructor(x: number, y: number, z: number, w: number);
-    constructor(v: Vec4Like);
-    constructor(xyz: Vec3Like, w: number);
-    constructor(xy: Vec2Like, z: number, w: number);
-    constructor(a: number | Vec2Like | Vec3Like | Vec4Like = 0, b?: number, c?: number, w?: number) {
+    public constructor();
+    public constructor(s: number);
+    public constructor(x: number, y: number, z: number, w: number);
+    public constructor(v: Vec4Like);
+    public constructor(xyz: Vec3Like, w: number);
+    public constructor(xy: Vec2Like, z: number, w: number);
+    public constructor(a: number | Vec2Like | Vec3Like | Vec4Like = 0, b?: number, c?: number, w?: number) {
         this.x = 0;
         this.y = 0;
         this.z = 0;
@@ -36,58 +36,58 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
 
     // --- no-allocation variants: write the result into `out` and return it ---
 
-    static add(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
+    public static add(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
         return out.set(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w);
     }
 
-    static sub(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
+    public static sub(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
         return out.set(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
     }
 
-    static mul(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
+    public static mul(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
         return out.set(a.x * b.x, a.y * b.y, a.z * b.z, a.w * b.w);
     }
 
-    static div(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
+    public static div(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
         return out.set(a.x / b.x, a.y / b.y, a.z / b.z, a.w / b.w);
     }
 
-    static scale(out: Vec4, a: Vec4Like, s: number): Vec4 {
+    public static scale(out: Vec4, a: Vec4Like, s: number): Vec4 {
         return out.set(a.x * s, a.y * s, a.z * s, a.w * s);
     }
 
-    static negate(out: Vec4, a: Vec4Like): Vec4 {
+    public static negate(out: Vec4, a: Vec4Like): Vec4 {
         return out.set(-a.x, -a.y, -a.z, -a.w);
     }
 
-    static normalize(out: Vec4, a: Vec4Like): Vec4 {
+    public static normalize(out: Vec4, a: Vec4Like): Vec4 {
         const m = Math.hypot(a.x, a.y, a.z, a.w);
         return m === 0 ? out.set(0, 0, 0, 0) : out.set(a.x / m, a.y / m, a.z / m, a.w / m);
     }
 
-    static lerp(out: Vec4, a: Vec4Like, b: Vec4Like, t: number): Vec4 {
+    public static lerp(out: Vec4, a: Vec4Like, b: Vec4Like, t: number): Vec4 {
         return out.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
     }
 
-    static min(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
+    public static min(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
         return out.set(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z), Math.min(a.w, b.w));
     }
 
-    static max(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
+    public static max(out: Vec4, a: Vec4Like, b: Vec4Like): Vec4 {
         return out.set(Math.max(a.x, b.x), Math.max(a.y, b.y), Math.max(a.z, b.z), Math.max(a.w, b.w));
     }
 
     // --- scalar results on any Vec4Like (no allocation) ---
 
-    static dot(a: Vec4Like, b: Vec4Like): number {
+    public static dot(a: Vec4Like, b: Vec4Like): number {
         return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     }
 
-    static distance(a: Vec4Like, b: Vec4Like): number {
+    public static distance(a: Vec4Like, b: Vec4Like): number {
         return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z, b.w - a.w);
     }
 
-    static distanceSq(a: Vec4Like, b: Vec4Like): number {
+    public static distanceSq(a: Vec4Like, b: Vec4Like): number {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const dz = b.z - a.z;
@@ -95,33 +95,33 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         return dx * dx + dy * dy + dz * dz + dw * dw;
     }
 
-    get magnitude(): number {
+    public get magnitude(): number {
         return Math.hypot(this.x, this.y, this.z, this.w);
     }
 
-    get magnitudeSq(): number {
+    public get magnitudeSq(): number {
         return this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w;
     }
 
-    get isZero(): boolean {
+    public get isZero(): boolean {
         return this.x === 0 && this.y === 0 && this.z === 0 && this.w === 0;
     }
 
-    set(s: number): this;
-    set(x: number, y: number, z: number, w: number): this;
-    set(v: Vec4Like): this;
-    set(xyz: Vec3Like, w: number): this;
-    set(xy: Vec2Like, z: number, w: number): this;
-    set(a: number | Vec2Like | Vec3Like | Vec4Like, b?: number, c?: number, w?: number): this {
+    public set(s: number): this;
+    public set(x: number, y: number, z: number, w: number): this;
+    public set(v: Vec4Like): this;
+    public set(xyz: Vec3Like, w: number): this;
+    public set(xy: Vec2Like, z: number, w: number): this;
+    public set(a: number | Vec2Like | Vec3Like | Vec4Like, b?: number, c?: number, w?: number): this {
         this.assign(a, b, c, w);
         return this;
     }
 
-    clone(): Vec4 {
+    public clone(): Vec4 {
         return new Vec4(this.x, this.y, this.z, this.w);
     }
 
-    copy(v: Vec4Like): this {
+    public copy(v: Vec4Like): this {
         this.x = v.x;
         this.y = v.y;
         this.z = v.z;
@@ -129,10 +129,10 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         return this;
     }
 
-    add(v: Vec4Like): this;
-    add(s: number): this;
-    add(x: number, y: number, z: number, w: number): this;
-    add(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
+    public add(v: Vec4Like): this;
+    public add(s: number): this;
+    public add(x: number, y: number, z: number, w: number): this;
+    public add(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
         if (typeof a === "number") {
             this.x += a;
             this.y += y ?? a;
@@ -148,10 +148,10 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         return this;
     }
 
-    sub(v: Vec4Like): this;
-    sub(s: number): this;
-    sub(x: number, y: number, z: number, w: number): this;
-    sub(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
+    public sub(v: Vec4Like): this;
+    public sub(s: number): this;
+    public sub(x: number, y: number, z: number, w: number): this;
+    public sub(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
         if (typeof a === "number") {
             this.x -= a;
             this.y -= y ?? a;
@@ -167,10 +167,10 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         return this;
     }
 
-    mul(v: Vec4Like): this;
-    mul(s: number): this;
-    mul(x: number, y: number, z: number, w: number): this;
-    mul(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
+    public mul(v: Vec4Like): this;
+    public mul(s: number): this;
+    public mul(x: number, y: number, z: number, w: number): this;
+    public mul(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
         if (typeof a === "number") {
             this.x *= a;
             this.y *= y ?? a;
@@ -186,10 +186,10 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         return this;
     }
 
-    div(v: Vec4Like): this;
-    div(s: number): this;
-    div(x: number, y: number, z: number, w: number): this;
-    div(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
+    public div(v: Vec4Like): this;
+    public div(s: number): this;
+    public div(x: number, y: number, z: number, w: number): this;
+    public div(a: number | Vec4Like, y?: number, z?: number, w?: number): this {
         if (typeof a === "number") {
             this.x /= a;
             this.y /= y ?? a;
@@ -205,7 +205,7 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         return this;
     }
 
-    scale(s: number): this {
+    public scale(s: number): this {
         this.x *= s;
         this.y *= s;
         this.z *= s;
@@ -213,73 +213,73 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         return this;
     }
 
-    negate(): this {
+    public negate(): this {
         return this.set(-this.x, -this.y, -this.z, -this.w);
     }
 
-    normalize(): this {
+    public normalize(): this {
         const m = this.magnitude;
         return m === 0 ? this : this.scale(1 / m);
     }
 
-    setMagnitude(magnitude: number): this {
+    public setMagnitude(magnitude: number): this {
         return this.normalize().scale(magnitude);
     }
 
-    limit(max: number): this {
+    public limit(max: number): this {
         const sq = this.magnitudeSq;
         return sq > max * max ? this.scale(max / Math.sqrt(sq)) : this;
     }
 
-    angleTo(v: Vec4Like): number {
+    public angleTo(v: Vec4Like): number {
         const m = this.magnitude * Math.hypot(v.x, v.y, v.z, v.w);
         return m === 0 ? 0 : Math.acos(Math.min(1, Math.max(-1, this.dot(v) / m)));
     }
 
-    dot(v: Vec4Like): number {
+    public dot(v: Vec4Like): number {
         return this.x * v.x + this.y * v.y + this.z * v.z + this.w * v.w;
     }
 
-    distance(v: Vec4Like): number {
+    public distance(v: Vec4Like): number {
         return Vec4.distance(this, v);
     }
 
-    distanceSq(v: Vec4Like): number {
+    public distanceSq(v: Vec4Like): number {
         return Vec4.distanceSq(this, v);
     }
 
-    lerp(v: Vec4Like, t: number): this {
+    public lerp(v: Vec4Like, t: number): this {
         Vec4.lerp(this, this, v, t);
         return this;
     }
 
-    min(v: Vec4Like): this {
+    public min(v: Vec4Like): this {
         Vec4.min(this, this, v);
         return this;
     }
 
-    max(v: Vec4Like): this {
+    public max(v: Vec4Like): this {
         Vec4.max(this, this, v);
         return this;
     }
 
-    floor(): this {
+    public floor(): this {
         return this.set(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z), Math.floor(this.w));
     }
 
-    ceil(): this {
+    public ceil(): this {
         return this.set(Math.ceil(this.x), Math.ceil(this.y), Math.ceil(this.z), Math.ceil(this.w));
     }
 
-    round(): this {
+    public round(): this {
         return this.set(Math.round(this.x), Math.round(this.y), Math.round(this.z), Math.round(this.w));
     }
 
-    equals(v: Vec4Like): boolean {
+    public equals(v: Vec4Like): boolean {
         return this.x === v.x && this.y === v.y && this.z === v.z && this.w === v.w;
     }
 
-    approxEquals(v: Vec4Like, epsilon = VEC_EPSILON): boolean {
+    public approxEquals(v: Vec4Like, epsilon = VEC_EPSILON): boolean {
         return (
             Math.abs(this.x - v.x) <= epsilon
             && Math.abs(this.y - v.y) <= epsilon
@@ -288,15 +288,15 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
         );
     }
 
-    toArray(): [number, number, number, number] {
+    public toArray(): [number, number, number, number] {
         return [this.x, this.y, this.z, this.w];
     }
 
-    toString(): string {
+    public toString(): string {
         return `Vec4(${this.x}, ${this.y}, ${this.z}, ${this.w})`;
     }
 
-    *[Symbol.iterator](): IterableIterator<number> {
+    public *[Symbol.iterator](): IterableIterator<number> {
         yield this.x;
         yield this.y;
         yield this.z;

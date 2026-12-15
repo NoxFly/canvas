@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { type EulerOrder, Mat4, Quat, Random, Vec3 } from "../../src/index";
 
-const HALF_PI = Math.PI / 2;
+const HALF_PI: number = Math.PI / 2;
 
-const close = (v: Vec3, x: number, y: number, z: number, digits = 9) => {
+const close = (v: Vec3, x: number, y: number, z: number, digits = 9): void => {
     expect(v.x).toBeCloseTo(x, digits);
     expect(v.y).toBeCloseTo(y, digits);
     expect(v.z).toBeCloseTo(z, digits);
 };
 
 const rng = new Random(4);
-const randomQuat = () =>
+const randomQuat = (): Quat =>
     Quat.fromAxisAngle(new Vec3(rng.float(-1, 1), rng.float(-1, 1), rng.float(-1, 1)), rng.float(-Math.PI, Math.PI));
-const randomMatrix = () =>
+const randomMatrix = (): Mat4 =>
     Mat4.compose(
         new Vec3(rng.float(-50, 50), rng.float(-50, 50), rng.float(-50, 50)),
         randomQuat(),
@@ -169,8 +169,18 @@ describe("Quat", () => {
     });
 
     const ORDERS: EulerOrder[] = ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"];
-    const axisRotation = (m: Mat4, axis: string, angle: number) =>
-        axis === "X" ? m.rotateX(angle) : axis === "Y" ? m.rotateY(angle) : m.rotateZ(angle);
+
+    const axisRotation = (m: Mat4, axis: string, angle: number): Mat4 => {
+        if (axis === "X") {
+            return m.rotateX(angle);
+        }
+
+        if (axis === "Y") {
+            return m.rotateY(angle);
+        }
+
+        return m.rotateZ(angle);
+    };
 
     it.each(ORDERS)("builds and reads Euler angles in the %s order", order => {
         for (let i = 0; i < 100; i++) {

@@ -13,12 +13,12 @@ import {
 } from "../../src/index";
 
 const generators = [
-    ["PerlinNoise", (seed?: number | string) => new PerlinNoise(seed)],
-    ["SimplexNoise", (seed?: number | string) => new SimplexNoise(seed)],
+    ["PerlinNoise", (seed?: number | string): PerlinNoise => new PerlinNoise(seed)],
+    ["SimplexNoise", (seed?: number | string): SimplexNoise => new SimplexNoise(seed)],
 ] as const;
 
 // points spread over several periods, negative coordinates included
-const samples = (n: number, seed = 1) => {
+const samples = (n: number, seed = 1): (readonly [number, number, number])[] => {
     const r = new Random(seed);
     return Array.from({ length: n }, () => [r.float(-600, 600), r.float(-600, 600), r.float(-600, 600)] as const);
 };
@@ -88,7 +88,7 @@ describe("Perlin specifics", () => {
     it("has a continuous slope across cells (quintic fade)", () => {
         const n = new PerlinNoise(11);
         const h = 1e-5;
-        const slope = (x: number) => (n.noise2(x + h, 0.4) - n.noise2(x - h, 0.4)) / (2 * h);
+        const slope = (x: number): number => (n.noise2(x + h, 0.4) - n.noise2(x - h, 0.4)) / (2 * h);
 
         for (let x = -3; x <= 3; x++) {
             expect(slope(x - 1e-3)).toBeCloseTo(slope(x + 1e-3), 1);
@@ -119,7 +119,7 @@ describe("default generators and fbm", () => {
 
     it("fbm sums octaves and keeps the range of the noise", () => {
         const n = new SimplexNoise(1);
-        const noise = (x: number, y: number) => n.noise2(x, y);
+        const noise = (x: number, y: number): number => n.noise2(x, y);
 
         // one octave: the noise itself (with the first octave's zero offset)
         expect(fbm(noise, 0.3, 0.4, { octaves: 1 })).toBe(noise(0.3, 0.4));
@@ -136,12 +136,18 @@ describe("default generators and fbm", () => {
 
 describe("WorleyNoise", () => {
     const DISTANCES: WorleyDistance[] = ["euclidean", "manhattan", "chebyshev"];
-    const metric = (distance: WorleyDistance, dx: number, dy: number) =>
-        distance === "euclidean"
-            ? Math.hypot(dx, dy)
-            : distance === "manhattan"
-              ? Math.abs(dx) + Math.abs(dy)
-              : Math.max(Math.abs(dx), Math.abs(dy));
+
+    const metric = (distance: WorleyDistance, dx: number, dy: number): number => {
+        if (distance === "euclidean") {
+            return Math.hypot(dx, dy);
+        }
+
+        if (distance === "manhattan") {
+            return Math.abs(dx) + Math.abs(dy);
+        }
+
+        return Math.max(Math.abs(dx), Math.abs(dy));
+    };
 
     it("the same seed gives the same noise, another seed another noise", () => {
         const a = new WorleyNoise(42);

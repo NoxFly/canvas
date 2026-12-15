@@ -12,17 +12,26 @@ const EPSILON = 2 ** -52;
 const edgeStack = new Uint32Array(512);
 
 /** > 0, < 0 or 0 depending on the side of [a, b] where c lies. */
-const orient = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) =>
+const orient = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number =>
     (ay - cy) * (bx - cx) - (ax - cx) * (by - cy);
 
-const distSq = (ax: number, ay: number, bx: number, by: number) => {
+const distSq = (ax: number, ay: number, bx: number, by: number): number => {
     const dx = ax - bx;
     const dy = ay - by;
     return dx * dx + dy * dy;
 };
 
 /** True when p is inside the circumcircle of the triangle a, b, c. */
-const inCircle = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, px: number, py: number) => {
+const inCircle = (
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    cx: number,
+    cy: number,
+    px: number,
+    py: number,
+): boolean => {
     const dx = ax - px;
     const dy = ay - py;
     const ex = bx - px;
@@ -36,7 +45,14 @@ const inCircle = (ax: number, ay: number, bx: number, by: number, cx: number, cy
 };
 
 /** Offset from a to the circumcenter of a, b, c (NaN or infinite when they are collinear). */
-const circumOffset = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+const circumOffset = (
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    cx: number,
+    cy: number,
+): { x: number; y: number } => {
     const dx = bx - ax;
     const dy = by - ay;
     const ex = cx - ax;
@@ -48,20 +64,21 @@ const circumOffset = (ax: number, ay: number, bx: number, by: number, cx: number
 };
 
 /** Monotonic in the angle of (dx, dy), in [0, 1): cheaper than atan2 for hashing. */
-const pseudoAngle = (dx: number, dy: number) => {
+const pseudoAngle = (dx: number, dy: number): number => {
     const p = dx / (Math.abs(dx) + Math.abs(dy));
-    return (dy > 0 ? 3 - p : 1 + p) / 4;
+    const quadrantAngle = dy > 0 ? 3 - p : 1 + p;
+    return quadrantAngle / 4;
 };
 
 export class Delaunay {
     /** Flat coordinates: x0, y0, x1, y1… */
-    readonly coords: Float64Array;
+    public readonly coords: Float64Array;
     /** Point indices, three per triangle. */
-    readonly triangles: Uint32Array;
+    public readonly triangles: Uint32Array;
     /** For the half-edge `e` (from `triangles[e]` to the next vertex), the opposite one, or -1 on the hull. */
-    readonly halfedges: Int32Array;
+    public readonly halfedges: Int32Array;
     /** Point indices of the convex hull, in order. */
-    readonly hull: Uint32Array;
+    public readonly hull: Uint32Array;
 
     #neighborStart: Uint32Array;
     #neighborList: Uint32Array;
@@ -81,7 +98,7 @@ export class Delaunay {
     #half: Int32Array;
 
     /** @param coords flat coordinates x0, y0, x1, y1… */
-    constructor(coords: ArrayLike<number>) {
+    public constructor(coords: ArrayLike<number>) {
         this.coords = Float64Array.from(coords);
         const n = this.coords.length >> 1;
         const maxTriangles = Math.max(2 * n - 5, 0);
@@ -104,7 +121,7 @@ export class Delaunay {
         this.#used = used;
     }
 
-    static from(points: readonly Vec2Like[]): Delaunay {
+    public static from(points: readonly Vec2Like[]): Delaunay {
         const coords = new Float64Array(points.length * 2);
 
         points.forEach((p, i) => {
@@ -115,19 +132,25 @@ export class Delaunay {
         return new Delaunay(coords);
     }
 
-    get length(): number {
+    public get length(): number {
         return this.coords.length >> 1;
     }
 
     /** Indices of the points joined to point `i` by an edge (empty for a skipped duplicate). */
-    neighbors(i: number): Uint32Array {
+    public neighbors(i: number): Uint32Array {
         return this.#neighborList.subarray(this.#neighborStart[i], this.#neighborStart[i + 1]);
     }
 
     /** Index of the point nearest to (x, y), or -1 without points. Walks from `start`. */
-    find(x: number, y: number, start = 0): number {
+    public find(x: number, y: number, start = 0): number {
         const c = this.coords;
-        let i = this.#used[start] === 1 ? start : this.hull.length > 0 ? (this.hull[0] as number) : -1;
+        let i = -1;
+
+        if (this.#used[start] === 1) {
+            i = start;
+        } else if (this.hull.length > 0) {
+            i = this.hull[0] as number;
+        }
 
         if (i < 0) {
             return -1;
@@ -156,7 +179,7 @@ export class Delaunay {
     }
 
     /** Voronoi cell of point `i`, clipped to `bounds` (empty for a skipped duplicate). */
-    voronoiCell(i: number, bounds: RectLike): Vec2[] {
+    public voronoiCell(i: number, bounds: RectLike): Vec2[] {
         if (this.#used[i] !== 1) {
             return [];
         }
@@ -172,7 +195,7 @@ export class Delaunay {
             const dx = (c[2 * j] as number) - px;
             const dy = (c[2 * j + 1] as number) - py;
             const limit = (dx * dx + dy * dy) / 2;
-            const side = (q: Vec2) => (q.x - px) * dx + (q.y - py) * dy - limit; // <= 0: keep
+            const side = (q: Vec2): number => (q.x - px) * dx + (q.y - py) * dy - limit; // <= 0: keep
             const clipped: Vec2[] = [];
 
             for (let k = 0; k < cell.length; k++) {
@@ -202,15 +225,15 @@ export class Delaunay {
     }
 
     /** Every Voronoi cell, clipped to `bounds`, indexed like the points. */
-    voronoi(bounds: RectLike): Vec2[][] {
+    public voronoi(bounds: RectLike): Vec2[][] {
         return Array.from({ length: this.length }, (_, i) => this.voronoiCell(i, bounds));
     }
 
     #triangulate(): Uint32Array {
         const c = this.coords;
         const n = c.length >> 1;
-        const X = (i: number) => c[2 * i] as number;
-        const Y = (i: number) => c[2 * i + 1] as number;
+        const X = (i: number): number => c[2 * i] as number;
+        const Y = (i: number): number => c[2 * i + 1] as number;
         const ids = new Uint32Array(n);
         const dists = new Float64Array(n);
 
@@ -561,7 +584,7 @@ export class Delaunay {
         const counts = new Uint32Array(n + 1);
         const pairs: number[] = [];
 
-        const addEdge = (a: number, b: number) => {
+        const addEdge = (a: number, b: number): void => {
             pairs.push(a, b);
             counts[a] = (counts[a] as number) + 1;
         };

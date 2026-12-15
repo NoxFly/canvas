@@ -45,7 +45,9 @@ const combinations = (components: readonly Component[], length: number): Compone
 type Getter = (this: Components) => Vec2 | Vec3 | Vec4;
 type Setter = (this: Components, v: Components) => void;
 /** Any vector of the right length: `set(...components)` is all the out getters need. */
-type Out = { set(...components: number[]): unknown };
+interface Out {
+    set(...components: number[]): unknown;
+}
 type OutGetter = (this: Components, out: Out) => unknown;
 
 /** Accessors reading/writing the components named by `k`, specialised per length (no array per call). */
@@ -56,28 +58,28 @@ const accessors = (k: Component[]): { get: Getter; set: Setter | null; out: OutG
     switch (k.length) {
         case 2:
             return {
-                get() {
+                get(): Vec2 {
                     return new Vec2(this[a], this[b]);
                 },
                 set: distinct
-                    ? function (v) {
+                    ? function (v: Components): void {
                           const x = v.x;
                           const y = v.y;
                           this[a] = x;
                           this[b] = y;
                       }
                     : null,
-                out(out) {
+                out(out: Out): unknown {
                     return out.set(this[a], this[b]);
                 },
             };
         case 3:
             return {
-                get() {
+                get(): Vec3 {
                     return new Vec3(this[a], this[b], this[c]);
                 },
                 set: distinct
-                    ? function (v) {
+                    ? function (v: Components): void {
                           const x = v.x;
                           const y = v.y;
                           const z = v.z;
@@ -86,17 +88,17 @@ const accessors = (k: Component[]): { get: Getter; set: Setter | null; out: OutG
                           this[c] = z;
                       }
                     : null,
-                out(out) {
+                out(out: Out): unknown {
                     return out.set(this[a], this[b], this[c]);
                 },
             };
         default:
             return {
-                get() {
+                get(): Vec4 {
                     return new Vec4(this[a], this[b], this[c], this[d]);
                 },
                 set: distinct
-                    ? function (v) {
+                    ? function (v: Components): void {
                           const x = v.x;
                           const y = v.y;
                           const z = v.z;
@@ -107,7 +109,7 @@ const accessors = (k: Component[]): { get: Getter; set: Setter | null; out: OutG
                           this[d] = w;
                       }
                     : null,
-                out(out) {
+                out(out: Out): unknown {
                     return out.set(this[a], this[b], this[c], this[d]);
                 },
             };

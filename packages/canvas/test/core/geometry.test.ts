@@ -17,8 +17,16 @@ import {
     Vec2,
 } from "../../src/index";
 
-const v = (x: number, y: number) => new Vec2(x, y);
-const xy = (p: Vec2 | null) => (p ? [p.x, p.y] : null);
+const v = (x: number, y: number): Vec2 => new Vec2(x, y);
+
+const xy = (p: Vec2 | null): number[] | null => {
+    if (!p) {
+        return null;
+    }
+
+    return [p.x, p.y];
+};
+
 const square = [v(0, 0), v(10, 0), v(10, 10), v(0, 10)];
 
 describe("Rect", () => {
@@ -179,7 +187,7 @@ describe("poissonDisk", () => {
 });
 
 describe("Delaunay", () => {
-    const random = (n: number, seed = 1) => {
+    const random = (n: number, seed = 1): Vec2[] => {
         const r = new Random(seed);
         return Array.from({ length: n }, () => v(r.float(0, 1000), r.float(0, 1000)));
     };
@@ -197,7 +205,7 @@ describe("Delaunay", () => {
                 Vec2,
             ];
             const D = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
-            const sq = (p: Vec2) => p.x * p.x + p.y * p.y;
+            const sq = (p: Vec2): number => p.x * p.x + p.y * p.y;
             const ux = (sq(a) * (b.y - c.y) + sq(b) * (c.y - a.y) + sq(c) * (a.y - b.y)) / D;
             const uy = (sq(a) * (c.x - b.x) + sq(b) * (a.x - c.x) + sq(c) * (b.x - a.x)) / D;
             const r2 = (a.x - ux) ** 2 + (a.y - uy) ** 2;

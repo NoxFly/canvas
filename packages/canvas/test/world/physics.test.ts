@@ -1,23 +1,39 @@
 import { describe, expect, it, vi } from "vitest";
 import { Camera, Graphics, Random } from "../../src/index";
-import { Body, BodyType, Collider, createPhysics, createWorld, type Entity, Transform } from "../../src/world/index";
+import {
+    Body,
+    BodyType,
+    Collider,
+    createPhysics,
+    createWorld,
+    type Entity,
+    type Physics,
+    Transform,
+    type World,
+} from "../../src/world/index";
 import { fakeCtx, record } from "../helpers/env";
 
 const DT = 1 / 60;
 
-const run = (world: ReturnType<typeof createWorld>, seconds: number) => {
+const run = (world: ReturnType<typeof createWorld>, seconds: number): void => {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
         world.step(DT);
     }
 };
 
-const setup = (gravity = -1000, options = {}) => {
+/** A world and the physics that steps it. */
+interface PhysicsSetup {
+    world: World;
+    physics: Physics;
+}
+
+const setup = (gravity = -1000, options = {}): PhysicsSetup => {
     const world = createWorld();
     const physics = createPhysics(world, { gravity: { x: 0, y: gravity }, ...options });
     return { world, physics };
 };
 
-const ground = (world: ReturnType<typeof createWorld>, y = 0, width = 2000) =>
+const ground = (world: ReturnType<typeof createWorld>, y = 0, width = 2000): Entity =>
     world.spawn({ y, shape: { type: "rect", width, height: 20 }, body: "static" });
 
 describe("bodies", () => {

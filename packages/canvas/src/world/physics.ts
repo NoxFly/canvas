@@ -134,37 +134,37 @@ const hash = (cx: number, cy: number): number => (Math.imul(cx, 73856093) ^ Math
  * contact: the pairs are found again from step to step without allocating.
  */
 class Contacts {
-    count = 0;
+    public count = 0;
     /** Contact index + 1 by hash of the pair, 0 when empty; its length is a power of 2. */
     #slots = new Int32Array(128);
-    a = new Uint32Array(64);
-    b = new Uint32Array(64);
+    public a = new Uint32Array(64);
+    public b = new Uint32Array(64);
     /** Dense indices of a and b in the collider list of the step. */
-    ia = new Uint32Array(64);
-    ib = new Uint32Array(64);
-    nx = new Float64Array(64);
-    ny = new Float64Array(64);
-    depth = new Float64Array(64);
-    px = new Float64Array(64);
-    py = new Float64Array(64);
+    public ia = new Uint32Array(64);
+    public ib = new Uint32Array(64);
+    public nx = new Float64Array(64);
+    public ny = new Float64Array(64);
+    public depth = new Float64Array(64);
+    public px = new Float64Array(64);
+    public py = new Float64Array(64);
     /** Position of b relative to a when detected: the separation is updated as the bodies move. */
-    rx = new Float64Array(64);
-    ry = new Float64Array(64);
-    sensor = new Uint8Array(64);
-    normalImpulse = new Float64Array(64);
-    tangentImpulse = new Float64Array(64);
+    public rx = new Float64Array(64);
+    public ry = new Float64Array(64);
+    public sensor = new Uint8Array(64);
+    public normalImpulse = new Float64Array(64);
+    public tangentImpulse = new Float64Array(64);
     /** The same pair's contact in the previous step, or -1. */
-    before = new Int32Array(64);
+    public before = new Int32Array(64);
     /** The same pair's contact in the next step, or -1. */
-    after = new Int32Array(64);
+    public after = new Int32Array(64);
 
-    clear(): void {
+    public clear(): void {
         this.#slots.fill(0);
         this.count = 0;
     }
 
     /** A new contact for the pair (a, b), which must not have one yet. */
-    add(a: number, b: number): number {
+    public add(a: number, b: number): number {
         if (this.count === this.a.length) {
             this.#grow(this.a.length * 2);
         }
@@ -183,7 +183,7 @@ class Contacts {
     }
 
     /** The contact of the pair (a, b), or -1. */
-    find(a: number, b: number): number {
+    public find(a: number, b: number): number {
         const slots = this.#slots;
         const mask = slots.length - 1;
 
@@ -258,18 +258,18 @@ class Contacts {
  * {@link createPhysics}.
  */
 export class Physics {
-    readonly world: World;
-    readonly gravity: Vec2;
-    substeps: number;
-    cellSize: number | "auto";
+    public readonly world: World;
+    public readonly gravity: Vec2;
+    public substeps: number;
+    public cellSize: number | "auto";
     /** Walls around this area, or `null`. */
-    bounds: Rect | null;
-    slop: number;
-    contactHertz: number;
-    contactDamping: number;
-    pushSpeed: number;
-    readonly debug: PhysicsDebug;
-    readonly stats: PhysicsStats = { colliders: 0, candidates: 0, contacts: 0, time: 0 };
+    public bounds: Rect | null;
+    public slop: number;
+    public contactHertz: number;
+    public contactDamping: number;
+    public pushSpeed: number;
+    public readonly debug: PhysicsDebug;
+    public readonly stats: PhysicsStats = { colliders: 0, candidates: 0, contacts: 0, time: 0 };
 
     readonly #bodies: Query;
     readonly #colliders: Query;
@@ -323,7 +323,7 @@ export class Physics {
     readonly #c: Columns<typeof Collider.schema>;
     readonly #wallsFor = new Rect(Number.NaN, 0, 0, 0);
 
-    constructor(world: World, options: PhysicsOptions = {}) {
+    public constructor(world: World, options: PhysicsOptions = {}) {
         this.world = world;
         this.gravity = new Vec2(options.gravity?.x ?? 0, options.gravity?.y ?? 0);
         this.substeps = options.substeps ?? 4;
@@ -348,16 +348,16 @@ export class Physics {
         this.#undo.push(
             world.addDebugOverlay({
                 info: () => [`physics: ${this.stats.contacts} contacts · ${this.stats.time.toFixed(2)} ms`],
-                draw: (g, camera) => this.#drawDebug(g, camera),
+                draw: (g: Graphics, camera: Camera): void => this.#drawDebug(g, camera),
             }),
         );
     }
 
     /** Listens to collisions between any two colliders; returns a function that stops listening. */
-    on(event: "collisionStart" | "collisionEnd", listener: CollisionListener): () => void {
+    public on(event: "collisionStart" | "collisionEnd", listener: CollisionListener): () => void {
         const list = this.#listeners[event];
         list.push(listener);
-        return () => {
+        return (): void => {
             const i = list.indexOf(listener);
 
             if (i >= 0) {
@@ -367,7 +367,7 @@ export class Physics {
     }
 
     /** The contacts of an entity at the last step (the normal goes from it to the other one). */
-    contactsOf(entity: Entity | number, out: EntityContact[] = []): EntityContact[] {
+    public contactsOf(entity: Entity | number, out: EntityContact[] = []): EntityContact[] {
         const index = typeof entity === "number" ? entity : entity.index;
         const c = this.#contacts;
 
@@ -398,7 +398,7 @@ export class Physics {
     }
 
     /** The entities whose collider holds the point. */
-    entitiesAt(x: number, y: number, out: Entity[] = []): Entity[] {
+    public entitiesAt(x: number, y: number, out: Entity[] = []): Entity[] {
         const t = this.#t;
         const c = this.#c;
 
@@ -419,14 +419,14 @@ export class Physics {
     }
 
     /** Removes the physics from its world. */
-    destroy(): void {
+    public destroy(): void {
         for (const undo of this.#undo.splice(0)) {
             undo();
         }
     }
 
     /** One step; run by the world in its `physics` phase. */
-    step(dt: number): void {
+    public step(dt: number): void {
         if (dt <= 0) {
             return;
         }
@@ -496,7 +496,7 @@ export class Physics {
         const { x, y, width: w, height: h } = bounds;
         const t = Math.max(w, h);
         const body = { type: "static", restitution: 0, friction: 0.2 } as const;
-        const box = (cx: number, cy: number, bw: number, bh: number) =>
+        const box = (cx: number, cy: number, bw: number, bh: number): Entity =>
             this.world.spawn({ x: cx, y: cy, body, collider: { type: "box", width: bw, height: bh } });
         this.#walls = [
             box(x - t / 2, y + h / 2, t, h + 2 * t),
@@ -1455,13 +1455,17 @@ export class Physics {
             for (const e of this.#colliders) {
                 const x = (t.x[e] as number) + (col.offsetX[e] as number);
                 const y = (t.y[e] as number) + (col.offsetY[e] as number);
-                const color = col.sensor[e]
-                    ? "#ffd166"
-                    : b.type[e] === BodyType.Dynamic
-                      ? "#7bd389"
-                      : b.type[e] === BodyType.Kinematic
-                        ? "#4cc9f0"
-                        : "#9aa5b1";
+                // static by default; a sensor shows as such whatever its body type
+                let color = "#9aa5b1";
+
+                if (col.sensor[e]) {
+                    color = "#ffd166";
+                } else if (b.type[e] === BodyType.Dynamic) {
+                    color = "#7bd389";
+                } else if (b.type[e] === BodyType.Kinematic) {
+                    color = "#4cc9f0";
+                }
+
                 g.stroke(color);
 
                 if (col.kind[e] === ColliderKind.Circle) {
@@ -1522,7 +1526,7 @@ export class Physics {
     }
 
     /** Grid cell used by the last broadphase, in units. */
-    get lastCellSize(): number {
+    public get lastCellSize(): number {
         return this.#cell;
     }
 }

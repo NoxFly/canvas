@@ -122,11 +122,11 @@ const PHASES: readonly SystemPhase[] = ["preUpdate", "update", "physics", "postU
  * Several sketches may use the same world if they share a ticker: it steps once per step.
  */
 export class World implements Plugin {
-    readonly name: string;
+    public readonly name: string;
     /** Draws the shapes before the sketch's `draw`. */
-    render: boolean;
+    public render: boolean;
     /** Draws positions interpolated between the last two steps. */
-    interpolate: boolean;
+    public interpolate: boolean;
 
     #capacity: number;
     #state: Uint8Array;
@@ -162,7 +162,7 @@ export class World implements Plugin {
 
     readonly #isAlive = (index: number): boolean => this.#state[index] === ALIVE;
 
-    constructor(options: WorldOptions = {}) {
+    public constructor(options: WorldOptions = {}) {
         this.name = options.name ?? "world";
         this.render = options.render ?? true;
         this.interpolate = options.interpolate ?? true;
@@ -181,29 +181,29 @@ export class World implements Plugin {
     // ── state ────────────────────────────────────────────────────────────
 
     /** Number of living entities. */
-    get count(): number {
+    public get count(): number {
         return this.#count;
     }
 
     /** Entity slots allocated (grows by doubling). */
-    get capacity(): number {
+    public get capacity(): number {
         return this.#capacity;
     }
 
     /** Simulated time in seconds (sum of the steps). */
-    get time(): number {
+    public get time(): number {
         return this.#time;
     }
 
     /** Number of steps run. */
-    get stepCount(): number {
+    public get stepCount(): number {
         return this.#stepCount;
     }
 
     // ── entities ─────────────────────────────────────────────────────────
 
     /** Creates an entity with the given components (default values); returns its index. */
-    create(...types: ComponentType[]): number {
+    public create(...types: ComponentType[]): number {
         let index = this.#free.pop();
 
         if (index === undefined) {
@@ -232,7 +232,7 @@ export class World implements Plugin {
      * Destroys an entity. Inside a system (or a draw), it leaves the queries when the system returns,
      * but `isAlive()` is false right away.
      */
-    destroy(index: number): this {
+    public destroy(index: number): this {
         if (this.#state[index] !== ALIVE) {
             return this;
         }
@@ -250,7 +250,7 @@ export class World implements Plugin {
     }
 
     /** Destroys every entity. */
-    clear(): this {
+    public clear(): this {
         for (let i = 0; i < this.#next; i++) {
             this.destroy(i);
         }
@@ -258,17 +258,17 @@ export class World implements Plugin {
         return this;
     }
 
-    isAlive(index: number): boolean {
+    public isAlive(index: number): boolean {
         return this.#state[index] === ALIVE;
     }
 
     /** Bumped each time the slot `index` is freed: tells a stored index from a reused one. */
-    generation(index: number): number {
+    public generation(index: number): number {
         return this.#generation[index] ?? 0;
     }
 
     /** The object facade of a living entity (always the same object for it). */
-    entity(index: number): Entity {
+    public entity(index: number): Entity {
         this.#assertAlive(index, "entity");
         let facade = this.#facades[index];
 
@@ -286,7 +286,7 @@ export class World implements Plugin {
      * const ball = world.spawn({ x: 0, y: 100, velocity: { x: 50, y: 0 }, shape: { type: 'circle', radius: 8 }, fill: 'tomato' });
      * ```
      */
-    spawn(options: SpawnOptions = {}): Entity {
+    public spawn(options: SpawnOptions = {}): Entity {
         const index = this.create();
         const x = options.x ?? 0;
         const y = options.y ?? 0;
@@ -354,12 +354,13 @@ export class World implements Plugin {
     #spawnBody(index: number, options: SpawnOptions): void {
         const settings: BodyOptions =
             typeof options.body === "string" ? { type: options.body } : (options.body ?? { type: "static" });
-        const type =
-            settings.type === "static"
-                ? BodyType.Static
-                : settings.type === "kinematic"
-                  ? BodyType.Kinematic
-                  : BodyType.Dynamic;
+        let type: BodyType = BodyType.Dynamic;
+
+        if (settings.type === "static") {
+            type = BodyType.Static;
+        } else if (settings.type === "kinematic") {
+            type = BodyType.Kinematic;
+        }
 
         let spec: ColliderSpec | null = null;
 
@@ -381,7 +382,13 @@ export class World implements Plugin {
             this.add(index, Velocity);
         }
 
-        const area = !spec ? 1 : spec.type === "circle" ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
+        // without a collider, the density gives the mass of a unit area
+        let area = 1;
+
+        if (spec) {
+            area = spec.type === "circle" ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
+        }
+
         const mass = Math.max(settings.mass ?? area * (settings.density ?? 0.001), 1e-9);
         const values: Partial<Values<typeof Body.schema>> = {
             type,
@@ -421,7 +428,7 @@ export class World implements Plugin {
     }
 
     /** Sets the collision shape of an entity (`Collider` added if missing). */
-    setCollider(index: number, spec: ColliderSpec): this {
+    public setCollider(index: number, spec: ColliderSpec): this {
         const values: Partial<Values<typeof Collider.schema>> = {
             offsetX: spec.offset?.x ?? 0,
             offsetY: spec.offset?.y ?? 0,
@@ -451,7 +458,7 @@ export class World implements Plugin {
     }
 
     /** Sets the geometry of an entity's `Shape` (added if missing). */
-    setShape(index: number, spec: ShapeSpec): this {
+    public setShape(index: number, spec: ShapeSpec): this {
         if (!this.has(index, Shape)) {
             this.add(index, Shape);
         }
@@ -498,7 +505,7 @@ export class World implements Plugin {
     // ── components ───────────────────────────────────────────────────────
 
     /** Adds a component (default values, then `values`); on an entity that has it, sets `values`. */
-    add<S extends Schema>(index: number, type: ComponentType<S>, values?: Partial<Values<S>>): this {
+    public add<S extends Schema>(index: number, type: ComponentType<S>, values?: Partial<Values<S>>): this {
         this.#assertAlive(index, "add");
         const store = this.#store(type);
 
@@ -525,7 +532,7 @@ export class World implements Plugin {
     }
 
     /** Sets some fields of a component the entity has. */
-    set<S extends Schema>(index: number, type: ComponentType<S>, values: Partial<Values<S>>): this {
+    public set<S extends Schema>(index: number, type: ComponentType<S>, values: Partial<Values<S>>): this {
         if (!this.has(index, type)) {
             throw new Error(`World: entity ${index} has no ${type.name}`);
         }
@@ -535,7 +542,7 @@ export class World implements Plugin {
     }
 
     /** A copy of the values of a component the entity has. */
-    get<S extends Schema>(index: number, type: ComponentType<S>): Values<S> {
+    public get<S extends Schema>(index: number, type: ComponentType<S>): Values<S> {
         if (!this.has(index, type)) {
             throw new Error(`World: entity ${index} has no ${type.name}`);
         }
@@ -551,7 +558,7 @@ export class World implements Plugin {
     }
 
     /** Removes a component; inside a system, when it returns. */
-    remove(index: number, type: ComponentType): this {
+    public remove(index: number, type: ComponentType): this {
         if (!this.has(index, type)) {
             return this;
         }
@@ -565,7 +572,7 @@ export class World implements Plugin {
         return this;
     }
 
-    has(index: number, type: ComponentType): boolean {
+    public has(index: number, type: ComponentType): boolean {
         return this.#stores[type.id]?.has[index] === 1;
     }
 
@@ -573,7 +580,7 @@ export class World implements Plugin {
      * The arrays of a component, one per field, indexed by entity. The returned object stays valid,
      * its arrays are replaced when the world grows: write `t.x[e]`, not `const { x } = t`.
      */
-    fields<S extends Schema>(type: ComponentType<S>): Columns<S> {
+    public fields<S extends Schema>(type: ComponentType<S>): Columns<S> {
         return this.#store(type).columns;
     }
 
@@ -583,7 +590,7 @@ export class World implements Plugin {
      * The entities that have every component of `all` (every entity when empty) and none of
      * `options.none`. Queries are cached: the same arguments give the same `Query`.
      */
-    query(all: readonly ComponentType[], options: QueryOptions = {}): Query {
+    public query(all: readonly ComponentType[], options: QueryOptions = {}): Query {
         const none = options.none ?? [];
         const key = `${all.map(c => c.id).sort((a, b) => a - b)}|${none.map(c => c.id).sort((a, b) => a - b)}`;
         let query = this.#queries.get(key);
@@ -615,7 +622,7 @@ export class World implements Plugin {
     }
 
     /** Adds a system to a phase (after the others of that phase); returns a function that removes it. */
-    addSystem(system: System, options: SystemOptions = {}): () => void {
+    public addSystem(system: System, options: SystemOptions = {}): () => void {
         const list = this.#systems[options.phase ?? "update"];
 
         if (!list) {
@@ -623,7 +630,7 @@ export class World implements Plugin {
         }
 
         list.push(system);
-        return () => {
+        return (): void => {
             const i = list.indexOf(system);
 
             if (i >= 0) {
@@ -633,9 +640,9 @@ export class World implements Plugin {
     }
 
     /** Adds drawing after the shapes; returns a function that removes it. */
-    addDrawSystem(system: DrawSystem): () => void {
+    public addDrawSystem(system: DrawSystem): () => void {
         this.#drawSystems.push(system);
-        return () => {
+        return (): void => {
             const i = this.#drawSystems.indexOf(system);
 
             if (i >= 0) {
@@ -647,7 +654,7 @@ export class World implements Plugin {
     // ── step and draw ────────────────────────────────────────────────────
 
     /** Runs one step: keeps the previous transforms, then the systems phase by phase. */
-    step(dt: number): this {
+    public step(dt: number): this {
         this.#time += dt;
         this.#stepCount++;
         const t = this.fields(Transform);
@@ -673,7 +680,7 @@ export class World implements Plugin {
      * Draws the shapes (by layer), then the draw systems, in the current space of `g`. With a camera,
      * entities out of its view are skipped. Called by the plugin unless `render` is false.
      */
-    draw(g: Graphics, alpha = 1, camera: Camera | null = null): this {
+    public draw(g: Graphics, alpha = 1, camera: Camera | null = null): this {
         const bounds = camera ? camera.visibleBounds(this.#bounds) : null;
         const depth = g.stackDepth;
         g.push();
@@ -704,9 +711,9 @@ export class World implements Plugin {
     // ── debug ────────────────────────────────────────────────────────────
 
     /** Adds lines and drawing to the debug plugin's overlay; returns a function that removes them. */
-    addDebugOverlay(overlay: DebugOverlay): () => void {
+    public addDebugOverlay(overlay: DebugOverlay): () => void {
         this.#overlays.push(overlay);
-        return () => {
+        return (): void => {
             const i = this.#overlays.indexOf(overlay);
 
             if (i >= 0) {
@@ -716,7 +723,7 @@ export class World implements Plugin {
     }
 
     /** @internal */
-    debugInfo(): readonly string[] {
+    public debugInfo(): readonly string[] {
         const lines = [`${this.name}: ${this.#count} entities`];
 
         for (const overlay of this.#overlays) {
@@ -729,7 +736,7 @@ export class World implements Plugin {
     }
 
     /** @internal */
-    debugDraw(g: Graphics, camera: Camera): void {
+    public debugDraw(g: Graphics, camera: Camera): void {
         for (const overlay of this.#overlays) {
             if (!overlay.draw) {
                 continue;
@@ -745,7 +752,7 @@ export class World implements Plugin {
     // ── plugin ───────────────────────────────────────────────────────────
 
     /** @internal Steps once per step of the ticker, even when several sketches share the world. */
-    beforeUpdate(dt: number, sketch: Sketch): void {
+    public beforeUpdate(dt: number, sketch: Sketch): void {
         const ticker = sketch.ticker;
 
         if (ticker === this.#lastTicker && ticker.stepCount === this.#lastStep) {
@@ -758,7 +765,7 @@ export class World implements Plugin {
     }
 
     /** @internal */
-    beforeDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
+    public beforeDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
         if (this.render) {
             this.draw(g, sketch.ticker.alpha, camera);
         }

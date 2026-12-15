@@ -6,7 +6,7 @@ import type { Columns } from "./component";
 import type { Entity } from "./entity";
 import type { Query } from "./query";
 
-const TAU = Math.PI * 2;
+const TAU: number = Math.PI * 2;
 /** Room for the entity order in a sort key: layer × SLOTS + order. */
 const SLOTS = 2 ** 22;
 
@@ -22,7 +22,7 @@ export class ShapeRenderer {
     #angles = new Float64Array(0);
     #keys = new Float64Array(0);
 
-    render(
+    public render(
         g: Graphics,
         query: Query,
         t: Columns<typeof Transform.schema>,

@@ -249,7 +249,7 @@ describe("Vec4", () => {
 });
 
 describe("swizzles", () => {
-    const swizzleNames = (proto: object) =>
+    const swizzleNames = (proto: object): string[] =>
         Object.getOwnPropertyNames(proto).filter(n => /^[xyzw]{2,4}$/.test(n) || /^get[XYZW]{2,4}$/.test(n));
 
     it("are generated for every combination, on the prototype only", () => {
@@ -321,7 +321,7 @@ describe("swizzles", () => {
         v3.xz = v2;
 
         // compile-time checks only: never called
-        const typeErrors = () => {
+        const typeErrors = (): void => {
             // @ts-expect-error a swizzle with a repeated component is read-only
             v3.xx = v2;
             // @ts-expect-error Vec2 has no z

@@ -50,14 +50,14 @@ let nextId = 0;
 /** A kind of data an entity can have; see {@link defineComponent}. */
 export class ComponentType<out S extends Schema = Schema> {
     /** Unique among the components of the page. */
-    readonly id = nextId++;
-    readonly name: string;
-    readonly schema: S;
-    readonly fields: readonly string[];
+    public readonly id = nextId++;
+    public readonly name: string;
+    public readonly schema: S;
+    public readonly fields: readonly string[];
     /** Values given to a new instance (zero, or `undefined` for refs, otherwise). */
-    readonly defaults: Readonly<Partial<Values<S>>>;
+    public readonly defaults: Readonly<Partial<Values<S>>>;
 
-    constructor(name: string, schema: S, defaults: Partial<Values<S>> = {}) {
+    public constructor(name: string, schema: S, defaults: Partial<Values<S>> = {}) {
         this.name = name;
         this.schema = schema;
         this.fields = Object.keys(schema);
@@ -70,7 +70,7 @@ export class ComponentType<out S extends Schema = Schema> {
         }
     }
 
-    toString(): string {
+    public toString(): string {
         return this.name;
     }
 }

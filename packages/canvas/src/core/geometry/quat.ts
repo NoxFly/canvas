@@ -30,47 +30,47 @@ export interface AxisAngle {
  * speed along the shortest way. `a.multiply(b)` applies `b` first, then `a`, like matrices.
  */
 export class Quat implements QuatLike {
-    x: number;
-    y: number;
-    z: number;
-    w: number;
+    public x: number;
+    public y: number;
+    public z: number;
+    public w: number;
 
     /** The identity (no rotation) by default. */
-    constructor(x = 0, y = 0, z = 0, w = 1) {
+    public constructor(x = 0, y = 0, z = 0, w = 1) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.w = w;
     }
 
-    static identity(): Quat {
+    public static identity(): Quat {
         return new Quat();
     }
 
     /** Rotation of `angle` radians around `axis` (normalized here). */
-    static fromAxisAngle(axis: Vec3Like, angle: number): Quat {
+    public static fromAxisAngle(axis: Vec3Like, angle: number): Quat {
         return new Quat().setFromAxisAngle(axis, angle);
     }
 
     /** Rotation of the Euler angles `x`, `y`, `z` (radians) in the given order. */
-    static fromEuler(x: number, y: number, z: number, order: EulerOrder = "XYZ"): Quat {
+    public static fromEuler(x: number, y: number, z: number, order: EulerOrder = "XYZ"): Quat {
         return new Quat().setFromEuler(x, y, z, order);
     }
 
     /** The shortest rotation that turns the unit vector `from` onto the unit vector `to`. */
-    static fromUnitVectors(from: Vec3Like, to: Vec3Like): Quat {
+    public static fromUnitVectors(from: Vec3Like, to: Vec3Like): Quat {
         return new Quat().setFromUnitVectors(from, to);
     }
 
     /** The rotation of a matrix whose upper 3×3 is a pure rotation (no scale). */
-    static fromMat4(m: Mat4): Quat {
+    public static fromMat4(m: Mat4): Quat {
         return new Quat().setFromMat4(m);
     }
 
     // --- no-allocation variants: write the result into `out` and return it ---
 
     /** `out = a × b`: rotates by `b`, then by `a`. `out` may be `a` or `b`. */
-    static multiply(out: Quat, a: QuatLike, b: QuatLike): Quat {
+    public static multiply(out: Quat, a: QuatLike, b: QuatLike): Quat {
         const { x: ax, y: ay, z: az, w: aw } = a;
         const { x: bx, y: by, z: bz, w: bw } = b;
         return out.set(
@@ -82,7 +82,7 @@ export class Quat implements QuatLike {
     }
 
     /** Spherical interpolation from `a` (t = 0) to `b` (t = 1), the shortest way. `out` may be `a` or `b`. */
-    static slerp(out: Quat, a: QuatLike, b: QuatLike, t: number): Quat {
+    public static slerp(out: Quat, a: QuatLike, b: QuatLike, t: number): Quat {
         let { x: bx, y: by, z: bz, w: bw } = b;
         let cos = a.x * bx + a.y * by + a.z * bz + a.w * bw;
 
@@ -112,7 +112,7 @@ export class Quat implements QuatLike {
 
     // --- instance methods: mutate this and return it ---
 
-    set(x: number, y: number, z: number, w: number): this {
+    public set(x: number, y: number, z: number, w: number): this {
         this.x = x;
         this.y = y;
         this.z = z;
@@ -120,20 +120,20 @@ export class Quat implements QuatLike {
         return this;
     }
 
-    identity(): this {
+    public identity(): this {
         return this.set(0, 0, 0, 1);
     }
 
-    copy(q: QuatLike): this {
+    public copy(q: QuatLike): this {
         return this.set(q.x, q.y, q.z, q.w);
     }
 
-    clone(): Quat {
+    public clone(): Quat {
         return new Quat(this.x, this.y, this.z, this.w);
     }
 
     /** Rotation of `angle` radians around `axis` (normalized here; a zero axis gives the identity). */
-    setFromAxisAngle(axis: Vec3Like, angle: number): this {
+    public setFromAxisAngle(axis: Vec3Like, angle: number): this {
         const length = Math.hypot(axis.x, axis.y, axis.z);
 
         if (length === 0) {
@@ -145,7 +145,7 @@ export class Quat implements QuatLike {
     }
 
     /** Rotation of the Euler angles `x`, `y`, `z` (radians) in the given order. */
-    setFromEuler(x: number, y: number, z: number, order: EulerOrder = "XYZ"): this {
+    public setFromEuler(x: number, y: number, z: number, order: EulerOrder = "XYZ"): this {
         const angles = { X: x, Y: y, Z: z };
         this.identity();
 
@@ -161,7 +161,7 @@ export class Quat implements QuatLike {
     }
 
     /** The shortest rotation that turns the unit vector `from` onto the unit vector `to`. */
-    setFromUnitVectors(from: Vec3Like, to: Vec3Like): this {
+    public setFromUnitVectors(from: Vec3Like, to: Vec3Like): this {
         const r = from.x * to.x + from.y * to.y + from.z * to.z + 1;
 
         if (r < EPSILON) {
@@ -180,7 +180,7 @@ export class Quat implements QuatLike {
     }
 
     /** The rotation of a matrix whose upper 3×3 is a pure rotation (no scale). */
-    setFromMat4(m: Mat4): this {
+    public setFromMat4(m: Mat4): this {
         const e = m.elements;
         const m11 = e[0] as number;
         const m12 = e[4] as number;
@@ -214,45 +214,45 @@ export class Quat implements QuatLike {
     }
 
     /** `this = this × q`: `q` applies first. */
-    multiply(q: QuatLike): this {
+    public multiply(q: QuatLike): this {
         Quat.multiply(this, this, q);
         return this;
     }
 
     /** `this = q × this`: `q` applies last. */
-    premultiply(q: QuatLike): this {
+    public premultiply(q: QuatLike): this {
         Quat.multiply(this, q, this);
         return this;
     }
 
     /** `this = this × rotation around x`. */
-    rotateX(angle: number): this {
+    public rotateX(angle: number): this {
         return this.multiply(AXIS.set(Math.sin(angle / 2), 0, 0, Math.cos(angle / 2)));
     }
 
     /** `this = this × rotation around y`. */
-    rotateY(angle: number): this {
+    public rotateY(angle: number): this {
         return this.multiply(AXIS.set(0, Math.sin(angle / 2), 0, Math.cos(angle / 2)));
     }
 
     /** `this = this × rotation around z`. */
-    rotateZ(angle: number): this {
+    public rotateZ(angle: number): this {
         return this.multiply(AXIS.set(0, 0, Math.sin(angle / 2), Math.cos(angle / 2)));
     }
 
     /** Spherical interpolation towards `q`, the shortest way. */
-    slerp(q: QuatLike, t: number): this {
+    public slerp(q: QuatLike, t: number): this {
         Quat.slerp(this, this, q, t);
         return this;
     }
 
     /** The inverse rotation of a unit quaternion. */
-    conjugate(): this {
+    public conjugate(): this {
         return this.set(-this.x, -this.y, -this.z, this.w);
     }
 
     /** The inverse, for any quaternion: the conjugate divided by the squared length. */
-    invert(): this {
+    public invert(): this {
         const lengthSq = this.lengthSq;
 
         if (lengthSq === 0) {
@@ -263,7 +263,7 @@ export class Quat implements QuatLike {
     }
 
     /** Unit length; a zero quaternion becomes the identity. */
-    normalize(): this {
+    public normalize(): this {
         const length = this.length;
 
         if (length === 0) {
@@ -273,25 +273,25 @@ export class Quat implements QuatLike {
         return this.set(this.x / length, this.y / length, this.z / length, this.w / length);
     }
 
-    dot(q: QuatLike): number {
+    public dot(q: QuatLike): number {
         return this.x * q.x + this.y * q.y + this.z * q.z + this.w * q.w;
     }
 
-    get length(): number {
+    public get length(): number {
         return Math.hypot(this.x, this.y, this.z, this.w);
     }
 
-    get lengthSq(): number {
+    public get lengthSq(): number {
         return this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w;
     }
 
     /** Angle in radians (0 to π) of the rotation from this one to `q`. */
-    angleTo(q: QuatLike): number {
+    public angleTo(q: QuatLike): number {
         return 2 * Math.acos(Math.min(Math.abs(this.dot(q)), 1));
     }
 
     /** Axis and angle (0 to 2π) of this unit quaternion; no rotation gives the x axis and 0. */
-    toAxisAngle(): AxisAngle {
+    public toAxisAngle(): AxisAngle {
         const w = Math.min(Math.max(this.w, -1), 1);
         const s = Math.sqrt(1 - w * w);
         const axis = s < EPSILON ? new Vec3(1, 0, 0) : new Vec3(this.x / s, this.y / s, this.z / s);
@@ -303,7 +303,7 @@ export class Quat implements QuatLike {
      * `Quat.fromEuler(e.x, e.y, e.z, order)` gives the same rotation back. At gimbal lock
      * (middle angle ±π/2), the last angle is set to 0.
      */
-    toEuler(order: EulerOrder = "XYZ", out: Vec3 = new Vec3()): Vec3 {
+    public toEuler(order: EulerOrder = "XYZ", out: Vec3 = new Vec3()): Vec3 {
         const { x, y, z, w } = this;
         // the rotation matrix, row by row
         const m11 = 1 - 2 * (y * y + z * z);
@@ -315,8 +315,8 @@ export class Quat implements QuatLike {
         const m31 = 2 * (x * z - w * y);
         const m32 = 2 * (y * z + w * x);
         const m33 = 1 - 2 * (x * x + y * y);
-        const asin = (v: number) => Math.asin(Math.min(Math.max(v, -1), 1));
-        const free = (v: number) => Math.abs(v) < 1 - 1e-7;
+        const asin = (v: number): number => Math.asin(Math.min(Math.max(v, -1), 1));
+        const free = (v: number): boolean => Math.abs(v) < 1 - 1e-7;
 
         switch (order) {
             case "XYZ":
@@ -346,12 +346,12 @@ export class Quat implements QuatLike {
         }
     }
 
-    equals(q: QuatLike): boolean {
+    public equals(q: QuatLike): boolean {
         return this.x === q.x && this.y === q.y && this.z === q.z && this.w === q.w;
     }
 
     /** Component-wise. `q` and `-q` are the same rotation but not approximately equal: see `angleTo`. */
-    approxEquals(q: QuatLike, epsilon = EPSILON): boolean {
+    public approxEquals(q: QuatLike, epsilon = EPSILON): boolean {
         return (
             Math.abs(this.x - q.x) <= epsilon
             && Math.abs(this.y - q.y) <= epsilon
@@ -360,11 +360,11 @@ export class Quat implements QuatLike {
         );
     }
 
-    toArray(): [number, number, number, number] {
+    public toArray(): [number, number, number, number] {
         return [this.x, this.y, this.z, this.w];
     }
 
-    toString(): string {
+    public toString(): string {
         return `Quat(${this.x}, ${this.y}, ${this.z}, ${this.w})`;
     }
 }

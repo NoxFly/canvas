@@ -24,7 +24,7 @@ const callbacks = new Map<number, FrameRequestCallback>();
 let nextId = 1;
 let now = 1000;
 
-const frame = (ms = 1000 / 60) => {
+const frame = (ms = 1000 / 60): void => {
     now += ms;
     const pending = [...callbacks.values()];
     callbacks.clear();
@@ -37,11 +37,11 @@ const frame = (ms = 1000 / 60) => {
 const calls: string[] = [];
 
 beforeAll(async () => {
-    window.requestAnimationFrame = cb => {
+    window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
         callbacks.set(nextId, cb);
         return nextId++;
     };
-    window.cancelAnimationFrame = id => {
+    window.cancelAnimationFrame = (id: number): void => {
         callbacks.delete(id);
     };
     Object.assign(g, {
@@ -105,7 +105,7 @@ describe("global mode", () => {
 
     it("keeps the values live and forwards the input hooks", () => {
         const canvas = g.sketch?.canvas as HTMLCanvasElement;
-        canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+        canvas.getBoundingClientRect = (): DOMRect => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
         canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: 50, pointerType: "mouse" }));
         expect([g.mouseScreenX, g.mouseX, g.mouseY, g.mouseIsOver]).toEqual([200, 50, 50, true]);
 

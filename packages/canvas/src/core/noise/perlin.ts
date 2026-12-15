@@ -34,8 +34,17 @@ const grad2 = (hash: number, x: number, y: number): number => {
 const grad3 = (hash: number, x: number, y: number, z: number): number => {
     const h = hash & 15;
     const u = h < 8 ? x : y;
-    const v = h < 4 ? y : h === 12 || h === 14 ? x : z;
-    return (h & 1 ? -u : u) + (h & 2 ? -v : v);
+    let v = z;
+
+    if (h < 4) {
+        v = y;
+    } else if (h === 12 || h === 14) {
+        v = x;
+    }
+
+    const signedU = h & 1 ? -u : u;
+    const signedV = h & 2 ? -v : v;
+    return signedU + signedV;
 };
 
 /**
@@ -47,11 +56,11 @@ export class PerlinNoise {
     readonly #p: Uint8Array;
 
     /** Seeded with `seed` (an integer or a string), or with a fresh random seed. */
-    constructor(seed?: NoiseSeed) {
+    public constructor(seed?: NoiseSeed) {
         this.#p = permutation(seed);
     }
 
-    noise2(x: number, y: number): number {
+    public noise2(x: number, y: number): number {
         const p = this.#p;
         const fx = Math.floor(x);
         const fy = Math.floor(y);
@@ -72,7 +81,7 @@ export class PerlinNoise {
         );
     }
 
-    noise3(x: number, y: number, z: number): number {
+    public noise3(x: number, y: number, z: number): number {
         const p = this.#p;
         const fx = Math.floor(x);
         const fy = Math.floor(y);

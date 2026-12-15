@@ -54,14 +54,14 @@ export class Ticker {
     #fpsFrames = 0;
     #fpsStart = Number.NaN;
 
-    constructor({ autoPause = true, autoStart = true, onError = "stop", update, ...loop }: TickerOptions = {}) {
+    public constructor({ autoPause = true, autoStart = true, onError = "stop", update, ...loop }: TickerOptions = {}) {
         this.#loop = new FrameLoop(loop);
         this.#update = update;
         this.#onError = onError;
 
         if (autoPause && typeof document !== "undefined") {
             document.addEventListener("visibilitychange", this.#onVisibility);
-            this.#cleanup = () => document.removeEventListener("visibilitychange", this.#onVisibility);
+            this.#cleanup = (): void => document.removeEventListener("visibilitychange", this.#onVisibility);
         }
 
         if (autoStart) {
@@ -70,67 +70,67 @@ export class Ticker {
     }
 
     /** Simulated time in seconds: the sum of the steps. */
-    get time(): number {
+    public get time(): number {
         return this.#time;
     }
 
-    get stepCount(): number {
+    public get stepCount(): number {
         return this.#stepCount;
     }
 
     /** Number of frames rendered by the ticker. */
-    get frameCount(): number {
+    public get frameCount(): number {
         return this.#frameCount;
     }
 
     /** Real duration of the last frame, in seconds (capped at `maxFrameTime`). */
-    get deltaTime(): number {
+    public get deltaTime(): number {
         return this.#deltaTime;
     }
 
     /** Rendered frames per second, measured every half second. */
-    get fps(): number {
+    public get fps(): number {
         return this.#fps;
     }
 
     /** Interpolation factor of the last frame. */
-    get alpha(): number {
+    public get alpha(): number {
         return this.#loop.alpha;
     }
 
-    get running(): boolean {
+    public get running(): boolean {
         return this.#running;
     }
 
-    get destroyed(): boolean {
+    public get destroyed(): boolean {
         return this.#destroyed;
     }
 
-    get fixedStep(): number | null {
+    public get fixedStep(): number | null {
         return this.#loop.fixedStep;
     }
 
-    set fixedStep(step: number | null) {
+    public set fixedStep(step: number | null) {
         this.#loop.fixedStep = step;
     }
 
-    get frameRate(): number | null {
+    public get frameRate(): number | null {
         return this.#loop.frameRate;
     }
 
-    set frameRate(rate: number | null) {
+    public set frameRate(rate: number | null) {
         this.#loop.frameRate = rate;
     }
 
-    get maxFrameTime(): number {
+    public get maxFrameTime(): number {
         return this.#loop.maxFrameTime;
     }
 
-    set maxFrameTime(seconds: number) {
+    public set maxFrameTime(seconds: number) {
         this.#loop.maxFrameTime = seconds;
     }
 
-    add(client: TickerClient): this {
+    public add(client: TickerClient): this {
         if (!this.#clients.includes(client)) {
             this.#clients.push(client);
         }
@@ -138,7 +138,7 @@ export class Ticker {
         return this;
     }
 
-    remove(client: TickerClient): this {
+    public remove(client: TickerClient): this {
         const i = this.#clients.indexOf(client);
 
         if (i >= 0) {
@@ -148,14 +148,14 @@ export class Ticker {
         return this;
     }
 
-    pause(): this {
+    public pause(): this {
         this.#autoPaused = false;
         this.#stop();
         return this;
     }
 
     /** Starts or restarts the loop, without a time jump. */
-    resume(): this {
+    public resume(): this {
         if (this.#running || this.#destroyed) {
             return this;
         }
@@ -167,7 +167,7 @@ export class Ticker {
         return this;
     }
 
-    destroy(): void {
+    public destroy(): void {
         if (this.#destroyed) {
             return;
         }

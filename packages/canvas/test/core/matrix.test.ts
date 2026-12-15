@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HALF_PI, Mat3, Matrix, Vec2 } from "../../src/index";
 
-const point = (m: Mat3, x: number, y: number) => new Vec2(x, y).transform(m).toArray();
+const point = (m: Mat3, x: number, y: number): [number, number] => new Vec2(x, y).transform(m).toArray();
 
 describe("Mat3", () => {
     it("identity, set, elements in column-major order", () => {
@@ -102,12 +102,12 @@ describe("Vec2 and Mat3", () => {
 });
 
 describe("Matrix", () => {
-    const a = () =>
+    const a = (): Matrix =>
         Matrix.from([
             [1, 2],
             [3, 4],
         ]);
-    const b = () =>
+    const b = (): Matrix =>
         Matrix.from([
             [5, 6],
             [7, 8],

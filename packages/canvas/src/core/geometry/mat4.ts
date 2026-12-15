@@ -42,10 +42,10 @@ const el = (m: Mat4): Sixteen => m.elements as unknown as Sixteen;
  * first to the points. Angles are in radians, anticlockwise when the axis points at the viewer.
  */
 export class Mat4 {
-    readonly elements: Float64Array;
+    public readonly elements: Float64Array;
 
     /** Identity, or the 16 given elements in column-major order. */
-    constructor(elements?: ArrayLike<number>) {
+    public constructor(elements?: ArrayLike<number>) {
         this.elements = new Float64Array(16);
 
         if (elements === undefined) {
@@ -59,52 +59,59 @@ export class Mat4 {
         }
     }
 
-    static identity(): Mat4 {
+    public static identity(): Mat4 {
         return new Mat4();
     }
 
-    static fromTranslation(x: number, y: number, z: number): Mat4 {
+    public static fromTranslation(x: number, y: number, z: number): Mat4 {
         return new Mat4().translate(x, y, z);
     }
 
-    static fromScale(x: number, y = x, z = x): Mat4 {
+    public static fromScale(x: number, y = x, z = x): Mat4 {
         return new Mat4().scale(x, y, z);
     }
 
     /** Rotation of `angle` radians around `axis` (normalized here). */
-    static fromRotation(axis: Vec3Like, angle: number): Mat4 {
+    public static fromRotation(axis: Vec3Like, angle: number): Mat4 {
         return new Mat4().setRotation(axis, angle);
     }
 
     /** Rotation of a unit quaternion. */
-    static fromQuat(q: QuatLike): Mat4 {
+    public static fromQuat(q: QuatLike): Mat4 {
         return new Mat4().setQuat(q);
     }
 
     /** Translation × rotation × scale: scales, then rotates, then moves. */
-    static compose(position: Vec3Like, rotation: QuatLike, scale: Vec3Like): Mat4 {
+    public static compose(position: Vec3Like, rotation: QuatLike, scale: Vec3Like): Mat4 {
         return new Mat4().compose(position, rotation, scale);
     }
 
     /** Perspective projection: `fovY` in radians, `far` may be `Infinity`. */
-    static perspective(fovY: number, aspect: number, near: number, far = Number.POSITIVE_INFINITY): Mat4 {
+    public static perspective(fovY: number, aspect: number, near: number, far = Number.POSITIVE_INFINITY): Mat4 {
         return new Mat4().setPerspective(fovY, aspect, near, far);
     }
 
     /** Orthographic projection of the box [left, right] × [bottom, top] × [-near, -far]. */
-    static orthographic(left: number, right: number, bottom: number, top: number, near: number, far: number): Mat4 {
+    public static orthographic(
+        left: number,
+        right: number,
+        bottom: number,
+        top: number,
+        near: number,
+        far: number,
+    ): Mat4 {
         return new Mat4().setOrthographic(left, right, bottom, top, near, far);
     }
 
     /** View matrix of a camera at `eye` looking at `target`, `up` giving the roll. */
-    static lookAt(eye: Vec3Like, target: Vec3Like, up: Vec3Like = { x: 0, y: 1, z: 0 }): Mat4 {
+    public static lookAt(eye: Vec3Like, target: Vec3Like, up: Vec3Like = { x: 0, y: 1, z: 0 }): Mat4 {
         return new Mat4().setLookAt(eye, target, up);
     }
 
     // --- no-allocation variants: write the result into `out` and return it ---
 
     /** `out = a × b`: applies `b` first, then `a`. `out` may be `a` or `b`. */
-    static multiply(out: Mat4, a: Mat4, b: Mat4): Mat4 {
+    public static multiply(out: Mat4, a: Mat4, b: Mat4): Mat4 {
         const ae = el(a);
         const be = el(b);
         const [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15] = ae;
@@ -125,7 +132,7 @@ export class Mat4 {
     }
 
     /** `out = m⁻¹`, or null (and `out` unchanged) when `m` is singular. `out` may be `m`. */
-    static invert(out: Mat4, m: Mat4): Mat4 | null {
+    public static invert(out: Mat4, m: Mat4): Mat4 | null {
         const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = el(m);
 
         // 2×2 sub-determinants of the first two and the last two columns
@@ -172,7 +179,7 @@ export class Mat4 {
     // --- instance methods: mutate this and return it ---
 
     /** Elements in reading order (row by row), unlike `elements`. */
-    set(
+    public set(
         n11: number,
         n12: number,
         n13: number,
@@ -210,33 +217,33 @@ export class Mat4 {
         return this;
     }
 
-    identity(): this {
+    public identity(): this {
         return this.set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
     }
 
-    copy(m: Mat4): this {
+    public copy(m: Mat4): this {
         this.elements.set(m.elements);
         return this;
     }
 
-    clone(): Mat4 {
+    public clone(): Mat4 {
         return new Mat4(this.elements);
     }
 
     /** `this = this × m`: `m` applies first. */
-    multiply(m: Mat4): this {
+    public multiply(m: Mat4): this {
         Mat4.multiply(this, this, m);
         return this;
     }
 
     /** `this = m × this`: `m` applies last. */
-    premultiply(m: Mat4): this {
+    public premultiply(m: Mat4): this {
         Mat4.multiply(this, m, this);
         return this;
     }
 
     /** `this = this × translation(x, y, z)`. */
-    translate(x: number, y: number, z: number): this {
+    public translate(x: number, y: number, z: number): this {
         // fourth column += first × x + second × y + third × z
         const e = el(this);
 
@@ -249,7 +256,7 @@ export class Mat4 {
     }
 
     /** `this = this × scaling(x, y, z)`. */
-    scale(x: number, y = x, z = x): this {
+    public scale(x: number, y = x, z = x): this {
         const e = el(this);
 
         for (let r = 0; r < 4; r++) {
@@ -262,27 +269,27 @@ export class Mat4 {
     }
 
     /** `this = this × rotation around x`. */
-    rotateX(angle: number): this {
+    public rotateX(angle: number): this {
         return this.#rotateColumns(4, 8, angle);
     }
 
     /** `this = this × rotation around y`. */
-    rotateY(angle: number): this {
+    public rotateY(angle: number): this {
         return this.#rotateColumns(8, 0, angle);
     }
 
     /** `this = this × rotation around z`. */
-    rotateZ(angle: number): this {
+    public rotateZ(angle: number): this {
         return this.#rotateColumns(0, 4, angle);
     }
 
     /** `this = this × rotation of `angle` around `axis``. */
-    rotate(axis: Vec3Like, angle: number): this {
+    public rotate(axis: Vec3Like, angle: number): this {
         return this.multiply(TEMP.setRotation(axis, angle));
     }
 
     /** Sets a rotation of `angle` radians around `axis` (normalized here; a zero axis gives the identity). */
-    setRotation(axis: Vec3Like, angle: number): this {
+    public setRotation(axis: Vec3Like, angle: number): this {
         const length = Math.hypot(axis.x, axis.y, axis.z);
 
         if (length === 0) {
@@ -316,7 +323,7 @@ export class Mat4 {
     }
 
     /** Sets the rotation of a unit quaternion. */
-    setQuat(q: QuatLike): this {
+    public setQuat(q: QuatLike): this {
         const { x, y, z, w } = q;
         const x2 = x + x;
         const y2 = y + y;
@@ -351,7 +358,7 @@ export class Mat4 {
     }
 
     /** Sets translation × rotation × scale. */
-    compose(position: Vec3Like, rotation: QuatLike, scale: Vec3Like): this {
+    public compose(position: Vec3Like, rotation: QuatLike, scale: Vec3Like): this {
         this.setQuat(rotation);
         const e = el(this);
 
@@ -371,7 +378,7 @@ export class Mat4 {
      * Splits a translation × rotation × scale matrix (no shear, no projection) into its parts,
      * written into the given objects. A mirrored matrix gets a negative x scale.
      */
-    decompose(position: Vec3, rotation: Quat, scale: Vec3): this {
+    public decompose(position: Vec3, rotation: Quat, scale: Vec3): this {
         const e = el(this);
         let sx = Math.hypot(e[0], e[1], e[2]);
         const sy = Math.hypot(e[4], e[5], e[6]);
@@ -402,7 +409,7 @@ export class Mat4 {
     }
 
     /** Sets a perspective projection: `fovY` in radians, `far` may be `Infinity`. */
-    setPerspective(fovY: number, aspect: number, near: number, far = Number.POSITIVE_INFINITY): this {
+    public setPerspective(fovY: number, aspect: number, near: number, far = Number.POSITIVE_INFINITY): this {
         const f = 1 / Math.tan(fovY / 2);
         let a = -1;
         let b = -2 * near;
@@ -417,7 +424,7 @@ export class Mat4 {
     }
 
     /** Sets an orthographic projection of [left, right] × [bottom, top] × [-near, -far]. */
-    setOrthographic(left: number, right: number, bottom: number, top: number, near: number, far: number): this {
+    public setOrthographic(left: number, right: number, bottom: number, top: number, near: number, far: number): this {
         const w = 1 / (right - left);
         const h = 1 / (top - bottom);
         const d = 1 / (far - near);
@@ -445,7 +452,7 @@ export class Mat4 {
      * Sets the view matrix of a camera at `eye` looking at `target`: the world moves so that the
      * camera sits at the origin and looks down -z, `up` pointing up the screen.
      */
-    setLookAt(eye: Vec3Like, target: Vec3Like, up: Vec3Like = { x: 0, y: 1, z: 0 }): this {
+    public setLookAt(eye: Vec3Like, target: Vec3Like, up: Vec3Like = { x: 0, y: 1, z: 0 }): this {
         // z: from the target to the eye
         let zx = eye.x - target.x;
         let zy = eye.y - target.y;
@@ -504,11 +511,11 @@ export class Mat4 {
     }
 
     /** Inverts in place; returns null and leaves the matrix unchanged when it is singular. */
-    invert(): this | null {
+    public invert(): this | null {
         return Mat4.invert(this, this) === null ? null : this;
     }
 
-    transpose(): this {
+    public transpose(): this {
         const e = el(this);
         [e[1], e[4]] = [e[4], e[1]];
         [e[2], e[8]] = [e[8], e[2]];
@@ -519,7 +526,7 @@ export class Mat4 {
         return this;
     }
 
-    get determinant(): number {
+    public get determinant(): number {
         const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = el(this);
         const b00 = a00 * a11 - a01 * a10;
         const b01 = a00 * a12 - a02 * a10;
@@ -536,42 +543,42 @@ export class Mat4 {
         return b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
     }
 
-    get isIdentity(): boolean {
+    public get isIdentity(): boolean {
         return this.equals(IDENTITY);
     }
 
     /** The point `v` transformed, divided by w (a projection gives normalized device coordinates). */
-    transformPoint(v: Vec3Like, out: Vec3 = new Vec3()): Vec3 {
+    public transformPoint(v: Vec3Like, out: Vec3 = new Vec3()): Vec3 {
         return Vec3.transform(out, v, this);
     }
 
     /** The direction `v` transformed by the linear part only: no translation, no projection, not normalized. */
-    transformDirection(v: Vec3Like, out: Vec3 = new Vec3()): Vec3 {
+    public transformDirection(v: Vec3Like, out: Vec3 = new Vec3()): Vec3 {
         return Vec3.transformDirection(out, v, this);
     }
 
-    equals(m: Mat4): boolean {
+    public equals(m: Mat4): boolean {
         return this.elements.every((v, i) => v === m.elements[i]);
     }
 
-    approxEquals(m: Mat4, epsilon = EPSILON): boolean {
+    public approxEquals(m: Mat4, epsilon = EPSILON): boolean {
         return this.elements.every((v, i) => Math.abs(v - (m.elements[i] ?? Number.NaN)) <= epsilon);
     }
 
     /** Column-major, as `elements`. */
-    toArray(): number[] {
+    public toArray(): number[] {
         return Array.from(this.elements);
     }
 
     /** Column-major float32, as `gl.uniformMatrix4fv` takes it. */
-    toFloat32Array(out: Float32Array = new Float32Array(16)): Float32Array {
+    public toFloat32Array(out: Float32Array = new Float32Array(16)): Float32Array {
         out.set(this.elements);
         return out;
     }
 
-    toString(): string {
+    public toString(): string {
         const e = el(this);
-        const row = (r: number) => `${e[r]}, ${e[4 + r]}, ${e[8 + r]}, ${e[12 + r]}`;
+        const row = (r: number): string => `${e[r]}, ${e[4 + r]}, ${e[8 + r]}, ${e[12 + r]}`;
         return `Mat4(${row(0)} | ${row(1)} | ${row(2)} | ${row(3)})`;
     }
 

@@ -16,13 +16,13 @@ const ARRAYS: Record<NumericField, new (length: number) => AnyArray> = {
 
 /** The data of one component in one world: a column per field, plus who has it. @internal */
 export class Store<S extends Schema = Schema> {
-    readonly type: ComponentType<S>;
-    readonly columns: Columns<S>;
-    has: Uint8Array;
+    public readonly type: ComponentType<S>;
+    public readonly columns: Columns<S>;
+    public has: Uint8Array;
     readonly #numeric: string[] = [];
     readonly #refs: string[] = [];
 
-    constructor(type: ComponentType<S>, capacity: number) {
+    public constructor(type: ComponentType<S>, capacity: number) {
         this.type = type;
         this.has = new Uint8Array(capacity);
         const columns: Record<string, unknown> = {};
@@ -48,7 +48,7 @@ export class Store<S extends Schema = Schema> {
         this.columns = columns as Columns<S>;
     }
 
-    grow(capacity: number): void {
+    public grow(capacity: number): void {
         const has = new Uint8Array(capacity);
         has.set(this.has);
         this.has = has;
@@ -63,7 +63,7 @@ export class Store<S extends Schema = Schema> {
     }
 
     /** Sets every field of `index` to its default, then to `values`. */
-    init(index: number, values: Partial<Values<S>> | undefined): void {
+    public init(index: number, values: Partial<Values<S>> | undefined): void {
         const columns = this.columns as unknown as Record<string, unknown[] | AnyArray>;
         const defaults = this.type.defaults as Record<string, unknown>;
 
@@ -80,7 +80,7 @@ export class Store<S extends Schema = Schema> {
         }
     }
 
-    assign(index: number, values: Partial<Values<S>>): void {
+    public assign(index: number, values: Partial<Values<S>>): void {
         const columns = this.columns as unknown as Record<string, unknown[] | AnyArray>;
 
         for (const field in values) {
@@ -95,7 +95,7 @@ export class Store<S extends Schema = Schema> {
     }
 
     /** Forgets the refs of `index`, so that they can be garbage collected. */
-    clear(index: number): void {
+    public clear(index: number): void {
         this.has[index] = 0;
         const columns = this.columns as unknown as Record<string, unknown[]>;
 

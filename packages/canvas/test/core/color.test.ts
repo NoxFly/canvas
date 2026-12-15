@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Color, hslToRgb, NAMED_COLORS, rgbToHsl } from "../../src/index";
 import { toCanvasStyle } from "../../src/render/paint";
 
-const rgba = (c: Color) => [c.toRgb().r, c.toRgb().g, c.toRgb().b, c.a];
+const rgba = (c: Color): number[] => [c.toRgb().r, c.toRgb().g, c.toRgb().b, c.a];
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -110,7 +110,7 @@ describe("conversion helpers", () => {
 });
 
 describe("Color.parse", () => {
-    const css = (s: string) => Color.parse(s).toCss();
+    const css = (s: string): string => Color.parse(s).toCss();
 
     it("hex", () => {
         expect(css("#abc")).toBe("#aabbcc");

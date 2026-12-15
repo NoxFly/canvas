@@ -5,7 +5,7 @@ import { type Paint, toCanvasStyle } from "./paint";
 import { Path } from "./path";
 import { svgPath2D } from "./path2d";
 
-const TAU = Math.PI * 2;
+const TAU: number = Math.PI * 2;
 
 /** Points as objects (`[{x, y}, …]`) or as flat coordinates (`[x0, y0, x1, y1, …]`). */
 export type Points = readonly Vec2Like[] | ArrayLike<number>;
@@ -22,7 +22,10 @@ export type PaintArgs = [Paint] | [gray: number, alpha?: number] | [r: number, g
 /** Values kept by `push()` besides the context state: fill on, stroke on, font size, family, style, leading. */
 const STACK_STRIDE = 6;
 
-type SizedSource = { width: number | { baseVal: { value: number } }; height: number | { baseVal: { value: number } } };
+interface SizedSource {
+    width: number | { baseVal: { value: number } };
+    height: number | { baseVal: { value: number } };
+}
 
 const sourceSize = (image: CanvasImageSource): [number, number] => {
     if ("naturalWidth" in image) {
@@ -55,7 +58,7 @@ const sourceSize = (image: CanvasImageSource): [number, number] => {
  *   which the runtime sets with `setBaseTransform()`.
  */
 export class Graphics {
-    readonly context: CanvasRenderingContext2D;
+    public readonly context: CanvasRenderingContext2D;
     #fill = true;
     #stroke = true;
     #fontSize = 14;
@@ -69,7 +72,7 @@ export class Graphics {
     #height: number;
     #pixelRatio = 1;
 
-    constructor(context: CanvasRenderingContext2D, width = 0, height = 0) {
+    public constructor(context: CanvasRenderingContext2D, width = 0, height = 0) {
         this.context = context;
         this.#width = width;
         this.#height = height;
@@ -80,33 +83,33 @@ export class Graphics {
     }
 
     /** Width of the drawing surface, in CSS pixels. */
-    get width(): number {
+    public get width(): number {
         return this.#width;
     }
 
     /** Height of the drawing surface, in CSS pixels. */
-    get height(): number {
+    public get height(): number {
         return this.#height;
     }
 
-    get pixelRatio(): number {
+    public get pixelRatio(): number {
         return this.#pixelRatio;
     }
 
     /** True when the current space has its Y axis pointing up. */
-    get yUp(): boolean {
+    public get yUp(): boolean {
         return this.#yUp;
     }
 
     /** Number of `push()` not yet popped. */
-    get stackDepth(): number {
+    public get stackDepth(): number {
         return this.#stack.length / STACK_STRIDE;
     }
 
     // ── runtime ──────────────────────────────────────────────────────────
 
     /** Size of the surface (CSS pixels) and its pixel ratio: used by `clear()`, `background()` and `width`/`height`. */
-    setViewport(width: number, height: number, pixelRatio = 1): this {
+    public setViewport(width: number, height: number, pixelRatio = 1): this {
         this.#width = width;
         this.#height = height;
         this.#pixelRatio = pixelRatio;
@@ -114,7 +117,7 @@ export class Graphics {
     }
 
     /** Sets the transform of the current space (device pixels) and applies it; `yUp` keeps text and images upright. */
-    setBaseTransform(matrix: Mat3, yUp = false): this {
+    public setBaseTransform(matrix: Mat3, yUp = false): this {
         this.#base = matrix.toCanvasTransform();
         this.#yUp = yUp;
         this.context.setTransform(...this.#base);
@@ -122,7 +125,7 @@ export class Graphics {
     }
 
     /** Pops until `stackDepth` is `depth`: rebalances the stack after an exception or a missing `pop()`. */
-    popTo(depth = 0): this {
+    public popTo(depth = 0): this {
         while (this.stackDepth > depth) {
             this.pop();
         }
@@ -132,14 +135,14 @@ export class Graphics {
 
     // ── state ────────────────────────────────────────────────────────────
 
-    push(): this {
+    public push(): this {
         this.#stack.push(this.#fill, this.#stroke, this.#fontSize, this.#fontFamily, this.#fontStyle, this.#leading);
         this.context.save();
         return this;
     }
 
     /** Restores the state of the matching `push()`; does nothing on an empty stack. */
-    pop(): this {
+    public pop(): this {
         if (this.#stack.length === 0) {
             return this;
         }
@@ -158,7 +161,7 @@ export class Graphics {
     // ── surface ──────────────────────────────────────────────────────────
 
     /** Erases the whole surface, whatever the transform. */
-    clear(): this {
+    public clear(): this {
         const ctx = this.context;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -168,7 +171,7 @@ export class Graphics {
     }
 
     /** Paints the whole surface, whatever the transform, alpha or blend mode. */
-    background(...color: PaintArgs): this {
+    public background(...color: PaintArgs): this {
         const ctx = this.context;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -182,64 +185,64 @@ export class Graphics {
 
     // ── styles ───────────────────────────────────────────────────────────
 
-    fill(...color: PaintArgs): this {
+    public fill(...color: PaintArgs): this {
         this.context.fillStyle = toCanvasStyle(...color);
         this.#fill = true;
         return this;
     }
 
-    noFill(): this {
+    public noFill(): this {
         this.#fill = false;
         return this;
     }
 
-    stroke(...color: PaintArgs): this {
+    public stroke(...color: PaintArgs): this {
         this.context.strokeStyle = toCanvasStyle(...color);
         this.#stroke = true;
         return this;
     }
 
-    noStroke(): this {
+    public noStroke(): this {
         this.#stroke = false;
         return this;
     }
 
     /** Line width, in the units of the current transform. */
-    strokeWeight(weight: number): this {
+    public strokeWeight(weight: number): this {
         this.context.lineWidth = weight;
         return this;
     }
 
-    lineCap(cap: CanvasLineCap): this {
+    public lineCap(cap: CanvasLineCap): this {
         this.context.lineCap = cap;
         return this;
     }
 
-    lineJoin(join: CanvasLineJoin): this {
+    public lineJoin(join: CanvasLineJoin): this {
         this.context.lineJoin = join;
         return this;
     }
 
     /** Dash pattern (`[]` for a solid line) and its offset. */
-    lineDash(segments: readonly number[], offset = 0): this {
+    public lineDash(segments: readonly number[], offset = 0): this {
         this.context.setLineDash(segments as number[]);
         this.context.lineDashOffset = offset;
         return this;
     }
 
     /** Global opacity, in [0, 1]. */
-    alpha(alpha: number): this {
+    public alpha(alpha: number): this {
         this.context.globalAlpha = Math.min(Math.max(alpha, 0), 1);
         return this;
     }
 
-    blendMode(mode: GlobalCompositeOperation): this {
+    public blendMode(mode: GlobalCompositeOperation): this {
         this.context.globalCompositeOperation = mode;
         return this;
     }
 
     /** Shadow of the next shapes; blur and offsets are in CSS pixels, whatever the transform. */
-    shadow(color: Color | string, blur: number, offsetX = 0, offsetY = 0): this {
+    public shadow(color: Color | string, blur: number, offsetX = 0, offsetY = 0): this {
         const ctx = this.context;
         ctx.shadowColor = toCanvasStyle(color) as string;
         ctx.shadowBlur = blur * this.#pixelRatio;
@@ -248,7 +251,7 @@ export class Graphics {
         return this;
     }
 
-    noShadow(): this {
+    public noShadow(): this {
         const ctx = this.context;
         ctx.shadowColor = "rgba(0, 0, 0, 0)";
         ctx.shadowBlur = 0;
@@ -258,17 +261,17 @@ export class Graphics {
     }
 
     /** Image smoothing: `false` keeps pixel art sharp. */
-    smoothing(enabled: boolean): this {
+    public smoothing(enabled: boolean): this {
         this.context.imageSmoothingEnabled = enabled;
         return this;
     }
 
-    linearGradient(x1: number, y1: number, x2: number, y2: number, stops: readonly ColorStop[]): CanvasGradient {
+    public linearGradient(x1: number, y1: number, x2: number, y2: number, stops: readonly ColorStop[]): CanvasGradient {
         return this.#stops(this.context.createLinearGradient(x1, y1, x2, y2), stops);
     }
 
     /** Gradient between the circles (x0, y0, r0) and (x1, y1, r1). */
-    radialGradient(
+    public radialGradient(
         x0: number,
         y0: number,
         r0: number,
@@ -280,36 +283,36 @@ export class Graphics {
         return this.#stops(this.context.createRadialGradient(x0, y0, r0, x1, y1, r1), stops);
     }
 
-    conicGradient(startAngle: number, x: number, y: number, stops: readonly ColorStop[]): CanvasGradient {
+    public conicGradient(startAngle: number, x: number, y: number, stops: readonly ColorStop[]): CanvasGradient {
         return this.#stops(this.context.createConicGradient(startAngle, x, y), stops);
     }
 
     // ── transforms ───────────────────────────────────────────────────────
 
-    translate(x: number, y: number): this {
+    public translate(x: number, y: number): this {
         this.context.translate(x, y);
         return this;
     }
 
     /** Rotation in radians: anticlockwise in a Y-up space, clockwise in a Y-down one. */
-    rotate(angle: number): this {
+    public rotate(angle: number): this {
         this.context.rotate(angle);
         return this;
     }
 
-    scale(x: number, y = x): this {
+    public scale(x: number, y = x): this {
         this.context.scale(x, y);
         return this;
     }
 
     /** Multiplies the current transform by `matrix`. */
-    transform(matrix: Mat3): this {
+    public transform(matrix: Mat3): this {
         this.context.transform(...matrix.toCanvasTransform());
         return this;
     }
 
     /** Back to the base transform of the current space. */
-    resetTransform(): this {
+    public resetTransform(): this {
         this.context.setTransform(...this.#base);
         return this;
     }
@@ -317,7 +320,7 @@ export class Graphics {
     // ── shapes ───────────────────────────────────────────────────────────
 
     /** A dot of the stroke color, as wide as the stroke weight. */
-    point(x: number, y: number): this {
+    public point(x: number, y: number): this {
         if (!this.#stroke) {
             return this;
         }
@@ -332,7 +335,7 @@ export class Graphics {
         return this;
     }
 
-    line(x1: number, y1: number, x2: number, y2: number): this {
+    public line(x1: number, y1: number, x2: number, y2: number): this {
         if (!this.#stroke) {
             return this;
         }
@@ -346,7 +349,7 @@ export class Graphics {
     }
 
     /** Rectangle from (x, y) to (x + width, y + height), with optional rounded corners. */
-    rect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): this {
+    public rect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): this {
         const ctx = this.context;
         ctx.beginPath();
 
@@ -359,14 +362,14 @@ export class Graphics {
         return this.#paint();
     }
 
-    circle(x: number, y: number, radius: number): this {
+    public circle(x: number, y: number, radius: number): this {
         const ctx = this.context;
         ctx.beginPath();
         ctx.arc(x, y, Math.abs(radius), 0, TAU);
         return this.#paint();
     }
 
-    ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation = 0): this {
+    public ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation = 0): this {
         const ctx = this.context;
         ctx.beginPath();
         ctx.ellipse(x, y, Math.abs(radiusX), Math.abs(radiusY), rotation, 0, TAU);
@@ -374,7 +377,7 @@ export class Graphics {
     }
 
     /** Arc from `start` to `end` (radians, increasing angles). */
-    arc(x: number, y: number, radius: number, start: number, end: number, mode: ArcMode = "open"): this {
+    public arc(x: number, y: number, radius: number, start: number, end: number, mode: ArcMode = "open"): this {
         const ctx = this.context;
         ctx.beginPath();
 
@@ -391,7 +394,7 @@ export class Graphics {
         return this.#paint();
     }
 
-    triangle(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): this {
+    public triangle(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): this {
         const ctx = this.context;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -402,12 +405,12 @@ export class Graphics {
     }
 
     /** Closed shape through `points`: filled and stroked. */
-    polygon(points: Points): this {
+    public polygon(points: Points): this {
         return this.#trace(points, true) ? this.#paint() : this;
     }
 
     /** Open line through `points`: stroked only. */
-    polyline(points: Points): this {
+    public polyline(points: Points): this {
         if (this.#trace(points, false) && this.#stroke) {
             this.context.stroke();
         }
@@ -416,8 +419,16 @@ export class Graphics {
     }
 
     /** An SVG path string, a `Path` or a `Path2D`. Throws a `SyntaxError` on an invalid string. */
-    path(path: string | Path | Path2D): this {
-        const p = typeof path === "string" ? svgPath2D(path) : path instanceof Path ? path.toPath2D() : path;
+    public path(path: string | Path | Path2D): this {
+        let p: Path2D;
+
+        if (typeof path === "string") {
+            p = svgPath2D(path);
+        } else if (path instanceof Path) {
+            p = path.toPath2D();
+        } else {
+            p = path;
+        }
 
         if (this.#fill) {
             this.context.fill(p);
@@ -433,23 +444,23 @@ export class Graphics {
     // ── text ─────────────────────────────────────────────────────────────
 
     /** Font size in pixels (units of the current transform). */
-    textSize(size: number): this {
+    public textSize(size: number): this {
         this.#fontSize = size;
         return this.#applyFont();
     }
 
-    textFont(family: string): this {
+    public textFont(family: string): this {
         this.#fontFamily = family;
         return this.#applyFont();
     }
 
     /** CSS font style and weight, e.g. `'bold'`, `'italic'`, `'italic 300'`. */
-    textStyle(style: string): this {
+    public textStyle(style: string): this {
         this.#fontStyle = style;
         return this.#applyFont();
     }
 
-    textAlign(horizontal: CanvasTextAlign, vertical?: CanvasTextBaseline): this {
+    public textAlign(horizontal: CanvasTextAlign, vertical?: CanvasTextBaseline): this {
         this.context.textAlign = horizontal;
 
         if (vertical) {
@@ -460,13 +471,13 @@ export class Graphics {
     }
 
     /** Distance between two lines of a multi-line text; `null`: 1.2 × the font size. */
-    textLeading(leading: number | null): this {
+    public textLeading(leading: number | null): this {
         this.#leading = leading;
         return this;
     }
 
     /** Filled text at (x, y); `\n` starts a new line, below the previous one on screen. */
-    text(value: string | number, x: number, y: number): this {
+    public text(value: string | number, x: number, y: number): this {
         if (!this.#fill) {
             return this;
         }
@@ -500,12 +511,12 @@ export class Graphics {
         return this;
     }
 
-    measureText(value: string | number): TextMetrics {
+    public measureText(value: string | number): TextMetrics {
         return this.context.measureText(String(value));
     }
 
     /** Width of the widest line of `value`. */
-    textWidth(value: string | number): number {
+    public textWidth(value: string | number): number {
         let width = 0;
 
         for (const line of String(value).split("\n")) {
@@ -521,7 +532,7 @@ export class Graphics {
      * Draws `image` over the rectangle from (x, y) to (x + width, y + height), upright in a Y-up
      * space. The size defaults to the image's own.
      */
-    image(image: CanvasImageSource, x: number, y: number, width?: number, height?: number): this {
+    public image(image: CanvasImageSource, x: number, y: number, width?: number, height?: number): this {
         const ctx = this.context;
 
         if (width === undefined || height === undefined) {
@@ -549,18 +560,18 @@ export class Graphics {
      * The pixels of the whole canvas: device pixels (`width × pixelRatio` wide), from the top-left,
      * RGBA bytes, whatever the transform or the axis.
      */
-    loadPixels(): ImageData {
+    public loadPixels(): ImageData {
         return this.context.getImageData(0, 0, this.#deviceWidth(), this.#deviceHeight());
     }
 
     /** Writes `pixels` at (x, y), in device pixels from the top-left, whatever the transform. */
-    updatePixels(pixels: ImageData, x = 0, y = 0): this {
+    public updatePixels(pixels: ImageData, x = 0, y = 0): this {
         this.context.putImageData(pixels, x, y);
         return this;
     }
 
     /** Blank (transparent) pixels, to fill and then draw with `updatePixels` or `image`. */
-    createImageData(width: number, height: number): ImageData {
+    public createImageData(width: number, height: number): ImageData {
         return this.context.createImageData(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
     }
 

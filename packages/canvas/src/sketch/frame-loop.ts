@@ -69,45 +69,45 @@ export class FrameLoop {
     #accumulator = 0;
     readonly #tick: FrameTick = { steps: 0, dt: 0, alpha: 0, frameTime: 0 };
 
-    constructor({ fixedStep = 1 / 60, maxFrameTime = 0.25, frameRate = null }: FrameLoopOptions = {}) {
+    public constructor({ fixedStep = 1 / 60, maxFrameTime = 0.25, frameRate = null }: FrameLoopOptions = {}) {
         this.#fixedStep = checkStep(fixedStep);
         this.#maxFrameTime = maxFrameTime;
         this.#frameRate = checkRate(frameRate);
     }
 
-    get fixedStep(): number | null {
+    public get fixedStep(): number | null {
         return this.#fixedStep;
     }
 
-    set fixedStep(step: number | null) {
+    public set fixedStep(step: number | null) {
         this.#fixedStep = checkStep(step);
         this.#accumulator = 0;
     }
 
-    get frameRate(): number | null {
+    public get frameRate(): number | null {
         return this.#frameRate;
     }
 
-    set frameRate(rate: number | null) {
+    public set frameRate(rate: number | null) {
         this.#frameRate = checkRate(rate);
         this.#next = Number.NaN;
     }
 
-    get maxFrameTime(): number {
+    public get maxFrameTime(): number {
         return this.#maxFrameTime;
     }
 
-    set maxFrameTime(seconds: number) {
+    public set maxFrameTime(seconds: number) {
         this.#maxFrameTime = seconds;
     }
 
     /** Interpolation factor of the last frame. */
-    get alpha(): number {
+    public get alpha(): number {
         return this.#tick.alpha;
     }
 
     /** Forgets the previous frame: the next `advance` starts afresh, without a time jump (after a pause). */
-    reset(): void {
+    public reset(): void {
         this.#last = Number.NaN;
         this.#next = Number.NaN;
         this.#accumulator = 0;
@@ -117,7 +117,7 @@ export class FrameLoop {
      * Advances to the timestamp `now` (ms, as `requestAnimationFrame` gives it).
      * Returns `null` when the frame-rate cap skips this frame. The returned object is reused.
      */
-    advance(now: number): FrameTick | null {
+    public advance(now: number): FrameTick | null {
         const tick = this.#tick;
         const step = this.#fixedStep;
 

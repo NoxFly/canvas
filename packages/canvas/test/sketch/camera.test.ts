@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Camera } from "../../src/index";
 
-const screen = (camera: Camera, yUp = true, anchor: "center" | "top-left" | "bottom-left" = "center") =>
+const screen = (camera: Camera, yUp = true, anchor: "center" | "top-left" | "bottom-left" = "center"): Camera =>
     camera.setScreen(800, 600, yUp, anchor);
 
 describe("Camera", () => {
@@ -61,7 +61,7 @@ describe("Camera", () => {
 
     it("animates moves, zooms and rotations, and resolves at the end", async () => {
         const camera = screen(new Camera());
-        const easing = (t: number) => t;
+        const easing = (t: number): number => t;
         let done = false;
         const move = camera.moveTo(100, -50, { duration: 1, easing }).then(() => {
             done = true;

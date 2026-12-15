@@ -3,17 +3,17 @@ import { Color, Graphics, Mat3 } from "../../src/index";
 import { fakeCtx, record } from "../helpers/env";
 
 class RecordingPath2D {
-    calls: unknown[][] = [];
+    public calls: unknown[][] = [];
 
-    moveTo(...args: unknown[]) {
+    public moveTo(...args: unknown[]): void {
         this.calls.push(["moveTo", ...args]);
     }
 
-    lineTo(...args: unknown[]) {
+    public lineTo(...args: unknown[]): void {
         this.calls.push(["lineTo", ...args]);
     }
 
-    closePath() {
+    public closePath(): void {
         this.calls.push(["closePath"]);
     }
 }

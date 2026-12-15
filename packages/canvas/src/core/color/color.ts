@@ -41,7 +41,7 @@ export class Color {
     #css: string | null = null;
 
     /** Channels in [0, 1]: `new Color(1, 0, 0)` is opaque red. */
-    constructor(r = 0, g = 0, b = 0, a = 1) {
+    public constructor(r = 0, g = 0, b = 0, a = 1) {
         this.#r = clamp01(r);
         this.#g = clamp01(g);
         this.#b = clamp01(b);
@@ -49,18 +49,18 @@ export class Color {
     }
 
     /** Channels in 0–255 and alpha in 0–1, as in CSS `rgb()`. */
-    static rgb(r: number, g: number, b: number, a = 1): Color {
+    public static rgb(r: number, g: number, b: number, a = 1): Color {
         return new Color(r / 255, g / 255, b / 255, a);
     }
 
     /** Hue in degrees; saturation, lightness and alpha in 0–1. */
-    static hsl(h: number, s: number, l: number, a = 1): Color {
+    public static hsl(h: number, s: number, l: number, a = 1): Color {
         const [r, g, b] = hslToRgb(h, clamp01(s), clamp01(l));
         return new Color(r, g, b, a);
     }
 
     /** `'#f00'`, `'#ff000080'` (the `#` is optional), or a number `0xRRGGBB` (opaque). Throws when invalid. */
-    static hex(value: string | number): Color {
+    public static hex(value: string | number): Color {
         if (typeof value === "number") {
             if (!Number.isInteger(value) || value < 0 || value > 0xffffff) {
                 throw new RangeError(`Color.hex: ${value} is not a 0xRRGGBB number`);
@@ -79,7 +79,7 @@ export class Color {
     }
 
     /** Any CSS color: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()` (legacy and modern syntax), names, `transparent`. */
-    static parse(css: string): Color {
+    public static parse(css: string): Color {
         const color = Color.tryParse(css);
 
         if (!color) {
@@ -90,49 +90,49 @@ export class Color {
     }
 
     /** Like `parse`, but returns null instead of throwing. */
-    static tryParse(css: string): Color | null {
+    public static tryParse(css: string): Color | null {
         const rgba = parseCssColor(css);
         return rgba ? new Color(...rgba) : null;
     }
 
-    get r(): number {
+    public get r(): number {
         return this.#r;
     }
 
-    set r(value: number) {
+    public set r(value: number) {
         this.#r = clamp01(value);
         this.#css = null;
     }
 
-    get g(): number {
+    public get g(): number {
         return this.#g;
     }
 
-    set g(value: number) {
+    public set g(value: number) {
         this.#g = clamp01(value);
         this.#css = null;
     }
 
-    get b(): number {
+    public get b(): number {
         return this.#b;
     }
 
-    set b(value: number) {
+    public set b(value: number) {
         this.#b = clamp01(value);
         this.#css = null;
     }
 
-    get a(): number {
+    public get a(): number {
         return this.#a;
     }
 
-    set a(value: number) {
+    public set a(value: number) {
         this.#a = clamp01(value);
         this.#css = null;
     }
 
     /** Channels in [0, 1], alpha unchanged when omitted. */
-    set(r: number, g: number, b: number, a?: number): this {
+    public set(r: number, g: number, b: number, a?: number): this {
         this.#r = clamp01(r);
         this.#g = clamp01(g);
         this.#b = clamp01(b);
@@ -145,25 +145,25 @@ export class Color {
         return this;
     }
 
-    copy(other: Color): this {
+    public copy(other: Color): this {
         return this.set(other.r, other.g, other.b, other.a);
     }
 
-    clone(): Color {
+    public clone(): Color {
         return new Color(this.#r, this.#g, this.#b, this.#a);
     }
 
     /** A copy with another alpha. */
-    withAlpha(a: number): Color {
+    public withAlpha(a: number): Color {
         return new Color(this.#r, this.#g, this.#b, a);
     }
 
-    equals(other: Color): boolean {
+    public equals(other: Color): boolean {
         return this.#r === other.r && this.#g === other.g && this.#b === other.b && this.#a === other.a;
     }
 
     /** Interpolates every channel, alpha included, towards `other` (in sRGB). */
-    lerp(other: Color, t: number): this {
+    public lerp(other: Color, t: number): this {
         return this.set(
             this.#r + (other.r - this.#r) * t,
             this.#g + (other.g - this.#g) * t,
@@ -173,29 +173,29 @@ export class Color {
     }
 
     /** Adds `amount` (0–1) to the HSL lightness. */
-    lighten(amount: number): this {
+    public lighten(amount: number): this {
         const [h, s, l] = rgbToHsl(this.#r, this.#g, this.#b);
         const [r, g, b] = hslToRgb(h, s, clamp01(l + amount));
         return this.set(r, g, b);
     }
 
     /** Removes `amount` (0–1) from the HSL lightness. */
-    darken(amount: number): this {
+    public darken(amount: number): this {
         return this.lighten(-amount);
     }
 
     /** Channels in 0–255 (rounded) and alpha in 0–1. */
-    toRgb(): RgbaObject {
+    public toRgb(): RgbaObject {
         return { r: byte(this.#r), g: byte(this.#g), b: byte(this.#b), a: this.#a };
     }
 
-    toHsl(): HslaObject {
+    public toHsl(): HslaObject {
         const [h, s, l] = rgbToHsl(this.#r, this.#g, this.#b);
         return { h, s, l, a: this.#a };
     }
 
     /** `#rrggbb`, or `#rrggbbaa` when not opaque. */
-    toHex(): string {
+    public toHex(): string {
         const rgb = `#${hex2(this.#r)}${hex2(this.#g)}${hex2(this.#b)}`;
         return this.#a === 1 ? rgb : rgb + hex2(this.#a);
     }
@@ -204,7 +204,7 @@ export class Color {
      * CSS string, cached: `#rrggbb` when opaque, else `rgba(r, g, b, a)`. Both forms are understood
      * by every canvas implementation, browsers and Node backends alike.
      */
-    toCss(): string {
+    public toCss(): string {
         if (this.#css === null) {
             this.#css =
                 this.#a === 1
@@ -215,11 +215,11 @@ export class Color {
         return this.#css;
     }
 
-    toString(): string {
+    public toString(): string {
         return this.toCss();
     }
 
-    toJSON(): RgbaObject {
+    public toJSON(): RgbaObject {
         return this.toRgb();
     }
 }

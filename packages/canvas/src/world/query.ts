@@ -15,15 +15,15 @@ import type { ComponentType } from "./component";
  * skip them.
  */
 export class Query {
-    readonly all: readonly ComponentType[];
-    readonly none: readonly ComponentType[];
+    public readonly all: readonly ComponentType[];
+    public readonly none: readonly ComponentType[];
     readonly #isAlive: (index: number) => boolean;
     #dense: Uint32Array;
     #sparse: Int32Array;
     #count = 0;
 
     /** @internal */
-    constructor(
+    public constructor(
         all: readonly ComponentType[],
         none: readonly ComponentType[],
         capacity: number,
@@ -37,22 +37,22 @@ export class Query {
     }
 
     /** Number of matching entities. */
-    get count(): number {
+    public get count(): number {
         return this.#count;
     }
 
     /** Matching entity indices, valid up to `count` (replaced when the world grows). */
-    get entities(): Uint32Array {
+    public get entities(): Uint32Array {
         return this.#dense;
     }
 
     /** Whether `index` matches. */
-    has(index: number): boolean {
+    public has(index: number): boolean {
         return (this.#sparse[index] ?? -1) >= 0;
     }
 
     /** Calls `fn` for each matching entity that is alive, in order. */
-    forEach(fn: (index: number) => void): void {
+    public forEach(fn: (index: number) => void): void {
         const dense = this.#dense;
 
         for (let i = 0; i < this.#count; i++) {
@@ -65,7 +65,7 @@ export class Query {
     }
 
     /** The matching entities that are alive, in order (`for (const e of query)`). */
-    *[Symbol.iterator](): IterableIterator<number> {
+    public *[Symbol.iterator](): IterableIterator<number> {
         for (let i = 0; i < this.#count; i++) {
             const e = this.#dense[i] as number;
 
@@ -76,7 +76,7 @@ export class Query {
     }
 
     /** @internal */
-    add(index: number): void {
+    public add(index: number): void {
         if ((this.#sparse[index] ?? -1) >= 0) {
             return;
         }
@@ -86,7 +86,7 @@ export class Query {
     }
 
     /** @internal Swaps the last entity into the hole. */
-    delete(index: number): void {
+    public delete(index: number): void {
         const at = this.#sparse[index] ?? -1;
 
         if (at < 0) {
@@ -100,13 +100,13 @@ export class Query {
     }
 
     /** @internal */
-    clear(): void {
+    public clear(): void {
         this.#count = 0;
         this.#sparse.fill(-1);
     }
 
     /** @internal */
-    grow(capacity: number): void {
+    public grow(capacity: number): void {
         const dense = new Uint32Array(capacity);
         dense.set(this.#dense);
         this.#dense = dense;

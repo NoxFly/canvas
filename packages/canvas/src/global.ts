@@ -14,6 +14,7 @@
 import * as lib from "./index";
 import { Graphics } from "./render/graphics";
 import type { Paint } from "./render/paint";
+import type { Camera } from "./sketch/camera";
 import type { InputEventMap } from "./sketch/input";
 import type { Plugin } from "./sketch/plugin";
 import type { WorldOrigin } from "./sketch/sketch";
@@ -159,9 +160,9 @@ const controls = {
             }
         });
     },
-    pause: () => current().pause(),
-    resume: () => current().resume(),
-    redraw: () => current().redraw(),
+    pause: (): Sketch => current().pause(),
+    resume: (): Sketch => current().resume(),
+    redraw: (): Sketch => current().redraw(),
     /** Caps the frame rate (`null`: the display rate); without argument, gives the cap. */
     frameRate(rate?: number | null): number | null {
         if (rate !== undefined) {
@@ -170,10 +171,10 @@ const controls = {
 
         return current().frameRate;
     },
-    isKeyDown: (key: string) => current().input.isDown(key),
-    justPressed: (key: string) => current().input.justPressed(key),
-    justReleased: (key: string) => current().input.justReleased(key),
-    keyLabel: (code: string) => current().input.keyLabel(code),
+    isKeyDown: (key: string): boolean => current().input.isDown(key),
+    justPressed: (key: string): boolean => current().input.justPressed(key),
+    justReleased: (key: string): boolean => current().input.justReleased(key),
+    keyLabel: (code: string): string => current().input.keyLabel(code),
     use(plugin: Plugin): void {
         withSketch(s => s.use(plugin));
     },
@@ -211,27 +212,39 @@ const start = (): void => {
     };
 
     if (hook("update")) {
-        options.update = dt => call("update", dt);
+        options.update = (dt: number): void => {
+            call("update", dt);
+        };
     }
 
     if (hook("draw")) {
-        options.draw = (_g, alpha, camera) => call("draw", alpha, camera);
+        options.draw = (_g: Graphics, alpha: number, camera: Camera): void => {
+            call("draw", alpha, camera);
+        };
     }
 
     if (hook("drawCameraHud")) {
-        options.drawCameraHud = (_g, camera) => call("drawCameraHud", camera);
+        options.drawCameraHud = (_g: Graphics, camera: Camera): void => {
+            call("drawCameraHud", camera);
+        };
     }
 
     if (hook("drawHud")) {
-        options.drawHud = () => call("drawHud");
+        options.drawHud = (): void => {
+            call("drawHud");
+        };
     }
 
     if (hook("resize")) {
-        options.resize = (w, h) => call("resize", w, h);
+        options.resize = (w: number, h: number): void => {
+            call("resize", w, h);
+        };
     }
 
     if (hook("resizeEnd")) {
-        options.resizeEnd = (w, h) => call("resizeEnd", w, h);
+        options.resizeEnd = (w: number, h: number): void => {
+            call("resizeEnd", w, h);
+        };
     }
 
     sketch = createSketch({ ...options, autoStart: false });

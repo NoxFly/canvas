@@ -30,14 +30,14 @@ export const poissonDisk = (bounds: RectLike, minDistance: number, options: Pois
     const active: number[] = [];
     const minSq = minDistance * minDistance;
 
-    const add = (x: number, y: number) => {
+    const add = (x: number, y: number): void => {
         const i = points.length;
         points.push(new Vec2(x, y));
         active.push(i);
         grid[Math.floor((y - bounds.y) / cell) * cols + Math.floor((x - bounds.x) / cell)] = i;
     };
 
-    const isFree = (x: number, y: number) => {
+    const isFree = (x: number, y: number): boolean => {
         const cx = Math.floor((x - bounds.x) / cell);
         const cy = Math.floor((y - bounds.y) / cell);
 

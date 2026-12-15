@@ -2,16 +2,16 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as L from "../../src/index";
 import { setPixelRatio } from "../helpers/env";
 
-const { flattenPath, parseSvgPath, Path, pathBounds, pathLength, pointAtLength, serializePath } = L;
+const { flattenPath, parseSvgPath, Path, pathBounds, pathLength, pointAtLength, serializePath }: typeof L = L;
 
 /** Records the calls made on it, like the fake canvas context. */
 class RecordingPath2D {
-    calls: unknown[][] = [];
+    public calls: unknown[][] = [];
 
     static {
         for (const name of ["moveTo", "lineTo", "bezierCurveTo", "quadraticCurveTo", "ellipse", "closePath"]) {
             Object.defineProperty(RecordingPath2D.prototype, name, {
-                value(this: RecordingPath2D, ...args: unknown[]) {
+                value(this: RecordingPath2D, ...args: unknown[]): void {
                     this.calls.push([name, ...args.map(a => (typeof a === "number" ? Math.round(a * 1e6) / 1e6 : a))]);
                 },
             });
@@ -24,7 +24,7 @@ beforeAll(() => {
     setPixelRatio(1);
 });
 
-const calls = (p: Path2D) => (p as unknown as RecordingPath2D).calls;
+const calls = (p: Path2D): unknown[][] => (p as unknown as RecordingPath2D).calls;
 
 describe("parseSvgPath", () => {
     it("parses every command, absolute and relative", () => {
@@ -99,7 +99,7 @@ describe("parseSvgPath", () => {
     });
 
     it("throws a SyntaxError with the position", () => {
-        const error = (d: string) => {
+        const error = (d: string): (boolean | string | undefined)[] | null => {
             try {
                 parseSvgPath(d);
             } catch (e) {

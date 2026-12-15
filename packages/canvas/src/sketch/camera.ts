@@ -64,16 +64,16 @@ interface Tween {
  */
 export class Camera {
     /** World point shown at the anchor of the viewport. */
-    readonly position: Vec2;
+    public readonly position: Vec2;
     /** Screen pixels per world unit. */
-    zoom: number;
+    public zoom: number;
     /** Radians, anticlockwise in a Y-up world. */
-    rotation: number;
+    public rotation: number;
     /** Normalized part of the canvas (0–1, from the top-left). */
-    readonly viewport: Rect;
-    background: Paint | null;
-    bounds: Rect | null;
-    name: string;
+    public readonly viewport: Rect;
+    public background: Paint | null;
+    public bounds: Rect | null;
+    public name: string;
 
     #screenWidth = 0;
     #screenHeight = 0;
@@ -93,7 +93,7 @@ export class Camera {
     readonly #matrix = new Mat3();
     readonly #inverse = new Mat3();
 
-    constructor({
+    public constructor({
         x = 0,
         y = 0,
         zoom = 1,
@@ -114,41 +114,41 @@ export class Camera {
         this.name = name;
     }
 
-    get x(): number {
+    public get x(): number {
         return this.position.x;
     }
 
-    set x(x: number) {
+    public set x(x: number) {
         this.position.x = x;
     }
 
-    get y(): number {
+    public get y(): number {
         return this.position.y;
     }
 
-    set y(y: number) {
+    public set y(y: number) {
         this.position.y = y;
     }
 
     /** The followed target, if any. */
-    get target(): Vec2Like | null {
+    public get target(): Vec2Like | null {
         return this.#target;
     }
 
     /** True while a move, zoom or rotation animation runs. */
-    get animating(): boolean {
+    public get animating(): boolean {
         return this.#tweens.size > 0;
     }
 
     /** True while a shake runs. */
-    get shaking(): boolean {
+    public get shaking(): boolean {
         return this.#shakeLeft > 0;
     }
 
     // ── runtime ──────────────────────────────────────────────────────────
 
     /** Size of the canvas (CSS pixels), world axis and anchor: set by the sketch. */
-    setScreen(width: number, height: number, yUp = true, anchor: CameraAnchor = "center"): this {
+    public setScreen(width: number, height: number, yUp = true, anchor: CameraAnchor = "center"): this {
         this.#screenWidth = width;
         this.#screenHeight = height;
         this.#yUp = yUp;
@@ -157,7 +157,7 @@ export class Camera {
     }
 
     /** Advances the animations, the follow, the shake, then keeps the view inside `bounds`. */
-    update(dt: number): this {
+    public update(dt: number): this {
         for (const [key, tween] of this.#tweens) {
             tween.elapsed += dt;
             const t = tween.duration > 0 ? Math.min(tween.elapsed / tween.duration, 1) : 1;
@@ -198,7 +198,7 @@ export class Camera {
     // ── control ──────────────────────────────────────────────────────────
 
     /** Follows `target` (read on every update, so a moving vector works); `null` stops following. */
-    follow(target: Vec2Like | null, { smoothing = 0, offset }: FollowOptions = {}): this {
+    public follow(target: Vec2Like | null, { smoothing = 0, offset }: FollowOptions = {}): this {
         this.#target = target;
         this.#smoothing = smoothing;
         this.#offset.set(offset ?? { x: 0, y: 0 });
@@ -206,20 +206,20 @@ export class Camera {
     }
 
     /** Animated move; resolves at the end (or right away when replaced by another move). */
-    moveTo(x: number, y: number, tween: CameraTween): Promise<void> {
+    public moveTo(x: number, y: number, tween: CameraTween): Promise<void> {
         return Promise.all([this.#tween("x", x, tween), this.#tween("y", y, tween)]).then(() => undefined);
     }
 
-    zoomTo(zoom: number, tween: CameraTween): Promise<void> {
+    public zoomTo(zoom: number, tween: CameraTween): Promise<void> {
         return this.#tween("zoom", zoom, tween);
     }
 
-    rotateTo(rotation: number, tween: CameraTween): Promise<void> {
+    public rotateTo(rotation: number, tween: CameraTween): Promise<void> {
         return this.#tween("rotation", rotation, tween);
     }
 
     /** Shakes the view by up to `intensity` screen pixels, fading out over `duration` seconds. */
-    shake(intensity: number, duration: number): this {
+    public shake(intensity: number, duration: number): this {
         this.#shakeIntensity = intensity;
         this.#shakeDuration = duration;
         this.#shakeLeft = duration;
@@ -227,7 +227,7 @@ export class Camera {
     }
 
     /** Stops the animations (their promises resolve), the follow and the shake. */
-    stop(): this {
+    public stop(): this {
         for (const tween of this.#tweens.values()) {
             tween.done();
         }
@@ -243,7 +243,7 @@ export class Camera {
     // ── coordinates ──────────────────────────────────────────────────────
 
     /** Viewport in CSS pixels of the canvas. */
-    screenViewport(out = new Rect()): Rect {
+    public screenViewport(out = new Rect()): Rect {
         const v = this.viewport;
         const w = this.#screenWidth;
         const h = this.#screenHeight;
@@ -251,19 +251,20 @@ export class Camera {
     }
 
     /** World → canvas CSS pixels (shake included). */
-    viewMatrix(out = new Mat3()): Mat3 {
+    public viewMatrix(out = new Mat3()): Mat3 {
         const v = this.viewport;
         const w = this.#screenWidth;
         const h = this.#screenHeight;
         const left = v.x * w;
         const top = v.y * h;
         const ax = this.#anchor === "center" ? left + (v.width * w) / 2 : left;
-        const ay =
-            this.#anchor === "center"
-                ? top + (v.height * h) / 2
-                : this.#anchor === "bottom-left"
-                  ? top + v.height * h
-                  : top;
+        let ay = top;
+
+        if (this.#anchor === "center") {
+            ay = top + (v.height * h) / 2;
+        } else if (this.#anchor === "bottom-left") {
+            ay = top + v.height * h;
+        }
 
         out.identity().translate(ax + this.#shakeX, ay + this.#shakeY);
 
@@ -275,18 +276,18 @@ export class Camera {
     }
 
     /** Canvas CSS pixels → world. */
-    screenToWorld(x: number, y: number, out = new Vec2()): Vec2 {
+    public screenToWorld(x: number, y: number, out = new Vec2()): Vec2 {
         const inverse = Mat3.invert(this.#inverse, this.viewMatrix(this.#matrix));
         return inverse ? out.set(x, y).transform(inverse) : out.set(Number.NaN, Number.NaN);
     }
 
     /** World → canvas CSS pixels. */
-    worldToScreen(x: number, y: number, out = new Vec2()): Vec2 {
+    public worldToScreen(x: number, y: number, out = new Vec2()): Vec2 {
         return out.set(x, y).transform(this.viewMatrix(this.#matrix));
     }
 
     /** True when the canvas point (CSS pixels) is inside the viewport. */
-    containsScreen(x: number, y: number): boolean {
+    public containsScreen(x: number, y: number): boolean {
         const v = this.viewport;
         const sx = x / this.#screenWidth;
         const sy = y / this.#screenHeight;
@@ -294,7 +295,7 @@ export class Camera {
     }
 
     /** World area visible in the viewport (its bounding box when rotated): handy for culling. */
-    visibleBounds(out = new Rect()): Rect {
+    public visibleBounds(out = new Rect()): Rect {
         const s = this.screenViewport();
         const corners = [
             this.screenToWorld(s.x, s.y),
@@ -319,7 +320,15 @@ export class Camera {
     }
 
     #get(key: TweenKey): number {
-        return key === "x" ? this.position.x : key === "y" ? this.position.y : this[key];
+        if (key === "x") {
+            return this.position.x;
+        }
+
+        if (key === "y") {
+            return this.position.y;
+        }
+
+        return this[key];
     }
 
     #tween(key: TweenKey, to: number, { duration, easing = easeInOutQuad }: CameraTween): Promise<void> {

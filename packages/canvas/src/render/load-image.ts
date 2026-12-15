@@ -13,7 +13,7 @@ export const loadImage = (src: string, crossOrigin?: "anonymous" | "use-credenti
             image.crossOrigin = crossOrigin;
         }
 
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error(`loadImage: cannot load "${src}"`));
+        image.onload = (): void => resolve(image);
+        image.onerror = (): void => reject(new Error(`loadImage: cannot load "${src}"`));
         image.src = src;
     });
