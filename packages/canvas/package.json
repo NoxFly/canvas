@@ -21,6 +21,9 @@
         "animation"
     ],
     "sideEffects": [
+        "./src/global.ts",
+        "./src/core/geometry/swizzle.ts",
+        "./src/core/geometry/vec.ts",
         "./dist/canvas.iife.js",
         "./dist/canvas.iife.min.js"
     ],
