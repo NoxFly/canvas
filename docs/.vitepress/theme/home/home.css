@@ -1,0 +1,1272 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/* The home page: its own palette and fonts, light whatever the theme of the guides. */
+
+html:has(.home) body {
+    background: #f3efe6;
+}
+
+.home {
+    --ink: #1c1b19;
+    --paper: #f3efe6;
+    --card: #fbf9f4;
+    --muted: #4e4a42;
+    --accent: #c2361c;
+    --mono: "DM Mono", ui-monospace, monospace;
+
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 17px;
+    line-height: 1.5;
+}
+
+:where(.home) a {
+    color: var(--ink);
+}
+
+:where(.home) a:hover {
+    color: var(--accent);
+}
+
+.home code {
+    font-family: var(--mono);
+}
+
+.home-wrap {
+    max-width: 1200px;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+
+.home-h2 {
+    margin: 0;
+    font-weight: 800;
+    font-size: clamp(36px, 4.4vw, 60px);
+    line-height: 1;
+    letter-spacing: -0.035em;
+}
+
+.home-h3 {
+    margin: 0;
+    font-weight: 700;
+    font-size: 26px;
+    line-height: 1.5;
+    letter-spacing: -0.02em;
+}
+
+.home-more {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    font-weight: 600;
+    font-size: 15px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ── nav ── */
+
+.home-header {
+    padding: 20px 32px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.home .home-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 800;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+}
+
+.home-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.home-nav a {
+    text-decoration: none;
+    font-weight: 500;
+    padding: 10px 14px;
+    min-height: 44px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+}
+
+.home-nav .home-nav-github {
+    gap: 8px;
+    font-weight: 600;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    padding: 8px 16px;
+}
+
+/* ── hero ── */
+
+.home-hero {
+    padding: 56px 32px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+}
+
+.home-title {
+    margin: 0;
+    font-weight: 800;
+    font-size: clamp(52px, 8vw, 116px);
+    line-height: 0.94;
+    letter-spacing: -0.045em;
+}
+
+.home-title span {
+    display: block;
+}
+
+.home-title .home-title-accent {
+    color: #d8452a;
+}
+
+.home-hero-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+    gap: 32px;
+    align-items: end;
+}
+
+.home-lead {
+    margin: 0;
+    font-size: 21px;
+    line-height: 1.5;
+    max-width: 560px;
+    text-wrap: pretty;
+}
+
+.home-hero-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: flex-start;
+}
+
+.home-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.home .home-button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    font-size: 17px;
+    padding: 12px 22px;
+    min-height: 52px;
+    box-sizing: border-box;
+    border-radius: 999px;
+}
+
+.home .home-button-dark {
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 700;
+}
+
+.home .home-button-outline {
+    color: var(--ink);
+    font-weight: 600;
+    border: 2px solid var(--ink);
+}
+
+.home .home-button-light {
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 700;
+}
+
+.home .home-button-ghost {
+    color: var(--paper);
+    font-weight: 600;
+    border: 2px solid var(--paper);
+}
+
+.home-install {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #e8e2d4;
+    border-radius: 12px;
+    padding: 4px 4px 4px 16px;
+    font-family: var(--mono);
+    font-size: 14px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.home-install code {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.home-install button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+/* ── live gallery ── */
+
+.home-gallery {
+    padding: 16px 32px 96px;
+}
+
+.home-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 28px 24px;
+}
+
+.home-tile {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.home-tile-view {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    overflow: hidden;
+}
+
+.home-caption {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.home-caption-title {
+    font-weight: 700;
+    font-size: 21px;
+    letter-spacing: -0.01em;
+}
+
+.home-caption-desc {
+    font-size: 16px;
+    color: var(--muted);
+}
+
+/* the "many instances" tile: three sketches side by side */
+.home-panes {
+    position: absolute;
+    inset: 0;
+    padding: 16px;
+    display: flex;
+    gap: 12px;
+}
+
+.home-pane {
+    flex: 1;
+    min-width: 0;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+}
+
+/* ── three ways in ── */
+
+.home-ways {
+    background: #eae4d7;
+    border-top: 2px solid var(--ink);
+    border-bottom: 2px solid var(--ink);
+}
+
+.home-ways-inner {
+    padding: 96px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+}
+
+.home-ways-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 32px;
+}
+
+.home-way {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.home-way-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.home-dot {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--ink);
+    box-sizing: content-box;
+}
+
+.home-way-desc {
+    margin: 0;
+    font-size: 16px;
+    color: var(--muted);
+    min-height: 48px;
+}
+
+.home-code {
+    background: var(--ink);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.home-code-way {
+    flex: 1;
+    border-radius: 14px;
+    padding: 14px 16px 18px;
+}
+
+.home-code-world {
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    padding: 18px 20px 22px;
+}
+
+.home-code-bar {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #b8b1a3;
+}
+
+.home-pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.65;
+    overflow-x: auto;
+}
+
+.home-pre-world {
+    font-size: 12px;
+}
+
+.home-line {
+    min-height: 1.65em;
+    white-space: pre;
+}
+
+/* ── layers ── */
+
+.home-layers {
+    padding: 96px 32px 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 32px;
+    align-items: stretch;
+}
+
+/* the exploded view takes the height of the column beside it, so that both end on one line */
+.home-layers-figure {
+    margin: 0;
+    flex: 999 1 480px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.home-layers-view {
+    flex: 1;
+    min-height: 520px;
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--card);
+}
+
+.home-layers-side {
+    flex: 1 1 300px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.home-layers-title {
+    font-size: clamp(36px, 4.4vw, 56px);
+}
+
+.home-layers-text {
+    margin: 0;
+    font-size: 17px;
+    color: var(--muted);
+    text-wrap: pretty;
+}
+
+.home-layers-flat {
+    aspect-ratio: 16 / 10;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    overflow: hidden;
+    background: #c8b8f5;
+}
+
+.home-layers-caption {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #5c574e;
+}
+
+/* ── world + physics ── */
+
+.home-world {
+    padding: 96px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+}
+
+.home-world-intro {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+    gap: 32px;
+    align-items: end;
+}
+
+.home-world-text {
+    margin: 0;
+    font-size: 18px;
+    color: var(--muted);
+    text-wrap: pretty;
+}
+
+.home-world-text code {
+    font-size: 15px;
+}
+
+.home-world-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+    gap: 24px;
+    align-items: stretch;
+}
+
+.home-world-figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.home-world-view {
+    flex: 1;
+    min-height: 540px;
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--card);
+}
+
+.home-world-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 15px;
+}
+
+.home-world-links a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ── generative map band ── */
+
+.home-band {
+    position: relative;
+    height: 720px;
+    border-top: 2px solid var(--ink);
+    border-bottom: 2px solid var(--ink);
+    overflow: hidden;
+    background: #2e55e6;
+}
+
+.home-band-view {
+    position: absolute;
+    inset: 0;
+}
+
+.home-band-card-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 48px;
+}
+
+.home-band-card-row .home-wrap {
+    padding: 0 32px;
+}
+
+.home-band-card {
+    max-width: 460px;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 22px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+}
+
+.home-band-tags {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: #5c574e;
+}
+
+.home-band-title {
+    margin: 0;
+    font-weight: 800;
+    font-size: 38px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+}
+
+.home-band-text {
+    margin: 0;
+    font-size: 16px;
+    color: var(--muted);
+    text-wrap: pretty;
+}
+
+.home-pre-map {
+    background: var(--ink);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+/* ── roadmap ── */
+
+.home-roadmap {
+    padding: 96px 32px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+}
+
+.home-roadmap-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 32px;
+}
+
+.home-roadmap-note {
+    margin: 0;
+    font-size: 17px;
+    color: var(--muted);
+}
+
+.home-roadmap-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: 20px;
+}
+
+.home-roadmap-card {
+    border: 2px solid var(--ink);
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--card);
+    display: flex;
+    flex-direction: column;
+}
+
+.home-roadmap-art {
+    height: 170px;
+    border-bottom: 2px solid var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-sizing: border-box;
+}
+
+.home-roadmap-foot {
+    padding: 18px 20px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.home-roadmap-title {
+    margin: 0;
+    font-weight: 700;
+    font-size: 21px;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+}
+
+.home-badge {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 12px;
+    border: 2px dashed var(--ink);
+    border-radius: 999px;
+    padding: 3px 10px;
+}
+
+/* ── docs / examples ── */
+
+.home-cards {
+    padding: 96px 32px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+    gap: 24px;
+}
+
+.home .home-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    border-radius: 24px;
+    padding: 36px;
+    min-height: 260px;
+    box-sizing: border-box;
+}
+
+.home .home-card-api,
+.home .home-card-api:hover {
+    background: #2e55e6;
+    color: var(--paper);
+}
+
+.home .home-card-examples,
+.home .home-card-examples:hover {
+    background: #f05a3e;
+    color: var(--ink);
+}
+
+.home-card-path {
+    font-family: var(--mono);
+    font-size: 15px;
+}
+
+.home-card-title {
+    font-weight: 800;
+    font-size: 44px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+}
+
+.home-card-text {
+    font-size: 18px;
+    max-width: 420px;
+}
+
+.home-card-action {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+}
+
+/* ── license ── */
+
+.home-license-section {
+    padding: 0 32px 96px;
+}
+
+.home-license {
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 28px;
+    padding: 56px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+    gap: 32px;
+    align-items: center;
+}
+
+.home-license-text {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.home-license-tag {
+    font-family: var(--mono);
+    font-size: 14px;
+    color: #f3c64a;
+}
+
+.home-license-title {
+    margin: 0;
+    font-weight: 800;
+    font-size: clamp(32px, 3.6vw, 48px);
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+}
+
+.home-license-body {
+    margin: 0;
+    font-size: 17px;
+    color: #d9d3c7;
+    max-width: 540px;
+    text-wrap: pretty;
+}
+
+/* ── footer ── */
+
+.home-footer {
+    padding: 0 32px 48px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    font-size: 15px;
+    color: var(--muted);
+}
+
+.home-footer-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.home-footer-nav a {
+    text-decoration: none;
+    padding: 12px 10px;
+}
+
+/* ── demo canvases ── */
+
+/* the canvas is laid over its box: the box takes its size from the page, never from the canvas,
+   whose pixel size would otherwise push an auto-height box taller at each resize */
+/* (the band view is already absolute, over the whole band) */
+.home-tile-view,
+.home-pane,
+.home-world-view,
+.home-layers-view,
+.home-layers-flat {
+    position: relative;
+}
+
+.home-tile-view > canvas,
+.home-pane > canvas,
+.home-world-view > canvas,
+.home-band-view > canvas,
+.home-layers-view > canvas,
+.home-layers-flat > canvas {
+    position: absolute;
+    inset: 0;
+}
+
+/* the code / result tabs of the world block: phones only */
+.home-world-tabs {
+    display: none;
+}
+
+/* ── medium screens: same layout, tighter ── */
+
+@media (max-width: 1100px) {
+    .home-header,
+    .home-hero,
+    .home-gallery,
+    .home-ways-inner,
+    .home-layers,
+    .home-world,
+    .home-roadmap,
+    .home-cards,
+    .home-license-section,
+    .home-footer,
+    .home-band-card-row .home-wrap {
+        padding-left: 24px;
+        padding-right: 24px;
+    }
+
+    .home-hero {
+        padding-top: 40px;
+        gap: 28px;
+    }
+
+    .home-title {
+        font-size: clamp(52px, 9vw, 96px);
+    }
+
+    .home-lead {
+        font-size: 19px;
+    }
+
+    .home-gallery {
+        padding-bottom: 72px;
+    }
+
+    .home-ways-inner,
+    .home-world {
+        padding-top: 72px;
+        padding-bottom: 72px;
+        gap: 36px;
+    }
+
+    .home-layers,
+    .home-roadmap {
+        padding-top: 72px;
+    }
+
+    .home-cards {
+        padding-top: 72px;
+        padding-bottom: 72px;
+    }
+
+    .home-license-section {
+        padding-bottom: 72px;
+    }
+
+    .home-h2,
+    .home-layers-title {
+        font-size: clamp(32px, 5vw, 48px);
+    }
+
+    .home-way-desc {
+        min-height: 0;
+    }
+
+    .home-world-view {
+        min-height: 440px;
+    }
+
+    .home-layers-view {
+        min-height: 400px;
+    }
+
+    .home-band {
+        height: 600px;
+    }
+
+    .home-band-card-row {
+        bottom: 32px;
+    }
+
+    .home-card-title {
+        font-size: 36px;
+    }
+
+    .home .home-card {
+        padding: 28px;
+        min-height: 200px;
+    }
+
+    .home-license {
+        padding: 40px;
+    }
+}
+
+/* ── layers stacked: the composited view beside the text, not under it ── */
+
+@media (max-width: 860px) {
+    .home-layers-side {
+        display: grid;
+        grid-template-columns: 1fr minmax(0, 1fr);
+        grid-template-areas:
+            "title title"
+            "text flat"
+            "code flat"
+            "code caption";
+        align-items: start;
+        column-gap: 24px;
+    }
+
+    .home-layers-title {
+        grid-area: title;
+    }
+
+    .home-layers-text {
+        grid-area: text;
+    }
+
+    .home-layers-flat {
+        grid-area: flat;
+    }
+
+    .home-layers-caption {
+        grid-area: caption;
+    }
+
+    .home-layers-side .home-pre {
+        grid-area: code;
+    }
+
+    .home-layers-view {
+        min-height: 360px;
+    }
+}
+
+/* ── phones ── */
+
+@media (max-width: 600px) {
+    .home {
+        font-size: 16px;
+    }
+
+    .home-header,
+    .home-hero,
+    .home-gallery,
+    .home-ways-inner,
+    .home-layers,
+    .home-world,
+    .home-roadmap,
+    .home-cards,
+    .home-license-section,
+    .home-footer,
+    .home-band-card-row .home-wrap {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .home-header {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        gap: 8px;
+    }
+
+    .home .home-brand {
+        font-size: 18px;
+    }
+
+    .home-nav {
+        gap: 0;
+    }
+
+    .home-nav a {
+        padding: 8px 10px;
+        min-height: 40px;
+        font-size: 15px;
+    }
+
+    .home-nav .home-nav-github {
+        padding: 6px 12px;
+        margin-left: 4px;
+    }
+
+    .home-hero {
+        padding-top: 24px;
+        padding-bottom: 32px;
+        gap: 20px;
+    }
+
+    .home-title {
+        font-size: clamp(40px, 12.5vw, 56px);
+    }
+
+    .home-lead {
+        font-size: 17px;
+    }
+
+    .home .home-button {
+        font-size: 16px;
+        padding: 10px 18px;
+        min-height: 46px;
+    }
+
+    .home-gallery {
+        padding-top: 8px;
+        padding-bottom: 48px;
+    }
+
+    .home-tiles {
+        gap: 24px 16px;
+    }
+
+    .home-caption-title {
+        font-size: 19px;
+    }
+
+    .home-caption-desc {
+        font-size: 15px;
+    }
+
+    .home-more {
+        min-height: 36px;
+    }
+
+    .home-ways-inner,
+    .home-world {
+        padding-top: 48px;
+        padding-bottom: 48px;
+        gap: 28px;
+    }
+
+    .home-layers,
+    .home-roadmap {
+        padding-top: 48px;
+    }
+
+    .home-cards {
+        padding-top: 48px;
+        padding-bottom: 48px;
+        gap: 16px;
+    }
+
+    .home-license-section {
+        padding-bottom: 48px;
+    }
+
+    .home-h2,
+    .home-layers-title {
+        font-size: 32px;
+    }
+
+    .home-h3 {
+        font-size: 22px;
+    }
+
+    .home-pre {
+        font-size: 11px;
+    }
+
+    .home-code-world {
+        padding: 14px 16px 18px;
+    }
+
+    .home-world-text {
+        font-size: 16px;
+    }
+
+    .home-world-view {
+        min-height: 340px;
+    }
+
+    .home-layers-side {
+        display: flex;
+        align-items: stretch;
+    }
+
+    .home-layers-view {
+        min-height: 260px;
+    }
+
+    .home-band {
+        height: 520px;
+    }
+
+    .home-band-card-row {
+        bottom: 16px;
+    }
+
+    .home-band-card {
+        padding: 20px;
+        gap: 10px;
+    }
+
+    .home-band-title {
+        font-size: 30px;
+    }
+
+    .home-roadmap-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .home-roadmap-art {
+        height: 110px;
+        padding: 8px;
+    }
+
+    .home-roadmap-foot {
+        padding: 12px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+    }
+
+    .home-roadmap-title {
+        font-size: 17px;
+        line-height: 1.25;
+    }
+
+    .home .home-card {
+        padding: 24px;
+        min-height: 0;
+        border-radius: 20px;
+    }
+
+    .home-card-title {
+        font-size: 30px;
+    }
+
+    .home-card-text {
+        font-size: 16px;
+    }
+
+    .home-license {
+        padding: 28px 20px;
+        border-radius: 22px;
+        gap: 24px;
+    }
+
+    .home-license-title {
+        font-size: 30px;
+    }
+
+    .home-license-body {
+        font-size: 16px;
+    }
+
+    .home-footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding-bottom: 32px;
+    }
+
+    .home-footer-nav a {
+        padding: 8px 12px 8px 0;
+    }
+}
+
+/* ── tablets: no lonely last item ── */
+
+@media (min-width: 601px) and (max-width: 952px) {
+    /* two columns: the third way takes the whole row */
+    .home-way:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 900px) {
+    .home-roadmap-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ── phones: the demos and the ways scroll sideways instead of piling up ── */
+
+@media (max-width: 600px) {
+    .home-tiles,
+    .home-ways-grid {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: 84%;
+        gap: 16px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scroll-padding: 0 16px;
+        margin: 0 -16px;
+        padding: 0 16px 8px;
+        scrollbar-width: none;
+    }
+
+    .home-tiles::-webkit-scrollbar,
+    .home-ways-grid::-webkit-scrollbar {
+        display: none;
+    }
+
+    .home-tile,
+    .home-way {
+        scroll-snap-align: start;
+    }
+
+    .home-buttons {
+        gap: 8px;
+    }
+
+    .home .home-button {
+        padding: 10px 16px;
+        font-size: 15px;
+    }
+}
+
+/* ── phones: the world block shows its result or its code ── */
+
+@media (max-width: 600px) {
+    .home-world-tabs {
+        display: flex;
+        gap: 4px;
+        align-self: flex-start;
+        padding: 4px;
+        border: 2px solid var(--ink);
+        border-radius: 999px;
+        margin-bottom: -12px;
+    }
+
+    .home-world-tabs button {
+        min-height: 40px;
+        padding: 6px 18px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-weight: 600;
+        font-size: 15px;
+        cursor: pointer;
+    }
+
+    .home-world-tabs button[aria-selected="true"] {
+        background: var(--ink);
+        color: var(--paper);
+    }
+
+    .home-world-show-result .home-code-world,
+    .home-world-show-code .home-world-figure {
+        display: none;
+    }
+
+    .home-world-show-code .home-code-world {
+        min-height: 340px;
+    }
+}

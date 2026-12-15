@@ -1,0 +1,596 @@
+<!--
+  @copyright Copyright (C) 2019 NoxFly
+  @license AGPL-3.0-or-later, see LICENSE.txt
+  @author NoxFly
+  @package NoxFly/canvas
+  @see https://github.com/NoxFly/canvas
+-->
+
+<script setup lang="ts">
+import type { Sketch } from "@noxfly/canvas";
+import { withBase } from "vitepress";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { highlight } from "./highlight";
+import "./home.css";
+
+type DemoName = "sketch" | "instances" | "spatial" | "cameras" | "math" | "perf" | "world" | "map";
+type ContainerName = DemoName | "layers" | "layersFlat";
+
+const SITE = "https://noxfly.github.io/canvas";
+const EXAMPLES = `${SITE}/examples/`;
+const API = `${SITE}/api/`;
+const REPOSITORY = "https://github.com/NoxFly/canvas";
+const GUIDE = withBase("/guide/getting-started");
+const YEAR = new Date().getFullYear();
+const INSTALL = "npm i @noxfly/canvas";
+
+const tiles: { demo: DemoName; bg: string; title: string; desc: string; alt: string; slug: string }[] = [
+    {
+        demo: "sketch",
+        bg: "#F05A3E",
+        title: "Sketch",
+        desc: "Start drawing right away, with sensible defaults.",
+        alt: "Animated radial line sketch",
+        slug: "hello-canvas",
+    },
+    {
+        demo: "instances",
+        bg: "#C8B8F5",
+        title: "Many instances",
+        desc: "Several canvases on one page, each its own instance.",
+        alt: "Three independent sketches, each with its own bouncing ball",
+        slug: "multi-sketch",
+    },
+    {
+        demo: "spatial",
+        bg: "#F3C64A",
+        title: "Spatial & collisions",
+        desc: "Quadtrees, spatial hashes, collisions and rigid bodies.",
+        alt: "Balls bouncing and colliding in a box, with a live quadtree over their positions",
+        slug: "collisions",
+    },
+    {
+        demo: "cameras",
+        bg: "#2E55E6",
+        title: "Split cameras",
+        desc: "Several cameras on the same scene, in one view.",
+        alt: "One orbit scene seen by a wide camera and a zoomed camera",
+        slug: "split-screen",
+    },
+    {
+        demo: "math",
+        bg: "#FBF9F4",
+        title: "Math, noise & geometry",
+        desc: "Vectors, noise, statistics and geometry helpers, built in.",
+        alt: "Noise vector field moving points, with their live mean and standard deviation",
+        slug: "noise",
+    },
+    {
+        demo: "perf",
+        bg: "#1C1B19",
+        title: "Optimized",
+        desc: "A performance-first core for heavy scenes.",
+        alt: "Dense animated particle field",
+        slug: "particles-bench",
+    },
+];
+
+const ways = [
+    {
+        color: "#F05A3E",
+        title: "Sketch",
+        file: "sketch.js",
+        mode: "global mode",
+        desc: "Start drawing in a few lines, with sensible defaults.",
+        code: highlight(`import "@noxfly/canvas/global";
+
+window.setup = () => {
+    createCanvas(400, 400, {
+        background: "#111",
+    });
+};
+
+window.draw = () => {
+    noStroke().fill("#4fc3f7")
+        .circle(0, 0, 60);
+};`),
+    },
+    {
+        color: "#F3C64A",
+        title: "Instance",
+        file: "app.js",
+        mode: "ES module",
+        desc: "Configure a full instance when the project grows: lifecycle, data, cameras.",
+        code: highlight(`import { createSketch }
+    from "@noxfly/canvas";
+
+let angle = 0;
+
+createSketch({
+    background: "#111",
+    update(dt) {
+        angle += dt;
+    },
+    draw(g) {
+        g.push().rotate(angle)
+            .fill("#ffb74d")
+            .rect(-30, -30, 60, 60, 8)
+            .pop();
+    },
+});`),
+    },
+    {
+        color: "#7FA0FF",
+        title: "Many instances",
+        file: "page.js",
+        mode: "shared ticker",
+        desc: "Several instances on one page, with their own lifecycle and data — or shared ones.",
+        code: highlight(`import { createSketch, createTicker }
+    from "@noxfly/canvas";
+
+const ticker = createTicker({
+    update(dt) {
+        stepWorld(dt);
+    },
+});
+
+createSketch({
+    ticker,
+    container: "#left",
+    draw: drawWorld,
+});
+createSketch({
+    ticker,
+    container: "#right",
+    draw: drawWorld,
+});`),
+    },
+];
+
+const worldCode = highlight(`import { createSketch, debugPlugin } from "@noxfly/canvas";
+import { createPhysics, createWorld } from "@noxfly/canvas/world";
+
+const world = createWorld();
+const physics = createPhysics(world, {
+    gravity: { x: 0, y: -980 },
+});
+
+createSketch({
+    background: "#141a21",
+    plugins: [debugPlugin({ guides: false }), world],
+
+    setup() {
+        world.spawn({
+            y: -200,
+            shape: { type: "rect", width: 600, height: 20 },
+            fill: "#2b3542",
+            body: "static",
+        });
+        world.spawn({
+            y: 100,
+            shape: { type: "circle", radius: 15 },
+            fill: "#ffd166",
+            body: { restitution: 0.6 },
+        });
+    },
+});`);
+
+const layerCode = highlight(`// higher layers are drawn on top
+world.spawn({
+    shape: { type: "polygon", points: star },
+    fill: "#ffd166",
+    layer: 1,
+});`);
+
+const mapCode = highlight(`const generator = new SimplexNoise("island");
+const noise = (x, y) => generator.noise2(x, y);
+
+function height(x, y) {
+    return fbm(noise, x * 0.005, y * 0.005,
+        { octaves: 6 });
+}`);
+
+const roadmap = [
+    { title: "Graphical editor", art: "editor", bg: "#C8B8F5" },
+    { title: "WebGL renderer", art: "webgl", bg: "#2E55E6" },
+    { title: "Shaders", art: "shaders", bg: "#F05A3E" },
+    { title: "Textures", art: "textures", bg: "#F3C64A" },
+];
+
+// ── live demos ───────────────────────────────────────────────────────────
+
+const containers = new Map<ContainerName, HTMLElement>();
+const sketches: Sketch[] = [];
+const copied = ref(false);
+/** On phones the world block shows its code or its result, one at a time. */
+const worldTab = ref<"result" | "code">("result");
+let observer: IntersectionObserver | null = null;
+let stillTimer = 0;
+let unmounted = false;
+
+function setContainer(demo: ContainerName, element: unknown): void {
+    if (element instanceof HTMLElement) {
+        containers.set(demo, element);
+    }
+}
+
+async function copyInstall(): Promise<void> {
+    await navigator.clipboard.writeText(INSTALL);
+    copied.value = true;
+    window.setTimeout(() => {
+        copied.value = false;
+    }, 1500);
+}
+
+onMounted(async () => {
+    // the library touches the DOM: it is loaded in the browser only, not during the static build
+    const demos = await import("./demos");
+
+    if (unmounted) {
+        return;
+    }
+
+    const mounts: Record<DemoName, (container: HTMLElement) => Sketch[]> = {
+        sketch: demos.sketchTile,
+        instances: demos.instancesTile,
+        spatial: demos.spatialTile,
+        cameras: demos.camerasTile,
+        math: demos.mathTile,
+        perf: demos.perfTile,
+        world: demos.worldTile,
+        map: demos.mapBand,
+    };
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const byContainer = new Map<Element, Sketch[]>();
+
+    for (const [demo, container] of containers) {
+        if (demo !== "layers" && demo !== "layersFlat") {
+            const mounted = mounts[demo](container);
+            byContainer.set(container, mounted);
+            sketches.push(...mounted);
+        }
+    }
+
+    // the two layer views share a ticker: one sketch each, mounted together
+    const layers = containers.get("layers");
+    const layersFlat = containers.get("layersFlat");
+
+    if (layers && layersFlat) {
+        const [exploded, flat] = demos.layersTiles(layers, layersFlat);
+
+        if (exploded && flat) {
+            byContainer.set(layers, [exploded]);
+            byContainer.set(layersFlat, [flat]);
+            sketches.push(exploded, flat);
+        }
+    }
+
+    // the demos take no touch input: a finger on them scrolls the page or swipes the cards
+    // (a sketch sets touch-action: none on its canvas, for its pointer events)
+    for (const sketch of sketches) {
+        sketch.canvas.style.touchAction = "pan-x pan-y";
+    }
+
+    if (reducedMotion) {
+        // a short run so that the scenes are not empty, then still frames
+        stillTimer = window.setTimeout(() => {
+            for (const sketch of sketches) {
+                sketch.pause();
+            }
+        }, 1500);
+        return;
+    }
+
+    // only the demos on screen run
+    observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            for (const sketch of byContainer.get(entry.target) ?? []) {
+                if (entry.isIntersecting) {
+                    sketch.resume();
+                } else {
+                    sketch.pause();
+                }
+            }
+        }
+    });
+
+    for (const container of byContainer.keys()) {
+        observer.observe(container);
+    }
+});
+
+onBeforeUnmount(() => {
+    unmounted = true;
+    window.clearTimeout(stillTimer);
+    observer?.disconnect();
+
+    for (const sketch of sketches) {
+        sketch.destroy();
+    }
+});
+</script>
+
+<template>
+    <div class="home">
+        <!-- NAV -->
+        <header class="home-header home-wrap">
+            <a href="#top" class="home-brand">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="12" cy="16" r="10" fill="#F05A3E" />
+                    <rect x="14" y="6" width="16" height="20" rx="3" fill="#2E55E6" />
+                    <circle cx="22" cy="16" r="4" fill="#F3C64A" />
+                </svg>
+                <span>Canvas</span>
+            </a>
+            <nav aria-label="Main" class="home-nav">
+                <a :href="GUIDE">Docs</a>
+                <a :href="EXAMPLES" target="_self">Examples</a>
+                <a href="#license">License</a>
+                <a :href="REPOSITORY" class="home-nav-github">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" /></svg>
+                    GitHub
+                </a>
+            </nav>
+        </header>
+
+        <!-- HERO -->
+        <section id="top" class="home-hero home-wrap">
+            <h1 class="home-title">
+                <span>Sketch it fast.</span>
+                <span class="home-title-accent">Scale it far.</span>
+            </h1>
+            <div class="home-hero-grid">
+                <p class="home-lead">
+                    Canvas is a TypeScript library for the HTML canvas: a friendly API for quick sketches, and the
+                    structure for serious ones — many instances, split cameras, math and stats, all optimized.
+                </p>
+                <div class="home-hero-actions">
+                    <div class="home-buttons">
+                        <a :href="GUIDE" class="home-button home-button-dark">
+                            Read the docs
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                        </a>
+                        <a :href="EXAMPLES" target="_self" class="home-button home-button-outline">Browse examples</a>
+                    </div>
+                    <div class="home-install">
+                        <code>{{ INSTALL }}</code>
+                        <button type="button" :aria-label="copied ? 'Copied' : 'Copy install command'" @click="copyInstall">
+                            <svg v-if="!copied" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- LIVE GALLERY -->
+        <section class="home-gallery home-wrap">
+            <div class="home-tiles">
+                <figure v-for="tile in tiles" :key="tile.demo" class="home-tile">
+                    <div
+                        :ref="element => setContainer(tile.demo, element)"
+                        class="home-tile-view"
+                        :style="{ background: tile.bg }"
+                        role="img"
+                        :aria-label="tile.alt"
+                    />
+                    <figcaption class="home-caption">
+                        <span class="home-caption-title">{{ tile.title }}</span>
+                        <span class="home-caption-desc">{{ tile.desc }}</span>
+                        <a :href="EXAMPLES + '#' + tile.slug" target="_self" class="home-more">
+                            See the example
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                        </a>
+                    </figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <!-- THREE WAYS IN -->
+        <section class="home-ways">
+            <div class="home-wrap home-ways-inner">
+                <h2 class="home-h2">Three ways in.</h2>
+                <div class="home-ways-grid">
+                    <article v-for="way in ways" :key="way.title" class="home-way">
+                        <div class="home-way-head">
+                            <span aria-hidden="true" class="home-dot" :style="{ background: way.color }" />
+                            <h3 class="home-h3">{{ way.title }}</h3>
+                        </div>
+                        <p class="home-way-desc">{{ way.desc }}</p>
+                        <div class="home-code home-code-way">
+                            <div class="home-code-bar">
+                                <span>{{ way.file }}</span>
+                                <span>{{ way.mode }}</span>
+                            </div>
+                            <pre class="home-pre"><div v-for="(line, l) in way.code" :key="l" class="home-line"><span v-for="(token, t) in line" :key="t" :style="{ color: token.color }">{{ token.text }}</span></div></pre>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- LAYERS -->
+        <section class="home-layers home-wrap">
+            <figure class="home-layers-figure">
+                <div
+                    :ref="element => setContainer('layers', element)"
+                    class="home-layers-view"
+                    role="img"
+                    aria-label="Exploded view of five stacked layers seen from the side: sky, mountains, hills, trees and HUD, each scrolling at its own depth"
+                />
+            </figure>
+            <div class="home-layers-side">
+                <h2 class="home-h2 home-layers-title">Layers, in depth.</h2>
+                <p class="home-layers-text">
+                    Stack what you draw: the backdrop far behind, the scene in the middle, the HUD on top. Each layer
+                    moves at its own depth, and parallax comes for free.
+                </p>
+                <div
+                    :ref="element => setContainer('layersFlat', element)"
+                    class="home-layers-flat"
+                    role="img"
+                    aria-label="The same five layers composited into one parallax scene"
+                />
+                <span class="home-layers-caption">composited result</span>
+                <pre class="home-pre home-pre-map"><div v-for="(line, l) in layerCode" :key="l" class="home-line"><span v-for="(token, t) in line" :key="t" :style="{ color: token.color }">{{ token.text }}</span></div></pre>
+            </div>
+        </section>
+
+        <!-- WORLD + PHYSICS -->
+        <section class="home-world home-wrap">
+            <div class="home-world-intro">
+                <h2 class="home-h2">Entities, components, physics.</h2>
+                <p class="home-world-text">
+                    <code>@noxfly/canvas/world</code> adds an ECS that stores components as typed arrays, runs systems
+                    and draws shapes for you. <code>createPhysics(world)</code> adds rigid bodies that fall, bounce,
+                    slide, stack and report their collisions.
+                </p>
+            </div>
+            <div class="home-world-tabs" role="tablist" aria-label="World and physics demo">
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="worldTab === 'result'"
+                    aria-controls="home-world-result"
+                    @click="worldTab = 'result'"
+                >
+                    Result
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="worldTab === 'code'"
+                    aria-controls="home-world-code"
+                    @click="worldTab = 'code'"
+                >
+                    Code
+                </button>
+            </div>
+            <div class="home-world-grid" :class="`home-world-show-${worldTab}`">
+                <div id="home-world-code" class="home-code home-code-world">
+                    <div class="home-code-bar">
+                        <span>physics.js</span>
+                        <span>world + physics</span>
+                    </div>
+                    <pre class="home-pre home-pre-world"><div v-for="(line, l) in worldCode" :key="l" class="home-line"><span v-for="(token, t) in line" :key="t" :style="{ color: token.color }">{{ token.text }}</span></div></pre>
+                </div>
+                <figure id="home-world-result" class="home-world-figure">
+                    <div
+                        :ref="element => setContainer('world', element)"
+                        class="home-world-view"
+                        role="img"
+                        aria-label="Live demo: balls falling through pegs onto shelves, colliding and stacking"
+                    />
+                    <figcaption class="home-world-links">
+                        <a :href="EXAMPLES + '#physics'" target="_self">Physics example</a>
+                        <a :href="EXAMPLES + '#world'" target="_self">World example</a>
+                        <a :href="EXAMPLES + '#platformer'" target="_self">Platformer</a>
+                    </figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <!-- GENERATIVE MAP BAND -->
+        <section aria-label="Generative maps" class="home-band">
+            <div
+                :ref="element => setContainer('map', element)"
+                class="home-band-view"
+                role="img"
+                aria-label="Live demo: a procedural terrain map generated from fractal noise, scrolling slowly"
+            />
+            <div class="home-band-card-row">
+                <div class="home-wrap">
+                    <div class="home-band-card">
+                        <span class="home-band-tags">perlin · simplex · worley · fbm</span>
+                        <h2 class="home-band-title">Generative maps.</h2>
+                        <p class="home-band-text">
+                            Seeded noise and fractal sums for terrain, textures and procedural worlds — animated, if
+                            you feed it time.
+                        </p>
+                        <pre class="home-pre home-pre-map"><div v-for="(line, l) in mapCode" :key="l" class="home-line"><span v-for="(token, t) in line" :key="t" :style="{ color: token.color }">{{ token.text }}</span></div></pre>
+                        <a :href="EXAMPLES + '#terrain'" target="_self" class="home-more">
+                            Terrain example
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ROADMAP -->
+        <section class="home-roadmap home-wrap">
+            <div class="home-roadmap-head">
+                <h2 class="home-h2">On the roadmap.</h2>
+                <p class="home-roadmap-note">Planned after v2.0.0 — not available yet.</p>
+            </div>
+            <div class="home-roadmap-grid">
+                <article v-for="item in roadmap" :key="item.art" class="home-roadmap-card">
+                    <div class="home-roadmap-art" :style="{ background: item.bg }">
+                        <svg v-if="item.art === 'editor'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round"><rect x="20" y="12" width="160" height="96" rx="8" fill="#FBF9F4" /><path d="M20 28h160M60 28v80" /><circle cx="31" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><circle cx="40" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><circle cx="49" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><rect x="27" y="36" width="26" height="6" rx="2" fill="#1C1B19" stroke="none" /><rect x="27" y="48" width="20" height="6" rx="2" fill="#F05A3E" stroke="none" /><rect x="27" y="60" width="24" height="6" rx="2" fill="#1C1B19" stroke="none" opacity="0.35" /><rect x="86" y="46" width="58" height="38" rx="4" fill="#F05A3E" /><circle cx="160" cy="48" r="11" fill="#F3C64A" /><rect x="81" y="41" width="68" height="48" stroke="#2E55E6" stroke-dasharray="4 3" /><rect x="78" y="38" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="146" y="38" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="78" y="86" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="146" y="86" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><path d="M156 80l14 6-6 2-2 6z" fill="#1C1B19" /></svg>
+                        <svg v-else-if="item.art === 'webgl'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round"><path d="M100 14l40 22-40 22-40-22z" fill="#F3C64A" /><path d="M60 36l40 22v48L60 84z" fill="#7FA0FF" /><path d="M140 36l-40 22v48l40-22z" fill="#FBF9F4" /><path d="M60 36h80M60 36l40 70M140 36l-40 70" fill="none" stroke-opacity="0.45" /><circle cx="100" cy="14" r="3.5" fill="#FBF9F4" /><circle cx="60" cy="36" r="3.5" fill="#FBF9F4" /><circle cx="140" cy="36" r="3.5" fill="#FBF9F4" /><circle cx="100" cy="58" r="3.5" fill="#FBF9F4" /><circle cx="60" cy="84" r="3.5" fill="#FBF9F4" /><circle cx="140" cy="84" r="3.5" fill="#FBF9F4" /><circle cx="100" cy="106" r="3.5" fill="#FBF9F4" /></svg>
+                        <svg v-else-if="item.art === 'shaders'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2"><circle cx="100" cy="60" r="54" fill="#F3C64A" /><circle cx="96" cy="58" r="42" fill="#FBF9F4" /><circle cx="92" cy="56" r="31" fill="#2E55E6" /><circle cx="89" cy="54" r="20" fill="#C8B8F5" /><circle cx="86" cy="52" r="10" fill="#1C1B19" /><path d="M10 96c20-14 34 14 54 0s34 14 54 0 34 14 54 0 18 8 18 8" fill="none" /><path d="M10 22c20-14 34 14 54 0s34 14 54 0 34 14 54 0 18 8 18 8" fill="none" stroke-opacity="0.5" /></svg>
+                        <svg v-else width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2"><defs><pattern id="rm-check" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#FBF9F4" stroke="none" /><rect width="8" height="8" fill="#1C1B19" stroke="none" /><rect x="8" y="8" width="8" height="8" fill="#1C1B19" stroke="none" /></pattern><pattern id="rm-stripe" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#F05A3E" stroke="none" /><rect width="5" height="10" fill="#FBF9F4" stroke="none" /></pattern><pattern id="rm-dots" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#2E55E6" stroke="none" /><circle cx="6" cy="6" r="2.5" fill="#FBF9F4" stroke="none" /></pattern></defs><rect x="28" y="30" width="64" height="64" rx="6" fill="url(#rm-check)" transform="rotate(-8 60 62)" /><rect x="68" y="20" width="64" height="64" rx="6" fill="url(#rm-stripe)" /><rect x="108" y="36" width="64" height="64" rx="6" fill="url(#rm-dots)" transform="rotate(7 140 68)" /></svg>
+                    </div>
+                    <div class="home-roadmap-foot">
+                        <h3 class="home-roadmap-title">{{ item.title }}</h3>
+                        <span class="home-badge">planned</span>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- DOCS / EXAMPLES -->
+        <section id="docs" class="home-cards home-wrap">
+            <a :href="API" target="_self" class="home-card home-card-api">
+                <span class="home-card-path">/api</span>
+                <span class="home-card-title">API reference</span>
+                <span class="home-card-text">Every module, class and type of the library, documented.</span>
+                <span class="home-card-action">
+                    Open the docs
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                </span>
+            </a>
+            <a :href="EXAMPLES" target="_self" class="home-card home-card-examples">
+                <span class="home-card-path">/examples</span>
+                <span class="home-card-title">Examples</span>
+                <span class="home-card-text">Running sketches to read, copy and remix.</span>
+                <span class="home-card-action">
+                    Browse examples
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                </span>
+            </a>
+        </section>
+
+        <!-- LICENSE -->
+        <section id="license" class="home-license-section home-wrap">
+            <div class="home-license">
+                <div class="home-license-text">
+                    <span class="home-license-tag">GNU AGPL-3.0</span>
+                    <h2 class="home-license-title">Free software. Remix it, keep it open.</h2>
+                    <p class="home-license-body">
+                        Use it, study it, modify it, share it. If you distribute a modified version — or run one as a
+                        network service — its source stays open too.
+                    </p>
+                </div>
+                <div class="home-buttons">
+                    <a :href="REPOSITORY" class="home-button home-button-light">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" /></svg>
+                        View source on GitHub
+                    </a>
+                    <a href="https://www.gnu.org/licenses/agpl-3.0.html" class="home-button home-button-ghost">Read the license</a>
+                </div>
+            </div>
+        </section>
+
+        <!-- FOOTER -->
+        <footer class="home-footer home-wrap">
+            <span>Canvas · © 2019–{{ YEAR }} NoxFly · AGPL-3.0</span>
+            <nav aria-label="Footer" class="home-footer-nav">
+                <a :href="GUIDE">Docs</a>
+                <a :href="EXAMPLES" target="_self">Examples</a>
+                <a :href="REPOSITORY">GitHub</a>
+                <a href="#license">License</a>
+            </nav>
+        </footer>
+    </div>
+</template>
