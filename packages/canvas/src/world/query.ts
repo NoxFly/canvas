@@ -55,14 +55,20 @@ export class Query {
 
     /** Number of matching entities (while a system runs, those that left during it are counted). */
     public get count(): number {
-        if (this.#holes > 0) {
-            this.compact();
+        // no compaction here: a pass over the list at each read would make a loop of
+        // "destroy one, read the count" quadratic
+        if (this.#isLocked()) {
+            return this.#end;
         }
 
-        return this.#end;
+        return this.#end - this.#holes;
     }
 
-    /** Matching entity indices, valid up to `count` (the array is replaced when the world grows). */
+    /**
+     * Matching entity indices, valid up to `count` (the array is replaced when the world grows).
+     * Outside a system, the first read after a removal goes over the whole list to close the gaps:
+     * to remove many entities, use `forEach` rather than reading `entities` again after each one.
+     */
     public get entities(): Uint32Array {
         if (this.#holes > 0) {
             this.compact();
