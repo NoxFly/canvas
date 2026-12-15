@@ -29,7 +29,7 @@ interface ViewBase {
 const viewClasses = new WeakMap<ComponentType, ViewClass>();
 
 /** A class whose accessors read and write the columns of a component, for one entity. */
-const viewClass = (type: ComponentType): ViewClass => {
+function viewClass(type: ComponentType): ViewClass {
     let View = viewClasses.get(type);
 
     if (!View) {
@@ -43,7 +43,8 @@ const viewClass = (type: ComponentType): ViewClass => {
             }
 
             public toJSON(): Record<string, unknown> {
-                return Object.fromEntries(type.fields.map(field => [field, this[COLUMNS][field]?.[this[INDEX]]]));
+                const entries = type.fields.map(field => [field, this[COLUMNS][field]?.[this[INDEX]]]);
+                return Object.fromEntries(entries);
             }
         };
 
@@ -64,7 +65,7 @@ const viewClass = (type: ComponentType): ViewClass => {
     }
 
     return View;
-};
+}
 
 /**
  * Object facade of an entity: its accessors read and write the world's arrays. Created by
@@ -410,7 +411,8 @@ export class Entity {
 
         if (!view) {
             const View = viewClass(type);
-            view = new View(this.world.fields(type) as unknown as Columns<Schema>, this.index);
+            const columns = this.world.fields(type) as unknown as Columns<Schema>;
+            view = new View(columns, this.index);
             this.#views.set(type, view);
         }
 
@@ -418,7 +420,8 @@ export class Entity {
     }
 
     public toString(): string {
-        return `Entity(${this.index}${this.alive ? "" : ", destroyed"})`;
+        const state = this.alive ? "" : ", destroyed";
+        return `Entity(${this.index}${state})`;
     }
 
     // ── internals ────────────────────────────────────────────────────────

@@ -6,35 +6,37 @@ let camera: Camera;
 let input: Input;
 
 /** The camera under a screen point: the only one, when the point is inside its viewport. */
-const cameraAt = (x: number, y: number): Camera | null => {
+function cameraAt(x: number, y: number): Camera | null {
     if (camera.containsScreen(x, y)) {
         return camera;
     }
 
     return null;
-};
+}
 
-const make = (options: InputOptions = {}): Input => {
+function make(options: InputOptions = {}): Input {
     input = new Input({ canvas, camera, cameraAt }, options);
     return input;
-};
+}
 
 /** happy-dom has no layout: the canvas sits at (10, 20) of the page. */
-const pointer = (type: string, x: number, y: number, init: PointerEventInit = {}): boolean =>
-    canvas.dispatchEvent(
-        new PointerEvent(type, {
-            clientX: x + 10,
-            clientY: y + 20,
-            pointerId: 1,
-            pointerType: "mouse",
-            isPrimary: true,
-            bubbles: true,
-            ...init,
-        }),
-    );
+function pointer(type: string, x: number, y: number, init: PointerEventInit = {}): boolean {
+    const event = new PointerEvent(type, {
+        clientX: x + 10,
+        clientY: y + 20,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        bubbles: true,
+        ...init,
+    });
+    return canvas.dispatchEvent(event);
+}
 
-const key = (type: "keydown" | "keyup", code: string, key = code, init: KeyboardEventInit = {}): boolean =>
-    window.dispatchEvent(new KeyboardEvent(type, { code, key, ...init }));
+function key(type: "keydown" | "keyup", code: string, key = code, init: KeyboardEventInit = {}): boolean {
+    const event = new KeyboardEvent(type, { code, key, ...init });
+    return window.dispatchEvent(event);
+}
 
 beforeEach(() => {
     canvas = document.createElement("canvas");
@@ -202,7 +204,10 @@ describe("Input: pointers", () => {
         const events: string[] = [];
 
         for (const type of ["click", "dragstart", "drag", "dragend"] as const) {
-            input.on(type, e => events.push(`${type} ${"dx" in e ? `${e.dx},${e.dy}` : ""}`));
+            input.on(type, e => {
+                const movement = "dx" in e ? `${e.dx},${e.dy}` : "";
+                events.push(`${type} ${movement}`);
+            });
         }
 
         pointer("pointerdown", 100, 50);

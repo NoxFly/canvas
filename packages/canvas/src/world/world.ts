@@ -389,7 +389,9 @@ export class World implements Plugin {
             area = spec.type === "circle" ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
         }
 
-        const mass = Math.max(settings.mass ?? area * (settings.density ?? 0.001), 1e-9);
+        const density = settings.density ?? 0.001;
+        const requestedMass = settings.mass ?? area * density;
+        const mass = Math.max(requestedMass, 1e-9);
         const values: Partial<Values<typeof Body.schema>> = {
             type,
             mass,
@@ -592,7 +594,9 @@ export class World implements Plugin {
      */
     public query(all: readonly ComponentType[], options: QueryOptions = {}): Query {
         const none = options.none ?? [];
-        const key = `${all.map(c => c.id).sort((a, b) => a - b)}|${none.map(c => c.id).sort((a, b) => a - b)}`;
+        const allIds = all.map(c => c.id).sort((a, b) => a - b);
+        const noneIds = none.map(c => c.id).sort((a, b) => a - b);
+        const key = `${allIds}|${noneIds}`;
         let query = this.#queries.get(key);
 
         if (query) {
@@ -682,6 +686,7 @@ export class World implements Plugin {
      */
     public draw(g: Graphics, alpha = 1, camera: Camera | null = null): this {
         const bounds = camera ? camera.visibleBounds(this.#bounds) : null;
+        const interpolation = this.interpolate ? alpha : 1;
         const depth = g.stackDepth;
         g.push();
 
@@ -691,7 +696,7 @@ export class World implements Plugin {
                 this.#drawables,
                 this.fields(Transform),
                 this.fields(Shape),
-                this.interpolate ? alpha : 1,
+                interpolation,
                 bounds,
                 this.#isAlive,
                 index => this.entity(index),
@@ -860,7 +865,9 @@ export class World implements Plugin {
         }
 
         this.#state[index] = DEAD;
-        this.#generation[index] = ((this.#generation[index] as number) + 1) >>> 0;
+        const nextGeneration = (this.#generation[index] as number) + 1;
+        // >>> 0 wraps around past the largest Uint32
+        this.#generation[index] = nextGeneration >>> 0;
         this.#facades[index] = undefined;
         this.#free.push(index);
     }
@@ -913,4 +920,6 @@ export class World implements Plugin {
 }
 
 /** Creates a {@link World}; add it to a sketch with `sketch.use(world)` (or `plugins: [world]`). */
-export const createWorld = (options: WorldOptions = {}): World => new World(options);
+export function createWorld(options: WorldOptions = {}): World {
+    return new World(options);
+}

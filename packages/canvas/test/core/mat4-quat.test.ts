@@ -3,21 +3,27 @@ import { type EulerOrder, Mat4, Quat, Random, Vec3 } from "../../src/index";
 
 const HALF_PI: number = Math.PI / 2;
 
-const close = (v: Vec3, x: number, y: number, z: number, digits = 9): void => {
+function close(v: Vec3, x: number, y: number, z: number, digits = 9): void {
     expect(v.x).toBeCloseTo(x, digits);
     expect(v.y).toBeCloseTo(y, digits);
     expect(v.z).toBeCloseTo(z, digits);
-};
+}
 
 const rng = new Random(4);
-const randomQuat = (): Quat =>
-    Quat.fromAxisAngle(new Vec3(rng.float(-1, 1), rng.float(-1, 1), rng.float(-1, 1)), rng.float(-Math.PI, Math.PI));
-const randomMatrix = (): Mat4 =>
-    Mat4.compose(
-        new Vec3(rng.float(-50, 50), rng.float(-50, 50), rng.float(-50, 50)),
-        randomQuat(),
-        new Vec3(rng.float(0.2, 3), rng.float(0.2, 3), rng.float(0.2, 3)),
-    );
+
+// the draws keep this order: the seeded values depend on it
+function randomQuat(): Quat {
+    const axis = new Vec3(rng.float(-1, 1), rng.float(-1, 1), rng.float(-1, 1));
+    const angle = rng.float(-Math.PI, Math.PI);
+    return Quat.fromAxisAngle(axis, angle);
+}
+
+function randomMatrix(): Mat4 {
+    const translation = new Vec3(rng.float(-50, 50), rng.float(-50, 50), rng.float(-50, 50));
+    const rotation = randomQuat();
+    const scale = new Vec3(rng.float(0.2, 3), rng.float(0.2, 3), rng.float(0.2, 3));
+    return Mat4.compose(translation, rotation, scale);
+}
 
 describe("Mat4", () => {
     it("is the identity by default, takes 16 elements, sets row by row", () => {

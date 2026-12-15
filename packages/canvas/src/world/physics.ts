@@ -122,12 +122,16 @@ const K_RESTITUTION = 13;
 const K_APPROACH = 14;
 const K_CONTACT = 15;
 
-const pairHash = (a: number, b: number): number => {
+function pairHash(a: number, b: number): number {
     const h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77);
-    return (h ^ (h >>> 15)) >>> 0;
-};
+    const mixed = h ^ (h >>> 15);
+    return mixed >>> 0;
+}
 
-const hash = (cx: number, cy: number): number => (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) >>> 0;
+function hash(cx: number, cy: number): number {
+    const mixed = Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663);
+    return mixed >>> 0;
+}
 
 /**
  * Contacts of a step, as typed arrays, with an open-addressing table from a pair of entities to its
@@ -386,10 +390,13 @@ export class Physics {
             }
 
             const sign = a === index ? 1 : -1;
+            // + 0 turns -0 into 0
+            const normalX = (c.nx[k] as number) * sign + 0;
+            const normalY = (c.ny[k] as number) * sign + 0;
             out.push({
                 other: this.world.entity(other),
-                normalX: (c.nx[k] as number) * sign + 0,
-                normalY: (c.ny[k] as number) * sign + 0,
+                normalX,
+                normalY,
                 depth: c.depth[k] as number,
             });
         }
@@ -405,10 +412,17 @@ export class Physics {
         for (const e of this.#colliders) {
             const cx = (t.x[e] as number) + (c.offsetX[e] as number);
             const cy = (t.y[e] as number) + (c.offsetY[e] as number);
-            const inside =
-                c.kind[e] === ColliderKind.Circle
-                    ? Math.hypot(x - cx, y - cy) <= (c.radius[e] as number)
-                    : Math.abs(x - cx) <= (c.width[e] as number) / 2 && Math.abs(y - cy) <= (c.height[e] as number) / 2;
+            const dx = x - cx;
+            const dy = y - cy;
+            let inside: boolean;
+
+            if (c.kind[e] === ColliderKind.Circle) {
+                inside = Math.hypot(dx, dy) <= (c.radius[e] as number);
+            } else {
+                const halfWidth = (c.width[e] as number) / 2;
+                const halfHeight = (c.height[e] as number) / 2;
+                inside = Math.abs(dx) <= halfWidth && Math.abs(dy) <= halfHeight;
+            }
 
             if (inside) {
                 out.push(this.world.entity(e));
@@ -498,11 +512,15 @@ export class Physics {
         const body = { type: "static", restitution: 0, friction: 0.2 } as const;
         const box = (cx: number, cy: number, bw: number, bh: number): Entity =>
             this.world.spawn({ x: cx, y: cy, body, collider: { type: "box", width: bw, height: bh } });
+        const centerX = x + w / 2;
+        const centerY = y + h / 2;
+        // the side walls also cover the corners
+        const sideHeight = h + 2 * t;
         this.#walls = [
-            box(x - t / 2, y + h / 2, t, h + 2 * t),
-            box(x + w + t / 2, y + h / 2, t, h + 2 * t),
-            box(x + w / 2, y - t / 2, w, t),
-            box(x + w / 2, y + h + t / 2, w, t),
+            box(x - t / 2, centerY, t, sideHeight),
+            box(x + w + t / 2, centerY, t, sideHeight),
+            box(centerX, y - t / 2, w, t),
+            box(centerX, y + h + t / 2, w, t),
         ];
     }
 
@@ -606,18 +624,20 @@ export class Physics {
             s[o + INV_MASS] = inv;
             let ax = 0;
             let ay = 0;
+            let damping = 1;
 
             if (type === BodyType.Dynamic) {
                 const scale = b.gravityScale[e] as number;
                 ax = gx * scale + (b.forceX[e] as number) * inv;
                 ay = gy * scale + (b.forceY[e] as number) * inv;
+                damping = 1 / (1 + sub * (b.damping[e] as number));
                 b.forceX[e] = 0;
                 b.forceY[e] = 0;
             }
 
             s[o + AX] = ax;
             s[o + AY] = ay;
-            s[o + DAMPING] = type === BodyType.Dynamic ? 1 / (1 + sub * (b.damping[e] as number)) : 1;
+            s[o + DAMPING] = damping;
             types[n2] = type;
             g[o + OX] = ox;
             g[o + OY] = oy;
@@ -662,7 +682,9 @@ export class Physics {
             return;
         }
 
-        const cell = this.cellSize === "auto" ? Math.max(4, (extent / n2) * 2) : this.cellSize;
+        const averageSize = extent / n2;
+        const autoCell = Math.max(4, averageSize * 2);
+        const cell = this.cellSize === "auto" ? autoCell : this.cellSize;
         this.#cell = cell;
         const inv = 1 / cell;
         const gx0 = Math.floor(dMinX * inv);
@@ -722,7 +744,8 @@ export class Physics {
         const hashMask = buckets - 1;
 
         if (this.#start.length < buckets + 1) {
-            this.#start = new Int32Array(2 ** Math.ceil(Math.log2(buckets + 1)));
+            const size = 2 ** Math.ceil(Math.log2(buckets + 1));
+            this.#start = new Int32Array(size);
         }
 
         if (this.#item.length < entries) {
@@ -747,7 +770,14 @@ export class Physics {
 
             for (let cy = cy0s[k] as number; cy <= (cy1s[k] as number); cy++) {
                 for (let cx = cx0s[k] as number; cx <= (cx1s[k] as number); cx++) {
-                    const at = dense ? cx - gx0 + (cy - gy0) * columns : hash(cx, cy) & hashMask;
+                    let at: number;
+
+                    if (dense) {
+                        at = cx - gx0 + (cy - gy0) * columns;
+                    } else {
+                        at = hash(cx, cy) & hashMask;
+                    }
+
                     start[at + 1] = (start[at + 1] as number) + 1;
                 }
             }
@@ -764,7 +794,14 @@ export class Physics {
 
             for (let cy = cy0s[k] as number; cy <= (cy1s[k] as number); cy++) {
                 for (let cx = cx0s[k] as number; cx <= (cx1s[k] as number); cx++) {
-                    const at = dense ? cx - gx0 + (cy - gy0) * columns : hash(cx, cy) & hashMask;
+                    let at: number;
+
+                    if (dense) {
+                        at = cx - gx0 + (cy - gy0) * columns;
+                    } else {
+                        at = hash(cx, cy) & hashMask;
+                    }
+
                     const slot = start[at] as number;
                     start[at] = slot + 1;
                     item[slot] = k;
@@ -914,17 +951,24 @@ export class Physics {
                 sep = -oy;
             }
 
-            px = (Math.max(ax - hwA, bx - hwB) + Math.min(ax + hwA, bx + hwB)) / 2;
-            py = (Math.max(ay - hhA, by - hhB) + Math.min(ay + hhA, by + hhB)) / 2;
+            // the contact point is the middle of the overlap of the two boxes
+            const overlapMinX = Math.max(ax - hwA, bx - hwB);
+            const overlapMaxX = Math.min(ax + hwA, bx + hwB);
+            const overlapMinY = Math.max(ay - hhA, by - hhB);
+            const overlapMaxY = Math.min(ay + hhA, by + hhB);
+            px = (overlapMinX + overlapMaxX) / 2;
+            py = (overlapMinY + overlapMaxY) / 2;
         } else {
             // circle against box, then the normal is turned to go from a to b
             const cx = circleA ? ax : bx;
             const cy = circleA ? ay : by;
             const qxBox = circleA ? bx : ax;
             const qyBox = circleA ? by : ay;
-            const r = g[(circleA ? oa : ob) + HW] as number;
-            const hw = g[(circleA ? ob : oa) + HW] as number;
-            const hh = g[(circleA ? ob : oa) + HH] as number;
+            const circleRecord = circleA ? oa : ob;
+            const boxRecord = circleA ? ob : oa;
+            const r = g[circleRecord + HW] as number;
+            const hw = g[boxRecord + HW] as number;
+            const hh = g[boxRecord + HH] as number;
             const qx = Math.max(qxBox - hw, Math.min(cx, qxBox + hw));
             const qy = Math.max(qyBox - hh, Math.min(cy, qyBox + hh));
 
@@ -979,7 +1023,9 @@ export class Physics {
                 ((s[ob + VX] as number) - (s[oa + VX] as number)) * nx
                 + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
 
-            if (sep > this.#margin + (vn < 0 ? -vn * this.#h : 0)) {
+            const closingDistance = vn < 0 ? -vn * this.#h : 0;
+
+            if (sep > this.#margin + closingDistance) {
                 return;
             }
         }
@@ -1010,7 +1056,8 @@ export class Physics {
         const b = this.#b;
 
         if (this.#k.length < c.count * CS) {
-            this.#k = new Float64Array(2 ** Math.ceil(Math.log2(c.count)) * CS);
+            const capacity = 2 ** Math.ceil(Math.log2(c.count));
+            this.#k = new Float64Array(capacity * CS);
         }
 
         const q = this.#k;
@@ -1062,10 +1109,8 @@ export class Physics {
             q[o + K_SOFT] = invA === 0 || invB === 0 ? 3 : 0;
             // restitution only on impact: bouncing a contact already resting would feed the jitter of
             // piles back as energy
-            q[o + K_RESTITUTION] =
-                warm && this.#touching(prev, was)
-                    ? 0
-                    : Math.max(b.restitution[a] as number, b.restitution[bb] as number);
+            const resting = warm && this.#touching(prev, was);
+            q[o + K_RESTITUTION] = resting ? 0 : Math.max(b.restitution[a] as number, b.restitution[bb] as number);
             q[o + K_APPROACH] =
                 ((s[ob + VX] as number) - (s[oa + VX] as number)) * nx
                 + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
@@ -1162,7 +1207,8 @@ export class Physics {
                 velocityBias = sep * inv;
             } else if (bias) {
                 const at = q[o + K_SOFT] as number;
-                velocityBias = Math.max((soft[at] as number) * Math.min(sep + slop, 0), -push);
+                const penetration = Math.min(sep + slop, 0);
+                velocityBias = Math.max((soft[at] as number) * penetration, -push);
                 massScale = soft[at + 1] as number;
                 impulseScale = soft[at + 2] as number;
             }
@@ -1170,7 +1216,8 @@ export class Physics {
             // normal: accumulated impulse kept positive
             const vn = (bvx - avx) * nx + (bvy - avy) * ny;
             const old = q[o + K_NORMAL] as number;
-            const total = Math.max(old - mass * massScale * (vn + velocityBias) - impulseScale * old, 0);
+            const unclamped = old - mass * massScale * (vn + velocityBias) - impulseScale * old;
+            const total = Math.max(unclamped, 0);
             q[o + K_NORMAL] = total;
             const dn = total - old;
 
@@ -1187,7 +1234,8 @@ export class Physics {
             const vt = (bvy - avy) * nx - (bvx - avx) * ny;
             const limit = (q[o + K_FRICTION] as number) * total;
             const oldT = q[o + K_TANGENT] as number;
-            const totalT = Math.max(-limit, Math.min(limit, oldT - vt * mass));
+            const unclampedT = oldT - vt * mass;
+            const totalT = Math.max(-limit, Math.min(limit, unclampedT));
             q[o + K_TANGENT] = totalT;
             const dt = totalT - oldT;
             // tangent (-ny, nx)
@@ -1241,7 +1289,8 @@ export class Physics {
                     ((s[ob + VX] as number) - (s[oa + VX] as number)) * nx
                     + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
                 const old = q[o + K_NORMAL] as number;
-                const total = Math.max(old - (vn + e * approach) * (q[o + K_MASS] as number), 0);
+                const unclamped = old - (vn + e * approach) * (q[o + K_MASS] as number);
+                const total = Math.max(unclamped, 0);
                 q[o + K_NORMAL] = total;
                 const dn = total - old;
                 s[oa + VX] = (s[oa + VX] as number) - nx * dn * invA;
@@ -1278,7 +1327,10 @@ export class Physics {
             const a1 = 2 * zeta + h * omega;
             const a2 = h * omega * a1;
             const a3 = 1 / (1 + a2);
-            this.#soft.set([omega / a1, a2 * a3, a3], at);
+            const biasRate = omega / a1;
+            const massScale = a2 * a3;
+            const impulseScale = a3;
+            this.#soft.set([biasRate, massScale, impulseScale], at);
         }
     }
 
@@ -1470,12 +1522,10 @@ export class Physics {
 
                 if (col.kind[e] === ColliderKind.Circle) {
                     const r = col.radius[e] as number;
-                    g.circle(x, y, r).line(
-                        x,
-                        y,
-                        x + Math.cos(t.rotation[e] as number) * r,
-                        y + Math.sin(t.rotation[e] as number) * r,
-                    );
+                    const angle = t.rotation[e] as number;
+                    const endX = x + Math.cos(angle) * r;
+                    const endY = y + Math.sin(angle) * r;
+                    g.circle(x, y, r).line(x, y, endX, endY);
                 } else {
                     const w = col.width[e] as number;
                     const h = col.height[e] as number;
@@ -1490,7 +1540,9 @@ export class Physics {
             for (let k = 0; k < this.stats.colliders; k++) {
                 const x = this.#minX[k] as number;
                 const y = this.#minY[k] as number;
-                g.rect(x, y, (this.#maxX[k] as number) - x, (this.#maxY[k] as number) - y);
+                const width = (this.#maxX[k] as number) - x;
+                const height = (this.#maxY[k] as number) - y;
+                g.rect(x, y, width, height);
             }
         }
 
@@ -1504,7 +1556,9 @@ export class Physics {
 
                 const x = t.x[e] as number;
                 const y = t.y[e] as number;
-                g.line(x, y, x + (v.x[e] as number) * 0.1, y + (v.y[e] as number) * 0.1);
+                const endX = x + (v.x[e] as number) * 0.1;
+                const endY = y + (v.y[e] as number) * 0.1;
+                g.line(x, y, endX, endY);
             }
         }
 
@@ -1519,7 +1573,9 @@ export class Physics {
 
                 const x = c.px[k] as number;
                 const y = c.py[k] as number;
-                g.line(x, y, x + (c.nx[k] as number) * 8 * px, y + (c.ny[k] as number) * 8 * px);
+                const endX = x + (c.nx[k] as number) * 8 * px;
+                const endY = y + (c.ny[k] as number) * 8 * px;
+                g.line(x, y, endX, endY);
                 g.circle(x, y, 2 * px);
             }
         }
@@ -1540,4 +1596,6 @@ export class Physics {
  * world.spawn({ shape: { type: 'rect', width: 400, height: 20 }, body: 'static' });
  * ```
  */
-export const createPhysics = (world: World, options: PhysicsOptions = {}): Physics => new Physics(world, options);
+export function createPhysics(world: World, options: PhysicsOptions = {}): Physics {
+    return new Physics(world, options);
+}

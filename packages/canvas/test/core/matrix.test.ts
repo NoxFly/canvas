@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { HALF_PI, Mat3, Matrix, Vec2 } from "../../src/index";
 
-const point = (m: Mat3, x: number, y: number): [number, number] => new Vec2(x, y).transform(m).toArray();
+function point(m: Mat3, x: number, y: number): [number, number] {
+    return new Vec2(x, y).transform(m).toArray();
+}
 
 describe("Mat3", () => {
     it("identity, set, elements in column-major order", () => {
@@ -85,7 +87,9 @@ describe("Mat3", () => {
         const [a, b, c, d, e, f] = t;
         expect(Mat3.fromDOMMatrix({ a, b, c, d, e, f }).equals(m)).toBe(true);
         // x' = a x + c y + e, y' = b x + d y + f
-        expect(point(m, 3, 4)).toEqual([a * 3 + c * 4 + e, b * 3 + d * 4 + f]);
+        const expectedX = a * 3 + c * 4 + e;
+        const expectedY = b * 3 + d * 4 + f;
+        expect(point(m, 3, 4)).toEqual([expectedX, expectedY]);
     });
 });
 

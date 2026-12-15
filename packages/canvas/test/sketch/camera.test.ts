@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Camera } from "../../src/index";
 
-const screen = (camera: Camera, yUp = true, anchor: "center" | "top-left" | "bottom-left" = "center"): Camera =>
-    camera.setScreen(800, 600, yUp, anchor);
+function screen(camera: Camera, yUp = true, anchor: "center" | "top-left" | "bottom-left" = "center"): Camera {
+    return camera.setScreen(800, 600, yUp, anchor);
+}
 
 describe("Camera", () => {
     it("puts its position at the center of the viewport, Y up", () => {
@@ -52,11 +53,13 @@ describe("Camera", () => {
         target.x = 200;
         camera.follow(target, { smoothing: 0.5 });
         camera.update(0.5);
-        expect(camera.x).toBeCloseTo(100 + 100 * (1 - Math.exp(-1)));
+        // 0.5 s at a smoothing of 0.5 covers 1 - e^-1 of the 100 units to the target
+        const smoothedX = 100 + 100 * (1 - Math.exp(-1));
+        expect(camera.x).toBeCloseTo(smoothedX);
         expect(camera.target).toBe(target);
         camera.follow(null);
         camera.update(1);
-        expect(camera.x).toBeCloseTo(100 + 100 * (1 - Math.exp(-1)));
+        expect(camera.x).toBeCloseTo(smoothedX);
     });
 
     it("animates moves, zooms and rotations, and resolves at the end", async () => {

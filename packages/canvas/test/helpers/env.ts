@@ -77,34 +77,36 @@ export const fakeCtx = new Proxy(Object.create(ContextCtor.prototype) as FakeCtx
 HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as HTMLCanvasElement["getContext"];
 
 /** Empties the context log. */
-export const clearCtxLog = (): void => {
+export function clearCtxLog(): void {
     ctxLog.length = 0;
-};
+}
 
 /** Runs `fn` and returns only the context entries it produced; an error ends the log as `['!throws', message]`. */
-export const record = (fn: () => unknown): CtxEntry[] => {
+export function record(fn: () => unknown): CtxEntry[] {
     clearCtxLog();
 
     try {
         fn();
     } catch (e) {
-        ctxLog.push(["!throws", e instanceof Error ? e.message : String(e)]);
+        const message = e instanceof Error ? e.message : String(e);
+        ctxLog.push(["!throws", message]);
     }
 
     return [...ctxLog];
-};
+}
 
 /** Result of `fn`, or the message of the error it throws: lets a snapshot pin down failures too. */
-export const probe = (fn: () => unknown): { value: unknown } | { throws: string } => {
+export function probe(fn: () => unknown): { value: unknown } | { throws: string } {
     try {
         return { value: fn() };
     } catch (e) {
-        return { throws: e instanceof Error ? e.message : String(e) };
+        const message = e instanceof Error ? e.message : String(e);
+        return { throws: message };
     }
-};
+}
 
 /** Deterministic Math.random (mulberry32), so seeds, noise and UUIDs can be snapshotted. */
-export const seedRandom = (seed = 42): MockInstance<() => number> => {
+export function seedRandom(seed = 42): MockInstance<() => number> {
     let a = seed >>> 0;
     return vi.spyOn(Math, "random").mockImplementation(() => {
         a = (a + 0x6d2b79f5) >>> 0;
@@ -114,9 +116,9 @@ export const seedRandom = (seed = 42): MockInstance<() => number> => {
         const unit = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         return unit;
     });
-};
+}
 
 /** Sets window.devicePixelRatio. */
-export const setPixelRatio = (ratio: number): void => {
+export function setPixelRatio(ratio: number): void {
     Object.defineProperty(window, "devicePixelRatio", { value: ratio, configurable: true });
-};
+}

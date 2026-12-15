@@ -17,15 +17,17 @@ import {
     Vec2,
 } from "../../src/index";
 
-const v = (x: number, y: number): Vec2 => new Vec2(x, y);
+function v(x: number, y: number): Vec2 {
+    return new Vec2(x, y);
+}
 
-const xy = (p: Vec2 | null): number[] | null => {
+function xy(p: Vec2 | null): number[] | null {
     if (!p) {
         return null;
     }
 
     return [p.x, p.y];
-};
+}
 
 const square = [v(0, 0), v(10, 0), v(10, 10), v(0, 10)];
 
@@ -245,10 +247,15 @@ describe("Delaunay", () => {
 
         for (let k = 0; k < 200; k++) {
             const q = v(r.float(-100, 1100), r.float(-100, 1100));
-            const nearest = pts.reduce(
-                (best, p, i) => (Vec2.distanceSq(p, q) < Vec2.distanceSq(pts[best] as Vec2, q) ? i : best),
-                0,
-            );
+            const nearest = pts.reduce((best, p, i) => {
+                const closer = Vec2.distanceSq(p, q) < Vec2.distanceSq(pts[best] as Vec2, q);
+
+                if (closer) {
+                    return i;
+                }
+
+                return best;
+            }, 0);
             expect(d.find(q.x, q.y)).toBe(nearest);
         }
     });
@@ -257,7 +264,8 @@ describe("Delaunay", () => {
         const pts = random(200, 5);
         const bounds = new Rect(0, 0, 1000, 1000);
         const cells = Delaunay.from(pts).voronoi(bounds);
-        expect(cells.reduce((s, c) => s + Math.abs(polygonArea(c)), 0)).toBeCloseTo(1e6, 3);
+        const totalArea = cells.reduce((s, c) => s + Math.abs(polygonArea(c)), 0);
+        expect(totalArea).toBeCloseTo(1e6, 3);
 
         cells.forEach((cell, i) => {
             expect(pointInPolygon(pts[i] as Vec2, cell)).toBe(true);
@@ -273,7 +281,8 @@ describe("Delaunay", () => {
         expect([...line.hull]).toEqual([0, 2, 1, 3]);
         expect(line.find(2.9, 3.2)).toBe(3);
         const strips = line.voronoi(new Rect(0, 0, 3, 3));
-        expect(strips.reduce((s, c) => s + Math.abs(polygonArea(c)), 0)).toBeCloseTo(9);
+        const stripsArea = strips.reduce((s, c) => s + Math.abs(polygonArea(c)), 0);
+        expect(stripsArea).toBeCloseTo(9);
 
         const dup = Delaunay.from([v(0, 0), v(10, 0), v(0, 10), v(10, 0)]);
         expect(dup.triangles.length).toBe(3);

@@ -15,11 +15,11 @@ import { fakeCtx, record } from "../helpers/env";
 
 const DT = 1 / 60;
 
-const run = (world: ReturnType<typeof createWorld>, seconds: number): void => {
+function run(world: ReturnType<typeof createWorld>, seconds: number): void {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
         world.step(DT);
     }
-};
+}
 
 /** A world and the physics that steps it. */
 interface PhysicsSetup {
@@ -27,14 +27,15 @@ interface PhysicsSetup {
     physics: Physics;
 }
 
-const setup = (gravity = -1000, options = {}): PhysicsSetup => {
+function setup(gravity = -1000, options = {}): PhysicsSetup {
     const world = createWorld();
     const physics = createPhysics(world, { gravity: { x: 0, y: gravity }, ...options });
     return { world, physics };
-};
+}
 
-const ground = (world: ReturnType<typeof createWorld>, y = 0, width = 2000): Entity =>
-    world.spawn({ y, shape: { type: "rect", width, height: 20 }, body: "static" });
+function ground(world: ReturnType<typeof createWorld>, y = 0, width = 2000): Entity {
+    return world.spawn({ y, shape: { type: "rect", width, height: 20 }, body: "static" });
+}
 
 describe("bodies", () => {
     it("integrates gravity semi-implicitly over the substeps; static bodies stay put", () => {
@@ -142,8 +143,10 @@ describe("collisions", () => {
             expect(box.x).toBeCloseTo(0, 3);
             expect(Math.abs(box.vy)).toBeLessThan(0.01);
             // soft contacts give way under the load, a little: 0.4 at most a contact under 29 boxes
-            expect(box.y).toBeGreaterThan(25 + i * 30 - (i + 1) * 0.4);
-            expect(box.y).toBeLessThan(25 + i * 30 + 0.01);
+            const stackedY = 25 + i * 30;
+            const maxSink = (i + 1) * 0.4;
+            expect(box.y).toBeGreaterThan(stackedY - maxSink);
+            expect(box.y).toBeLessThan(stackedY + 0.01);
         });
     });
 
@@ -303,10 +306,12 @@ describe("collisions", () => {
         const balls: [number, number, number][] = [];
 
         for (let i = 0; i < 400; i++) {
+            // one ball in 50 is a big one
+            const maxRadius = i % 50 === 0 ? 60 : 12;
             const ball: [number, number, number] = [
                 rng.float(-300, 300),
                 rng.float(-300, 300),
-                rng.float(2, i % 50 === 0 ? 60 : 12),
+                rng.float(2, maxRadius),
             ];
             balls.push(ball);
             world.spawn({ x: ball[0], y: ball[1], shape: { type: "circle", radius: ball[2] }, body: "dynamic" });

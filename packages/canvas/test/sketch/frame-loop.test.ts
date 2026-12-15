@@ -13,7 +13,7 @@ interface SimulationResult {
 }
 
 /** Runs `seconds` of frames at `hz` (with ±0.05 ms jitter) and sums what the loop asked for. */
-const simulate = (options: FrameLoopOptions, hz: number, seconds: number): SimulationResult => {
+function simulate(options: FrameLoopOptions, hz: number, seconds: number): SimulationResult {
     const loop = new FrameLoop(options);
     const period = 1000 / hz;
     let simulated = 0;
@@ -26,7 +26,8 @@ const simulate = (options: FrameLoopOptions, hz: number, seconds: number): Simul
     const frames = Math.round(seconds * hz);
 
     for (let i = 0; i <= frames; i++) {
-        const now = 1000 + i * period + (i % 2 === 0 ? 0.05 : -0.05);
+        const jitter = i % 2 === 0 ? 0.05 : -0.05;
+        const now = 1000 + i * period + jitter;
         const tick = loop.advance(now);
 
         if (!tick) {
@@ -43,7 +44,7 @@ const simulate = (options: FrameLoopOptions, hz: number, seconds: number): Simul
 
     const real = (frames * period) / 1000;
     return { simulated, real, renders, steps, stepsPerRender, maxAlpha, minAlpha };
-};
+}
 
 describe("FrameLoop", () => {
     it("renders the first frame without stepping", () => {

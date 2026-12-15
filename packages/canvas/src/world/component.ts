@@ -83,8 +83,10 @@ export class ComponentType<out S extends Schema = Schema> {
  * const Frozen = defineComponent('Frozen');
  * ```
  */
-export const defineComponent = <const S extends Schema = Record<never, never>>(
+export function defineComponent<const S extends Schema = Record<never, never>>(
     name: string,
     schema: S = {} as S,
     defaults: Partial<Values<S>> = {},
-): ComponentType<S> => new ComponentType(name, schema, defaults);
+): ComponentType<S> {
+    return new ComponentType(name, schema, defaults);
+}

@@ -12,7 +12,14 @@ class RecordingPath2D {
         for (const name of ["moveTo", "lineTo", "bezierCurveTo", "quadraticCurveTo", "ellipse", "closePath"]) {
             Object.defineProperty(RecordingPath2D.prototype, name, {
                 value(this: RecordingPath2D, ...args: unknown[]): void {
-                    this.calls.push([name, ...args.map(a => (typeof a === "number" ? Math.round(a * 1e6) / 1e6 : a))]);
+                    const rounded = args.map(a => {
+                        if (typeof a === "number") {
+                            return Math.round(a * 1e6) / 1e6;
+                        }
+
+                        return a;
+                    });
+                    this.calls.push([name, ...rounded]);
                 },
             });
         }
@@ -24,7 +31,9 @@ beforeAll(() => {
     setPixelRatio(1);
 });
 
-const calls = (p: Path2D): unknown[][] => (p as unknown as RecordingPath2D).calls;
+function calls(p: Path2D): unknown[][] {
+    return (p as unknown as RecordingPath2D).calls;
+}
 
 describe("parseSvgPath", () => {
     it("parses every command, absolute and relative", () => {
@@ -150,13 +159,15 @@ describe("path geometry", () => {
         const [arc] = flattenPath("M0 0 A50 50 0 0 1 100 0", 0.1);
 
         for (const p of arc?.points ?? []) {
-            expect(Math.abs(Math.hypot(p.x - 50, p.y) - 50)).toBeLessThan(1e-9);
+            const distanceToCenter = Math.hypot(p.x - 50, p.y);
+            expect(Math.abs(distanceToCenter - 50)).toBeLessThan(1e-9);
         }
 
         expect(arc?.points.length).toBeGreaterThan(20);
         expect(arc?.points.at(-1)).toMatchObject({ x: 100, y: 0 });
         // sweep = 1 goes towards growing angles (clockwise on a Y-down screen): through (50, -50) here
-        expect(Math.min(...(arc?.points ?? []).map(p => p.y))).toBeLessThan(-49.9);
+        const lowestY = Math.min(...(arc?.points ?? []).map(p => p.y));
+        expect(lowestY).toBeLessThan(-49.9);
     });
 
     it("pathLength", () => {

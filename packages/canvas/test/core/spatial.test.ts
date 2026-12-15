@@ -7,15 +7,22 @@ interface Item {
     y: number;
 }
 
-const items = (n: number, seed = 1, size = 100): Item[] => {
+function items(n: number, seed = 1, size = 100): Item[] {
     const r = new Random(seed);
     return Array.from({ length: n }, (_, id) => ({ id, x: r.float(0, size), y: r.float(0, size) }));
-};
+}
 
-const ids = (list: Item[]): number[] => list.map(i => i.id).sort((a, b) => a - b);
-const bruteRect = (all: Item[], r: Rect): Item[] => all.filter(i => r.contains(i));
-const bruteRadius = (all: Item[], x: number, y: number, radius: number): Item[] =>
-    all.filter(i => Math.hypot(i.x - x, i.y - y) <= radius);
+function ids(list: Item[]): number[] {
+    return list.map(i => i.id).sort((a, b) => a - b);
+}
+
+function bruteRect(all: Item[], r: Rect): Item[] {
+    return all.filter(i => r.contains(i));
+}
+
+function bruteRadius(all: Item[], x: number, y: number, radius: number): Item[] {
+    return all.filter(i => Math.hypot(i.x - x, i.y - y) <= radius);
+}
 
 const structures = [
     ["Quadtree", (): Quadtree<Item> => new Quadtree<Item>(new Rect(0, 0, 100, 100), { capacity: 4 })],
@@ -94,7 +101,8 @@ describe("Quadtree", () => {
         const nodes: QuadtreeNodeInfo[] = [];
         q.forEachNode(n => nodes.push(n));
         expect(Math.max(...nodes.map(n => n.depth))).toBe(5);
-        expect(nodes.reduce((s, n) => s + n.count, 0)).toBe(1000);
+        const itemCount = nodes.reduce((s, n) => s + n.count, 0);
+        expect(itemCount).toBe(1000);
         expect(q.query(new Rect(10, 10, 0, 0))).toHaveLength(1000);
     });
 
@@ -114,7 +122,8 @@ describe("Quadtree", () => {
         q.forEachNode(n => nodes.push(n));
         expect(nodes[0]).toMatchObject({ x: 0, y: 0, width: 100, height: 100, depth: 0, count: 0, leaf: false });
         expect(nodes.filter(n => !n.leaf).every(n => n.count === 0)).toBe(true);
-        expect(nodes.reduce((s, n) => s + n.count, 0)).toBe(4);
+        const itemCount = nodes.reduce((s, n) => s + n.count, 0);
+        expect(itemCount).toBe(4);
         expect(q.bounds).toEqual({ x: 0, y: 0, width: 100, height: 100 });
     });
 
@@ -130,7 +139,15 @@ describe("Quadtree", () => {
 
         for (let k = 0; k < 100; k++) {
             const [x, y] = [r.float(-20, 120), r.float(-20, 120)];
-            const best = all.reduce((b, i) => (Math.hypot(i.x - x, i.y - y) < Math.hypot(b.x - x, b.y - y) ? i : b));
+            const best = all.reduce((b, i) => {
+                const closer = Math.hypot(i.x - x, i.y - y) < Math.hypot(b.x - x, b.y - y);
+
+                if (closer) {
+                    return i;
+                }
+
+                return b;
+            });
             expect(q.nearest(x, y)).toBe(best);
         }
 

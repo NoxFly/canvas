@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Color, hslToRgb, NAMED_COLORS, rgbToHsl } from "../../src/index";
 import { toCanvasStyle } from "../../src/render/paint";
 
-const rgba = (c: Color): number[] => [c.toRgb().r, c.toRgb().g, c.toRgb().b, c.a];
+function rgba(c: Color): number[] {
+    return [c.toRgb().r, c.toRgb().g, c.toRgb().b, c.a];
+}
 
 afterEach(() => {
     vi.restoreAllMocks();

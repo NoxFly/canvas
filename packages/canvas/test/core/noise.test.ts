@@ -18,10 +18,10 @@ const generators = [
 ] as const;
 
 // points spread over several periods, negative coordinates included
-const samples = (n: number, seed = 1): (readonly [number, number, number])[] => {
+function samples(n: number, seed = 1): (readonly [number, number, number])[] {
     const r = new Random(seed);
     return Array.from({ length: n }, () => [r.float(-600, 600), r.float(-600, 600), r.float(-600, 600)] as const);
-};
+}
 
 describe.each(generators)("%s", (_, create) => {
     it("the same seed gives the same noise, another seed another noise", () => {
@@ -46,7 +46,8 @@ describe.each(generators)("%s", (_, create) => {
             expect(Math.max(...values)).toBeGreaterThan(0.5);
             expect(Math.min(...values)).toBeLessThan(-0.5);
             // about centered on 0
-            expect(Math.abs(values.reduce((s, v) => s + v, 0) / values.length)).toBeLessThan(0.05);
+            const mean = values.reduce((s, v) => s + v, 0) / values.length;
+            expect(Math.abs(mean)).toBeLessThan(0.05);
         }
     });
 

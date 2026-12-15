@@ -24,7 +24,7 @@ const callbacks = new Map<number, FrameRequestCallback>();
 let nextId = 1;
 let now = 1000;
 
-const frame = (ms = 1000 / 60): void => {
+function frame(ms = 1000 / 60): void {
     now += ms;
     const pending = [...callbacks.values()];
     callbacks.clear();
@@ -32,7 +32,7 @@ const frame = (ms = 1000 / 60): void => {
     for (const cb of pending) {
         cb(now);
     }
-};
+}
 
 const calls: string[] = [];
 

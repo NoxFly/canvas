@@ -18,8 +18,13 @@ const Energy = defineComponent("Energy", { value: "f32", max: "f32" }, { max: 10
 const Frozen = defineComponent("Frozen");
 const Target = defineComponent("Target", { entity: "ref" as Ref<Entity> });
 
-const names = (entries: unknown[][]): unknown[] => entries.map(([name]) => name);
-const count = (entries: unknown[][], name: string): number => entries.filter(([n]) => n === name).length;
+function names(entries: unknown[][]): unknown[] {
+    return entries.map(([name]) => name);
+}
+
+function count(entries: unknown[][], name: string): number {
+    return entries.filter(([n]) => n === name).length;
+}
 
 describe("defineComponent", () => {
     it("keeps the name, the fields and the defaults", () => {

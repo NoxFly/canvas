@@ -48,7 +48,8 @@ export class Query {
 
     /** Whether `index` matches. */
     public has(index: number): boolean {
-        return (this.#sparse[index] ?? -1) >= 0;
+        const at = this.#sparse[index] ?? -1;
+        return at >= 0;
     }
 
     /** Calls `fn` for each matching entity that is alive, in order. */

@@ -61,7 +61,8 @@ export class ShapeRenderer {
             const y = py + ((t.y[e] as number) - py) * alpha;
 
             if (bounds && !s.draw[e]) {
-                const r = (s.radius[e] as number) + (s.stroke[e] === undefined ? 0 : (s.lineWidth[e] as number) / 2);
+                const halfStroke = s.stroke[e] === undefined ? 0 : (s.lineWidth[e] as number) / 2;
+                const r = (s.radius[e] as number) + halfStroke;
 
                 if (x + r < minX || x - r > maxX || y + r < minY || y - r > maxY) {
                     continue;
@@ -88,7 +89,9 @@ export class ShapeRenderer {
 
         if (layered) {
             for (let k = 0; k < n; k++) {
-                keys[k] = ((s.layer[order[k] as number] as number) + 32768) * SLOTS + k;
+                const layer = s.layer[order[k] as number] as number;
+                // + 32768 makes the i16 layers positive, so that the keys sort as numbers
+                keys[k] = (layer + 32768) * SLOTS + k;
             }
 
             keys.subarray(0, n).sort();
@@ -166,10 +169,19 @@ export class ShapeRenderer {
                     } else {
                         const c = Math.cos(angle);
                         const sn = Math.sin(angle);
-                        ctx.moveTo(x + -hw * c - -hh * sn, y + -hw * sn + -hh * c);
-                        ctx.lineTo(x + hw * c - -hh * sn, y + hw * sn + -hh * c);
-                        ctx.lineTo(x + hw * c - hh * sn, y + hw * sn + hh * c);
-                        ctx.lineTo(x + -hw * c - hh * sn, y + -hw * sn + hh * c);
+                        // corners in the entity's space, rotated then moved to its position
+                        const bottomLeftX = x + -hw * c - -hh * sn;
+                        const bottomLeftY = y + -hw * sn + -hh * c;
+                        const bottomRightX = x + hw * c - -hh * sn;
+                        const bottomRightY = y + hw * sn + -hh * c;
+                        const topRightX = x + hw * c - hh * sn;
+                        const topRightY = y + hw * sn + hh * c;
+                        const topLeftX = x + -hw * c - hh * sn;
+                        const topLeftY = y + -hw * sn + hh * c;
+                        ctx.moveTo(bottomLeftX, bottomLeftY);
+                        ctx.lineTo(bottomRightX, bottomRightY);
+                        ctx.lineTo(topRightX, topRightY);
+                        ctx.lineTo(topLeftX, topLeftY);
                         ctx.closePath();
                     }
                 } else if (kind === ShapeKind.Polygon) {
@@ -222,7 +234,8 @@ export class ShapeRenderer {
             return;
         }
 
-        const size = Math.max(64, 2 ** Math.ceil(Math.log2(count)));
+        const nextPowerOfTwo = 2 ** Math.ceil(Math.log2(count));
+        const size = Math.max(64, nextPowerOfTwo);
         this.#order = new Uint32Array(size);
         this.#xs = new Float64Array(size);
         this.#ys = new Float64Array(size);

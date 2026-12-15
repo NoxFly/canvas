@@ -17,7 +17,7 @@ const callbacks = new Map<number, FrameRequestCallback>();
 let nextId = 1;
 let now = 1000;
 
-const frame = (ms = 1000 / 60): void => {
+function frame(ms = 1000 / 60): void {
     now += ms;
     const pending = [...callbacks.values()];
     callbacks.clear();
@@ -25,32 +25,45 @@ const frame = (ms = 1000 / 60): void => {
     for (const cb of pending) {
         cb(now);
     }
-};
+}
 
-const frames = (count: number, ms?: number): void => {
+function frames(count: number, ms?: number): void {
     for (let i = 0; i < count; i++) {
         frame(ms);
     }
-};
+}
 
 /** Signed zeros come and go with the matrix products: compare them as 0. */
-const unsigned = (entry: unknown[]): unknown[] => entry.map(v => (typeof v === "number" ? v + 0 : v));
+function unsigned(entry: unknown[]): unknown[] {
+    return entry.map(v => {
+        // + 0 turns -0 into 0
+        if (typeof v === "number") {
+            return v + 0;
+        }
+
+        return v;
+    });
+}
+
 /** The transform the context had when a callback ran. */
-const lastTransform = (): unknown[] => ctxLog.filter(([name]) => name === "setTransform").at(-1) ?? [];
+function lastTransform(): unknown[] {
+    const last = ctxLog.filter(([name]) => name === "setTransform").at(-1);
+    return last ?? [];
+}
 
 const sketches: Sketch[] = [];
 const tickers: Ticker[] = [];
 
-const make = (options: SketchOptions = {}): Sketch => {
+function make(options: SketchOptions = {}): Sketch {
     const sketch = createSketch({ size: { width: 200, height: 100 }, pixelRatio: 2, ...options });
     sketches.push(sketch);
     return sketch;
-};
+}
 
-const setHidden = (hidden: boolean): void => {
+function setHidden(hidden: boolean): void {
     Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
-};
+}
 
 beforeEach(() => {
     window.requestAnimationFrame = (cb: FrameRequestCallback): number => {

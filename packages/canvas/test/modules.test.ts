@@ -9,16 +9,23 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
-const listModules = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+function listModules(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
         const path = join(dir, entry.name);
 
         if (entry.isDirectory()) {
             return listModules(path);
         }
 
-        return entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts") ? [path] : [];
+        const isModule = entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts");
+
+        if (isModule) {
+            return [path];
+        }
+
+        return [];
     });
+}
 
 beforeAll(() => {
     // happy-dom has no 2D canvas implementation
