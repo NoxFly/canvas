@@ -136,6 +136,7 @@ export { generateUUID } from "./core/utils/uuid.helper";
 export type { DebugPlugin, DebugPluginOptions } from "./plugins/debug";
 export { debugPlugin } from "./plugins/debug";
 export { canvas2d } from "./render/canvas2d-renderer";
+export { setDefaultRenderer } from "./render/default-renderer";
 export type { ColorStop, GradientType, PatternRepetition } from "./render/gradient";
 export { Gradient, Pattern } from "./render/gradient";
 export { Graphics } from "./render/graphics";

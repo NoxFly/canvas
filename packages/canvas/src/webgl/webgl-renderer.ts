@@ -1,0 +1,840 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+import { Color } from "../core/color/color";
+import { Gradient, Pattern } from "../render/gradient";
+import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "../render/paint";
+import type { Path } from "../render/path";
+import {
+    type ArcMode,
+    type Points,
+    type Renderer,
+    type RendererKind,
+    ShapeKind,
+    type ShapeRun,
+} from "../render/renderer";
+import { type BlendFactor, type BlendFunc, blendFuncOf, REPLACE, SOURCE_OVER } from "./blend";
+import { type ClipBox, DrawState } from "./draw-state";
+import { fadePacked, INSTANCE_BYTES, InstanceBatch, InstanceKind, packRgba, TEXTURE_UNITS } from "./instance-batch";
+import { ATTRIBUTES, createShapeProgram } from "./shaders";
+import { TextureCache, type TextureEntry } from "./textures";
+
+const NO_PARAMS: readonly number[] = [0, 0, 0, 0];
+/** Colors already read: a sketch reuses a handful of strings every frame. */
+const COLOR_CACHE_LIMIT = 512;
+
+/** `radii` as `roundRect` takes them, as the four corners `[min x min y, max x min y, max x max y, min x max y]`. */
+export function cornerRadii(
+    radii: number | readonly number[] | undefined,
+    halfWidth: number,
+    halfHeight: number,
+    out: number[],
+): readonly number[] {
+    if (radii === undefined) {
+        return NO_PARAMS;
+    }
+
+    const list = typeof radii === "number" ? [radii] : radii;
+    const first = list[0] ?? 0;
+    const second = list[1] ?? first;
+    const third = list[2] ?? first;
+    const fourth = list[3] ?? second;
+    let corners: readonly number[];
+
+    if (list.length >= 4) {
+        corners = [first, second, third, fourth];
+    } else if (list.length === 3) {
+        corners = [first, second, third, second];
+    } else if (list.length === 2) {
+        corners = [first, second, first, second];
+    } else {
+        corners = [first, first, first, first];
+    }
+
+    // a corner cannot be rounder than the half of the shortest side
+    const limit = Math.min(halfWidth, halfHeight);
+
+    for (let i = 0; i < 4; i++) {
+        out[i] = Math.min(Math.max(corners[i] as number, 0), limit);
+    }
+
+    return out;
+}
+
+/** The bytes of an instance for a color, whose channels are in [0, 1]. */
+function packColor(color: Color): number {
+    return packRgba(color.r * 255, color.g * 255, color.b * 255, color.a * 255);
+}
+
+/** What WebGL2 does not draw yet: it is skipped, with a single warning. */
+function unsupported(what: string): void {
+    warnOnce(`webgl-${what}`, `WebGL: ${what} is not supported by the WebGL renderer yet: it is skipped.`);
+}
+
+/**
+ * Draws on WebGL2. Shapes are kept as instances (see `InstanceBatch`) and sent in one call each
+ * time the blend mode, the clip or the textures change, and at the end of the frame: the order of
+ * drawing is the order of the calls. The state, stack included, is the renderer's own.
+ */
+export class WebglRenderer implements Renderer {
+    public readonly kind: RendererKind = "webgl";
+    public readonly canvas: HTMLCanvasElement;
+    public onRestore: (() => void) | null = null;
+    readonly #gl: WebGL2RenderingContext;
+    readonly #batch = new InstanceBatch();
+    readonly #stack: DrawState[] = [];
+    readonly #units: (TextureEntry | null)[] = new Array<TextureEntry | null>(TEXTURE_UNITS).fill(null);
+    readonly #scratch = new Float64Array(6);
+    readonly #radii: number[] = [0, 0, 0, 0];
+    readonly #colors = new Map<string, number>();
+    readonly #state = new DrawState();
+    readonly #textures: TextureCache;
+    #depth = 0;
+    #program: WebGLProgram | null = null;
+    #viewportLocation: WebGLUniformLocation | null = null;
+    #buffer: WebGLBuffer | null = null;
+    #batchBlend: BlendFunc = SOURCE_OVER;
+    #batchClip: ClipBox | null = null;
+    #unitCount = 0;
+    /** What the GL context has now, to skip redundant calls; `undefined`: unknown. */
+    #glBlend: BlendFunc | undefined;
+    #glClip: ClipBox | null | undefined;
+    #frame = 0;
+    #lost = false;
+    #measureContext: CanvasRenderingContext2D | null = null;
+
+    public constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+        this.canvas = canvas;
+        this.#gl = gl;
+        this.#textures = new TextureCache(gl);
+        this.#setup();
+        canvas.addEventListener("webglcontextlost", this.#onLost);
+        canvas.addEventListener("webglcontextrestored", this.#onRestored);
+    }
+
+    /** The WebGL2 context, for what the `Graphics` does not wrap. */
+    public get gl(): WebGL2RenderingContext {
+        return this.#gl;
+    }
+
+    // ── surface ──────────────────────────────────────────────────────────
+
+    public resize(pixelWidth: number, pixelHeight: number): void {
+        this.#flush();
+        this.canvas.width = pixelWidth;
+        this.canvas.height = pixelHeight;
+        this.#gl.viewport(0, 0, pixelWidth, pixelHeight);
+    }
+
+    public beginFrame(): boolean {
+        this.#frame++;
+        return !this.#lost;
+    }
+
+    public endFrame(): void {
+        this.#flush();
+    }
+
+    public clear(): void {
+        this.#flush();
+        const gl = this.#gl;
+        // a clear is not clipped
+        this.#applyClip(null);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+
+    public background(paint: Paint): void {
+        const color = this.#colorOf(paint);
+
+        if (color === null) {
+            return;
+        }
+
+        const { width, height } = this.canvas;
+        const matrix = this.#scratch;
+        matrix.set([1, 0, 0, 1, width / 2, height / 2]);
+        this.#begin(SOURCE_OVER, this.#state.clip);
+        this.#batch.add(InstanceKind.Rect, 0, matrix, width / 2, height / 2, 0, 0, 0, 0, 0, color, 0);
+    }
+
+    public destroy(): void {
+        const gl = this.#gl;
+        this.canvas.removeEventListener("webglcontextlost", this.#onLost);
+        this.canvas.removeEventListener("webglcontextrestored", this.#onRestored);
+        this.#batch.clear();
+        this.#release();
+        // browsers allow few contexts per page: give this one back
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+
+    // ── state stack ──────────────────────────────────────────────────────
+
+    public get depth(): number {
+        return this.#depth;
+    }
+
+    public save(): void {
+        let saved = this.#stack[this.#depth];
+
+        if (!saved) {
+            saved = new DrawState();
+            this.#stack[this.#depth] = saved;
+        }
+
+        saved.copyFrom(this.#state);
+        this.#depth++;
+    }
+
+    public restore(): void {
+        if (this.#depth === 0) {
+            return;
+        }
+
+        this.#depth--;
+        this.#state.copyFrom(this.#stack[this.#depth] as DrawState);
+    }
+
+    public restoreTo(depth: number): void {
+        while (this.#depth > depth) {
+            this.restore();
+        }
+    }
+
+    // ── transform ────────────────────────────────────────────────────────
+
+    public setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        this.#state.setTransform(a, b, c, d, e, f);
+    }
+
+    public transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        this.#state.transform(a, b, c, d, e, f);
+    }
+
+    public translate(x: number, y: number): void {
+        this.#state.translate(x, y);
+    }
+
+    public rotate(angle: number): void {
+        this.#state.rotate(angle);
+    }
+
+    public scale(x: number, y: number): void {
+        this.#state.scale(x, y);
+    }
+
+    public clipRect(x: number, y: number, width: number, height: number): void {
+        const state = this.#state;
+        const m = state.matrix;
+        const a = m[0] as number;
+        const b = m[1] as number;
+        const c = m[2] as number;
+        const d = m[3] as number;
+        const e = m[4] as number;
+        const f = m[5] as number;
+        const straight = (Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9) || (Math.abs(a) < 1e-9 && Math.abs(d) < 1e-9);
+
+        if (!straight) {
+            warnOnce("webgl-rotated-clip", "WebGL: a clip under a rotation is clipped to its bounding box.");
+        }
+
+        const xs = [x, x + width, x, x + width];
+        const ys = [y, y, y + height, y + height];
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+
+        for (let i = 0; i < 4; i++) {
+            const px = a * (xs[i] as number) + c * (ys[i] as number) + e;
+            const py = b * (xs[i] as number) + d * (ys[i] as number) + f;
+            x0 = Math.min(x0, px);
+            y0 = Math.min(y0, py);
+            x1 = Math.max(x1, px);
+            y1 = Math.max(y1, py);
+        }
+
+        const previous = state.clip;
+        const left = Math.max(Math.round(x0), previous?.x0 ?? -Infinity);
+        const top = Math.max(Math.round(y0), previous?.y0 ?? -Infinity);
+        const right = Math.min(Math.round(x1), previous?.x1 ?? Infinity);
+        const bottom = Math.min(Math.round(y1), previous?.y1 ?? Infinity);
+        state.clip = { x0: left, y0: top, x1: Math.max(right, left), y1: Math.max(bottom, top) };
+    }
+
+    // ── styles ───────────────────────────────────────────────────────────
+
+    public setFill(paint: Paint | null): void {
+        this.#state.fill = paint === null ? null : this.#colorOf(paint);
+    }
+
+    public setStroke(paint: Paint | null): void {
+        this.#state.stroke = paint === null ? null : this.#colorOf(paint);
+    }
+
+    public setLineWidth(width: number): void {
+        this.#state.lineWidth = width;
+    }
+
+    public setLineCap(cap: CanvasLineCap): void {
+        this.#state.lineCap = cap;
+    }
+
+    /** Joins only matter to the outlines of polygons and paths, which come later. */
+    public setLineJoin(_join: CanvasLineJoin): void {}
+
+    public setLineDash(segments: readonly number[], _offset: number): void {
+        if (segments.length > 0) {
+            unsupported("dashed lines");
+        }
+    }
+
+    public get alpha(): number {
+        return this.#state.alpha;
+    }
+
+    public setAlpha(alpha: number): void {
+        this.#state.alpha = alpha;
+    }
+
+    public setBlendMode(mode: GlobalCompositeOperation): void {
+        const blend = blendFuncOf(mode);
+
+        if (!blend) {
+            unsupported(`the "${mode}" blend mode (normal blending is used)`);
+        }
+
+        this.#state.blendMode = mode;
+        this.#state.blend = blend ?? SOURCE_OVER;
+    }
+
+    public setShadow(_color: Color | string, _blur: number, _offsetX: number, _offsetY: number): void {
+        unsupported("shadows");
+    }
+
+    public clearShadow(): void {}
+
+    public setSmoothing(enabled: boolean): void {
+        this.#state.smoothing = enabled;
+    }
+
+    public setFontSize(size: number): void {
+        this.#state.fontSize = size;
+    }
+
+    public setFontFamily(family: string): void {
+        this.#state.fontFamily = family;
+    }
+
+    public setFontStyle(style: string): void {
+        this.#state.fontStyle = style;
+    }
+
+    public setTextAlign(_horizontal: CanvasTextAlign, _vertical?: CanvasTextBaseline): void {}
+
+    public setLeading(_leading: number | null): void {}
+
+    // ── shapes ───────────────────────────────────────────────────────────
+
+    public point(x: number, y: number): void {
+        const state = this.#state;
+
+        if (state.stroke === null) {
+            return;
+        }
+
+        const color = fadePacked(state.stroke, state.alpha);
+        const radius = state.lineWidth / 2;
+        this.#add(InstanceKind.Circle, this.#place(x, y, 0), radius, radius, NO_PARAMS, 0, color, 0);
+    }
+
+    public line(x1: number, y1: number, x2: number, y2: number): void {
+        const state = this.#state;
+
+        if (state.stroke === null) {
+            return;
+        }
+
+        const color = fadePacked(state.stroke, state.alpha);
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const half = Math.hypot(dx, dy) / 2;
+        const thickness = state.lineWidth / 2;
+        const matrix = this.#place((x1 + x2) / 2, (y1 + y2) / 2, Math.atan2(dy, dx));
+
+        if (state.lineCap === "round") {
+            const segment = this.#radii;
+            segment[0] = half;
+            segment[1] = 0;
+            segment[2] = 0;
+            segment[3] = 0;
+            this.#add(InstanceKind.Capsule, matrix, half + thickness, thickness, segment, 0, color, 0);
+        } else {
+            const reach = state.lineCap === "square" ? half + thickness : half;
+            this.#add(InstanceKind.Rect, matrix, reach, thickness, NO_PARAMS, 0, color, 0);
+        }
+    }
+
+    public rect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void {
+        const halfWidth = Math.abs(width) / 2;
+        const halfHeight = Math.abs(height) / 2;
+        const corners = cornerRadii(radii, halfWidth, halfHeight, this.#radii);
+        this.#paintShape(InstanceKind.Rect, x + width / 2, y + height / 2, 0, halfWidth, halfHeight, corners);
+    }
+
+    public circle(x: number, y: number, radius: number): void {
+        this.#paintShape(InstanceKind.Circle, x, y, 0, radius, radius, NO_PARAMS);
+    }
+
+    public ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number): void {
+        if (radiusX === 0 || radiusY === 0) {
+            return;
+        }
+
+        this.#paintShape(InstanceKind.Ellipse, x, y, rotation, radiusX, radiusY, NO_PARAMS);
+    }
+
+    public arc(_x: number, _y: number, _radius: number, _start: number, _end: number, _mode: ArcMode): void {
+        unsupported("arcs");
+    }
+
+    public triangle(_x1: number, _y1: number, _x2: number, _y2: number, _x3: number, _y3: number): void {
+        unsupported("triangles");
+    }
+
+    public polygon(_points: Points): void {
+        unsupported("polygons");
+    }
+
+    public polyline(_points: Points): void {
+        unsupported("polylines");
+    }
+
+    public path(_path: string | Path | Path2D): void {
+        unsupported("paths");
+    }
+
+    public shapes(run: ShapeRun): void {
+        const { entities, xs, ys, angles, baseAlpha, shapes: s } = run;
+
+        for (let k = run.start; k < run.end; k++) {
+            const e = entities[k] as number;
+            const kind = s.kind[e] as number;
+            const fillPaint = s.fill[e];
+            const strokePaint = s.stroke[e];
+
+            if (kind === ShapeKind.None || (fillPaint === undefined && strokePaint === undefined)) {
+                continue;
+            }
+
+            const opacity = baseAlpha * (s.alpha[e] as number);
+            const fill = fillPaint === undefined ? 0 : fadePacked(this.#colorOf(fillPaint) ?? 0, opacity);
+            const stroke = strokePaint === undefined ? 0 : fadePacked(this.#colorOf(strokePaint) ?? 0, opacity);
+            const strokeWidth = strokePaint === undefined ? 0 : (s.lineWidth[e] as number);
+            const matrix = this.#place(xs[k] as number, ys[k] as number, angles[k] as number);
+
+            if (kind === ShapeKind.Circle) {
+                const radius = s.radius[e] as number;
+                this.#add(InstanceKind.Circle, matrix, radius, radius, NO_PARAMS, strokeWidth, fill, stroke);
+            } else if (kind === ShapeKind.Rect) {
+                const halfWidth = (s.width[e] as number) / 2;
+                const halfHeight = (s.height[e] as number) / 2;
+                this.#add(InstanceKind.Rect, matrix, halfWidth, halfHeight, NO_PARAMS, strokeWidth, fill, stroke);
+            } else {
+                unsupported("polygon entities");
+            }
+        }
+    }
+
+    // ── text, images, pixels ─────────────────────────────────────────────
+
+    public text(_value: string, _x: number, _y: number, _upright: boolean): void {
+        unsupported("text");
+    }
+
+    public measureText(value: string): TextMetrics {
+        this.#measureContext ??= document.createElement("canvas").getContext("2d");
+        const context = this.#measureContext as CanvasRenderingContext2D;
+        const { fontStyle, fontSize, fontFamily } = this.#state;
+        context.font = `${fontStyle} ${fontSize}px ${fontFamily}`;
+        return context.measureText(value);
+    }
+
+    public image(
+        source: CanvasImageSource,
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        upright: boolean,
+    ): void {
+        const state = this.#state;
+        const entry = this.#textures.acquire(source, this.#frame, state.smoothing);
+
+        if (!entry) {
+            return;
+        }
+
+        if (entry.linear !== state.smoothing) {
+            // the filter belongs to the texture: the instances waiting must be drawn with the old one first
+            this.#flush();
+            this.#textures.setFilter(entry, state.smoothing);
+        }
+
+        this.#begin(state.blend, state.clip);
+        const unit = this.#unitOf(entry);
+        // the texture coordinate v goes down the image; upright, the top of the image is at the highest y
+        const top = upright ? 1 : 0;
+        const bottom = upright ? 0 : 1;
+        const matrix = this.#place(x + width / 2, y + height / 2, 0);
+        const tint = fadePacked(0xffffffff, state.alpha);
+        const halfWidth = Math.abs(width) / 2;
+        const halfHeight = Math.abs(height) / 2;
+        this.#batch.add(InstanceKind.Image, unit, matrix, halfWidth, halfHeight, 0, top, 1, bottom, 0, tint, 0);
+    }
+
+    public loadPixels(): ImageData {
+        this.#flush();
+        const gl = this.#gl;
+        const { width, height } = this.canvas;
+        const raw = new Uint8Array(width * height * 4);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+        const pixels = new ImageData(width, height);
+        const out = pixels.data;
+
+        // the GPU gives the rows from the bottom, with the colors already multiplied by the alpha
+        for (let row = 0; row < height; row++) {
+            let from = (height - 1 - row) * width * 4;
+            let to = row * width * 4;
+
+            for (let column = 0; column < width; column++) {
+                const alpha = raw[from + 3] as number;
+                const scale = alpha === 0 ? 0 : 255 / alpha;
+                out[to] = Math.min(255, Math.round((raw[from] as number) * scale));
+                out[to + 1] = Math.min(255, Math.round((raw[from + 1] as number) * scale));
+                out[to + 2] = Math.min(255, Math.round((raw[from + 2] as number) * scale));
+                out[to + 3] = alpha;
+                from += 4;
+                to += 4;
+            }
+        }
+
+        return pixels;
+    }
+
+    public updatePixels(pixels: ImageData, x: number, y: number): void {
+        this.#flush();
+        const texture = this.#textures.fromPixels(pixels);
+
+        if (!texture) {
+            return;
+        }
+
+        // replaces what is under the pixels, whatever the transform, the clip, the alpha or the blend mode
+        const entry: TextureEntry = { texture, linear: false, frame: this.#frame, dynamic: false };
+        const halfWidth = pixels.width / 2;
+        const halfHeight = pixels.height / 2;
+        const matrix = this.#scratch;
+        matrix.set([1, 0, 0, 1, x + halfWidth, y + halfHeight]);
+        this.#begin(REPLACE, null);
+        const unit = this.#unitOf(entry);
+        this.#batch.add(InstanceKind.Image, unit, matrix, halfWidth, halfHeight, 0, 0, 1, 1, 0, 0xffffffff, 0);
+        this.#flush();
+        this.#gl.deleteTexture(texture);
+    }
+
+    public createImageData(width: number, height: number): ImageData {
+        return new ImageData(width, height);
+    }
+
+    // ── internals ────────────────────────────────────────────────────────
+
+    /** Creates the program, the buffer and the fixed GL state: at the start, and after a lost context. */
+    #setup(): void {
+        const gl = this.#gl;
+        const program = createShapeProgram(gl);
+        this.#program = program;
+        this.#viewportLocation = gl.getUniformLocation(program, "uViewport");
+        gl.useProgram(program);
+
+        for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
+            gl.uniform1i(gl.getUniformLocation(program, `uTexture${unit}`), unit);
+        }
+
+        this.#buffer = gl.createBuffer();
+        gl.bindVertexArray(gl.createVertexArray());
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
+
+        for (const attribute of ATTRIBUTES) {
+            gl.enableVertexAttribArray(attribute.location);
+            gl.vertexAttribPointer(
+                attribute.location,
+                attribute.size,
+                gl[attribute.type],
+                attribute.normalized,
+                INSTANCE_BYTES,
+                attribute.offset,
+            );
+            gl.vertexAttribDivisor(attribute.location, 1);
+        }
+
+        gl.enable(gl.BLEND);
+        gl.disable(gl.DEPTH_TEST);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        this.#glBlend = undefined;
+        this.#glClip = undefined;
+    }
+
+    #release(): void {
+        const gl = this.#gl;
+        gl.deleteProgram(this.#program);
+        gl.deleteBuffer(this.#buffer);
+        this.#program = null;
+        this.#buffer = null;
+    }
+
+    readonly #onLost = (event: Event): void => {
+        // without this, the browser does not restore the context
+        event.preventDefault();
+        this.#lost = true;
+        this.#batch.clear();
+        this.#resetUnits();
+    };
+
+    readonly #onRestored = (): void => {
+        this.#textures.reset();
+        this.#setup();
+        this.#lost = false;
+        // what was on the canvas is gone
+        this.onRestore?.();
+    };
+
+    #resetUnits(): void {
+        this.#units.fill(null);
+        this.#unitCount = 0;
+    }
+
+    /** Sends the instances waiting. */
+    #flush(): void {
+        const batch = this.#batch;
+
+        if (batch.count === 0) {
+            return;
+        }
+
+        if (this.#lost) {
+            batch.clear();
+            this.#resetUnits();
+            return;
+        }
+
+        const gl = this.#gl;
+        this.#applyBlend(this.#batchBlend);
+        this.#applyClip(this.#batchClip);
+
+        for (let unit = 0; unit < this.#unitCount; unit++) {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, (this.#units[unit] as TextureEntry).texture);
+        }
+
+        gl.uniform2f(this.#viewportLocation, this.canvas.width, this.canvas.height);
+        gl.bufferData(gl.ARRAY_BUFFER, batch.data, gl.STREAM_DRAW);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
+        batch.clear();
+        this.#resetUnits();
+    }
+
+    #applyBlend(blend: BlendFunc): void {
+        if (blend === this.#glBlend) {
+            return;
+        }
+
+        const gl = this.#gl;
+        const factor = (name: BlendFactor): number => gl[name];
+        const { srcRgb, dstRgb, srcAlpha, dstAlpha } = blend;
+        gl.blendFuncSeparate(factor(srcRgb), factor(dstRgb), factor(srcAlpha), factor(dstAlpha));
+        this.#glBlend = blend;
+    }
+
+    #applyClip(clip: ClipBox | null): void {
+        if (clip === this.#glClip) {
+            return;
+        }
+
+        const gl = this.#gl;
+
+        if (clip === null) {
+            gl.disable(gl.SCISSOR_TEST);
+        } else {
+            gl.enable(gl.SCISSOR_TEST);
+            // GL counts the rows from the bottom
+            gl.scissor(clip.x0, this.canvas.height - clip.y1, clip.x1 - clip.x0, clip.y1 - clip.y0);
+        }
+
+        this.#glClip = clip;
+    }
+
+    /** Sends the instances waiting when the next one cannot join them. */
+    #begin(blend: BlendFunc, clip: ClipBox | null): void {
+        const batch = this.#batch;
+
+        if (batch.count > 0 && (batch.full || blend !== this.#batchBlend || clip !== this.#batchClip)) {
+            this.#flush();
+        }
+
+        this.#batchBlend = blend;
+        this.#batchClip = clip;
+    }
+
+    /** The texture unit of `entry` in the batch being built; sends the batch when all the units are taken. */
+    #unitOf(entry: TextureEntry): number {
+        for (let unit = 0; unit < this.#unitCount; unit++) {
+            if (this.#units[unit] === entry) {
+                return unit;
+            }
+        }
+
+        if (this.#unitCount === TEXTURE_UNITS) {
+            this.#flush();
+        }
+
+        const unit = this.#unitCount;
+        this.#units[unit] = entry;
+        this.#unitCount++;
+        return unit;
+    }
+
+    /**
+     * The matrix of a shape centered on (x, y) and turned by `rotation`, in the current transform. In
+     * double precision: the instance only gets device pixels, small enough to be exact in a float.
+     */
+    #place(x: number, y: number, rotation: number): Float64Array {
+        const m = this.#state.matrix;
+        const out = this.#scratch;
+        const a = m[0] as number;
+        const b = m[1] as number;
+        const c = m[2] as number;
+        const d = m[3] as number;
+        out[4] = a * x + c * y + (m[4] as number);
+        out[5] = b * x + d * y + (m[5] as number);
+
+        if (rotation === 0) {
+            out[0] = a;
+            out[1] = b;
+            out[2] = c;
+            out[3] = d;
+        } else {
+            const cos = Math.cos(rotation);
+            const sin = Math.sin(rotation);
+            out[0] = a * cos + c * sin;
+            out[1] = b * cos + d * sin;
+            out[2] = c * cos - a * sin;
+            out[3] = d * cos - b * sin;
+        }
+
+        return out;
+    }
+
+    /** One instance, in the current blend mode and clip. */
+    #add(
+        kind: InstanceKind,
+        matrix: Float64Array,
+        halfWidth: number,
+        halfHeight: number,
+        params: readonly number[],
+        strokeWidth: number,
+        fill: number,
+        stroke: number,
+    ): void {
+        const state = this.#state;
+        this.#begin(state.blend, state.clip);
+        this.#batch.add(
+            kind,
+            0,
+            matrix,
+            halfWidth,
+            halfHeight,
+            params[0] as number,
+            params[1] as number,
+            params[2] as number,
+            params[3] as number,
+            strokeWidth,
+            fill,
+            stroke,
+        );
+    }
+
+    /** A rectangle, a circle or an ellipse, filled then stroked according to the state. */
+    #paintShape(
+        kind: InstanceKind,
+        x: number,
+        y: number,
+        rotation: number,
+        halfWidth: number,
+        halfHeight: number,
+        params: readonly number[],
+    ): void {
+        const state = this.#state;
+
+        if (state.fill === null && state.stroke === null) {
+            return;
+        }
+
+        const fill = state.fill === null ? 0 : fadePacked(state.fill, state.alpha);
+        const stroke = state.stroke === null ? 0 : fadePacked(state.stroke, state.alpha);
+        const strokeWidth = state.stroke === null ? 0 : state.lineWidth;
+        const matrix = this.#place(x, y, rotation);
+        this.#add(kind, matrix, halfWidth, halfHeight, params, strokeWidth, fill, stroke);
+    }
+
+    /** The color of a paint, as `packRgba` makes it. Gradients and patterns come with the next step. */
+    #colorOf(paint: Paint): number | null {
+        if (paint instanceof Color) {
+            return packColor(paint);
+        }
+
+        if (typeof paint === "string") {
+            return this.#parse(paint);
+        }
+
+        if (paint instanceof Gradient) {
+            unsupported("gradients (the color of the first stop is used)");
+            const first = paint.stops[0];
+            return first === undefined ? null : this.#colorOf(first[1]);
+        }
+
+        if (paint instanceof Pattern) {
+            unsupported("patterns");
+            return null;
+        }
+
+        return this.#parse(FALLBACK_COLOR);
+    }
+
+    #parse(css: string): number {
+        let packed = this.#colors.get(css);
+
+        if (packed === undefined) {
+            const color = Color.tryParse(css);
+
+            if (!color) {
+                warnColor(JSON.stringify(css));
+                return packRgba(0, 0, 0, 255);
+            }
+
+            if (this.#colors.size >= COLOR_CACHE_LIMIT) {
+                this.#colors.clear();
+            }
+
+            packed = packColor(color);
+            this.#colors.set(css, packed);
+        }
+
+        return packed;
+    }
+}

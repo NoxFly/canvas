@@ -35,3 +35,21 @@ jobs:
       - run: pnpm build
       # also catches dead links between the guides
       - run: pnpm docs:build
+
+  # Draws the same scenes with Canvas2D and WebGL2 in a real browser and compares the pixels,
+  # then opens every example on WebGL2. Not required to merge: browsers and GPUs vary.
+  visual:
+    name: WebGL visual parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter examples exec playwright-core install --with-deps chromium
+      - run: pnpm --filter examples visual

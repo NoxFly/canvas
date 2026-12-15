@@ -72,13 +72,15 @@ export interface ShapeRun {
 export interface Renderer {
     readonly kind: RendererKind;
     readonly canvas: HTMLCanvasElement;
+    /** Called after a lost context came back: what was drawn is gone, so the sketch draws again. */
+    onRestore: (() => void) | null;
 
     // ── surface ──────────────────────────────────────────────────────────
 
     /** Size of the drawing buffer in device pixels; the state survives it. */
     resize(pixelWidth: number, pixelHeight: number): void;
-    /** Before the first drawing of a frame. */
-    beginFrame(): void;
+    /** Before the first drawing of a frame; `false` when it cannot draw (lost WebGL context): the frame is skipped. */
+    beginFrame(): boolean;
     /** After the last drawing of a frame: a batching renderer sends what it has kept. */
     endFrame(): void;
     /** Erases the whole surface, whatever the transform. */

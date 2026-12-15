@@ -58,6 +58,7 @@ export default defineConfig({
                     { text: "Colors", link: "/guide/color" },
                     { text: "Input", link: "/guide/input" },
                     { text: "Camera", link: "/guide/camera" },
+                    { text: "WebGL renderer", link: "/guide/webgl" },
                     { text: "Plugins", link: "/guide/plugins" },
                 ],
             },

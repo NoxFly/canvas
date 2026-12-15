@@ -137,6 +137,34 @@ main {
     color: var(--accent);
 }
 
+#renderer {
+    display: flex;
+}
+
+#renderer button {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+#renderer button:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+#renderer button:last-child {
+    margin-left: -1px;
+    border-radius: 0 4px 4px 0;
+}
+
+#renderer button[aria-pressed="true"] {
+    position: relative;
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
 #code-toggle,
 #code-copy {
     padding: 4px 12px;

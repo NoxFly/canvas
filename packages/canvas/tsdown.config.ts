@@ -49,13 +49,17 @@ const common: UserConfig = {
     plugins: [{ name: "strip-file-header", transform: { order: "pre", handler: stripFileHeader } }],
 };
 
-/** IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global mode). */
-function globalBuild(minify: boolean): UserConfig {
+/**
+ * IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global
+ * mode). `webgl` builds canvas.webgl.iife[.min].js, whose default sketch draws with WebGL2.
+ */
+function globalBuild(minify: boolean, webgl: boolean): UserConfig {
     const extension = minify ? ".min.js" : ".js";
+    const entry = webgl ? { "canvas.webgl": "src/global-webgl.ts" } : { canvas: "src/global.ts" };
 
     return {
         ...common,
-        entry: { canvas: "src/global.ts" },
+        entry,
         format: "iife",
         dts: false,
         clean: false,
@@ -67,10 +71,12 @@ function globalBuild(minify: boolean): UserConfig {
 export default defineConfig([
     {
         ...common,
-        entry: { index: "src/index.ts", world: "src/world/index.ts" },
+        entry: { index: "src/index.ts", world: "src/world/index.ts", webgl: "src/webgl/index.ts" },
         format: "esm",
         dts: true,
     },
-    globalBuild(false),
-    globalBuild(true),
+    globalBuild(false, false),
+    globalBuild(true, false),
+    globalBuild(false, true),
+    globalBuild(true, true),
 ]);

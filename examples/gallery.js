@@ -27,6 +27,11 @@ const codeCopy = document.getElementById("code-copy");
 /** Raw sources of the examples, loaded on demand (Vite `?raw`: works in dev and in the build). */
 const sources = import.meta.glob("./*/*/sketch.js", { query: "?raw", import: "default" });
 const CODE_KEY = "noxfly-canvas-gallery-code";
+const RENDERER_KEY = "noxfly-canvas-gallery-renderer";
+const rendererButtons = document.querySelectorAll("#renderer button");
+
+/** `'2d'` or `'webgl'`: the page of the example is opened with `?renderer=webgl` (see renderer.js). */
+let renderer = localStorage.getItem(RENDERER_KEY) === "webgl" ? "webgl" : "2d";
 
 const KEYWORDS = new Set(
     (
@@ -169,7 +174,7 @@ function show() {
     }
 
     const path = pathOf(example);
-    viewer.src = `./${path}/`;
+    viewer.src = `./${path}/${renderer === "webgl" ? "?renderer=webgl" : ""}`;
     title.textContent = example.title;
     description.textContent = example.description;
     source.href = `${SOURCE_URL}/${path}/sketch.js`;
@@ -195,6 +200,23 @@ filter.addEventListener("input", () => {
     }
 });
 
+function setRenderer(name) {
+    renderer = name;
+    localStorage.setItem(RENDERER_KEY, name);
+
+    for (const button of rendererButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.renderer === name));
+    }
+}
+
+for (const button of rendererButtons) {
+    button.addEventListener("click", () => {
+        setRenderer(button.dataset.renderer);
+        show();
+    });
+}
+
+setRenderer(renderer);
 window.addEventListener("hashchange", show);
 show();
 setCodeOpen(localStorage.getItem(CODE_KEY) === "1");

@@ -85,6 +85,7 @@ export class Canvas2dRenderer implements Renderer {
     public readonly kind: RendererKind = "2d";
     public readonly canvas: HTMLCanvasElement;
     public readonly context: CanvasRenderingContext2D;
+    public onRestore: (() => void) | null = null;
     readonly #gradients = new WeakMap<Gradient, CanvasGradient>();
     readonly #patterns = new WeakMap<Pattern, CanvasPattern>();
     #fill = true;
@@ -128,7 +129,9 @@ export class Canvas2dRenderer implements Renderer {
         this.context.setLineDash(dash);
     }
 
-    public beginFrame(): void {}
+    public beginFrame(): boolean {
+        return true;
+    }
 
     public endFrame(): void {}
 

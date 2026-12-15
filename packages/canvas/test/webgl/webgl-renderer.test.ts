@@ -1,0 +1,435 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
+import { Gradient, Pattern } from "../../src/render/gradient";
+import { ShapeKind, type ShapeRun } from "../../src/render/renderer";
+import { webgl } from "../../src/webgl/index";
+import { INSTANCE_FLOATS, InstanceKind, packRgba } from "../../src/webgl/instance-batch";
+import { WebglRenderer } from "../../src/webgl/webgl-renderer";
+import { createFakeGl, type FakeGl } from "./fake-gl";
+import "../helpers/env";
+
+function canvasOf(width = 200, height = 100): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+}
+
+let fake: FakeGl;
+let renderer: WebglRenderer;
+
+/** The draw calls so far: how many instances each one drew. */
+function draws(): number[] {
+    return fake.named("drawArraysInstanced").map(call => call.args[3] as number);
+}
+
+beforeEach(() => {
+    fake = createFakeGl();
+    renderer = new WebglRenderer(canvasOf(), fake.gl);
+});
+
+describe("WebglRenderer batching", () => {
+    it("sends the shapes of a frame in one call, in drawing order", () => {
+        renderer.beginFrame();
+        renderer.circle(10, 20, 5);
+        renderer.rect(0, 0, 4, 6);
+        renderer.ellipse(1, 1, 3, 2, 0);
+        expect(draws()).toEqual([]);
+        renderer.endFrame();
+        expect(draws()).toEqual([3]);
+
+        const kinds = [0, 1, 2].map(i => fake.uploads[0]?.[i * INSTANCE_FLOATS + 13]);
+        expect(kinds).toEqual([InstanceKind.Circle, InstanceKind.Rect, InstanceKind.Ellipse]);
+    });
+
+    it("writes the position in device pixels, the size, the stroke and the colors", () => {
+        renderer.setTransform(2, 0, 0, 2, 100, 50);
+        renderer.setFill("#ff0000");
+        renderer.setStroke("#0000ff");
+        renderer.setLineWidth(3);
+        renderer.circle(10, 20, 5);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        expect(Array.from(data.subarray(0, 14))).toEqual([
+            2,
+            0,
+            0,
+            2,
+            120,
+            90,
+            5,
+            5,
+            0,
+            0,
+            0,
+            0,
+            3,
+            InstanceKind.Circle,
+        ]);
+        expect(words[14]).toBe(packRgba(255, 0, 0, 255));
+        expect(words[15]).toBe(packRgba(0, 0, 255, 255));
+    });
+
+    it("applies the opacity to the alpha of both colors, and no stroke width without stroke", () => {
+        renderer.setAlpha(0.5);
+        renderer.setStroke(null);
+        renderer.setFill("#ffffff");
+        renderer.rect(0, 0, 10, 10);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        expect(data[12]).toBe(0);
+        expect(words[14]).toBe(packRgba(255, 255, 255, 128));
+    });
+
+    it("draws nothing without fill and stroke", () => {
+        renderer.setFill(null);
+        renderer.setStroke(null);
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        expect(draws()).toEqual([]);
+    });
+
+    it("sends the shapes drawn so far when the blend mode changes", () => {
+        renderer.circle(0, 0, 1);
+        renderer.circle(0, 0, 1);
+        renderer.setBlendMode("lighter");
+        renderer.circle(0, 0, 1);
+        renderer.setBlendMode("source-over");
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(draws()).toEqual([2, 1, 1]);
+        // the blend function changes only when the mode does
+        expect(fake.named("blendFuncSeparate")).toHaveLength(3);
+    });
+
+    it("keeps one call for as many shapes as the blend mode and the clip allow", () => {
+        for (let i = 0; i < 500; i++) {
+            renderer.circle(i, 0, 1);
+        }
+
+        renderer.endFrame();
+        expect(draws()).toEqual([500]);
+    });
+
+    it("warns once, and goes on with normal blending, for a mode it cannot do", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        renderer.setBlendMode("overlay");
+        renderer.setBlendMode("overlay");
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(draws()).toEqual([1]);
+        warn.mockRestore();
+    });
+
+    it("restores the state saved with save(), and ignores an extra restore()", () => {
+        renderer.setFill("#ff0000");
+        renderer.save();
+        renderer.setFill("#00ff00");
+        renderer.translate(5, 5);
+        renderer.save();
+        expect(renderer.depth).toBe(2);
+        renderer.restoreTo(0);
+        renderer.restore();
+        expect(renderer.depth).toBe(0);
+        renderer.circle(1, 1, 1);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        expect([data[4], data[5]]).toEqual([1, 1]);
+        expect(new Uint32Array(data.buffer)[14]).toBe(packRgba(255, 0, 0, 255));
+    });
+});
+
+describe("WebglRenderer lines and points", () => {
+    it("draws a line as a rectangle turned along it, with the cap that was asked", () => {
+        renderer.setLineWidth(4);
+        renderer.line(0, 0, 10, 0);
+        renderer.setLineCap("square");
+        renderer.line(0, 0, 10, 0);
+        renderer.setLineCap("round");
+        renderer.line(0, 0, 10, 0);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        const at = (i: number): number[] => Array.from(data.subarray(i * INSTANCE_FLOATS, (i + 1) * INSTANCE_FLOATS));
+        expect(at(0).slice(4, 8)).toEqual([5, 0, 5, 2]);
+        expect(at(0)[13]).toBe(InstanceKind.Rect);
+        expect(at(1).slice(6, 8)).toEqual([7, 2]);
+        expect(at(2).slice(6, 9)).toEqual([7, 2, 5]);
+        expect(at(2)[13]).toBe(InstanceKind.Capsule);
+    });
+
+    it("draws a point as a disc as wide as the line, and nothing without stroke", () => {
+        renderer.setLineWidth(6);
+        renderer.point(1, 2);
+        renderer.setStroke(null);
+        renderer.point(1, 2);
+        renderer.line(0, 0, 1, 1);
+        renderer.endFrame();
+        expect(draws()).toEqual([1]);
+        expect(Array.from((fake.uploads[0] as Float32Array).subarray(4, 8))).toEqual([1, 2, 3, 3]);
+    });
+});
+
+describe("WebglRenderer clip", () => {
+    it("sends the shapes before and after a clip separately, and sets the scissor from the bottom", () => {
+        renderer.circle(0, 0, 1);
+        renderer.save();
+        renderer.clipRect(10, 20, 30, 40);
+        renderer.circle(0, 0, 1);
+        renderer.restore();
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(draws()).toEqual([1, 1, 1]);
+        // canvas 200 × 100: the rows 20 to 60 from the top are 40 to 80 from the bottom
+        expect(fake.named("scissor")[0]?.args).toEqual([10, 40, 30, 40]);
+    });
+
+    it("clips to the bounding box under the transform, and crosses nested clips", () => {
+        renderer.translate(100, 0);
+        renderer.clipRect(0, 0, 50, 50);
+        renderer.clipRect(25, 10, 100, 100);
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(fake.named("scissor")[0]?.args).toEqual([125, 50, 25, 40]);
+    });
+
+    it("draws nothing visible inside an empty clip", () => {
+        renderer.clipRect(10, 10, 5, 5);
+        renderer.clipRect(100, 50, 5, 5);
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        const [x, , width, height] = (fake.named("scissor")[0]?.args ?? []) as number[];
+        expect([x, width, height]).toEqual([100, 0, 0]);
+    });
+});
+
+describe("WebglRenderer images", () => {
+    function image(): HTMLCanvasElement {
+        return canvasOf(4, 4);
+    }
+
+    it("sends an image once per frame it is drawn in, as a texture unit", () => {
+        const source = image();
+        renderer.beginFrame();
+        renderer.image(source, 0, 0, 10, 10, false);
+        renderer.image(source, 10, 0, 10, 10, false);
+        renderer.endFrame();
+        expect(draws()).toEqual([2]);
+        expect(fake.named("texImage2D")).toHaveLength(1);
+
+        renderer.beginFrame();
+        renderer.image(source, 0, 0, 10, 10, false);
+        renderer.endFrame();
+        // a canvas can change between frames: sent again
+        expect(fake.named("texImage2D")).toHaveLength(2);
+    });
+
+    it("sets the texture rectangle, flipped when upright", () => {
+        renderer.image(image(), 0, 0, 10, 10, true);
+        renderer.image(image(), 0, 0, 10, 10, false);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        expect(Array.from(data.subarray(8, 12))).toEqual([0, 1, 1, 0]);
+        expect(Array.from(data.subarray(INSTANCE_FLOATS + 8, INSTANCE_FLOATS + 12))).toEqual([0, 0, 1, 1]);
+    });
+
+    it("gives each image its own unit, then sends the batch when the units are taken", () => {
+        for (let i = 0; i < 10; i++) {
+            renderer.image(image(), i, 0, 5, 5, false);
+        }
+
+        renderer.endFrame();
+        expect(draws()).toEqual([8, 2]);
+        const units = [0, 1, 7].map(i => ((fake.uploads[0] as Float32Array)[i * INSTANCE_FLOATS + 13] as number) >> 3);
+        expect(units).toEqual([0, 1, 7]);
+    });
+
+    it("skips an image that has no pixels yet", () => {
+        renderer.image(canvasOf(0, 0), 0, 0, 10, 10, false);
+        renderer.endFrame();
+        expect(draws()).toEqual([]);
+    });
+
+    it("sends the batch before it changes how a texture is filtered", () => {
+        const source = image();
+        renderer.image(source, 0, 0, 10, 10, false);
+        renderer.setSmoothing(false);
+        renderer.image(source, 10, 0, 10, 10, false);
+        renderer.endFrame();
+        expect(draws()).toEqual([1, 1]);
+    });
+});
+
+describe("WebglRenderer world shapes", () => {
+    it("draws circles and rects from the columns, at their interpolated position", () => {
+        const run: ShapeRun = {
+            entities: Uint32Array.from([1, 0, 2]),
+            xs: Float64Array.from([10, 20, 30]),
+            ys: Float64Array.from([1, 2, 3]),
+            angles: Float64Array.from([0, 0, 0]),
+            start: 0,
+            end: 3,
+            baseAlpha: 1,
+            shapes: {
+                kind: [ShapeKind.Circle, ShapeKind.Rect, ShapeKind.None],
+                width: [0, 6, 0],
+                height: [0, 4, 0],
+                radius: [5, 0, 0],
+                lineWidth: [1, 2, 1],
+                alpha: [1, 0.5, 1],
+                points: [],
+                fill: ["#ff0000", "#00ff00", "#0000ff"],
+                stroke: [undefined, "#ffffff", undefined],
+            },
+        };
+        renderer.shapes(run);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        expect(draws()).toEqual([2]);
+        // the first of the run is entity 1, a rect with a stroke, at half opacity
+        expect(Array.from(data.subarray(4, 8))).toEqual([10, 1, 3, 2]);
+        expect(data[13]).toBe(InstanceKind.Rect);
+        expect(words[14]).toBe(packRgba(0, 255, 0, 128));
+        expect(words[15]).toBe(packRgba(255, 255, 255, 128));
+        expect(data[12]).toBe(2);
+        // then entity 0, a circle without stroke
+        expect(Array.from(data.subarray(INSTANCE_FLOATS + 4, INSTANCE_FLOATS + 8))).toEqual([20, 2, 5, 5]);
+        expect(data[INSTANCE_FLOATS + 12]).toBe(0);
+    });
+});
+
+describe("WebglRenderer what it does not draw yet", () => {
+    it("skips it with a single warning per kind of shape", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        renderer.polygon([0, 0, 1, 0, 1, 1]);
+        renderer.polygon([0, 0, 1, 0, 1, 1]);
+        renderer.path("M0 0 L1 1");
+        renderer.text("a", 0, 0, false);
+        renderer.setShadow("#000", 2, 0, 0);
+        renderer.setLineDash([2, 2], 0);
+        renderer.setFill(new Gradient("linear", [0, 0, 1, 0], [[0, "red"]]));
+        renderer.setStroke(new Pattern(canvasOf(2, 2)));
+        renderer.endFrame();
+        expect(warn).toHaveBeenCalledTimes(7);
+        expect(draws()).toEqual([]);
+        warn.mockRestore();
+    });
+
+    it("fills with the first stop of a gradient meanwhile", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        renderer.setFill(new Gradient("linear", [0, 0, 1, 0], [[0, "#ff0000"]]));
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(new Uint32Array((fake.uploads[0] as Float32Array).buffer)[14]).toBe(packRgba(255, 0, 0, 255));
+        warn.mockRestore();
+    });
+});
+
+describe("WebglRenderer surface", () => {
+    it("resizes the buffer and the viewport, and passes the size to the shader", () => {
+        renderer.resize(400, 300);
+        expect(renderer.canvas.width).toBe(400);
+        expect(fake.named("viewport").at(-1)?.args).toEqual([0, 0, 400, 300]);
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(fake.named("uniform2f").at(-1)?.args.slice(1)).toEqual([400, 300]);
+    });
+
+    it("clears without the clip", () => {
+        renderer.clipRect(0, 0, 10, 10);
+        renderer.clear();
+        expect(fake.named("disable").some(call => call.args[0] === fake.gl.SCISSOR_TEST)).toBe(true);
+        expect(fake.named("clear")).toHaveLength(1);
+    });
+
+    it("paints the whole surface under the clip, ignoring the opacity", () => {
+        renderer.setAlpha(0.2);
+        renderer.background("#102030");
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        expect(Array.from(data.subarray(4, 8))).toEqual([100, 50, 100, 50]);
+        expect(new Uint32Array(data.buffer)[14]).toBe(packRgba(16, 32, 48, 255));
+    });
+
+    it("lets go of its resources and of the context on destroy()", () => {
+        renderer.destroy();
+        expect(fake.named("deleteProgram")).toHaveLength(1);
+        expect(fake.named("getExtension")[0]?.args).toEqual(["WEBGL_lose_context"]);
+    });
+
+    it("measures text with a 2D context and the current font", () => {
+        renderer.setFontSize(20);
+        renderer.setFontFamily("serif");
+        renderer.setFontStyle("bold");
+        expect(renderer.measureText("ab").width).toBeGreaterThan(0);
+    });
+});
+
+describe("WebglRenderer lost context", () => {
+    it("skips the frames while the context is lost, then draws and calls onRestore when it is back", () => {
+        const onRestore = vi.fn();
+        renderer.onRestore = onRestore;
+        const lost = new Event("webglcontextlost", { cancelable: true });
+        renderer.canvas.dispatchEvent(lost);
+        expect(lost.defaultPrevented).toBe(true);
+        expect(renderer.beginFrame()).toBe(false);
+
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(draws()).toEqual([]);
+
+        const programs = fake.named("createProgram").length;
+        renderer.canvas.dispatchEvent(new Event("webglcontextrestored"));
+        expect(fake.named("createProgram")).toHaveLength(programs + 1);
+        expect(onRestore).toHaveBeenCalledTimes(1);
+        expect(renderer.beginFrame()).toBe(true);
+
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        expect(draws()).toEqual([1]);
+    });
+});
+
+describe("webgl()", () => {
+    function canvasWith(gl: unknown): HTMLCanvasElement {
+        const canvas = canvasOf();
+        canvas.getContext = ((type: string) => (type === "webgl2" ? gl : null)) as HTMLCanvasElement["getContext"];
+        return canvas;
+    }
+
+    it("makes a WebGL2 renderer with the options as context attributes", () => {
+        const getContext = vi.fn(() => fake.gl);
+        const canvas = canvasOf();
+        canvas.getContext = getContext as unknown as HTMLCanvasElement["getContext"];
+        const made = webgl({ antialias: true, powerPreference: "high-performance" })(canvas);
+        expect(made).toBeInstanceOf(WebglRenderer);
+        expect(made.kind).toBe("webgl");
+        expect(getContext).toHaveBeenCalledWith(
+            "webgl2",
+            expect.objectContaining({ antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" }),
+        );
+    });
+
+    it("falls back to Canvas2D with a warning, or throws", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const canvas = canvasWith(null);
+        canvas.getContext = ((type: string) => (type === "2d" ? {} : null)) as HTMLCanvasElement["getContext"];
+        const made = webgl()(canvas);
+        expect(made).toBeInstanceOf(Canvas2dRenderer);
+        expect(made.kind).toBe("2d");
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(() => webgl({ fallback: "throw" })(canvasWith(null))).toThrow("WebGL2 is not available");
+        warn.mockRestore();
+    });
+});
