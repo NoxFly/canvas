@@ -29,4 +29,8 @@ export interface Plugin {
 	resizeEnd?(width: number, height: number, sketch: Sketch): void;
 	/** When removed, or when the sketch is destroyed. */
 	dispose?(sketch: Sketch): void;
+	/** Lines added to the panel of the debug plugin, while it is shown. */
+	debugInfo?(sketch: Sketch): readonly string[];
+	/** World-space drawing over the frame, per camera, while the debug plugin is shown. */
+	debugDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
 }

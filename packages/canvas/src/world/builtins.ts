@@ -73,3 +73,104 @@ export type ShapeSpec =
 	| { type: 'rect'; width: number; height: number }
 	| { type: 'polygon'; points: readonly Vec2Like[] }
 	| { type: 'none' };
+
+/** Values of `Body.type`. */
+export const BodyType = {
+	/** Never moves: walls, ground. */
+	Static: 0,
+	/** Moved by gravity, forces and collisions. */
+	Dynamic: 1,
+	/** Moved by its velocity only, pushes the dynamic bodies: moving platforms. */
+	Kinematic: 2,
+} as const;
+
+export type BodyType = (typeof BodyType)[keyof typeof BodyType];
+
+/**
+ * A physical body (see `createPhysics`): it also needs `Transform` and `Velocity`, and a `Collider`
+ * to collide. `invMass` is 0 for static and kinematic bodies. Forces are cleared after each step.
+ */
+export const Body = defineComponent(
+	'Body',
+	{
+		type: 'u8',
+		mass: 'f64',
+		invMass: 'f64',
+		/** Bounciness, 0–1: the larger of the two bodies wins. */
+		restitution: 'f32',
+		/** Coulomb friction: the geometric mean of the two bodies is used. */
+		friction: 'f32',
+		gravityScale: 'f32',
+		/** Velocity lost per second (air drag), 0 for none. */
+		damping: 'f32',
+		forceX: 'f64',
+		forceY: 'f64',
+	},
+	{ type: BodyType.Dynamic, mass: 1, invMass: 1, restitution: 0.1, friction: 0.4, gravityScale: 1 },
+);
+
+/** Values of `Collider.kind`. */
+export const ColliderKind = {
+	Circle: 1,
+	/** Axis-aligned box: it does not turn with the entity. */
+	Box: 2,
+} as const;
+
+export type ColliderKind = (typeof ColliderKind)[keyof typeof ColliderKind];
+
+/** What a collision tells each side: the normal goes from this entity to the other one. */
+export interface Contact {
+	normal: { x: number; y: number };
+	/** Penetration depth. */
+	depth: number;
+	point: { x: number; y: number };
+}
+
+/** Called with the other entity of a collision. */
+export type CollisionCallback = (other: Entity, contact: Contact) => void;
+
+/**
+ * Collision shape of a `Body`, centered on its position (plus the offset). Two colliders meet when
+ * each one's `layer` bits match the other's `mask`. A sensor reports collisions without blocking.
+ */
+export const Collider = defineComponent(
+	'Collider',
+	{
+		kind: 'u8',
+		radius: 'f32',
+		width: 'f32',
+		height: 'f32',
+		offsetX: 'f32',
+		offsetY: 'f32',
+		layer: 'u32',
+		mask: 'u32',
+		sensor: 'u8',
+		onStart: 'ref' as Ref<CollisionCallback>,
+		onEnd: 'ref' as Ref<CollisionCallback>,
+	},
+	{ kind: ColliderKind.Circle, layer: 1, mask: 0xffffffff },
+);
+
+/** Settings of a body in `world.spawn({ body })`. */
+export interface BodyOptions {
+	/** Default `'dynamic'`. */
+	type?: 'static' | 'dynamic' | 'kinematic';
+	/** Default: `density` × the collider area. */
+	mass?: number;
+	/** Mass per square unit, when `mass` is not given. Default 0.001. */
+	density?: number;
+	restitution?: number;
+	friction?: number;
+	gravityScale?: number;
+	damping?: number;
+}
+
+/** Collision shape in `world.spawn({ collider })`; by default it follows the entity's shape. */
+export type ColliderSpec = ({ type: 'circle'; radius: number } | { type: 'box'; width: number; height: number }) & {
+	offset?: Vec2Like;
+	/** Bits of the categories this collider belongs to. Default 1. */
+	layer?: number;
+	/** Bits of the categories it collides with. Default all. */
+	mask?: number;
+	sensor?: boolean;
+};

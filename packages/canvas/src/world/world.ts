@@ -8,6 +8,13 @@ import type { Sketch } from '../sketch/sketch';
 import type { Ticker } from '../sketch/ticker';
 import {
 	Behavior,
+	Body,
+	type BodyOptions,
+	BodyType,
+	Collider,
+	ColliderKind,
+	type ColliderSpec,
+	type CollisionCallback,
 	type EntityDraw,
 	type EntityUpdate,
 	Shape,
@@ -76,6 +83,23 @@ export interface SpawnOptions {
 	onUpdate?: EntityUpdate;
 	/** Custom drawing in the entity's space, after its shape (adds `Shape`). */
 	onDraw?: EntityDraw;
+	/** A physical body (see `createPhysics`): a type, or settings. Adds `Body` and `Velocity`. */
+	body?: 'static' | 'dynamic' | 'kinematic' | BodyOptions;
+	/**
+	 * Collision shape; by default the shape's (a polygon gets its bounding circle). A collider
+	 * without `body` makes a static body. `false`: a body that does not collide (a particle).
+	 */
+	collider?: ColliderSpec | false;
+	/** When the collider starts touching another one. */
+	onCollisionStart?: CollisionCallback;
+	/** When it stops touching it. */
+	onCollisionEnd?: CollisionCallback;
+}
+
+/** Extra lines and drawing for the debug plugin (see `world.addDebugOverlay`). */
+export interface DebugOverlay {
+	info?(): readonly string[];
+	draw?(g: Graphics, camera: Camera): void;
 }
 
 const DEAD = 0;
@@ -117,6 +141,7 @@ export class World implements Plugin {
 	readonly #everything: Query[] = [];
 	readonly #systems: Record<SystemPhase, System[]> = { preUpdate: [], update: [], physics: [], postUpdate: [] };
 	readonly #drawSystems: DrawSystem[] = [];
+	readonly #overlays: DebugOverlay[] = [];
 	readonly #facades: (Entity | undefined)[] = [];
 
 	#locked = 0;
@@ -146,7 +171,7 @@ export class World implements Plugin {
 		this.#generation = new Uint32Array(this.#capacity);
 
 		this.#transforms = this.query([Transform]);
-		this.#movers = this.query([Transform, Velocity]);
+		this.#movers = this.query([Transform, Velocity], { none: [Body] });
 		this.#behaviors = this.query([Behavior]);
 		this.#drawables = this.query([Transform, Shape]);
 		this.addSystem(this.#runBehaviors, { phase: 'update' });
@@ -268,7 +293,73 @@ export class World implements Plugin {
 		}
 
 		if (options.onUpdate) this.add(index, Behavior, { update: options.onUpdate });
+		if (options.body || options.collider || options.onCollisionStart || options.onCollisionEnd) {
+			this.#spawnBody(index, options);
+		}
 		return this.entity(index);
+	}
+
+	#spawnBody(index: number, options: SpawnOptions): void {
+		const settings: BodyOptions =
+			typeof options.body === 'string' ? { type: options.body } : (options.body ?? { type: 'static' });
+		const type =
+			settings.type === 'static'
+				? BodyType.Static
+				: settings.type === 'kinematic'
+					? BodyType.Kinematic
+					: BodyType.Dynamic;
+
+		let spec: ColliderSpec | null = null;
+		if (options.collider) spec = options.collider;
+		else if (options.collider === undefined && options.shape) {
+			const shape = options.shape;
+			if (shape.type === 'circle') spec = { type: 'circle', radius: shape.radius };
+			else if (shape.type === 'rect') spec = { type: 'box', width: shape.width, height: shape.height };
+			else if (shape.type === 'polygon')
+				spec = { type: 'circle', radius: this.fields(Shape).radius[index] as number };
+		}
+
+		if (!this.has(index, Velocity)) this.add(index, Velocity);
+		const area = !spec ? 1 : spec.type === 'circle' ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
+		const mass = Math.max(settings.mass ?? area * (settings.density ?? 0.001), 1e-9);
+		const values: Partial<Values<typeof Body.schema>> = {
+			type,
+			mass,
+			invMass: type === BodyType.Dynamic ? 1 / mass : 0,
+		};
+		if (settings.restitution !== undefined) values.restitution = settings.restitution;
+		if (settings.friction !== undefined) values.friction = settings.friction;
+		if (settings.gravityScale !== undefined) values.gravityScale = settings.gravityScale;
+		if (settings.damping !== undefined) values.damping = settings.damping;
+		this.add(index, Body, values);
+
+		if (spec) {
+			this.setCollider(index, spec);
+			if (options.onCollisionStart) this.set(index, Collider, { onStart: options.onCollisionStart });
+			if (options.onCollisionEnd) this.set(index, Collider, { onEnd: options.onCollisionEnd });
+		}
+	}
+
+	/** Sets the collision shape of an entity (`Collider` added if missing). */
+	setCollider(index: number, spec: ColliderSpec): this {
+		const values: Partial<Values<typeof Collider.schema>> = {
+			offsetX: spec.offset?.x ?? 0,
+			offsetY: spec.offset?.y ?? 0,
+			sensor: spec.sensor ? 1 : 0,
+		};
+		if (spec.type === 'circle') {
+			values.kind = ColliderKind.Circle;
+			values.radius = spec.radius;
+			values.width = values.height = spec.radius * 2;
+		} else {
+			values.kind = ColliderKind.Box;
+			values.width = spec.width;
+			values.height = spec.height;
+			values.radius = Math.hypot(spec.width, spec.height) / 2;
+		}
+		if (spec.layer !== undefined) values.layer = spec.layer;
+		if (spec.mask !== undefined) values.mask = spec.mask;
+		return this.add(index, Collider, values);
 	}
 
 	/** Sets the geometry of an entity's `Shape` (added if missing). */
@@ -460,6 +551,35 @@ export class World implements Plugin {
 		});
 		g.popTo(depth);
 		return this;
+	}
+
+	// ── debug ────────────────────────────────────────────────────────────
+
+	/** Adds lines and drawing to the debug plugin's overlay; returns a function that removes them. */
+	addDebugOverlay(overlay: DebugOverlay): () => void {
+		this.#overlays.push(overlay);
+		return () => {
+			const i = this.#overlays.indexOf(overlay);
+			if (i >= 0) this.#overlays.splice(i, 1);
+		};
+	}
+
+	/** @internal */
+	debugInfo(): readonly string[] {
+		const lines = [`${this.name}: ${this.#count} entities`];
+		for (const overlay of this.#overlays) if (overlay.info) lines.push(...overlay.info());
+		return lines;
+	}
+
+	/** @internal */
+	debugDraw(g: Graphics, camera: Camera): void {
+		for (const overlay of this.#overlays) {
+			if (!overlay.draw) continue;
+			const depth = g.stackDepth;
+			g.push();
+			overlay.draw(g, camera);
+			g.popTo(depth);
+		}
 	}
 
 	// ── plugin ───────────────────────────────────────────────────────────
