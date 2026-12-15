@@ -13,7 +13,11 @@
         "test": "vitest run",
         "lint": "biome check && node scripts/check-blank-lines.mjs && node scripts/check-headers.mjs",
         "format": "node scripts/check-headers.mjs --fix && node scripts/check-blank-lines.mjs --fix && biome check --write",
-        "dev": "pnpm --filter examples dev"
+        "dev": "pnpm --filter examples dev",
+        "docs:dev": "pnpm --filter docs dev",
+        "docs:build": "pnpm --filter docs build",
+        "docs:preview": "pnpm --filter docs preview",
+        "docs:api": "pnpm --filter docs api"
     },
     "devDependencies": {
         "@biomejs/biome": "^2.6.11",

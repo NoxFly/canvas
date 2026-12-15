@@ -1,0 +1,231 @@
+# Physics
+
+`createPhysics(world)` adds rigid bodies to a [world](./world.md): circles and axis-aligned boxes that fall, bounce, slide, stack and report their collisions. This guide covers bodies, colliders, materials, layers, sensors, collision events, bounds, the debug overlay and how the physics follows the simulation step.
+
+## Adding physics to a world
+
+`createPhysics(world, options)` returns a `Physics` that runs inside the world's `physics` phase, at each step. Bodies are then spawned with a `body` and, most of the time, a shape whose collider is derived from it.
+
+```js
+import { createSketch, debugPlugin } from "@noxfly/canvas";
+import { createPhysics, createWorld } from "@noxfly/canvas/world";
+
+const world = createWorld();
+const physics = createPhysics(world, { gravity: { x: 0, y: -980 } });
+
+createSketch({
+    background: "#141a21",
+    plugins: [debugPlugin({ guides: false }), world],
+
+    setup() {
+        world.spawn({ y: -200, shape: { type: "rect", width: 600, height: 20 }, fill: "#2b3542", body: "static" });
+        world.spawn({ y: 100, shape: { type: "circle", radius: 15 }, fill: "#ffd166", body: { restitution: 0.6 } });
+    },
+});
+```
+
+In global mode, `createPhysics` is a global like `createWorld`, and the world goes in `createCanvas(null, null, { plugins: [world] })`. The next snippets reuse this `world` and `physics`; in an ES module, import the components they name (`Collider`…) from `@noxfly/canvas/world`.
+
+::: warning Gravity is off by default
+`gravity` defaults to `{ x: 0, y: 0 }`. The world is Y-up: things fall with a negative `y`, such as `{ x: 0, y: -980 }`. `physics.gravity` is a `Vec2` you can change at any time (`physics.gravity.y = 0`).
+:::
+
+::: warning No physics, no motion
+The world's built-in motion skips the entities that have a `Body`: without `createPhysics`, an entity spawned with `body` or `collider` does not move, even with a velocity.
+:::
+
+The options, all optional, are also public properties of the `Physics`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `gravity` | `{ x: 0, y: 0 }` | units per second² |
+| `bounds` | `null` | walls around this area (see [Bounds](#bounds)) |
+| `substeps` | `4` | solver substeps per step: more is stiffer, for tall stacks and heavy loads |
+| `cellSize` | `"auto"` | broadphase grid cell in units; `"auto"` follows the average collider size |
+| `slop` | `0.05` | penetration left uncorrected, which keeps resting contacts steady |
+| `contactHertz` | `60` | contact stiffness, capped at a quarter of the substep rate |
+| `contactDamping` | `10` | damping ratio of the contacts: above 1, they push without bouncing |
+| `pushSpeed` | `300` | fastest speed at which overlapping bodies are pushed apart, units/s |
+| `debug` | see [Debug](#debug-overlay-and-stats) | what the debug overlay draws |
+
+## Bodies
+
+`body` in `world.spawn()` is a type, or settings. It adds the `Body` and `Velocity` components.
+
+| Type | Behaviour |
+| --- | --- |
+| `"static"` | never moves (walls, ground); its velocity is ignored |
+| `"dynamic"` (default) | moved by gravity, forces and collisions |
+| `"kinematic"` | moved by its velocity only, set by your code; ignores gravity and pushes the dynamic bodies (moving platforms) |
+
+The settings (`BodyOptions`):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `type` | `"dynamic"` | as above |
+| `mass` | `density` × collider area | |
+| `density` | `0.001` | mass per square unit, when `mass` is not given |
+| `restitution` | `0.1` | bounciness, 0–1 |
+| `friction` | `0.4` | Coulomb friction |
+| `gravityScale` | `1` | multiplies the gravity for this body |
+| `damping` | `0` | velocity lost per second (air drag) |
+
+On the `Entity`: `bodyType` (`null` without a body; writable), `mass`, `restitution`, `friction`, `gravityScale`, and the velocity `vx`, `vy`. `applyForce(x, y)` adds a force (mass × units/s²) for the next step only; `applyImpulse(x, y)` changes the velocity at once by impulse / mass, so it only affects dynamic bodies.
+
+```js
+world.spawn({
+    y: -100,
+    shape: { type: "rect", width: 160, height: 16 },
+    fill: "#4cc9f0",
+    body: "kinematic",
+    onUpdate(e) {
+        const speed = Math.cos(world.time * 0.8) * 120;
+        e.vx = speed;
+    },
+});
+```
+
+A body without a collider (no shape, or `collider: false`) is a point: it moves with gravity and forces but collides with nothing, which suits particles. It is still kept inside the [bounds](#bounds).
+
+::: tip No rotation
+The physics does not turn the bodies: collisions never change `rotation`. An `angularVelocity` still turns the entity and its drawing, but a box collider stays axis-aligned.
+:::
+
+## Colliders
+
+By default, the collider follows the shape: a `circle` gives a circle, a `rect` an axis-aligned box, a `polygon` its bounding circle. `collider` sets it explicitly, with these settings:
+
+- `{ type: "circle", radius }` or `{ type: "box", width, height }`, centered on the entity;
+- `offset`: `{ x, y }` from the entity's position;
+- `layer` and `mask`: see [Layers and masks](#layers-and-masks);
+- `sensor`: see [Sensors](#sensors).
+
+A `collider` without `body` makes a static body. `world.setCollider(index, spec)` changes the collider of an existing entity.
+
+```js
+const player = world.spawn({
+    shape: { type: "rect", width: 26, height: 36 },
+    fill: "#ff6b6b",
+    body: { friction: 0, restitution: 0 },
+    collider: { type: "box", width: 26, height: 36 },
+});
+```
+
+## Restitution and friction
+
+When two bodies touch, the larger restitution of the two is used, and the geometric mean of their frictions: a body with no friction slides on everything. Contacts that approach slower than 30 units/s do not bounce, so resting bodies settle instead of jittering.
+
+## Layers and masks
+
+Each collider belongs to the categories of its `layer` bits (default `1`) and collides with those of its `mask` bits (default: all). Two colliders meet only when each one's `layer` matches the other's `mask`.
+
+```js
+const PLAYER = 2;
+const PICKUP = 4;
+
+player.set(Collider, { layer: PLAYER });
+
+world.spawn({
+    x: 120,
+    shape: { type: "circle", radius: 9 },
+    fill: "#ffd166",
+    collider: { type: "circle", radius: 9, sensor: true, layer: PICKUP, mask: PLAYER },
+});
+```
+
+Here, the coin only sees the player: the other bodies keep the default layer `1`, which is not in its mask.
+
+## Sensors
+
+A collider with `sensor: true` reports its collisions without blocking anything: coins, triggers, goal zones. A pair is only tested when one of the two bodies is dynamic, or when a kinematic body touches a sensor: a sensor without `body` (thus static) sees the dynamic and kinematic bodies, never the static ones.
+
+A body can leave and enter a sensor again, and each entry is a new collision: if something must count once, remember it (the Galton board keeps a `Set` of the balls already counted).
+
+## Collision events
+
+Each collider can have its own callbacks, given to `spawn()` (`onCollisionStart`, `onCollisionEnd`) or set on the entity (`onCollisionStart(fn)`, `onCollisionEnd(fn)`, `null` removes; they throw if the entity has no `Collider`). They receive the other entity and a `Contact` whose `normal` goes from this entity to the other one.
+
+```js
+const coin = world.spawn({
+    shape: { type: "circle", radius: 9 },
+    collider: { type: "circle", radius: 9, sensor: true },
+});
+
+coin.onCollisionStart(() => {
+    score++;
+    coin.destroy();
+});
+```
+
+`physics.on("collisionStart" | "collisionEnd", (a, b, contact) => …)` listens to every pair; the normal goes from `a` to `b`. It returns a function that stops listening.
+
+A `Contact` has `normal` (`{ x, y }`), `depth` (penetration) and `point`. `collisionStart` fires once, at the step a pair starts touching, and `collisionEnd` once when it stops; bodies that are only about to meet do not count. The events fire at the end of the physics step, inside the world's step: destroying an entity from a callback is safe.
+
+## Contacts and picking
+
+`physics.contactsOf(entity)` gives the contacts of an entity at the last step, as `{ other, normalX, normalY, depth }` with the normal from the entity to `other`. With gravity down, a contact whose normal points down means the entity stands on something:
+
+```js
+const JUMP = 720;
+
+function grounded() {
+    const contacts = physics.contactsOf(player);
+    const onGround = contacts.some(c => c.normalY < -0.5);
+    return onGround;
+}
+
+createSketch({
+    plugins: [world],
+
+    update(dt, sketch) {
+        const { input } = sketch;
+        const jump = input.justPressed("Space") || input.justPressed("KeyW");
+
+        if (jump && grounded()) {
+            player.vy = JUMP;
+        }
+    },
+});
+```
+
+`"KeyW"` is a key position (the `KeyboardEvent.code`): it is Z on an AZERTY keyboard. Show the right letter with `sketch.input.keyLabel("KeyW")`. See [Input](./input.md).
+
+`physics.entitiesAt(x, y)` lists the entities whose collider holds a point, for picking with the mouse. Both methods take an optional `out` array, to reuse it.
+
+## Bounds
+
+`bounds` (a `Rect` or `{ x, y, width, height }`) puts four static walls around an area, as thick as the area is large: nothing gets through. They are ordinary entities (counted in `world.count`), with a restitution of 0 and a friction of 0.2, and they come back by themselves after `world.clear()`. Bodies without a collider are kept inside too, bouncing with their restitution.
+
+Assign `physics.bounds` to move them, for instance when the canvas is resized; `null` removes them. The walls are rebuilt at the next step.
+
+```js
+import { Rect } from "@noxfly/canvas";
+
+function fitBounds(sketch) {
+    const { width, height } = sketch;
+    physics.bounds = new Rect(-width / 2, -height / 2, width, height);
+}
+```
+
+## Debug overlay and stats
+
+When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay (F3 to show or hide) draws the colliders (dynamic green, static grey, kinematic blue, sensors yellow) and the contacts (red points and normals), and adds a line with the contact count and the time of the physics step. Change what it draws through `physics.debug`:
+
+| Flag | Default | Draws |
+| --- | --- | --- |
+| `colliders` | `true` | the collider outlines |
+| `contacts` | `true` | the contact points and normals |
+| `velocities` | `false` | the velocity of the dynamic bodies, as the distance covered in 0.1 s |
+| `aabbs` | `false` | the bounding boxes used by the broadphase |
+
+`physics.stats` gives `colliders` (bodies with a collider, walls included), `candidates` (pairs found by the broadphase), `contacts` and `time` (duration of the last step, in ms); `physics.lastCellSize` is the grid cell of the last broadphase.
+
+## Steps and tuning
+
+The physics advances once per world step, with the step's `dt`: the sketch's fixed step (1/60 s by default, see [Sketch and frame loop](./sketch.md)), cut into `substeps` for the solver. Each step finds the pairs on a uniform grid, adds contacts for the bodies about to meet (so that fast bodies do not go through thin walls, without more substeps), solves the contacts, applies the bounces, then fires the events. Drawing interpolates between the last two steps: use `entity.teleport()` for a jump, so that it is not drawn as a motion.
+
+Set velocities in `onUpdate` or in an `update` system: they apply in the same step. The sketch's `update` runs after the world's step, so what it changes applies at the next one.
+
+When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts). `physics.destroy()` removes the physics from its world.
+
+Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

@@ -1,0 +1,309 @@
+# Drawing
+
+Everything a sketch draws goes through a `Graphics` object: a chainable API over the canvas 2D context, with styles, shapes, paths, text, transforms, gradients, images and pixel access. This guide shows how to use it; the full list of methods is in the [API reference](https://noxfly.github.io/canvas/api/).
+
+## The Graphics object
+
+In global mode, the methods of the default sketch's `Graphics` are globals (`fill`, `circle`, `push`…), and each one returns the `Graphics`, so calls chain:
+
+```js
+import "@noxfly/canvas/global";
+
+window.setup = () => {
+    createCanvas(null, null, { background: "#111" });
+};
+
+window.draw = () => {
+    noStroke().fill("#4fc3f7").circle(0, 0, 60);
+};
+```
+
+In an ES module, the `draw` callback receives it as its first argument:
+
+```js
+import { createSketch } from "@noxfly/canvas";
+
+createSketch({
+    background: "#111",
+    draw(g) {
+        g.noStroke().fill("#4fc3f7").circle(0, 0, 60);
+    },
+});
+```
+
+The next snippets are in global mode; in an ES module, call the same methods on `g`.
+
+Things to know before drawing:
+
+- In `draw`, coordinates are world units: the origin is at the center of the canvas and Y goes up (`yUp` and `origin` options of the sketch). `drawHud` draws in screen CSS pixels, from the top-left, Y down. See [Sketch and frame loop](./sketch.md) and [Camera](./camera.md).
+- Angles are in radians. In the Y-up world, a positive angle turns anticlockwise.
+- Styles set in `setup` are kept across frames; what `draw` changes (styles, transforms, unbalanced `push()`) is undone at the end of each frame.
+- Defaults: white fill, black stroke, stroke weight 1, font `normal 14px sans-serif`.
+
+## Fill and stroke
+
+Shapes are filled, then stroked. `fill()` and `stroke()` set the paint and turn filling or stroking on; `noFill()` and `noStroke()` turn them off.
+
+```js
+window.draw = () => {
+    fill("#81c784").stroke("#eee").strokeWeight(2).rect(-50, -35, 100, 70);
+
+    noFill().stroke("#ffb74d").lineCap("round").lineJoin("round");
+    polyline([-50, -60, 0, -90, 50, -60]);
+};
+```
+
+`fill`, `stroke` and `background` accept a CSS string, a [`Color`](./color.md), a gradient or pattern, or p5-like numbers: `(gray)`, `(gray, alpha)`, `(r, g, b)`, `(r, g, b, alpha)`, channels in 0–255 and alpha in 0–1.
+
+- `strokeWeight(w)` is in the units of the current transform: it grows with `scale()` and the camera zoom.
+- `lineDash(segments, offset)` sets a dash pattern; `lineDash([])` goes back to a solid line.
+- `line()`, `polyline()` and `point()` are stroked only: they draw nothing after `noStroke()`. `text()` is filled only.
+
+```js
+window.draw = () => {
+    const offset = -time * 20;
+
+    noFill().stroke("#eee").strokeWeight(2);
+    lineDash([8, 6], offset).rect(-50, -35, 100, 70);
+};
+```
+
+## Shapes
+
+| Method | Draws |
+| --- | --- |
+| `point(x, y)` | a dot of the stroke color, as wide as the stroke weight |
+| `line(x1, y1, x2, y2)` | a segment |
+| `rect(x, y, w, h, radii?)` | a rectangle from (x, y) to (x + w, y + h), corners rounded by `radii` (a number or an array, as `roundRect`) |
+| `circle(x, y, radius)` | a circle; note the radius, not the diameter |
+| `ellipse(x, y, rx, ry, rotation?)` | an ellipse with its two radii, turned by `rotation` |
+| `arc(x, y, radius, start, end, mode?)` | an arc; `mode` is `"open"` (default), `"chord"` or `"pie"` |
+| `triangle(x1, y1, x2, y2, x3, y3)` | a triangle |
+| `polygon(points)` | a closed shape, filled and stroked |
+| `polyline(points)` | an open line, stroked only |
+
+Points are objects with `x` and `y` (a `Vec2` works) or flat coordinates `[x0, y0, x1, y1, …]`; a flat array of odd length throws a `RangeError`.
+
+```js
+const START = 0.25 * PI;
+const END = 1.75 * PI;
+
+window.draw = () => {
+    noStroke().fill("#e57373").arc(-120, 0, 45, START, END, "pie");
+    fill("#ba68c8").polygon([0, 40, 45, -35, -45, -35]);
+    fill("#4dd0e1").polygon([{ x: 120, y: 40 }, { x: 160, y: -35 }, { x: 80, y: -35 }]);
+};
+```
+
+::: warning Y-up
+In the Y-up world, `(x, y)` of `rect()` and `image()` is the bottom-left corner of the box, which spans up to `(x + w, y + h)`.
+:::
+
+## Paths
+
+`path()` draws an SVG path string, a `Path` or a native `Path2D`, filled then stroked like the other shapes. A string is parsed once and cached; an invalid one throws a `SyntaxError`.
+
+```js
+window.draw = () => {
+    noFill().stroke("#ffb74d").strokeWeight(3);
+    path("M-80 -30 C-40 90 40 -70 80 50");
+};
+```
+
+The `Path` class builds a path with chained methods: absolute ones (`moveTo`, `lineTo`, `quadTo`, `cubicTo`, `arcTo`) and relative ones from the current point (`moveBy`, `lineBy`…), then `close()`. It can also start from a `d` string (`new Path("M0 0 L10 0")`) and measure itself (`length()`, `pointAtLength()`, `bounds()`, `flatten()`).
+
+```js
+const star = new Path().moveTo(0, 70);
+
+for (let i = 1; i <= 10; i++) {
+    const angle = HALF_PI + (i * PI) / 5;
+    const radius = i % 2 === 0 ? 70 : 30;
+    const x = radius * cos(angle);
+    const y = radius * sin(angle);
+    star.lineTo(x, y);
+}
+
+star.close();
+
+window.draw = () => {
+    fill("#81c784").stroke("#eee").strokeWeight(2).path(star);
+};
+```
+
+::: tip SVG data is Y-down
+Path data copied from an SVG file is authored with Y down: draw it inside `push().scale(1, -1)` … `pop()` to see it upright in the Y-up world. Also note that `arcTo()` / `arcBy()` follow the SVG `A` command: their `rotation` is in degrees.
+:::
+
+Parsing and measuring functions (`parseSvgPath`, `pathLength`, `pointAtLength`…) are covered in [Geometry](./geometry.md).
+
+## Text
+
+`textFont()`, `textSize()` and `textStyle()` (CSS style and weight: `"bold"`, `"italic 300"`) set the font. `textAlign(horizontal, vertical?)` places the text around (x, y), with the canvas values (`"left"`, `"center"`, `"right"`; `"top"`, `"middle"`, `"alphabetic"`…). `text()` fills with the current fill.
+
+```js
+window.draw = () => {
+    noStroke().fill("#eee");
+    textFont("Georgia, serif").textSize(32).textStyle("bold").textAlign("center", "middle");
+    text("Hello", 0, 0);
+
+    textStyle("normal").textSize(16).textLeading(20).fill("#888");
+    text("first line\nsecond line", 0, -60);
+};
+```
+
+- Text stays upright in the Y-up world.
+- `\n` starts a new line, below the previous one on screen, spaced by `textLeading()` (1.2 × the font size by default, or after `textLeading(null)`).
+- `measureText(value)` returns the native `TextMetrics`; `textWidth(value)` gives the width of the widest line.
+- `push()` / `pop()` save and restore the font too.
+
+## Transforms
+
+`translate()`, `rotate()` and `scale()` move the coordinate system, not the shapes. `push()` saves the transform and the whole style (fill, stroke, font, alpha, shadow…), `pop()` restores them, so transforms nest.
+
+```js
+window.draw = () => {
+    const angle = time * 0.5;
+
+    noStroke();
+    push().translate(100, 0).rotate(angle);
+    fill("#4fc3f7").rect(-30, -30, 60, 60);
+
+    translate(60, 0).scale(0.5);
+    fill("#ffb74d").rect(-30, -30, 60, 60);
+    pop();
+
+    fill("#888").circle(0, 0, 5);
+};
+```
+
+- `transform(matrix)` multiplies the current transform by a `Mat3` (see [Math](./math.md)).
+- `resetTransform()` goes back to the base transform of the current space (the world with its camera in `draw`, the screen in `drawHud`), not to the raw canvas.
+- `pop()` on an empty stack does nothing; `popTo(depth)` pops until `stackDepth` is `depth`.
+
+## Gradients
+
+`linearGradient()`, `radialGradient()` and `conicGradient()` return a gradient to give to `fill()` or `stroke()`. Stops are `[offset, color]` pairs, offset in [0, 1], color a CSS string or a `Color`. Coordinates are those of the transform in use when the shape is painted (world units in `draw`).
+
+```js
+window.draw = () => {
+    const sunset = linearGradient(-100, 0, 100, 0, [
+        [0, "#4fc3f7"],
+        [0.5, Color.hsl(300, 0.8, 0.6)],
+        [1, "#e57373"],
+    ]);
+    const glow = radialGradient(0, 0, 0, 0, 0, 60, [
+        [0, "white"],
+        [1, "transparent"],
+    ]);
+
+    noStroke().fill(sunset).rect(-100, -40, 200, 80, 12);
+    fill(glow).circle(0, 0, 60);
+};
+```
+
+`radialGradient(x0, y0, r0, x1, y1, r1, stops)` goes from one circle to the other; `conicGradient(startAngle, x, y, stops)` turns around (x, y).
+
+## Shadows, alpha and blend modes
+
+These apply to every next draw call, until `pop()`:
+
+- `shadow(color, blur, offsetX?, offsetY?)`: blur and offsets are in CSS pixels whatever the transform or the zoom, so `offsetY` goes down the screen even in the Y-up world. `noShadow()` removes it.
+- `alpha(a)`: global opacity, clamped to [0, 1], multiplied with the alpha of the colors.
+- `blendMode(mode)`: how new pixels mix with the existing ones, any canvas `globalCompositeOperation` (`"lighter"`, `"multiply"`, `"screen"`…).
+
+```js
+window.draw = () => {
+    push().noStroke().shadow("#4fc3f7", 25);
+    fill("#eee").circle(-150, 0, 45);
+    pop();
+
+    push().noStroke().alpha(0.5).blendMode("lighter");
+    fill("#c62828").circle(130, 15, 45);
+    fill("#2e7d32").circle(170, 15, 45);
+    fill("#1565c0").circle(150, -20, 45);
+    pop();
+};
+```
+
+`background()` and `clear()` cover the whole canvas whatever the transform; `background()` also ignores the alpha and the blend mode.
+
+## Images
+
+`loadImage(src, crossOrigin?)` returns a promise of an `HTMLImageElement`: await it in an async `setup`, the loop waits for it. `image(source, x, y, w?, h?)` draws any `CanvasImageSource` (image, canvas, video, bitmap), at its own size by default, upright in the Y-up world.
+
+```js
+let sprite;
+
+window.setup = async () => {
+    createCanvas(null, null, { background: "#111" });
+    sprite = await loadImage("./sprite.png");
+};
+
+window.draw = () => {
+    smoothing(false).image(sprite, -64, -64, 128, 128);
+};
+```
+
+- `smoothing(false)` keeps pixel art sharp when scaled.
+- `loadImage` rejects with an `Error` when the image cannot be loaded.
+- Pass `"anonymous"` as `crossOrigin` to read the pixels of an image from another origin.
+
+## Pixels
+
+Pixel access works in device pixels, from the top-left, whatever the transform or the axis:
+
+- `loadPixels()` returns the `ImageData` of the whole canvas: `width × pixelRatio` by `height × pixelRatio`, 4 bytes (RGBA) per pixel, row by row.
+- `updatePixels(pixels, x?, y?)` writes an `ImageData` as is, without transform or scaling.
+- `createImageData(w, h)` gives blank (transparent) pixels to fill.
+
+To show computed pixels in the world, write them to an offscreen canvas and draw it with `image()`:
+
+```js
+const W = 160;
+const H = 100;
+
+let pixels;
+let buffer;
+
+window.setup = () => {
+    createCanvas(null, null, { background: "#111" });
+    pixels = createImageData(W, H);
+    buffer = document.createElement("canvas");
+    buffer.width = W;
+    buffer.height = H;
+};
+
+window.draw = () => {
+    const data = pixels.data;
+
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4;
+            data[i] = (x / W) * 255;
+            data[i + 1] = (y / H) * 255;
+            data[i + 2] = 128;
+            data[i + 3] = 255;
+        }
+    }
+
+    buffer.getContext("2d").putImageData(pixels, 0, 0);
+    smoothing(false).image(buffer, -320, -200, 640, 400);
+};
+```
+
+::: tip
+`loadPixels()` reads back the whole canvas: it is slow, avoid it on every frame of a large canvas.
+:::
+
+## The native context
+
+For anything the `Graphics` does not wrap, `graphics.context` (the `context` global in global mode) is the underlying `CanvasRenderingContext2D`, with the current transform and styles already set.
+
+## Examples
+
+- [Shapes](https://noxfly.github.io/canvas/examples/#shapes)
+- [Gradients and shadows](https://noxfly.github.io/canvas/examples/#styles)
+- [Text](https://noxfly.github.io/canvas/examples/#text)
+- [Transforms](https://noxfly.github.io/canvas/examples/#transforms)
+- [SVG paths](https://noxfly.github.io/canvas/examples/#svg-path)
+- [Pixels](https://noxfly.github.io/canvas/examples/#pixels)

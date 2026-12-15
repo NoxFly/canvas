@@ -10,7 +10,7 @@
 
 import { execFileSync } from "node:child_process";
 
-const SOURCE_FOLDER_PATTERN = /^(packages|examples|scripts)\/|^[^/]+$/;
+const SOURCE_FOLDER_PATTERN = /^(packages|examples|scripts|docs)\/|^[^/]+$/;
 const IGNORED_PATTERN = /(^|\/)(dist|node_modules)\//;
 
 /**

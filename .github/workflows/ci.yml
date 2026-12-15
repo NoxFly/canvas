@@ -33,3 +33,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # also catches dead links between the guides
+      - run: pnpm docs:build

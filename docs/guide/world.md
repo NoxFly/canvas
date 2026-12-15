@@ -1,0 +1,281 @@
+# Entities and components
+
+`@noxfly/canvas/world` adds a world of entities to a sketch: an ECS that stores each component as typed arrays, runs systems over them, and draws their shapes for you. This guide covers the world, entities, components, queries, systems, drawing and the entity lifecycle; collisions and gravity are in [Physics](./physics.md).
+
+## Creating a world
+
+`createWorld()` returns a `World`, which is a sketch plugin: add it with `plugins: [world]` or `sketch.use(world)`. It then steps at each simulation step, before the sketch's `update`, and draws its shapes before the sketch's `draw`, under every camera.
+
+In an ES module, the world lives in its own subpath, without side effects:
+
+```js
+import { createSketch } from "@noxfly/canvas";
+import { createWorld } from "@noxfly/canvas/world";
+
+const world = createWorld();
+
+createSketch({
+    background: "#10151c",
+    plugins: [world],
+
+    setup() {
+        world.spawn({ shape: { type: "circle", radius: 20 }, fill: "tomato", velocity: { x: 40, y: 0 } });
+    },
+});
+```
+
+In global mode, every export of the subpath is a global too (`createWorld`, `defineComponent`, `Transform`…); pass the world to `createCanvas` (or call `use(world)`):
+
+```js
+import "@noxfly/canvas/global";
+
+const world = createWorld();
+
+window.setup = () => {
+    createCanvas(null, null, { background: "#10151c", plugins: [world] });
+    world.spawn({ shape: { type: "circle", radius: 20 }, fill: "tomato", velocity: { x: 40, y: 0 } });
+};
+```
+
+Options of `createWorld()`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `name` | `"world"` | plugin name, unique within a sketch: give another one to a second world |
+| `capacity` | `1024` | entity slots allocated up front; the world doubles it when full |
+| `render` | `true` | draws the shapes before the sketch's `draw` |
+| `interpolate` | `true` | draws positions interpolated between the last two steps |
+
+Positions are in world units of the sketch: by default, the origin is at the center of the canvas and Y goes up; rotations are in radians, anticlockwise. See [Sketch and frame loop](./sketch.md) and [Camera](./camera.md).
+
+There are two ways to work with a world, and they mix freely: **objects** (`world.spawn()` returns an `Entity` whose accessors read and write the arrays), fine for a few hundred entities; and **systems** (`world.query()` and `world.fields()` give entity indices and arrays for a plain loop), for thousands.
+
+## Spawning entities
+
+`world.spawn(options)` creates an entity from object settings and returns its `Entity` facade. Every setting is optional:
+
+- `x`, `y`, `rotation`: the `Transform` (always added);
+- `velocity` (`{ x, y }`, units per second) and `angularVelocity` (radians per second): add `Velocity`, and the world moves the entity;
+- `shape`, `fill`, `stroke`, `lineWidth`, `alpha`, `layer`, `visible`, `onDraw`: add `Shape`, drawn by the world;
+- `onUpdate`: per-entity logic at each step (adds `Behavior`);
+- `body`, `collider`, `onCollisionStart`, `onCollisionEnd`: see [Physics](./physics.md).
+
+A shape is `{ type: "circle", radius }`, `{ type: "rect", width, height }`, `{ type: "polygon", points }` (points relative to the entity) or `{ type: "none" }`. Shapes are centered on the entity's position. A shape without `fill` nor `stroke` is filled in white; give `stroke` alone for an outline.
+
+The snippets from here on are in global mode (`TAU`, `random`, `Vec2`… are globals); in an ES module, import them from `@noxfly/canvas` and the world names from `@noxfly/canvas/world`.
+
+```js
+const star = [];
+
+for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 24 : 10;
+    const angle = (i * TAU) / 10;
+    const x = r * Math.cos(angle);
+    const y = r * Math.sin(angle);
+    star.push({ x, y });
+}
+
+world.spawn({
+    x: -100,
+    angularVelocity: 1,
+    shape: { type: "polygon", points: star },
+    fill: "#ffd166",
+    stroke: "#f4a261",
+    lineWidth: 2,
+    layer: 1,
+});
+```
+
+::: warning Centered rectangles
+A `rect` shape is centered on the entity, unlike `g.rect(x, y, w, h)`, which starts at a corner.
+:::
+
+## The Entity facade
+
+The `Entity` returned by `spawn()` (or by `world.entity(index)`, always the same object for an entity) reads and writes the world's arrays:
+
+- `x`, `y`, `rotation`; `teleport(x, y, rotation?)` moves without interpolating from the old position (a jump, not a motion);
+- `vx`, `vy`, `angularVelocity`: `Velocity` is added on the first write;
+- `shape`, `fill`, `stroke`, `lineWidth`, `alpha` (0–1), `layer`, `visible`: `Shape` is added on the first write;
+- `onUpdate(fn)` and `onDraw(fn)` set or remove (`null`) the callbacks;
+- `destroy()`, and `alive`, false once destroyed. Using any accessor after that throws.
+
+`onUpdate(entity, dt, world)` runs at each step. `onDraw(g, entity, alpha)` draws in the entity's own space (origin on it, rotated with it), after its shape.
+
+```js
+function burst(x, y, color) {
+    for (let i = 0; i < 14; i++) {
+        const velocity = Vec2.fromAngle(random(TAU), random(60, 220));
+
+        world.spawn({
+            x,
+            y,
+            velocity,
+            shape: { type: "circle", radius: 3 },
+            fill: color,
+            onUpdate(e, dt) {
+                e.alpha -= dt * 1.2;
+
+                if (e.alpha <= 0) {
+                    e.destroy();
+                }
+            },
+        });
+    }
+}
+```
+
+## Components
+
+`defineComponent(name, schema?, defaults?)` declares a kind of data: its fields, their storage type, and optional default values (otherwise 0, or `undefined` for refs). A component without fields is a tag.
+
+| Field type | Storage |
+| --- | --- |
+| `"f32"`, `"f64"` | `Float32Array`, `Float64Array` |
+| `"i8"`, `"u8"`, `"i16"`, `"u16"`, `"i32"`, `"u32"` | the matching integer typed array |
+| `"ref"` | a plain array: any JS value (a callback, an array, an `Entity`…) |
+
+```js
+const Energy = defineComponent("Energy", { value: "f32", max: "f32" }, { max: 100 });
+const Frozen = defineComponent("Frozen");
+
+const hero = world.spawn({ shape: { type: "circle", radius: 12 } });
+hero.add(Energy, { value: 50 }).add(Frozen);
+hero.get(Energy).value -= 1;
+```
+
+On an entity: `add(type, values?)` adds the component (or sets `values` if it already has it), `set(type, values)`, `remove(type)`, `has(type)`, and `get(type)`, a live view whose fields read and write the arrays. The world has the same methods by index (`world.add(index, type, values)`…), except that `world.get(index, type)` returns a copy.
+
+In TypeScript, `"ref" as Ref<Entity>` gives a ref field its type.
+
+The built-in components:
+
+| Component | Fields |
+| --- | --- |
+| `Transform` | `x`, `y`, `rotation`, and `prevX`, `prevY`, `prevRotation` (the previous step, for interpolation) |
+| `Velocity` | `x`, `y` (units per second), `angular` (radians per second) |
+| `Shape` | `kind`, `width`, `height`, `radius`, `points`, `fill`, `stroke`, `lineWidth`, `alpha`, `layer`, `visible`, `draw` |
+| `Behavior` | `update`: the `onUpdate` callback |
+| `Body`, `Collider` | see [Physics](./physics.md) |
+
+Change a shape's geometry with `entity.shape = spec` or `world.setShape(index, spec)`, not by writing `width` or `radius`: `radius` is kept equal to the bounding radius, which the renderer uses for culling.
+
+## Indices and arrays
+
+For many entities, skip the facades: `world.create(...types)` returns an entity index, and `world.fields(type)` gives the arrays of a component, one per field, indexed by entity.
+
+```js
+const Plant = defineComponent("Plant", { energy: "f32" });
+
+function spawnPlant(x, y) {
+    const e = world.create(Transform, Shape, Plant);
+    world.set(e, Transform, { x, y, prevX: x, prevY: y });
+    world.set(e, Plant, { energy: 10 });
+    world.set(e, Shape, { fill: "#06d6a0" });
+    world.setShape(e, { type: "circle", radius: 2.5 });
+    return e;
+}
+```
+
+::: warning Pitfalls
+- The arrays are replaced when the world grows: write `t.x[e]` through the object returned by `fields()`, never keep `const { x } = t` (or `query.entities`) across a `create()`.
+- `create(Transform)` sets `prevX` / `prevY` when the component is added, at 0: set them with the position (as above), or the entity is drawn sliding from the origin on its first step. `spawn()` and `teleport()` do it for you.
+:::
+
+## Queries
+
+`world.query(all, { none })` lists the entities that have every component of `all` and none of `none` (every entity when `all` is empty). The world keeps it up to date, and the same arguments return the same cached `Query`. Iterate over `entities` up to `count`, or with `for…of` / `forEach()`; `has(index)` tells whether an entity matches.
+
+```js
+const movers = world.query([Transform, Velocity], { none: [Frozen] });
+
+for (const e of movers) {
+    const entity = world.entity(e);
+    entity.alpha = 0.5;
+}
+```
+
+## Systems
+
+`world.addSystem(fn, { phase })` runs `fn(dt, world)` at each step and returns a function that removes it. The phases run in this order: `"preUpdate"`, `"update"` (the default), `"physics"`, `"postUpdate"`; within a phase, in the order the systems were added.
+
+```js
+const Pulse = defineComponent("Pulse", { phase: "f32", speed: "f32" });
+const pulsing = world.query([Shape, Pulse]);
+
+world.addSystem(() => {
+    const s = world.fields(Shape);
+    const p = world.fields(Pulse);
+
+    for (let i = 0; i < pulsing.count; i++) {
+        const e = pulsing.entities[i];
+        const wave = Math.sin(world.time * p.speed[e] + p.phase[e]);
+        s.alpha[e] = 0.6 + 0.4 * wave;
+    }
+});
+```
+
+What a step does:
+
+1. saves each `Transform` in `prevX`, `prevY`, `prevRotation`;
+2. `preUpdate` systems;
+3. `update`: the `onUpdate` callbacks first, then your systems;
+4. `physics`: the built-in motion first (`x += vx × dt`… for the entities with `Transform` and `Velocity` but no `Body`), then the [physics](./physics.md) step if any, then your systems of that phase;
+5. `postUpdate` systems.
+
+`world.time` is the simulated time (sum of the steps) and `world.stepCount` the number of steps. As a plugin, the world steps with the sketch's `dt` (the fixed step, 1/60 s by default), before the sketch's `update`: what `update` changes is applied at the next step. Without a sketch, call `world.step(dt)` yourself.
+
+## Drawing
+
+Before the sketch's `draw`, under each camera, the world draws the entities that have `Transform` and `Shape`:
+
+- sorted by `layer` (higher on top), the order within a layer being kept;
+- interpolated between the last two steps with the frame's `alpha` (unless `interpolate` is false);
+- culled when out of the camera's view (except the entities with an `onDraw`);
+- batched: consecutive entities with the same style share one path, one fill, one stroke.
+
+Then come the draw systems: `world.addDrawSystem((g, alpha, camera, world) => …)` draws in world space after the shapes, and returns a function that removes it. Since all this happens before the sketch's `draw`, what `draw` paints goes on top.
+
+```js
+world.addDrawSystem(g => {
+    g.noFill().stroke("#4cc9f0").strokeWeight(2).circle(mouseX, mouseY, 30);
+});
+```
+
+With `render: false`, nothing is drawn automatically: call `world.draw(g, alpha, camera)` where you want, for instance in the sketch's `draw`. Without a camera, nothing is culled, and the draw systems receive `camera` as `null`.
+
+## Destroying entities
+
+`entity.destroy()` or `world.destroy(index)` removes an entity, and `world.clear()` all of them. Inside a system, an entity callback or a draw:
+
+- `isAlive(e)` (and `entity.alive`) is false right away, but the entity stays in the queries until the system returns, so that the loop order does not change: `for…of` and `forEach()` skip it, a plain index loop must check `world.isAlive(e)`;
+- `remove(type)` also waits for the system to return;
+- creating entities may grow the arrays the loop reads: collect them, and create them after the loop.
+
+A freed slot is reused by the next entity, with a new `world.generation(index)`. To keep a reference across steps, store the `Entity` (in a `"ref"` field for instance) and check `alive`, which compares the generation: a stored raw index may point to another entity.
+
+```js
+const Shell = defineComponent("Shell", { damage: "f32", target: "ref" });
+
+function fly(e, dt) {
+    const target = e.get(Shell).target;
+
+    if (!target.alive) {
+        e.destroy();
+        return;
+    }
+
+    const angle = Math.atan2(target.y - e.y, target.x - e.x);
+    const direction = Vec2.fromAngle(angle, 300);
+    e.vx = direction.x;
+    e.vy = direction.y;
+}
+```
+
+## Debugging and sharing
+
+With the [debug plugin](./plugins.md) in the same sketch, the overlay shows the entity count of the world (and the physics overlays); `world.addDebugOverlay({ info, draw })` adds your own lines and drawing, and returns a function that removes them.
+
+Several sketches can use the same world if they share a ticker: it steps once per step, and each sketch draws it through its own cameras.
+
+Examples: [World: entities and systems](https://noxfly.github.io/canvas/examples/#world), [Ecosystem](https://noxfly.github.io/canvas/examples/#ecosystem), [Tower defense](https://noxfly.github.io/canvas/examples/#tower-defense). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
