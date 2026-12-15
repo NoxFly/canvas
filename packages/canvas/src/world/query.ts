@@ -54,9 +54,13 @@ export class Query {
     /** Calls `fn` for each matching entity that is alive, in order. */
     forEach(fn: (index: number) => void): void {
         const dense = this.#dense;
+
         for (let i = 0; i < this.#count; i++) {
             const e = dense[i] as number;
-            if (this.#isAlive(e)) fn(e);
+
+            if (this.#isAlive(e)) {
+                fn(e);
+            }
         }
     }
 
@@ -64,13 +68,19 @@ export class Query {
     *[Symbol.iterator](): IterableIterator<number> {
         for (let i = 0; i < this.#count; i++) {
             const e = this.#dense[i] as number;
-            if (this.#isAlive(e)) yield e;
+
+            if (this.#isAlive(e)) {
+                yield e;
+            }
         }
     }
 
     /** @internal */
     add(index: number): void {
-        if ((this.#sparse[index] ?? -1) >= 0) return;
+        if ((this.#sparse[index] ?? -1) >= 0) {
+            return;
+        }
+
         this.#sparse[index] = this.#count;
         this.#dense[this.#count++] = index;
     }
@@ -78,7 +88,11 @@ export class Query {
     /** @internal Swaps the last entity into the hole. */
     delete(index: number): void {
         const at = this.#sparse[index] ?? -1;
-        if (at < 0) return;
+
+        if (at < 0) {
+            return;
+        }
+
         const last = this.#dense[--this.#count] as number;
         this.#dense[at] = last;
         this.#sparse[last] = at;

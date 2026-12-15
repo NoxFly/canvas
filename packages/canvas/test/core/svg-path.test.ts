@@ -7,6 +7,7 @@ const { flattenPath, parseSvgPath, Path, pathBounds, pathLength, pointAtLength, 
 /** Records the calls made on it, like the fake canvas context. */
 class RecordingPath2D {
     calls: unknown[][] = [];
+
     static {
         for (const name of ["moveTo", "lineTo", "bezierCurveTo", "quadraticCurveTo", "ellipse", "closePath"]) {
             Object.defineProperty(RecordingPath2D.prototype, name, {
@@ -104,8 +105,10 @@ describe("parseSvgPath", () => {
             } catch (e) {
                 return [e instanceof SyntaxError, (e as Error).message.match(/at position \d+/)?.[0]];
             }
+
             return null;
         };
+
         expect(error("L0 0")).toEqual([true, "at position 0"]);
         expect(error("M0 0 L10")).toEqual([true, "at position 8"]);
         expect(error("M0 0 X1 1")).toEqual([true, "at position 5"]);
@@ -145,7 +148,11 @@ describe("path geometry", () => {
     it("flattened curves stay within the tolerance", () => {
         // a half circle of radius 50 from (0, 0) to (100, 0), its center at (50, 0)
         const [arc] = flattenPath("M0 0 A50 50 0 0 1 100 0", 0.1);
-        for (const p of arc?.points ?? []) expect(Math.abs(Math.hypot(p.x - 50, p.y) - 50)).toBeLessThan(1e-9);
+
+        for (const p of arc?.points ?? []) {
+            expect(Math.abs(Math.hypot(p.x - 50, p.y) - 50)).toBeLessThan(1e-9);
+        }
+
         expect(arc?.points.length).toBeGreaterThan(20);
         expect(arc?.points.at(-1)).toMatchObject({ x: 100, y: 0 });
         // sweep = 1 goes towards growing angles (clockwise on a Y-down screen): through (50, -50) here

@@ -22,32 +22,58 @@ const step = (dt, s) => {
 
     for (const b of balls) {
         b.vel.y -= GRAVITY * dt;
+
         if (mouse) {
             const dx = b.pos.x - mouse.x;
             const dy = b.pos.y - mouse.y;
             const dSq = dx * dx + dy * dy;
-            if (dSq < 120 * 120 && dSq > 1) b.vel.add((dx / dSq) * 40000 * dt, (dy / dSq) * 40000 * dt);
+
+            if (dSq < 120 * 120 && dSq > 1) {
+                b.vel.add((dx / dSq) * 40000 * dt, (dy / dSq) * 40000 * dt);
+            }
         }
+
         b.pos.add(b.vel.x * dt, b.vel.y * dt);
 
         // walls
-        if (b.pos.x < -halfW + b.r) [b.pos.x, b.vel.x] = [-halfW + b.r, Math.abs(b.vel.x) * RESTITUTION];
-        if (b.pos.x > halfW - b.r) [b.pos.x, b.vel.x] = [halfW - b.r, -Math.abs(b.vel.x) * RESTITUTION];
-        if (b.pos.y < -halfH + b.r) [b.pos.y, b.vel.y] = [-halfH + b.r, Math.abs(b.vel.y) * RESTITUTION];
-        if (b.pos.y > halfH - b.r) [b.pos.y, b.vel.y] = [halfH - b.r, -Math.abs(b.vel.y) * RESTITUTION];
+        if (b.pos.x < -halfW + b.r) {
+            [b.pos.x, b.vel.x] = [-halfW + b.r, Math.abs(b.vel.x) * RESTITUTION];
+        }
+
+        if (b.pos.x > halfW - b.r) {
+            [b.pos.x, b.vel.x] = [halfW - b.r, -Math.abs(b.vel.x) * RESTITUTION];
+        }
+
+        if (b.pos.y < -halfH + b.r) {
+            [b.pos.y, b.vel.y] = [-halfH + b.r, Math.abs(b.vel.y) * RESTITUTION];
+        }
+
+        if (b.pos.y > halfH - b.r) {
+            [b.pos.y, b.vel.y] = [halfH - b.r, -Math.abs(b.vel.y) * RESTITUTION];
+        }
     }
 
     const hash = new SpatialHash(MAX_R * 2);
-    for (const b of balls) hash.insert(b.pos.x, b.pos.y, b);
+
+    for (const b of balls) {
+        hash.insert(b.pos.x, b.pos.y, b);
+    }
 
     for (const a of balls) {
         near.length = 0;
         hash.queryRadius(a.pos.x, a.pos.y, a.r + MAX_R, near);
+
         for (const b of near) {
-            if (b === a || b.pos.x < a.pos.x || (b.pos.x === a.pos.x && b.pos.y <= a.pos.y)) continue; // each pair once
+            if (b === a || b.pos.x < a.pos.x || (b.pos.x === a.pos.x && b.pos.y <= a.pos.y)) {
+                continue; // each pair once
+            }
+
             tests++;
             const contact = circleCircle(a.pos, a.r, b.pos, b.r);
-            if (!contact) continue;
+
+            if (!contact) {
+                continue;
+            }
 
             const { normal: n, depth } = contact;
             const total = a.mass + b.mass;
@@ -58,7 +84,11 @@ const step = (dt, s) => {
 
             // impulse along the normal, only when they move towards each other
             const closing = (b.vel.x - a.vel.x) * n.x + (b.vel.y - a.vel.y) * n.y;
-            if (closing >= 0) continue;
+
+            if (closing >= 0) {
+                continue;
+            }
+
             const j = (-(1 + RESTITUTION) * closing) / (1 / a.mass + 1 / b.mass);
             a.vel.add((-j * n.x) / a.mass, (-j * n.y) / a.mass);
             b.vel.add((j * n.x) / b.mass, (j * n.y) / b.mass);
@@ -84,17 +114,28 @@ createSketch({
 
     update(dt, s) {
         // shake: a random kick, upwards
-        if (s.input.justPressed("Space")) for (const b of balls) b.vel.add(random(-300, 300), random(200, 600));
+        if (s.input.justPressed("Space")) {
+            for (const b of balls) {
+                b.vel.add(random(-300, 300), random(200, 600));
+            }
+        }
 
         const t0 = performance.now();
         tests = 0;
-        for (let i = 0; i < STEPS; i++) step(dt / STEPS, s);
+
+        for (let i = 0; i < STEPS; i++) {
+            step(dt / STEPS, s);
+        }
+
         ms += (performance.now() - t0 - ms) * 0.1;
     },
 
     draw(g) {
         g.noStroke();
-        for (const b of balls) g.fill(b.color).circle(b.pos.x, b.pos.y, b.r);
+
+        for (const b of balls) {
+            g.fill(b.color).circle(b.pos.x, b.pos.y, b.r);
+        }
     },
 
     drawHud(g, s) {

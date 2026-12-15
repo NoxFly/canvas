@@ -51,14 +51,22 @@ const restart = () => {
 };
 
 const turn = next => {
-    if (queue.length >= 3) return;
+    if (queue.length >= 3) {
+        return;
+    }
+
     // no half-turn: compare with the last queued direction
     const last = queue[queue.length - 1] ?? dir;
-    if (next[0] !== -last[0] || next[1] !== -last[1]) queue.push(next);
+
+    if (next[0] !== -last[0] || next[1] !== -last[1]) {
+        queue.push(next);
+    }
 };
 
 const move = () => {
-    if (queue.length > 0) dir = queue.shift();
+    if (queue.length > 0) {
+        dir = queue.shift();
+    }
 
     const [hx, hy] = snake[0];
     const head = [hx + dir[0], hy + dir[1]];
@@ -90,13 +98,21 @@ createSketch({
 
     update(dt, { input }) {
         if (over) {
-            if (input.justPressed("Space")) restart();
+            if (input.justPressed("Space")) {
+                restart();
+            }
+
             return;
         }
 
-        for (const [code, next] of Object.entries(KEYS)) if (input.justPressed(code)) turn(next);
+        for (const [code, next] of Object.entries(KEYS)) {
+            if (input.justPressed(code)) {
+                turn(next);
+            }
+        }
 
         elapsed += dt;
+
         while (elapsed >= tick && !over) {
             elapsed -= tick;
             move();

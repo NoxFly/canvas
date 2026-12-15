@@ -62,8 +62,11 @@ export class ComponentType<out S extends Schema = Schema> {
         this.schema = schema;
         this.fields = Object.keys(schema);
         this.defaults = defaults;
+
         for (const key of Object.keys(defaults)) {
-            if (!(key in schema)) throw new Error(`defineComponent: "${name}" has no field "${key}"`);
+            if (!(key in schema)) {
+                throw new Error(`defineComponent: "${name}" has no field "${key}"`);
+            }
         }
     }
 

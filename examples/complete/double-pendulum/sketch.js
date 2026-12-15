@@ -70,14 +70,20 @@ createSketch({
 
             const [, , x2, y2] = tip(p);
             p.trail.push(x2, y2 + PIVOT_Y);
-            if (p.trail.length > TRAIL * 2) p.trail.splice(0, 2);
+
+            if (p.trail.length > TRAIL * 2) {
+                p.trail.splice(0, 2);
+            }
         }
     },
 
     draw(g) {
         for (const p of pendulums) {
             g.noFill().strokeWeight(1).stroke(p.color.withAlpha(0.5));
-            if (p.trail.length >= 4) g.polyline(p.trail);
+
+            if (p.trail.length >= 4) {
+                g.polyline(p.trail);
+            }
 
             const [x1, y1, x2, y2] = tip(p);
 

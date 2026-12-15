@@ -126,6 +126,7 @@ const pairHash = (a: number, b: number): number => {
     const h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77);
     return (h ^ (h >>> 15)) >>> 0;
 };
+
 const hash = (cx: number, cy: number): number => (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) >>> 0;
 
 /**
@@ -164,12 +165,20 @@ class Contacts {
 
     /** A new contact for the pair (a, b), which must not have one yet. */
     add(a: number, b: number): number {
-        if (this.count === this.a.length) this.#grow(this.a.length * 2);
+        if (this.count === this.a.length) {
+            this.#grow(this.a.length * 2);
+        }
+
         const k = this.count++;
         this.a[k] = a;
         this.b[k] = b;
-        if (this.count * 2 > this.#slots.length) this.#rehash(this.#slots.length * 2);
-        else this.#insert(k);
+
+        if (this.count * 2 > this.#slots.length) {
+            this.#rehash(this.#slots.length * 2);
+        } else {
+            this.#insert(k);
+        }
+
         return k;
     }
 
@@ -177,10 +186,17 @@ class Contacts {
     find(a: number, b: number): number {
         const slots = this.#slots;
         const mask = slots.length - 1;
+
         for (let h = pairHash(a, b) & mask; ; h = (h + 1) & mask) {
             const s = slots[h] as number;
-            if (s === 0) return -1;
-            if (this.a[s - 1] === a && this.b[s - 1] === b) return s - 1;
+
+            if (s === 0) {
+                return -1;
+            }
+
+            if (this.a[s - 1] === a && this.b[s - 1] === b) {
+                return s - 1;
+            }
         }
     }
 
@@ -188,17 +204,25 @@ class Contacts {
         const slots = this.#slots;
         const mask = slots.length - 1;
         let h = pairHash(this.a[k] as number, this.b[k] as number) & mask;
-        while (slots[h] !== 0) h = (h + 1) & mask;
+
+        while (slots[h] !== 0) {
+            h = (h + 1) & mask;
+        }
+
         slots[h] = k + 1;
     }
 
     #rehash(size: number): void {
         this.#slots = new Int32Array(size);
-        for (let k = 0; k < this.count; k++) this.#insert(k);
+
+        for (let k = 0; k < this.count; k++) {
+            this.#insert(k);
+        }
     }
 
     #grow(size: number): void {
         const self = this as unknown as Record<string, Float64Array | Uint32Array | Uint8Array>;
+
         for (const name of [
             "a",
             "b",
@@ -335,7 +359,10 @@ export class Physics {
         list.push(listener);
         return () => {
             const i = list.indexOf(listener);
-            if (i >= 0) list.splice(i, 1);
+
+            if (i >= 0) {
+                list.splice(i, 1);
+            }
         };
     }
 
@@ -343,12 +370,21 @@ export class Physics {
     contactsOf(entity: Entity | number, out: EntityContact[] = []): EntityContact[] {
         const index = typeof entity === "number" ? entity : entity.index;
         const c = this.#contacts;
+
         for (let k = 0; k < c.count; k++) {
             const a = c.a[k] as number;
             const b = c.b[k] as number;
-            if ((a !== index && b !== index) || !this.#touching(c, k)) continue;
+
+            if ((a !== index && b !== index) || !this.#touching(c, k)) {
+                continue;
+            }
+
             const other = a === index ? b : a;
-            if (!this.world.isAlive(other)) continue;
+
+            if (!this.world.isAlive(other)) {
+                continue;
+            }
+
             const sign = a === index ? 1 : -1;
             out.push({
                 other: this.world.entity(other),
@@ -357,6 +393,7 @@ export class Physics {
                 depth: c.depth[k] as number,
             });
         }
+
         return out;
     }
 
@@ -364,6 +401,7 @@ export class Physics {
     entitiesAt(x: number, y: number, out: Entity[] = []): Entity[] {
         const t = this.#t;
         const c = this.#c;
+
         for (const e of this.#colliders) {
             const cx = (t.x[e] as number) + (c.offsetX[e] as number);
             const cy = (t.y[e] as number) + (c.offsetY[e] as number);
@@ -371,19 +409,28 @@ export class Physics {
                 c.kind[e] === ColliderKind.Circle
                     ? Math.hypot(x - cx, y - cy) <= (c.radius[e] as number)
                     : Math.abs(x - cx) <= (c.width[e] as number) / 2 && Math.abs(y - cy) <= (c.height[e] as number) / 2;
-            if (inside) out.push(this.world.entity(e));
+
+            if (inside) {
+                out.push(this.world.entity(e));
+            }
         }
+
         return out;
     }
 
     /** Removes the physics from its world. */
     destroy(): void {
-        for (const undo of this.#undo.splice(0)) undo();
+        for (const undo of this.#undo.splice(0)) {
+            undo();
+        }
     }
 
     /** One step; run by the world in its `physics` phase. */
     step(dt: number): void {
-        if (dt <= 0) return;
+        if (dt <= 0) {
+            return;
+        }
+
         const start = performance.now();
         this.#ensureWalls();
         this.#h = dt;
@@ -394,6 +441,7 @@ export class Physics {
         const substeps = Math.max(1, Math.round(this.substeps));
         const h = dt / substeps;
         this.#soften(h);
+
         for (let i = 0; i < substeps; i++) {
             this.#accelerate(h);
             this.#warmStart();
@@ -401,13 +449,20 @@ export class Physics {
             this.#integrate(h);
             this.#solve(h, false);
         }
+
         this.#restitute();
         this.#scatter(dt);
         this.#integrateForces(dt);
         this.#movePoints(dt);
         this.#events();
         let touching = 0;
-        for (let k = 0; k < this.#contacts.count; k++) if (this.#touching(this.#contacts, k)) touching++;
+
+        for (let k = 0; k < this.#contacts.count; k++) {
+            if (this.#touching(this.#contacts, k)) {
+                touching++;
+            }
+        }
+
         this.stats.contacts = touching;
         this.stats.time = performance.now() - start;
     }
@@ -421,13 +476,22 @@ export class Physics {
             && bounds.y === this.#wallsFor.y
             && bounds.width === this.#wallsFor.width
             && bounds.height === this.#wallsFor.height;
-        if (same && this.#walls.every(wall => wall.alive)) return;
-        for (const wall of this.#walls) wall.destroy();
+
+        if (same && this.#walls.every(wall => wall.alive)) {
+            return;
+        }
+
+        for (const wall of this.#walls) {
+            wall.destroy();
+        }
+
         this.#walls = [];
+
         if (!bounds) {
             this.#wallsFor.set(Number.NaN, 0, 0, 0);
             return;
         }
+
         this.#wallsFor.set(bounds.x, bounds.y, bounds.width, bounds.height);
         const { x, y, width: w, height: h } = bounds;
         const t = Math.max(w, h);
@@ -451,19 +515,26 @@ export class Physics {
         const gx = this.gravity.x;
         const gy = this.gravity.y;
         const list = this.#points.entities;
+
         for (let i = 0; i < this.#points.count; i++) {
             const e = list[i] as number;
-            if (b.type[e] !== BodyType.Dynamic) continue;
+
+            if (b.type[e] !== BodyType.Dynamic) {
+                continue;
+            }
+
             const inv = b.invMass[e] as number;
             const gs = b.gravityScale[e] as number;
             let vx = (v.x[e] as number) + (gx * gs + (b.forceX[e] as number) * inv) * dt;
             let vy = (v.y[e] as number) + (gy * gs + (b.forceY[e] as number) * inv) * dt;
             const damping = b.damping[e] as number;
+
             if (damping > 0) {
                 const f = 1 / (1 + dt * damping);
                 vx *= f;
                 vy *= f;
             }
+
             v.x[e] = vx;
             v.y[e] = vy;
             b.forceX[e] = 0;
@@ -507,9 +578,14 @@ export class Physics {
         let dMinY = Infinity;
         let dMaxX = -Infinity;
         let dMaxY = -Infinity;
+
         for (let i = 0; i < n; i++) {
             const e = query.entities[i] as number;
-            if (!this.world.isAlive(e)) continue;
+
+            if (!this.world.isAlive(e)) {
+                continue;
+            }
+
             const type = b.type[e] as number;
             const moving = type !== BodyType.Static;
             const circle = c.kind[e] === ColliderKind.Circle;
@@ -530,6 +606,7 @@ export class Physics {
             s[o + INV_MASS] = inv;
             let ax = 0;
             let ay = 0;
+
             if (type === BodyType.Dynamic) {
                 const scale = b.gravityScale[e] as number;
                 ax = gx * scale + (b.forceX[e] as number) * inv;
@@ -537,6 +614,7 @@ export class Physics {
                 b.forceX[e] = 0;
                 b.forceY[e] = 0;
             }
+
             s[o + AX] = ax;
             s[o + AY] = ay;
             s[o + DAMPING] = type === BodyType.Dynamic ? 1 / (1 + sub * (b.damping[e] as number)) : 1;
@@ -560,14 +638,17 @@ export class Physics {
             maxX[n2] = x + hw + pad + Math.max(dx, 0);
             maxY[n2] = y + hh + pad + Math.max(dy, 0);
             extent += Math.max(hw, hh) * 2;
+
             if (moving) {
                 dMinX = Math.min(dMinX, minX[n2] as number);
                 dMinY = Math.min(dMinY, minY[n2] as number);
                 dMaxX = Math.max(dMaxX, maxX[n2] as number);
                 dMaxY = Math.max(dMaxY, maxY[n2] as number);
             }
+
             n2++;
         }
+
         this.#n = n2;
         this.stats.colliders = n2;
 
@@ -576,7 +657,10 @@ export class Physics {
         this.#contacts = swap;
         this.#contacts.clear();
         this.stats.candidates = 0;
-        if (n2 < 2 || dMinX > dMaxX) return;
+
+        if (n2 < 2 || dMinX > dMaxX) {
+            return;
+        }
 
         const cell = this.cellSize === "auto" ? Math.max(4, (extent / n2) * 2) : this.cellSize;
         this.#cell = cell;
@@ -597,6 +681,7 @@ export class Physics {
         const cy1s = this.#cy1;
         big.length = 0;
         const most = Math.max(MAX_CELLS, n2);
+
         for (let k = 0; k < n2; k++) {
             const cx0 = Math.max(Math.floor((minX[k] as number) * inv), gx0);
             const cy0 = Math.max(Math.floor((minY[k] as number) * inv), gy0);
@@ -607,6 +692,7 @@ export class Physics {
             cx1s[k] = cx1;
             cy1s[k] = cy1;
             const cells = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+
             if (cx1 < cx0 || cy1 < cy0) {
                 isBig[k] = 2; // out of the area: no pair
             } else if (cells > most) {
@@ -622,17 +708,30 @@ export class Physics {
         const columns = gx1 - gx0 + 1;
         const area = columns * (gy1 - gy0 + 1);
         let buckets = 64;
-        while (buckets < entries * 2) buckets *= 2;
+
+        while (buckets < entries * 2) {
+            buckets *= 2;
+        }
+
         const dense = area <= buckets * 2;
-        if (dense) buckets = area;
+
+        if (dense) {
+            buckets = area;
+        }
+
         const hashMask = buckets - 1;
-        if (this.#start.length < buckets + 1) this.#start = new Int32Array(2 ** Math.ceil(Math.log2(buckets + 1)));
+
+        if (this.#start.length < buckets + 1) {
+            this.#start = new Int32Array(2 ** Math.ceil(Math.log2(buckets + 1)));
+        }
+
         if (this.#item.length < entries) {
             const length = 2 ** Math.ceil(Math.log2(entries));
             this.#item = new Int32Array(length);
             this.#itemX = new Int32Array(length);
             this.#itemY = new Int32Array(length);
         }
+
         const start = this.#start;
         const item = this.#item;
         const itemX = this.#itemX;
@@ -640,8 +739,12 @@ export class Physics {
 
         // counting sort of the entries by bucket: the colliders of a cell end up side by side
         start.fill(0, 0, buckets + 1);
+
         for (let k = 0; k < n2; k++) {
-            if (isBig[k]) continue;
+            if (isBig[k]) {
+                continue;
+            }
+
             for (let cy = cy0s[k] as number; cy <= (cy1s[k] as number); cy++) {
                 for (let cx = cx0s[k] as number; cx <= (cx1s[k] as number); cx++) {
                     const at = dense ? cx - gx0 + (cy - gy0) * columns : hash(cx, cy) & hashMask;
@@ -649,9 +752,16 @@ export class Physics {
                 }
             }
         }
-        for (let at = 0; at < buckets; at++) start[at + 1] = (start[at + 1] as number) + (start[at] as number);
+
+        for (let at = 0; at < buckets; at++) {
+            start[at + 1] = (start[at + 1] as number) + (start[at] as number);
+        }
+
         for (let k = 0; k < n2; k++) {
-            if (isBig[k]) continue;
+            if (isBig[k]) {
+                continue;
+            }
+
             for (let cy = cy0s[k] as number; cy <= (cy1s[k] as number); cy++) {
                 for (let cx = cx0s[k] as number; cx <= (cx1s[k] as number); cx++) {
                     const at = dense ? cx - gx0 + (cy - gy0) * columns : hash(cx, cy) & hashMask;
@@ -667,25 +777,41 @@ export class Physics {
 
         // the pairs of each cell, each tested once: in the first cell the two colliders share
         let from = 0;
+
         for (let at = 0; at < buckets; at++) {
             const to = start[at] as number;
+
             for (let p = from; p < to - 1; p++) {
                 const j = item[p] as number;
                 const cx = itemX[p] as number;
                 const cy = itemY[p] as number;
                 const jx = cx0s[j] as number;
                 const jy = cy0s[j] as number;
+
                 for (let q = p + 1; q < to; q++) {
-                    if (!dense && (itemX[q] !== cx || itemY[q] !== cy)) continue;
+                    if (!dense && (itemX[q] !== cx || itemY[q] !== cy)) {
+                        continue;
+                    }
+
                     const k = item[q] as number;
-                    if (Math.max(jx, cx0s[k] as number) !== cx || Math.max(jy, cy0s[k] as number) !== cy) continue;
+
+                    if (Math.max(jx, cx0s[k] as number) !== cx || Math.max(jy, cy0s[k] as number) !== cy) {
+                        continue;
+                    }
+
                     this.#test(j, k);
                 }
             }
+
             from = to;
         }
+
         for (const k of big) {
-            for (let j = 0; j < n2; j++) if (j !== k && (isBig[j] === 0 || (isBig[j] === 1 && j < k))) this.#test(j, k);
+            for (let j = 0; j < n2; j++) {
+                if (j !== k && (isBig[j] === 0 || (isBig[j] === 1 && j < k))) {
+                    this.#test(j, k);
+                }
+            }
         }
     }
 
@@ -699,29 +825,35 @@ export class Physics {
         ) {
             return;
         }
+
         const s = this.#s;
         const g = this.#g;
         let oa = i * STRIDE;
         let ob = j * STRIDE;
         const typeA = this.#type[i] as number;
         const typeB = this.#type[j] as number;
+
         if (typeA !== BodyType.Dynamic && typeB !== BodyType.Dynamic) {
             // only a sensor touched by a kinematic body still counts
-            if ((!g[oa + SENSOR] && !g[ob + SENSOR]) || (typeA === BodyType.Static && typeB === BodyType.Static))
+            if ((!g[oa + SENSOR] && !g[ob + SENSOR]) || (typeA === BodyType.Static && typeB === BodyType.Static)) {
                 return;
+            }
         }
+
         if (
             !((g[oa + LAYER] as number) & (g[ob + MASK] as number))
             || !((g[ob + LAYER] as number) & (g[oa + MASK] as number))
         ) {
             return;
         }
+
         this.stats.candidates++;
         // the lower entity first: a pair keeps the same key from step to step
         let ea = this.#entity[i] as number;
         let eb = this.#entity[j] as number;
         let ia = i;
         let ib = j;
+
         if (ea > eb) {
             const e = ea;
             ea = eb;
@@ -745,17 +877,20 @@ export class Physics {
         let sep = 0;
         let px = 0;
         let py = 0;
+
         if (circleA && circleB) {
             const ra = g[oa + HW] as number;
             const dx = bx - ax;
             const dy = by - ay;
             const d = Math.sqrt(dx * dx + dy * dy);
+
             if (d > 1e-9) {
                 nx = dx / d;
                 ny = dy / d;
             } else {
                 ny = 1;
             }
+
             sep = d - ra - (g[ob + HW] as number);
             px = ax + nx * ra;
             py = ay + ny * ra;
@@ -770,6 +905,7 @@ export class Physics {
             const oy = hhA + hhB - Math.abs(dy);
             // overlapping: out along the shallower axis; apart: along the axis that separates them most
             const alongX = ox > 0 && oy > 0 ? ox < oy : -ox > -oy;
+
             if (alongX) {
                 nx = dx >= 0 ? 1 : -1;
                 sep = -ox;
@@ -777,6 +913,7 @@ export class Physics {
                 ny = dy >= 0 ? 1 : -1;
                 sep = -oy;
             }
+
             px = (Math.max(ax - hwA, bx - hwB) + Math.min(ax + hwA, bx + hwB)) / 2;
             py = (Math.max(ay - hhA, by - hhB) + Math.min(ay + hhA, by + hhB)) / 2;
         } else {
@@ -790,6 +927,7 @@ export class Physics {
             const hh = g[(circleA ? ob : oa) + HH] as number;
             const qx = Math.max(qxBox - hw, Math.min(cx, qxBox + hw));
             const qy = Math.max(qyBox - hh, Math.min(cy, qyBox + hh));
+
             if (qx !== cx || qy !== cy) {
                 const dx = qx - cx;
                 const dy = qy - cy;
@@ -806,14 +944,22 @@ export class Physics {
                 const bottom = cy - (qyBox - hh);
                 const top = qyBox + hh - cy;
                 const m = Math.min(left, right, bottom, top);
-                if (m === left) nx = 1;
-                else if (m === right) nx = -1;
-                else if (m === bottom) ny = 1;
-                else ny = -1;
+
+                if (m === left) {
+                    nx = 1;
+                } else if (m === right) {
+                    nx = -1;
+                } else if (m === bottom) {
+                    ny = 1;
+                } else {
+                    ny = -1;
+                }
+
                 sep = -(r + m);
                 px = cx;
                 py = cy;
             }
+
             if (!circleA) {
                 nx = -nx;
                 ny = -ny;
@@ -821,14 +967,21 @@ export class Physics {
         }
 
         const sensor = g[oa + SENSOR] || g[ob + SENSOR] ? 1 : 0;
+
         if (sep > 0) {
-            if (sensor) return;
+            if (sensor) {
+                return;
+            }
+
             // speculative: kept if they can meet during this step, or are about to touch (a body
             // at rest against another one, maybe a rounding error away)
             const vn =
                 ((s[ob + VX] as number) - (s[oa + VX] as number)) * nx
                 + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
-            if (sep > this.#margin + (vn < 0 ? -vn * this.#h : 0)) return;
+
+            if (sep > this.#margin + (vn < 0 ? -vn * this.#h : 0)) {
+                return;
+            }
         }
 
         const c = this.#contacts;
@@ -855,24 +1008,41 @@ export class Physics {
         const prev = this.#previous;
         const s = this.#s;
         const b = this.#b;
-        if (this.#k.length < c.count * CS) this.#k = new Float64Array(2 ** Math.ceil(Math.log2(c.count)) * CS);
+
+        if (this.#k.length < c.count * CS) {
+            this.#k = new Float64Array(2 ** Math.ceil(Math.log2(c.count)) * CS);
+        }
+
         const q = this.#k;
         let m = 0;
         prev.after.fill(-1, 0, prev.count);
+
         for (let k = 0; k < c.count; k++) {
             const a = c.a[k] as number;
             const bb = c.b[k] as number;
             const was = prev.find(a, bb);
             c.before[k] = was;
-            if (was >= 0) prev.after[was] = k;
+
+            if (was >= 0) {
+                prev.after[was] = k;
+            }
+
             c.normalImpulse[k] = 0;
             c.tangentImpulse[k] = 0;
-            if (c.sensor[k]) continue;
+
+            if (c.sensor[k]) {
+                continue;
+            }
+
             const oa = (c.ia[k] as number) * STRIDE;
             const ob = (c.ib[k] as number) * STRIDE;
             const invA = s[oa + INV_MASS] as number;
             const invB = s[ob + INV_MASS] as number;
-            if (invA + invB === 0) continue;
+
+            if (invA + invB === 0) {
+                continue;
+            }
+
             const nx = c.nx[k] as number;
             const ny = c.ny[k] as number;
             const o = m++ * CS;
@@ -901,6 +1071,7 @@ export class Physics {
                 + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
             q[o + K_CONTACT] = k;
         }
+
         this.#m = m;
     }
 
@@ -908,8 +1079,12 @@ export class Physics {
     #accelerate(h: number): void {
         const s = this.#s;
         const types = this.#type;
+
         for (let i = 0; i < this.#n; i++) {
-            if (types[i] !== BodyType.Dynamic) continue;
+            if (types[i] !== BodyType.Dynamic) {
+                continue;
+            }
+
             const o = i * STRIDE;
             const damping = s[o + DAMPING] as number;
             s[o + VX] = ((s[o + VX] as number) + (s[o + AX] as number) * h) * damping;
@@ -922,10 +1097,15 @@ export class Physics {
         const q = this.#k;
         const s = this.#s;
         const end = this.#m * CS;
+
         for (let o = 0; o < end; o += CS) {
             const pn = q[o + K_NORMAL] as number;
             const pt = q[o + K_TANGENT] as number;
-            if (pn === 0 && pt === 0) continue;
+
+            if (pn === 0 && pt === 0) {
+                continue;
+            }
+
             const oa = q[o + K_A] as number;
             const ob = q[o + K_B] as number;
             const invA = s[oa + INV_MASS] as number;
@@ -956,6 +1136,7 @@ export class Physics {
         const push = this.pushSpeed;
         const soft = this.#soft;
         const end = this.#m * CS;
+
         for (let o = 0; o < end; o += CS) {
             const oa = q[o + K_A] as number;
             const ob = q[o + K_B] as number;
@@ -976,6 +1157,7 @@ export class Physics {
             let velocityBias = 0;
             let massScale = 1;
             let impulseScale = 0;
+
             if (sep > 0) {
                 velocityBias = sep * inv;
             } else if (bias) {
@@ -991,7 +1173,11 @@ export class Physics {
             const total = Math.max(old - mass * massScale * (vn + velocityBias) - impulseScale * old, 0);
             q[o + K_NORMAL] = total;
             const dn = total - old;
-            if (dn > (q[o + K_MAX] as number)) q[o + K_MAX] = dn;
+
+            if (dn > (q[o + K_MAX] as number)) {
+                q[o + K_MAX] = dn;
+            }
+
             avx -= nx * dn * invA;
             avy -= ny * dn * invA;
             bvx += nx * dn * invB;
@@ -1016,8 +1202,12 @@ export class Physics {
     #integrate(h: number): void {
         const s = this.#s;
         const types = this.#type;
+
         for (let i = 0; i < this.#n; i++) {
-            if (types[i] === BodyType.Static) continue;
+            if (types[i] === BodyType.Static) {
+                continue;
+            }
+
             const o = i * STRIDE;
             s[o + X] = (s[o + X] as number) + (s[o + VX] as number) * h;
             s[o + Y] = (s[o + Y] as number) + (s[o + VY] as number) * h;
@@ -1035,9 +1225,11 @@ export class Physics {
         const s = this.#s;
         const c = this.#contacts;
         const end = this.#m * CS;
+
         for (let o = 0; o < end; o += CS) {
             const e = q[o + K_RESTITUTION] as number;
             const approach = q[o + K_APPROACH] as number;
+
             if (e !== 0 && approach < -BOUNCE_THRESHOLD && (q[o + K_MAX] as number) > 0) {
                 const oa = q[o + K_A] as number;
                 const ob = q[o + K_B] as number;
@@ -1057,6 +1249,7 @@ export class Physics {
                 s[ob + VX] = (s[ob + VX] as number) + nx * dn * invB;
                 s[ob + VY] = (s[ob + VY] as number) + ny * dn * invB;
             }
+
             const k = q[o + K_CONTACT] as number;
             c.normalImpulse[k] = q[o + K_NORMAL] as number;
             c.tangentImpulse[k] = q[o + K_TANGENT] as number;
@@ -1071,6 +1264,7 @@ export class Physics {
     #soften(h: number): void {
         const hertz = Math.min(this.contactHertz, 0.25 / h);
         const zeta = this.contactDamping;
+
         for (const [at, f] of [
             [0, hertz],
             [3, 2 * hertz],
@@ -1079,6 +1273,7 @@ export class Physics {
                 this.#soft.set([0, 1, 0], at);
                 continue;
             }
+
             const omega = 2 * Math.PI * f;
             const a1 = 2 * zeta + h * omega;
             const a2 = h * omega * a1;
@@ -1094,8 +1289,12 @@ export class Physics {
         const v = this.#v;
         const ents = this.#entity;
         const types = this.#type;
+
         for (let i = 0; i < this.#n; i++) {
-            if (types[i] === BodyType.Static) continue;
+            if (types[i] === BodyType.Static) {
+                continue;
+            }
+
             const o = i * STRIDE;
             const e = ents[i] as number;
             t.x[e] = s[o + X] as number;
@@ -1120,24 +1319,33 @@ export class Physics {
         const x1 = bounds ? bounds.x + bounds.width : Infinity;
         const y1 = bounds ? bounds.y + bounds.height : Infinity;
         const list = this.#points.entities;
+
         for (let i = 0; i < this.#points.count; i++) {
             const e = list[i] as number;
             const type = b.type[e];
-            if (type === BodyType.Static) continue;
+
+            if (type === BodyType.Static) {
+                continue;
+            }
+
             let x = (t.x[e] as number) + (v.x[e] as number) * dt;
             let y = (t.y[e] as number) + (v.y[e] as number) * dt;
             t.rotation[e] = (t.rotation[e] as number) + (v.angular[e] as number) * dt;
+
             if (type === BodyType.Dynamic) {
                 const bounce = b.restitution[e] as number;
+
                 if (x < x0 || x > x1) {
                     x = x < x0 ? x0 : x1;
                     v.x[e] = -(v.x[e] as number) * bounce;
                 }
+
                 if (y < y0 || y > y1) {
                     y = y < y0 ? y0 : y1;
                     v.y[e] = -(v.y[e] as number) * bounce;
                 }
             }
+
             t.x[e] = x;
             t.y[e] = y;
         }
@@ -1154,31 +1362,54 @@ export class Physics {
         const fire = (set: Contacts, k: number, start: boolean): void => {
             const a = set.a[k] as number;
             const b = set.b[k] as number;
-            if (!world.isAlive(a) || !world.isAlive(b)) return;
+
+            if (!world.isAlive(a) || !world.isAlive(b)) {
+                return;
+            }
+
             const onA = start ? col.onStart[a] : col.onEnd[a];
             const onB = start ? col.onStart[b] : col.onEnd[b];
             const list = start ? listeners.collisionStart : listeners.collisionEnd;
-            if (!onA && !onB && list.length === 0) return;
+
+            if (!onA && !onB && list.length === 0) {
+                return;
+            }
+
             const ea = world.entity(a);
             const eb = world.entity(b);
             const nx = set.nx[k] as number;
             const ny = set.ny[k] as number;
             const point = { x: set.px[k] as number, y: set.py[k] as number };
             const depth = set.depth[k] as number;
-            for (const listener of list) listener(ea, eb, { normal: { x: nx, y: ny }, depth, point });
-            if (onA && world.isAlive(a) && world.isAlive(b)) onA(eb, { normal: { x: nx, y: ny }, depth, point });
-            if (onB && world.isAlive(a) && world.isAlive(b))
+
+            for (const listener of list) {
+                listener(ea, eb, { normal: { x: nx, y: ny }, depth, point });
+            }
+
+            if (onA && world.isAlive(a) && world.isAlive(b)) {
+                onA(eb, { normal: { x: nx, y: ny }, depth, point });
+            }
+
+            if (onB && world.isAlive(a) && world.isAlive(b)) {
                 onB(ea, { normal: { x: 0 - nx, y: 0 - ny }, depth, point });
+            }
         };
 
         // a speculative contact (still apart) is not a collision yet
         for (let k = 0; k < c.count; k++) {
             const was = c.before[k] as number;
-            if (this.#touching(c, k) && !(was >= 0 && this.#touching(prev, was))) fire(c, k, true);
+
+            if (this.#touching(c, k) && !(was >= 0 && this.#touching(prev, was))) {
+                fire(c, k, true);
+            }
         }
+
         for (let k = 0; k < prev.count; k++) {
             const now = prev.after[k] as number;
-            if (this.#touching(prev, k) && !(now >= 0 && this.#touching(c, now))) fire(prev, k, false);
+
+            if (this.#touching(prev, k) && !(now >= 0 && this.#touching(c, now))) {
+                fire(prev, k, false);
+            }
         }
     }
 
@@ -1188,7 +1419,10 @@ export class Physics {
     }
 
     #reserve(n: number): void {
-        if (this.#entity.length >= n) return;
+        if (this.#entity.length >= n) {
+            return;
+        }
+
         const size = 2 ** Math.ceil(Math.log2(n));
         this.#entity = new Uint32Array(size);
         this.#minX = new Float64Array(size);
@@ -1229,6 +1463,7 @@ export class Physics {
                         ? "#4cc9f0"
                         : "#9aa5b1";
                 g.stroke(color);
+
                 if (col.kind[e] === ColliderKind.Circle) {
                     const r = col.radius[e] as number;
                     g.circle(x, y, r).line(
@@ -1244,28 +1479,40 @@ export class Physics {
                 }
             }
         }
+
         if (debug.aabbs) {
             g.stroke("#ffffff40");
+
             for (let k = 0; k < this.stats.colliders; k++) {
                 const x = this.#minX[k] as number;
                 const y = this.#minY[k] as number;
                 g.rect(x, y, (this.#maxX[k] as number) - x, (this.#maxY[k] as number) - y);
             }
         }
+
         if (debug.velocities) {
             g.stroke("#ff9f1c");
+
             for (const e of this.#bodies) {
-                if (b.type[e] === BodyType.Static) continue;
+                if (b.type[e] === BodyType.Static) {
+                    continue;
+                }
+
                 const x = t.x[e] as number;
                 const y = t.y[e] as number;
                 g.line(x, y, x + (v.x[e] as number) * 0.1, y + (v.y[e] as number) * 0.1);
             }
         }
+
         if (debug.contacts) {
             const c = this.#contacts;
             g.stroke("#ff4d6d");
+
             for (let k = 0; k < c.count; k++) {
-                if (!this.#touching(c, k)) continue;
+                if (!this.#touching(c, k)) {
+                    continue;
+                }
+
                 const x = c.px[k] as number;
                 const y = c.py[k] as number;
                 g.line(x, y, x + (c.nx[k] as number) * 8 * px, y + (c.ny[k] as number) * 8 * px);

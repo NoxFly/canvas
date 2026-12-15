@@ -46,21 +46,36 @@ export class ShapeRenderer {
         let n = 0;
         let layered = false;
         let firstLayer = 0;
+
         for (let i = 0; i < query.count; i++) {
             const e = list[i] as number;
-            if (!s.visible[e] || !isAlive(e)) continue;
+
+            if (!s.visible[e] || !isAlive(e)) {
+                continue;
+            }
+
             const px = t.prevX[e] as number;
             const py = t.prevY[e] as number;
             const pr = t.prevRotation[e] as number;
             const x = px + ((t.x[e] as number) - px) * alpha;
             const y = py + ((t.y[e] as number) - py) * alpha;
+
             if (bounds && !s.draw[e]) {
                 const r = (s.radius[e] as number) + (s.stroke[e] === undefined ? 0 : (s.lineWidth[e] as number) / 2);
-                if (x + r < minX || x - r > maxX || y + r < minY || y - r > maxY) continue;
+
+                if (x + r < minX || x - r > maxX || y + r < minY || y - r > maxY) {
+                    continue;
+                }
             }
+
             const layer = s.layer[e] as number;
-            if (n === 0) firstLayer = layer;
-            else if (layer !== firstLayer) layered = true;
+
+            if (n === 0) {
+                firstLayer = layer;
+            } else if (layer !== firstLayer) {
+                layered = true;
+            }
+
             order[n] = e;
             xs[n] = x;
             ys[n] = y;
@@ -70,11 +85,17 @@ export class ShapeRenderer {
 
         // sort by layer, stable: the key holds the layer, then the position in the list
         const keys = this.#keys;
+
         if (layered) {
-            for (let k = 0; k < n; k++) keys[k] = ((s.layer[order[k] as number] as number) + 32768) * SLOTS + k;
+            for (let k = 0; k < n; k++) {
+                keys[k] = ((s.layer[order[k] as number] as number) + 32768) * SLOTS + k;
+            }
+
             keys.subarray(0, n).sort();
         } else {
-            for (let k = 0; k < n; k++) keys[k] = k;
+            for (let k = 0; k < n; k++) {
+                keys[k] = k;
+            }
         }
 
         const ctx = g.context;
@@ -86,13 +107,18 @@ export class ShapeRenderer {
         let opacity = 1;
 
         const flush = (): void => {
-            if (!open) return;
+            if (!open) {
+                return;
+            }
+
             open = false;
             ctx.globalAlpha = baseAlpha * opacity;
+
             if (fill !== undefined) {
                 ctx.fillStyle = toCanvasStyle(fill);
                 ctx.fill();
             }
+
             if (stroke !== undefined) {
                 ctx.lineWidth = lineWidth;
                 ctx.strokeStyle = toCanvasStyle(stroke);
@@ -113,9 +139,11 @@ export class ShapeRenderer {
             if (kind !== ShapeKind.None && (f !== undefined || st !== undefined)) {
                 const w = s.lineWidth[e] as number;
                 const a = s.alpha[e] as number;
+
                 if (open && (f !== fill || st !== stroke || a !== opacity || (st !== undefined && w !== lineWidth))) {
                     flush();
                 }
+
                 if (!open) {
                     open = true;
                     fill = f;
@@ -124,6 +152,7 @@ export class ShapeRenderer {
                     opacity = a;
                     ctx.beginPath();
                 }
+
                 if (kind === ShapeKind.Circle) {
                     const r = s.radius[e] as number;
                     ctx.moveTo(x + r, y);
@@ -131,6 +160,7 @@ export class ShapeRenderer {
                 } else if (kind === ShapeKind.Rect) {
                     const hw = (s.width[e] as number) / 2;
                     const hh = (s.height[e] as number) / 2;
+
                     if (angle === 0) {
                         ctx.rect(x - hw, y - hh, hw * 2, hh * 2);
                     } else {
@@ -144,28 +174,37 @@ export class ShapeRenderer {
                     }
                 } else if (kind === ShapeKind.Polygon) {
                     const points = s.points[e];
+
                     if (points && points.length >= 4) {
                         const c = Math.cos(angle);
                         const sn = Math.sin(angle);
+
                         for (let p = 0; p < points.length; p += 2) {
                             const px = points[p] as number;
                             const py = points[p + 1] as number;
                             const wx = x + px * c - py * sn;
                             const wy = y + px * sn + py * c;
-                            if (p === 0) ctx.moveTo(wx, wy);
-                            else ctx.lineTo(wx, wy);
+
+                            if (p === 0) {
+                                ctx.moveTo(wx, wy);
+                            } else {
+                                ctx.lineTo(wx, wy);
+                            }
                         }
+
                         ctx.closePath();
                     }
                 }
             }
 
             const draw = s.draw[e];
+
             if (draw) {
                 flush();
                 const depth = g.stackDepth;
                 g.push().translate(x, y).rotate(angle);
                 ctx.globalAlpha = baseAlpha * (s.alpha[e] as number);
+
                 try {
                     draw(g, entityOf(e), alpha);
                 } finally {
@@ -173,12 +212,16 @@ export class ShapeRenderer {
                 }
             }
         }
+
         flush();
         ctx.globalAlpha = baseAlpha;
     }
 
     #reserve(count: number): void {
-        if (this.#order.length >= count) return;
+        if (this.#order.length >= count) {
+            return;
+        }
+
         const size = Math.max(64, 2 ** Math.ceil(Math.log2(count)));
         this.#order = new Uint32Array(size);
         this.#xs = new Float64Array(size);

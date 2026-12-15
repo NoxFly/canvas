@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type EulerOrder, Mat4, Quat, Random, Vec3 } from "../../src/index";
 
 const HALF_PI = Math.PI / 2;
+
 const close = (v: Vec3, x: number, y: number, z: number, digits = 9) => {
     expect(v.x).toBeCloseTo(x, digits);
     expect(v.y).toBeCloseTo(y, digits);
@@ -58,6 +59,7 @@ describe("Mat4", () => {
             const inv = m.clone().invert() as Mat4;
             expect(m.clone().multiply(inv).approxEquals(new Mat4(), 1e-9)).toBe(true);
         }
+
         const singular = Mat4.fromScale(1, 0, 1);
         expect(singular.invert()).toBeNull();
         expect(singular.equals(Mat4.fromScale(1, 0, 1))).toBe(true);
@@ -68,6 +70,7 @@ describe("Mat4", () => {
         const position = new Vec3();
         const rotation = new Quat();
         const scale = new Vec3();
+
         for (let i = 0; i < 50; i++) {
             const p = new Vec3(rng.float(-9, 9), rng.float(-9, 9), rng.float(-9, 9));
             const q = randomQuat();
@@ -77,6 +80,7 @@ describe("Mat4", () => {
             expect(scale.approxEquals(s)).toBe(true);
             expect(rotation.angleTo(q)).toBeCloseTo(0, 5);
         }
+
         // a mirror: the x scale comes back negative, and recomposes to the same matrix
         const mirror = Mat4.compose(new Vec3(1, 2, 3), randomQuat(), new Vec3(-2, 1, 1));
         mirror.decompose(position, rotation, scale);
@@ -127,6 +131,7 @@ describe("Mat4", () => {
 describe("Quat", () => {
     it("rotates vectors like the matrix of the same rotation", () => {
         close(new Vec3(1, 0, 0).transformQuat(Quat.fromAxisAngle({ x: 0, y: 0, z: 1 }, HALF_PI)), 0, 1, 0);
+
         for (let i = 0; i < 50; i++) {
             const q = randomQuat();
             const v = new Vec3(rng.float(-5, 5), rng.float(-5, 5), rng.float(-5, 5));
@@ -142,6 +147,7 @@ describe("Quat", () => {
             expect(ab.approxEquals(Mat4.fromQuat(a).multiply(Mat4.fromQuat(b)))).toBe(true);
             expect(b.clone().premultiply(a).approxEquals(a.clone().multiply(b))).toBe(true);
         }
+
         const q = new Quat().rotateX(0.3).rotateY(-1.1).rotateZ(2);
         expect(Mat4.fromQuat(q).approxEquals(new Mat4().rotateX(0.3).rotateY(-1.1).rotateZ(2))).toBe(true);
     });
@@ -151,6 +157,7 @@ describe("Quat", () => {
             const q = randomQuat();
             expect(Quat.fromMat4(Mat4.fromQuat(q)).angleTo(q)).toBeCloseTo(0, 6);
         }
+
         for (const axis of [
             { x: 1, y: 0, z: 0 },
             { x: 0, y: 1, z: 0 },
@@ -172,13 +179,18 @@ describe("Quat", () => {
 
             // 'XYZ' is Rx · Ry · Rz
             const m = new Mat4();
-            for (const axis of order) axisRotation(m, axis, angles[axis as "X" | "Y" | "Z"]);
+
+            for (const axis of order) {
+                axisRotation(m, axis, angles[axis as "X" | "Y" | "Z"]);
+            }
+
             expect(Mat4.fromQuat(q).approxEquals(m)).toBe(true);
 
             // toEuler gives angles of the same rotation back
             const e = q.toEuler(order);
             expect(Quat.fromEuler(e.x, e.y, e.z, order).angleTo(q)).toBeCloseTo(0, 6);
         }
+
         // gimbal lock: the middle angle at ±π/2
         const middle = { X: 0.4, Y: 0.4, Z: 0.4 };
         middle[order[1] as "X" | "Y" | "Z"] = HALF_PI;

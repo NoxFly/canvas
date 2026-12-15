@@ -8,7 +8,11 @@
 export const loadImage = (src: string, crossOrigin?: "anonymous" | "use-credentials"): Promise<HTMLImageElement> =>
     new Promise((resolve, reject) => {
         const image = new Image();
-        if (crossOrigin) image.crossOrigin = crossOrigin;
+
+        if (crossOrigin) {
+            image.crossOrigin = crossOrigin;
+        }
+
         image.onload = () => resolve(image);
         image.onerror = () => reject(new Error(`loadImage: cannot load "${src}"`));
         image.src = src;

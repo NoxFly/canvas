@@ -21,11 +21,17 @@ export const segmentIntersection = (
     const sx = d.x - c.x;
     const sy = d.y - c.y;
     const den = cross(rx, ry, sx, sy);
-    if (den === 0) return null;
+
+    if (den === 0) {
+        return null;
+    }
 
     const t = cross(c.x - a.x, c.y - a.y, sx, sy) / den; // along [a, b]
     const u = cross(c.x - a.x, c.y - a.y, rx, ry) / den; // along [c, d]
-    if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+
+    if (t < 0 || t > 1 || u < 0 || u > 1) {
+        return null;
+    }
 
     return out.set(a.x + rx * t, a.y + ry * t);
 };
@@ -38,7 +44,10 @@ export const raySegment = (origin: Vec2Like, direction: Vec2Like, a: Vec2Like, b
     const sx = b.x - a.x;
     const sy = b.y - a.y;
     const den = cross(direction.x, direction.y, sx, sy);
-    if (den === 0) return null;
+
+    if (den === 0) {
+        return null;
+    }
 
     const t = cross(a.x - origin.x, a.y - origin.y, sx, sy) / den;
     const u = cross(a.x - origin.x, a.y - origin.y, direction.x, direction.y) / den;
@@ -70,7 +79,11 @@ export const circleCircle = (
     const dy = b.y - a.y;
     const d = Math.hypot(dx, dy);
     const depth = ra + rb - d;
-    if (depth < 0) return null;
+
+    if (depth < 0) {
+        return null;
+    }
+
     return { normal: d === 0 ? new Vec2(1, 0) : new Vec2(dx / d, dy / d), depth };
 };
 
@@ -87,9 +100,14 @@ export const circleRect = (
     const dx = center.x - point.x;
     const dy = center.y - point.y;
     const d = Math.hypot(dx, dy);
-    if (d > radius) return null;
 
-    if (d > 0) return { point, normal: new Vec2(dx / d, dy / d), depth: radius - d };
+    if (d > radius) {
+        return null;
+    }
+
+    if (d > 0) {
+        return { point, normal: new Vec2(dx / d, dy / d), depth: radius - d };
+    }
 
     // the center is inside: push out through the nearest edge
     const left = center.x - r.x;

@@ -51,7 +51,10 @@ export class Mat4 {
         if (elements === undefined) {
             this.identity();
         } else {
-            if (elements.length !== 16) throw new RangeError(`Mat4: 16 elements expected, got ${elements.length}`);
+            if (elements.length !== 16) {
+                throw new RangeError(`Mat4: 16 elements expected, got ${elements.length}`);
+            }
+
             this.elements.set(elements);
         }
     }
@@ -117,6 +120,7 @@ export class Mat4 {
             o[c + 2] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3;
             o[c + 3] = a3 * b0 + a7 * b1 + a11 * b2 + a15 * b3;
         }
+
         return out;
     }
 
@@ -139,7 +143,9 @@ export class Mat4 {
         const b11 = a22 * a33 - a23 * a32;
         const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
 
-        if (det === 0 || !Number.isFinite(det)) return null;
+        if (det === 0 || !Number.isFinite(det)) {
+            return null;
+        }
 
         const inv = 1 / det;
         const o = el(out);
@@ -233,21 +239,25 @@ export class Mat4 {
     translate(x: number, y: number, z: number): this {
         // fourth column += first × x + second × y + third × z
         const e = el(this);
+
         for (let r = 0; r < 4; r++) {
             e[12 + r] =
                 (e[12 + r] as number) + (e[r] as number) * x + (e[4 + r] as number) * y + (e[8 + r] as number) * z;
         }
+
         return this;
     }
 
     /** `this = this × scaling(x, y, z)`. */
     scale(x: number, y = x, z = x): this {
         const e = el(this);
+
         for (let r = 0; r < 4; r++) {
             e[r] = (e[r] as number) * x;
             e[4 + r] = (e[4 + r] as number) * y;
             e[8 + r] = (e[8 + r] as number) * z;
         }
+
         return this;
     }
 
@@ -274,7 +284,11 @@ export class Mat4 {
     /** Sets a rotation of `angle` radians around `axis` (normalized here; a zero axis gives the identity). */
     setRotation(axis: Vec3Like, angle: number): this {
         const length = Math.hypot(axis.x, axis.y, axis.z);
-        if (length === 0) return this.identity();
+
+        if (length === 0) {
+            return this.identity();
+        }
+
         const x = axis.x / length;
         const y = axis.y / length;
         const z = axis.z / length;
@@ -340,11 +354,13 @@ export class Mat4 {
     compose(position: Vec3Like, rotation: QuatLike, scale: Vec3Like): this {
         this.setQuat(rotation);
         const e = el(this);
+
         for (let r = 0; r < 3; r++) {
             e[r] = (e[r] as number) * scale.x;
             e[4 + r] = (e[4 + r] as number) * scale.y;
             e[8 + r] = (e[8 + r] as number) * scale.z;
         }
+
         e[12] = position.x;
         e[13] = position.y;
         e[14] = position.z;
@@ -360,7 +376,10 @@ export class Mat4 {
         let sx = Math.hypot(e[0], e[1], e[2]);
         const sy = Math.hypot(e[4], e[5], e[6]);
         const sz = Math.hypot(e[8], e[9], e[10]);
-        if (this.determinant < 0) sx = -sx;
+
+        if (this.determinant < 0) {
+            sx = -sx;
+        }
 
         position.set(e[12], e[13], e[14]);
         scale.set(sx, sy, sz);
@@ -371,11 +390,13 @@ export class Mat4 {
         const iz = sz === 0 ? 0 : 1 / sz;
         const r = TEMP.copy(this);
         const t = el(r);
+
         for (let i = 0; i < 3; i++) {
             t[i] = (t[i] as number) * ix;
             t[4 + i] = (t[4 + i] as number) * iy;
             t[8 + i] = (t[8 + i] as number) * iz;
         }
+
         rotation.setFromMat4(r);
         return this;
     }
@@ -385,11 +406,13 @@ export class Mat4 {
         const f = 1 / Math.tan(fovY / 2);
         let a = -1;
         let b = -2 * near;
+
         if (Number.isFinite(far)) {
             const nf = 1 / (near - far);
             a = (far + near) * nf;
             b = 2 * far * near * nf;
         }
+
         return this.set(f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, a, b, 0, 0, -1, 0);
     }
 
@@ -428,7 +451,11 @@ export class Mat4 {
         let zy = eye.y - target.y;
         let zz = eye.z - target.z;
         let length = Math.hypot(zx, zy, zz);
-        if (length === 0) return this.identity();
+
+        if (length === 0) {
+            return this.identity();
+        }
+
         zx /= length;
         zy /= length;
         zz /= length;
@@ -438,6 +465,7 @@ export class Mat4 {
         let xy = up.z * zx - up.x * zz;
         let xz = up.x * zy - up.y * zx;
         length = Math.hypot(xx, xy, xz);
+
         if (length < EPSILON) {
             const alt = Math.abs(zy) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
             xx = alt.y * zz - alt.z * zy;
@@ -445,6 +473,7 @@ export class Mat4 {
             xz = alt.x * zy - alt.y * zx;
             length = Math.hypot(xx, xy, xz);
         }
+
         xx /= length;
         xy /= length;
         xz /= length;
@@ -551,12 +580,14 @@ export class Mat4 {
         const c = Math.cos(angle);
         const s = Math.sin(angle);
         const e = el(this);
+
         for (let r = 0; r < 4; r++) {
             const ea = e[a + r] as number;
             const eb = e[b + r] as number;
             e[a + r] = ea * c + eb * s;
             e[b + r] = eb * c - ea * s;
         }
+
         return this;
     }
 }

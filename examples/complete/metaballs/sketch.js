@@ -63,13 +63,24 @@ createSketch({
 
     update(dt, s) {
         for (const b of balls) {
-            if (b === mouse) continue;
+            if (b === mouse) {
+                continue;
+            }
+
             b.pos.add(b.vel.x * dt, b.vel.y * dt);
-            if (Math.abs(b.pos.x) > s.width / 2 - b.r) b.vel.x = -Math.sign(b.pos.x) * Math.abs(b.vel.x);
-            if (Math.abs(b.pos.y) > s.height / 2 - b.r) b.vel.y = -Math.sign(b.pos.y) * Math.abs(b.vel.y);
+
+            if (Math.abs(b.pos.x) > s.width / 2 - b.r) {
+                b.vel.x = -Math.sign(b.pos.x) * Math.abs(b.vel.x);
+            }
+
+            if (Math.abs(b.pos.y) > s.height / 2 - b.r) {
+                b.vel.y = -Math.sign(b.pos.y) * Math.abs(b.vel.y);
+            }
         }
 
-        if (s.input.pointer.over) mouse.pos.copy(s.input.pointer.world);
+        if (s.input.pointer.over) {
+            mouse.pos.copy(s.input.pointer.world);
+        }
     },
 
     draw(g, _alpha, _camera, s) {
@@ -79,9 +90,12 @@ createSketch({
 
         // the samples inside the blobs, faintly
         g.noStroke().fill("#7fdbff33");
+
         for (let j = 0; j < rows; j++) {
             for (let i = 0; i < cols; i++) {
-                if (field[j * cols + i] >= 1) g.rect(x0 + i * RES - 1, y0 + j * RES - 1, 2, 2);
+                if (field[j * cols + i] >= 1) {
+                    g.rect(x0 + i * RES - 1, y0 + j * RES - 1, 2, 2);
+                }
             }
         }
 
@@ -98,7 +112,9 @@ createSketch({
                 const d = field[(j + 1) * cols + i];
                 const index = (a >= 1 ? 8 : 0) | (b >= 1 ? 4 : 0) | (c >= 1 ? 2 : 0) | (d >= 1 ? 1 : 0);
 
-                if (index === 0 || index === 15) continue;
+                if (index === 0 || index === 15) {
+                    continue;
+                }
 
                 // where the contour crosses each edge
                 const x = x0 + i * RES;

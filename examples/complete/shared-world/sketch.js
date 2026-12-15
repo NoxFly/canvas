@@ -15,7 +15,10 @@ const spawn = (x, y, r = rng.float(8, 22), color = `hsl(${rng.int(180, 260)}, 70
     return ball;
 };
 
-for (let i = 0; i < 160; i++) spawn(rng.float(WORLD.x + 50, WORLD.maxX - 50), rng.float(WORLD.y + 50, WORLD.maxY - 50));
+for (let i = 0; i < 160; i++) {
+    spawn(rng.float(WORLD.x + 50, WORLD.maxX - 50), rng.float(WORLD.y + 50, WORLD.maxY - 50));
+}
+
 const hero = spawn(0, 0, 40, "#e57373");
 
 const ticker = createTicker({
@@ -25,16 +28,19 @@ const ticker = createTicker({
             hero.vx = rng.float(-1200, 1200);
             hero.vy = rng.float(600, 1200);
         }
+
         for (const b of balls) {
             b.px = b.x;
             b.py = b.y;
             b.vy += GRAVITY * dt;
             b.x += b.vx * dt;
             b.y += b.vy * dt;
+
             if (b.x - b.r < WORLD.x || b.x + b.r > WORLD.maxX) {
                 b.x = Math.min(Math.max(b.x, WORLD.x + b.r), WORLD.maxX - b.r);
                 b.vx *= -0.9;
             }
+
             if (b.y - b.r < WORLD.y) {
                 b.y = WORLD.y + b.r;
                 b.vy = Math.abs(b.vy) * 0.85;
@@ -54,7 +60,10 @@ const drawWorld = (g, alpha, camera) => {
         .strokeWeight(4 / camera.zoom)
         .rect(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
     g.noStroke();
-    for (const b of balls) g.fill(b.color).circle(b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha, b.r);
+
+    for (const b of balls) {
+        g.fill(b.color).circle(b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha, b.r);
+    }
 };
 
 const panel = (container, label, background, options = {}) => {
@@ -69,9 +78,13 @@ const panel = (container, label, background, options = {}) => {
         },
         ...options,
     });
+
     sketch.input.on("click", e => {
-        for (let i = 0; i < 10; i++) spawn(e.world.x + rng.float(-20, 20), e.world.y + rng.float(-20, 20));
+        for (let i = 0; i < 10; i++) {
+            spawn(e.world.x + rng.float(-20, 20), e.world.y + rng.float(-20, 20));
+        }
     });
+
     return sketch;
 };
 
@@ -100,7 +113,10 @@ let next = 0;
 panel("#d", "tour: eased moves to a random ball", "#2a2016", {
     camera: { zoom: 1.5 },
     update(_dt, s) {
-        if (s.time < next) return;
+        if (s.time < next) {
+            return;
+        }
+
         next = s.time + 3;
         const b = balls[rng.int(balls.length)];
         void s.camera.moveTo(b.x, b.y, { duration: 1.2 });

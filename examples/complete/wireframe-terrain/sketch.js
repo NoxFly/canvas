@@ -63,8 +63,13 @@ createSketch({
         previous.y = cam.y;
         previous.z = cam.z;
 
-        if (input.isDown("ArrowUp")) cam.speed = Math.min(cam.speed + 300 * dt, 900);
-        if (input.isDown("ArrowDown")) cam.speed = Math.max(cam.speed - 300 * dt, 60);
+        if (input.isDown("ArrowUp")) {
+            cam.speed = Math.min(cam.speed + 300 * dt, 900);
+        }
+
+        if (input.isDown("ArrowDown")) {
+            cam.speed = Math.max(cam.speed - 300 * dt, 60);
+        }
 
         // steer with the mouse while it is over the canvas: its offset from the center sets the sideways speed
         const { x, over } = input.pointer;
@@ -88,7 +93,10 @@ createSketch({
 
         // sky: stars and a striped sun on the horizon
         g.noStroke().fill("#ffffffaa");
-        for (const [x, y, r] of stars) g.circle(x * width * 0.5, horizon + y * height * 0.4, r);
+
+        for (const [x, y, r] of stars) {
+            g.circle(x * width * 0.5, horizon + y * height * 0.4, r);
+        }
 
         const sun = g.linearGradient(0, horizon + 160, 0, horizon, [
             [0, "#ffd319"],
@@ -96,6 +104,7 @@ createSketch({
         ]);
         g.fill(sun).circle(0, horizon + 10, 150);
         g.fill(BACKGROUND);
+
         for (let k = 0; k < 6; k++) {
             const h = 2 + k * 1.2; // the stripes thicken towards the horizon
             g.rect(-160, horizon + 60 - k * 11 - h, 320, h);
@@ -108,6 +117,7 @@ createSketch({
 
         // project every grid point once: screen x, screen y and water per point
         const cols = halfCols * 2 + 1;
+
         if (sx.length !== ROWS * cols) {
             sx = new Float32Array(ROWS * cols);
             sy = new Float32Array(ROWS * cols);

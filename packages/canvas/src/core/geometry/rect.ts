@@ -29,17 +29,33 @@ export class Rect implements RectLike {
 
     /** The smallest rectangle around `points` (empty at the origin when there is none). */
     static fromPoints(points: readonly Vec2Like[]): Rect {
-        if (points.length === 0) return new Rect();
+        if (points.length === 0) {
+            return new Rect();
+        }
+
         let minX = Infinity;
         let minY = Infinity;
         let maxX = -Infinity;
         let maxY = -Infinity;
+
         for (const p of points) {
-            if (p.x < minX) minX = p.x;
-            if (p.y < minY) minY = p.y;
-            if (p.x > maxX) maxX = p.x;
-            if (p.y > maxY) maxY = p.y;
+            if (p.x < minX) {
+                minX = p.x;
+            }
+
+            if (p.y < minY) {
+                minY = p.y;
+            }
+
+            if (p.x > maxX) {
+                maxX = p.x;
+            }
+
+            if (p.y > maxY) {
+                maxY = p.y;
+            }
         }
+
         return new Rect(minX, minY, maxX - minX, maxY - minY);
     }
 

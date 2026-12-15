@@ -70,11 +70,18 @@ export class Surface {
         this.#container = container ?? this.canvas.parentElement ?? document.body;
 
         const context = this.canvas.getContext("2d");
-        if (!context) throw new Error("Surface: the 2D context is not available");
+
+        if (!context) {
+            throw new Error("Surface: the 2D context is not available");
+        }
+
         this.context = context;
 
         this.canvas.style.display = "block";
-        if (this.#ownsCanvas) this.#container.append(this.canvas);
+
+        if (this.#ownsCanvas) {
+            this.#container.append(this.canvas);
+        }
 
         this.#pixelRatioOption = pixelRatio;
         this.#pixelRatio = pixelRatio === "auto" ? devicePixelRatio() : pixelRatio;
@@ -103,10 +110,14 @@ export class Surface {
 
     /** Switches between `'fill'` and a fixed size. */
     setSize(size: SurfaceSize): this {
-        if (this.#destroyed) return this;
+        if (this.#destroyed) {
+            return this;
+        }
+
         if (size !== "fill" && !(size.width > 0 && size.height > 0)) {
             throw new RangeError(`Surface: the size must be positive, got ${size.width}×${size.height}`);
         }
+
         this.#untrackSize?.();
         this.#untrackSize = null;
         this.#size = size;
@@ -123,6 +134,7 @@ export class Surface {
                 style.height = `${window.innerHeight}px`;
                 this.#apply(window.innerWidth, window.innerHeight, this.#pixelRatio);
             };
+
             window.addEventListener("resize", onResize);
             this.#untrackSize = () => window.removeEventListener("resize", onResize);
             onResize();
@@ -131,23 +143,31 @@ export class Surface {
                 style.width = "100%";
                 style.height = "100%";
             }
+
             const measure = () => this.#apply(this.canvas.clientWidth, this.canvas.clientHeight, this.#pixelRatio);
+
             if (typeof ResizeObserver !== "undefined") {
                 const observer = new ResizeObserver(measure);
                 observer.observe(this.canvas);
                 this.#untrackSize = () => observer.disconnect();
             }
+
             measure();
         }
+
         return this;
     }
 
     /** Fixes the pixel ratio, or follows the device with `'auto'`. */
     setPixelRatio(pixelRatio: number | "auto"): this {
-        if (this.#destroyed) return this;
+        if (this.#destroyed) {
+            return this;
+        }
+
         if (pixelRatio !== "auto" && !(pixelRatio > 0)) {
             throw new RangeError(`Surface: the pixel ratio must be positive or 'auto', got ${pixelRatio}`);
         }
+
         this.#pixelRatioOption = pixelRatio;
         this.#trackRatio();
         this.#apply(this.#width, this.#height, pixelRatio === "auto" ? devicePixelRatio() : pixelRatio);
@@ -162,31 +182,44 @@ export class Surface {
 
     /** Stops tracking sizes and removes the canvas if the surface created it. */
     destroy(): void {
-        if (this.#destroyed) return;
+        if (this.#destroyed) {
+            return;
+        }
+
         this.#destroyed = true;
         this.#untrackSize?.();
         this.#untrackRatio?.();
         this.#listeners.clear();
-        if (this.#ownsCanvas) this.canvas.remove();
+
+        if (this.#ownsCanvas) {
+            this.canvas.remove();
+        }
     }
 
     /** Listens to the media query of the current DPR: it fires once when the ratio changes. */
     #trackRatio(): void {
         this.#untrackRatio?.();
         this.#untrackRatio = null;
-        if (this.#pixelRatioOption !== "auto" || typeof matchMedia === "undefined") return;
+
+        if (this.#pixelRatioOption !== "auto" || typeof matchMedia === "undefined") {
+            return;
+        }
 
         const query = matchMedia(`(resolution: ${devicePixelRatio()}dppx)`);
+
         const onChange = () => {
             this.#trackRatio();
             this.#apply(this.#width, this.#height, devicePixelRatio());
         };
+
         query.addEventListener("change", onChange, { once: true });
         this.#untrackRatio = () => query.removeEventListener("change", onChange);
     }
 
     #apply(width: number, height: number, pixelRatio: number): void {
-        if (width === this.#width && height === this.#height && pixelRatio === this.#pixelRatio) return;
+        if (width === this.#width && height === this.#height && pixelRatio === this.#pixelRatio) {
+            return;
+        }
 
         const ctx = this.context as unknown as Record<string, unknown>;
         const kept = KEPT_PROPS.map(key => ctx[key]);
@@ -202,8 +235,11 @@ export class Surface {
         KEPT_PROPS.forEach((key, i) => {
             ctx[key] = kept[i];
         });
+
         this.context.setLineDash(dash);
 
-        for (const listener of this.#listeners) listener(width, height, pixelRatio);
+        for (const listener of this.#listeners) {
+            listener(width, height, pixelRatio);
+        }
     }
 }

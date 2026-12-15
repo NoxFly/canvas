@@ -31,6 +31,7 @@ const viewClasses = new WeakMap<ComponentType, ViewClass>();
 /** A class whose accessors read and write the columns of a component, for one entity. */
 const viewClass = (type: ComponentType): ViewClass => {
     let View = viewClasses.get(type);
+
     if (!View) {
         View = class implements ViewBase {
             [COLUMNS]: Record<string, unknown[]>;
@@ -45,6 +46,7 @@ const viewClass = (type: ComponentType): ViewClass => {
                 return Object.fromEntries(type.fields.map(field => [field, this[COLUMNS][field]?.[this[INDEX]]]));
             }
         };
+
         for (const field of type.fields) {
             Object.defineProperty(View.prototype, field, {
                 get(this: ViewBase) {
@@ -56,8 +58,10 @@ const viewClass = (type: ComponentType): ViewClass => {
                 enumerable: true,
             });
         }
+
         viewClasses.set(type, View);
     }
+
     return View;
 };
 
@@ -152,9 +156,13 @@ export class Entity {
     // ── appearance (Shape added on first write) ──────────────────────────
 
     get shape(): ShapeSpec {
-        if (!this.has(Shape)) return { type: "none" };
+        if (!this.has(Shape)) {
+            return { type: "none" };
+        }
+
         const s = this.world.fields(Shape);
         const i = this.index;
+
         switch (s.kind[i]) {
             case ShapeKind.Circle:
                 return { type: "circle", radius: s.radius[i] as number };
@@ -163,8 +171,11 @@ export class Entity {
             case ShapeKind.Polygon: {
                 const flat = s.points[i] ?? new Float64Array(0);
                 const points = [];
-                for (let k = 0; k < flat.length; k += 2)
+
+                for (let k = 0; k < flat.length; k += 2) {
                     points.push({ x: flat[k] as number, y: flat[k + 1] as number });
+                }
+
                 return { type: "polygon", points };
             }
             default:
@@ -232,8 +243,13 @@ export class Entity {
     /** Runs `fn` at each step (`null` removes it). */
     onUpdate(fn: EntityUpdate | null): this {
         this.#check();
-        if (fn) this.world.add(this.index, Behavior, { update: fn });
-        else this.world.remove(this.index, Behavior);
+
+        if (fn) {
+            this.world.add(this.index, Behavior, { update: fn });
+        } else {
+            this.world.remove(this.index, Behavior);
+        }
+
         return this;
     }
 
@@ -244,14 +260,19 @@ export class Entity {
     }
 
     destroy(): void {
-        if (this.alive) this.world.destroy(this.index);
+        if (this.alive) {
+            this.world.destroy(this.index);
+        }
     }
 
     // ── physics (see createPhysics) ──────────────────────────────────────
 
     /** `null` without a `Body`. */
     get bodyType(): "static" | "dynamic" | "kinematic" | null {
-        if (!this.has(Body)) return null;
+        if (!this.has(Body)) {
+            return null;
+        }
+
         const type = this.world.fields(Body).type[this.index];
         return type === BodyType.Static ? "static" : type === BodyType.Kinematic ? "kinematic" : "dynamic";
     }
@@ -261,7 +282,10 @@ export class Entity {
         const i = this.index;
         b.type[i] = type === "static" ? BodyType.Static : type === "kinematic" ? BodyType.Kinematic : BodyType.Dynamic;
         b.invMass[i] = type === "dynamic" ? 1 / (b.mass[i] as number) : 0;
-        if (type === "static") this.vx = this.vy = 0;
+
+        if (type === "static") {
+            this.vx = this.vy = 0;
+        }
     }
 
     get mass(): number {
@@ -359,14 +383,19 @@ export class Entity {
      * the entity is alive: it does not check.
      */
     get<S extends Schema>(type: ComponentType<S>): Values<S> {
-        if (!this.has(type)) throw new Error(`Entity ${this.index} has no ${type.name}`);
+        if (!this.has(type)) {
+            throw new Error(`Entity ${this.index} has no ${type.name}`);
+        }
+
         this.#views ??= new Map();
         let view = this.#views.get(type);
+
         if (!view) {
             const View = viewClass(type);
             view = new View(this.world.fields(type) as unknown as Columns<Schema>, this.index);
             this.#views.set(type, view);
         }
+
         return view as Values<S>;
     }
 
@@ -377,7 +406,9 @@ export class Entity {
     // ── internals ────────────────────────────────────────────────────────
 
     #check(): void {
-        if (!this.alive) throw new Error(`Entity ${this.index}: used after destroy()`);
+        if (!this.alive) {
+            throw new Error(`Entity ${this.index}: used after destroy()`);
+        }
     }
 
     #transform(): Columns<typeof Transform.schema> {
@@ -387,31 +418,51 @@ export class Entity {
 
     #velocity(): Columns<typeof Velocity.schema> {
         this.#check();
-        if (!this.world.has(this.index, Velocity)) this.world.add(this.index, Velocity);
+
+        if (!this.world.has(this.index, Velocity)) {
+            this.world.add(this.index, Velocity);
+        }
+
         return this.world.fields(Velocity);
     }
 
     #body(): Columns<typeof Body.schema> {
         this.#check();
-        if (!this.world.has(this.index, Body)) throw new Error(`Entity ${this.index} has no Body`);
+
+        if (!this.world.has(this.index, Body)) {
+            throw new Error(`Entity ${this.index} has no Body`);
+        }
+
         return this.world.fields(Body);
     }
 
     #collider(): Columns<typeof Collider.schema> {
         this.#check();
-        if (!this.world.has(this.index, Collider)) throw new Error(`Entity ${this.index} has no Collider`);
+
+        if (!this.world.has(this.index, Collider)) {
+            throw new Error(`Entity ${this.index} has no Collider`);
+        }
+
         return this.world.fields(Collider);
     }
 
     #shape(): Columns<typeof Shape.schema> {
         this.#check();
-        if (!this.world.has(this.index, Shape)) this.world.add(this.index, Shape);
+
+        if (!this.world.has(this.index, Shape)) {
+            this.world.add(this.index, Shape);
+        }
+
         return this.world.fields(Shape);
     }
 
     #read<S extends Schema, F extends keyof S & string, D>(type: ComponentType<S>, field: F, fallback: D) {
         this.#check();
-        if (!this.world.has(this.index, type)) return fallback;
+
+        if (!this.world.has(this.index, type)) {
+            return fallback;
+        }
+
         return (this.world.fields(type) as unknown as Record<string, unknown[]>)[field]?.[this.index] as
             | Values<S>[F]
             | D;

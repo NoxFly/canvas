@@ -13,11 +13,13 @@ const heartPoints = flattenPath(heart, 1)[0].points;
 
 // a star built with methods: moveTo(), lineTo() around the center, close()
 const star = new Path().moveTo(0, 70);
+
 for (let i = 1; i <= 10; i++) {
     const a = HALF_PI + (i * PI) / 5;
     const r = i % 2 === 0 ? 70 : 30;
     star.lineTo(r * cos(a), r * sin(a));
 }
+
 star.close();
 
 let showPoints = false;
@@ -28,7 +30,9 @@ window.setup = () => {
 
 window.keyDown = e => {
     // by character, whatever the keyboard layout
-    if (e.key.toLowerCase() === "f") showPoints = !showPoints;
+    if (e.key.toLowerCase() === "f") {
+        showPoints = !showPoints;
+    }
 };
 
 window.draw = () => {
@@ -38,11 +42,18 @@ window.draw = () => {
 
     if (showPoints) {
         noStroke().fill("#ffb74d");
-        for (const p of heartPoints) circle(p.x, p.y, 2);
+
+        for (const p of heartPoints) {
+            circle(p.x, p.y, 2);
+        }
     }
 
     const dot = pointAtLength(heart, (time * 120) % heartLength);
-    if (dot) noStroke().fill("#fff").circle(dot.x, dot.y, 6);
+
+    if (dot) {
+        noStroke().fill("#fff").circle(dot.x, dot.y, 6);
+    }
+
     pop();
 
     // a Path built with methods, turning anticlockwise

@@ -30,7 +30,10 @@ createSketch({
         const source = pointer.down ? pointer.world : { x: 0, y: -s.height / 2 + 20 };
 
         toEmit += RATE * dt;
-        for (; toEmit >= 1; toEmit--) emit(source.x, source.y);
+
+        for (; toEmit >= 1; toEmit--) {
+            emit(source.x, source.y);
+        }
 
         for (const p of particles) {
             p.age += dt;
@@ -41,13 +44,22 @@ createSketch({
 
         // remove the dead ones, in place
         let alive = 0;
-        for (const p of particles) if (p.age < LIFE) particles[alive++] = p;
+
+        for (const p of particles) {
+            if (p.age < LIFE) {
+                particles[alive++] = p;
+            }
+        }
+
         particles.length = alive;
     },
 
     draw(g) {
         g.noStroke().blendMode("lighter");
-        for (const p of particles) g.fill(p.color).circle(p.pos.x, p.pos.y, p.size);
+
+        for (const p of particles) {
+            g.fill(p.color).circle(p.pos.x, p.pos.y, p.size);
+        }
     },
 
     drawHud(g) {

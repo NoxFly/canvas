@@ -6,7 +6,10 @@ const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"
  */
 export const generateUUID = (): string => {
     const c = globalThis.crypto;
-    if (typeof c.randomUUID === "function") return c.randomUUID();
+
+    if (typeof c.randomUUID === "function") {
+        return c.randomUUID();
+    }
 
     const b = c.getRandomValues(new Uint8Array(16));
     b[6] = ((b[6] as number) & 0x0f) | 0x40; // version 4

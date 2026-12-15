@@ -51,9 +51,16 @@ const build = () => {
     LEVEL.forEach((line, row) => {
         // ground: one box per run of '#' in a row
         for (let col = 0; col < COLS; col++) {
-            if (line[col] !== "#") continue;
+            if (line[col] !== "#") {
+                continue;
+            }
+
             let end = col;
-            while (line[end + 1] === "#") end++;
+
+            while (line[end + 1] === "#") {
+                end++;
+            }
+
             const left = at(row, col);
             const w = (end - col + 1) * T;
             world.spawn({
@@ -65,8 +72,10 @@ const build = () => {
             });
             col = end;
         }
+
         for (let col = 0; col < COLS; col++) {
             const p = at(row, col);
+
             switch (line[col]) {
                 case "P":
                     start = p;
@@ -91,10 +100,12 @@ const build = () => {
                         lineWidth: 2,
                         collider: { type: "circle", radius: 9, sensor: true, layer: PICKUP, mask: PLAYER },
                     });
+
                     coin.onCollisionStart(() => {
                         state.coins++;
                         coin.destroy();
                     });
+
                     break;
                 }
                 case "F":
@@ -125,8 +136,12 @@ const build = () => {
                         body: "kinematic",
                         onUpdate: e => {
                             const speed = Math.cos(world.time * 1.1 + phase) * 110;
-                            if (vertical) e.vy = speed;
-                            else e.vx = speed;
+
+                            if (vertical) {
+                                e.vy = speed;
+                            } else {
+                                e.vx = speed;
+                            }
                         },
                     });
                     break;
@@ -166,6 +181,7 @@ const view = {
     },
 };
 let sketch;
+
 const lerpOf = axis => {
     const t = world.get(player.index, Transform);
     const prev = axis === "x" ? t.prevX : t.prevY;
@@ -194,8 +210,15 @@ createSketch({
 
     update(dt, s) {
         const { input } = s;
-        if (input.justPressed("r")) build();
-        if (state.won) return;
+
+        if (input.justPressed("r")) {
+            build();
+        }
+
+        if (state.won) {
+            return;
+        }
+
         state.time += dt;
 
         const dir =
@@ -208,10 +231,17 @@ createSketch({
         player.vx += (target - player.vx) * Math.min(1, accel * dt);
 
         const jump = input.justPressed("Space") || input.justPressed("KeyW") || input.justPressed("ArrowUp");
-        if (jump && onGround) player.vy = JUMP;
+
+        if (jump && onGround) {
+            player.vy = JUMP;
+        }
+
         // release early: a shorter jump
         const holding = input.isDown("Space") || input.isDown("KeyW") || input.isDown("ArrowUp");
-        if (!holding && player.vy > 0) player.vy *= 1 - Math.min(1, 10 * dt);
+
+        if (!holding && player.vy > 0) {
+            player.vy *= 1 - Math.min(1, 10 * dt);
+        }
 
         if (player.y < -T * 6) {
             player.teleport(start.x, start.y);
@@ -229,6 +259,7 @@ createSketch({
             12,
             34,
         );
+
         if (state.won) {
             g.textAlign("center", "middle").textSize(34).fill("#0d1b2a");
             g.text(`Flag reached in ${state.time.toFixed(1)} s`, s.width / 2, s.height / 2 - 10);

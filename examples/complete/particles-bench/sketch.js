@@ -31,6 +31,7 @@ const fill = sketch => {
     // a jittered grid from the bottom: no overlap at the start
     const step = radius * 2.1;
     const columns = Math.max(1, Math.floor(width / step) - 1);
+
     for (let i = 0; i < count; i++) {
         const x = -width / 2 + step * (1 + (i % columns)) + random(-0.1, 0.1) * radius;
         const y = -height / 2 + step * (1 + Math.floor(i / columns));
@@ -55,15 +56,20 @@ createSketch({
 
     update(dt, s) {
         const { input } = s;
+
         if (input.justPressed("ArrowUp") && level < COUNTS.length - 1) {
             level++;
             fill(s);
         }
+
         if (input.justPressed("ArrowDown") && level > 0) {
             level--;
             fill(s);
         }
-        if (input.justPressed("g")) physics.gravity.y = physics.gravity.y === 0 ? GRAVITY : 0;
+
+        if (input.justPressed("g")) {
+            physics.gravity.y = physics.gravity.y === 0 ? GRAVITY : 0;
+        }
 
         // stir: push the balls away from the pointer, straight on the arrays
         if (input.pointer.down) {
@@ -71,11 +77,13 @@ createSketch({
             const t = world.fields(Transform);
             const v = world.fields(Velocity);
             const reach = 90;
+
             for (let i = 0; i < balls.count; i++) {
                 const e = balls.entities[i];
                 const dx = t.x[e] - mx;
                 const dy = t.y[e] - my;
                 const d = Math.hypot(dx, dy);
+
                 if (d > 0 && d < reach) {
                     const push = (1 - d / reach) * 3000 * dt;
                     v.x[e] += (dx / d) * push;

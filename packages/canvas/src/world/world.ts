@@ -205,14 +205,26 @@ export class World implements Plugin {
     /** Creates an entity with the given components (default values); returns its index. */
     create(...types: ComponentType[]): number {
         let index = this.#free.pop();
+
         if (index === undefined) {
-            if (this.#next === this.#capacity) this.#grow(this.#capacity * 2);
+            if (this.#next === this.#capacity) {
+                this.#grow(this.#capacity * 2);
+            }
+
             index = this.#next++;
         }
+
         this.#state[index] = ALIVE;
         this.#count++;
-        for (const query of this.#everything) query.add(index);
-        for (const type of types) this.add(index, type);
+
+        for (const query of this.#everything) {
+            query.add(index);
+        }
+
+        for (const type of types) {
+            this.add(index, type);
+        }
+
         return index;
     }
 
@@ -221,17 +233,28 @@ export class World implements Plugin {
      * but `isAlive()` is false right away.
      */
     destroy(index: number): this {
-        if (this.#state[index] !== ALIVE) return this;
+        if (this.#state[index] !== ALIVE) {
+            return this;
+        }
+
         this.#state[index] = DYING;
         this.#count--;
-        if (this.#locked > 0) this.#pendingDestroy.push(index);
-        else this.#release(index);
+
+        if (this.#locked > 0) {
+            this.#pendingDestroy.push(index);
+        } else {
+            this.#release(index);
+        }
+
         return this;
     }
 
     /** Destroys every entity. */
     clear(): this {
-        for (let i = 0; i < this.#next; i++) this.destroy(i);
+        for (let i = 0; i < this.#next; i++) {
+            this.destroy(i);
+        }
+
         return this;
     }
 
@@ -248,10 +271,12 @@ export class World implements Plugin {
     entity(index: number): Entity {
         this.#assertAlive(index, "entity");
         let facade = this.#facades[index];
+
         if (!facade) {
             facade = new Entity(this, index, this.#generation[index] as number);
             this.#facades[index] = facade;
         }
+
         return facade;
     }
 
@@ -277,25 +302,52 @@ export class World implements Plugin {
         }
 
         const { shape, onDraw } = options;
+
         if (shape || onDraw || options.fill || options.stroke) {
             const plain = options.fill === undefined && options.stroke === undefined;
             const values: Partial<Values<typeof Shape.schema>> = {};
             const fill = plain && shape && shape.type !== "none" ? "#ffffff" : options.fill;
-            if (fill) values.fill = fill;
-            if (options.stroke) values.stroke = options.stroke;
-            if (options.lineWidth !== undefined) values.lineWidth = options.lineWidth;
-            if (options.alpha !== undefined) values.alpha = options.alpha;
-            if (options.layer !== undefined) values.layer = options.layer;
-            if (options.visible !== undefined) values.visible = options.visible ? 1 : 0;
-            if (onDraw) values.draw = onDraw;
+
+            if (fill) {
+                values.fill = fill;
+            }
+
+            if (options.stroke) {
+                values.stroke = options.stroke;
+            }
+
+            if (options.lineWidth !== undefined) {
+                values.lineWidth = options.lineWidth;
+            }
+
+            if (options.alpha !== undefined) {
+                values.alpha = options.alpha;
+            }
+
+            if (options.layer !== undefined) {
+                values.layer = options.layer;
+            }
+
+            if (options.visible !== undefined) {
+                values.visible = options.visible ? 1 : 0;
+            }
+
+            if (onDraw) {
+                values.draw = onDraw;
+            }
+
             this.add(index, Shape, values);
             this.setShape(index, shape ?? { type: "none" });
         }
 
-        if (options.onUpdate) this.add(index, Behavior, { update: options.onUpdate });
+        if (options.onUpdate) {
+            this.add(index, Behavior, { update: options.onUpdate });
+        }
+
         if (options.body || options.collider || options.onCollisionStart || options.onCollisionEnd) {
             this.#spawnBody(index, options);
         }
+
         return this.entity(index);
     }
 
@@ -310,16 +362,25 @@ export class World implements Plugin {
                   : BodyType.Dynamic;
 
         let spec: ColliderSpec | null = null;
-        if (options.collider) spec = options.collider;
-        else if (options.collider === undefined && options.shape) {
+
+        if (options.collider) {
+            spec = options.collider;
+        } else if (options.collider === undefined && options.shape) {
             const shape = options.shape;
-            if (shape.type === "circle") spec = { type: "circle", radius: shape.radius };
-            else if (shape.type === "rect") spec = { type: "box", width: shape.width, height: shape.height };
-            else if (shape.type === "polygon")
+
+            if (shape.type === "circle") {
+                spec = { type: "circle", radius: shape.radius };
+            } else if (shape.type === "rect") {
+                spec = { type: "box", width: shape.width, height: shape.height };
+            } else if (shape.type === "polygon") {
                 spec = { type: "circle", radius: this.fields(Shape).radius[index] as number };
+            }
         }
 
-        if (!this.has(index, Velocity)) this.add(index, Velocity);
+        if (!this.has(index, Velocity)) {
+            this.add(index, Velocity);
+        }
+
         const area = !spec ? 1 : spec.type === "circle" ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
         const mass = Math.max(settings.mass ?? area * (settings.density ?? 0.001), 1e-9);
         const values: Partial<Values<typeof Body.schema>> = {
@@ -327,16 +388,35 @@ export class World implements Plugin {
             mass,
             invMass: type === BodyType.Dynamic ? 1 / mass : 0,
         };
-        if (settings.restitution !== undefined) values.restitution = settings.restitution;
-        if (settings.friction !== undefined) values.friction = settings.friction;
-        if (settings.gravityScale !== undefined) values.gravityScale = settings.gravityScale;
-        if (settings.damping !== undefined) values.damping = settings.damping;
+
+        if (settings.restitution !== undefined) {
+            values.restitution = settings.restitution;
+        }
+
+        if (settings.friction !== undefined) {
+            values.friction = settings.friction;
+        }
+
+        if (settings.gravityScale !== undefined) {
+            values.gravityScale = settings.gravityScale;
+        }
+
+        if (settings.damping !== undefined) {
+            values.damping = settings.damping;
+        }
+
         this.add(index, Body, values);
 
         if (spec) {
             this.setCollider(index, spec);
-            if (options.onCollisionStart) this.set(index, Collider, { onStart: options.onCollisionStart });
-            if (options.onCollisionEnd) this.set(index, Collider, { onEnd: options.onCollisionEnd });
+
+            if (options.onCollisionStart) {
+                this.set(index, Collider, { onStart: options.onCollisionStart });
+            }
+
+            if (options.onCollisionEnd) {
+                this.set(index, Collider, { onEnd: options.onCollisionEnd });
+            }
         }
     }
 
@@ -347,6 +427,7 @@ export class World implements Plugin {
             offsetY: spec.offset?.y ?? 0,
             sensor: spec.sensor ? 1 : 0,
         };
+
         if (spec.type === "circle") {
             values.kind = ColliderKind.Circle;
             values.radius = spec.radius;
@@ -357,16 +438,27 @@ export class World implements Plugin {
             values.height = spec.height;
             values.radius = Math.hypot(spec.width, spec.height) / 2;
         }
-        if (spec.layer !== undefined) values.layer = spec.layer;
-        if (spec.mask !== undefined) values.mask = spec.mask;
+
+        if (spec.layer !== undefined) {
+            values.layer = spec.layer;
+        }
+
+        if (spec.mask !== undefined) {
+            values.mask = spec.mask;
+        }
+
         return this.add(index, Collider, values);
     }
 
     /** Sets the geometry of an entity's `Shape` (added if missing). */
     setShape(index: number, spec: ShapeSpec): this {
-        if (!this.has(index, Shape)) this.add(index, Shape);
+        if (!this.has(index, Shape)) {
+            this.add(index, Shape);
+        }
+
         const s = this.fields(Shape);
         s.points[index] = undefined;
+
         switch (spec.type) {
             case "circle":
                 s.kind[index] = ShapeKind.Circle;
@@ -382,11 +474,13 @@ export class World implements Plugin {
             case "polygon": {
                 const points = new Float64Array(spec.points.length * 2);
                 let radius = 0;
+
                 spec.points.forEach((p, i) => {
                     points[i * 2] = p.x;
                     points[i * 2 + 1] = p.y;
                     radius = Math.max(radius, Math.hypot(p.x, p.y));
                 });
+
                 s.kind[index] = ShapeKind.Polygon;
                 s.points[index] = points;
                 s.width[index] = s.height[index] = radius * 2;
@@ -397,6 +491,7 @@ export class World implements Plugin {
                 s.kind[index] = ShapeKind.None;
                 s.width[index] = s.height[index] = s.radius[index] = 0;
         }
+
         return this;
     }
 
@@ -406,43 +501,67 @@ export class World implements Plugin {
     add<S extends Schema>(index: number, type: ComponentType<S>, values?: Partial<Values<S>>): this {
         this.#assertAlive(index, "add");
         const store = this.#store(type);
+
         if (store.has[index]) {
-            if (values) store.assign(index, values);
+            if (values) {
+                store.assign(index, values);
+            }
+
             return this;
         }
+
         store.init(index, values);
         store.has[index] = 1;
+
         if ((type as ComponentType) === Transform) {
             const t = (store as unknown as Store<typeof Transform.schema>).columns;
             t.prevX[index] = t.x[index] as number;
             t.prevY[index] = t.y[index] as number;
             t.prevRotation[index] = t.rotation[index] as number;
         }
+
         this.#refresh(index, type);
         return this;
     }
 
     /** Sets some fields of a component the entity has. */
     set<S extends Schema>(index: number, type: ComponentType<S>, values: Partial<Values<S>>): this {
-        if (!this.has(index, type)) throw new Error(`World: entity ${index} has no ${type.name}`);
+        if (!this.has(index, type)) {
+            throw new Error(`World: entity ${index} has no ${type.name}`);
+        }
+
         this.#store(type).assign(index, values);
         return this;
     }
 
     /** A copy of the values of a component the entity has. */
     get<S extends Schema>(index: number, type: ComponentType<S>): Values<S> {
-        if (!this.has(index, type)) throw new Error(`World: entity ${index} has no ${type.name}`);
+        if (!this.has(index, type)) {
+            throw new Error(`World: entity ${index} has no ${type.name}`);
+        }
+
         const columns = this.fields(type) as unknown as Record<string, ArrayLike<unknown>>;
         const values: Record<string, unknown> = {};
-        for (const field of type.fields) values[field] = columns[field]?.[index];
+
+        for (const field of type.fields) {
+            values[field] = columns[field]?.[index];
+        }
+
         return values as Values<S>;
     }
 
     /** Removes a component; inside a system, when it returns. */
     remove(index: number, type: ComponentType): this {
-        if (!this.has(index, type)) return this;
-        if (this.#locked > 0) this.#pendingRemove.push([index, type]);
-        else this.#detach(index, type);
+        if (!this.has(index, type)) {
+            return this;
+        }
+
+        if (this.#locked > 0) {
+            this.#pendingRemove.push([index, type]);
+        } else {
+            this.#detach(index, type);
+        }
+
         return this;
     }
 
@@ -468,30 +587,48 @@ export class World implements Plugin {
         const none = options.none ?? [];
         const key = `${all.map(c => c.id).sort((a, b) => a - b)}|${none.map(c => c.id).sort((a, b) => a - b)}`;
         let query = this.#queries.get(key);
-        if (query) return query;
+
+        if (query) {
+            return query;
+        }
 
         query = new Query(all, none, this.#capacity, this.#isAlive);
         this.#queries.set(key, query);
-        if (all.length === 0) this.#everything.push(query);
+
+        if (all.length === 0) {
+            this.#everything.push(query);
+        }
+
         for (const type of [...all, ...none]) {
             const list = this.#byComponent[type.id] ?? [];
             list.push(query);
             this.#byComponent[type.id] = list;
         }
+
         for (let i = 0; i < this.#next; i++) {
-            if (this.#state[i] !== DEAD && this.#matches(i, query)) query.add(i);
+            if (this.#state[i] !== DEAD && this.#matches(i, query)) {
+                query.add(i);
+            }
         }
+
         return query;
     }
 
     /** Adds a system to a phase (after the others of that phase); returns a function that removes it. */
     addSystem(system: System, options: SystemOptions = {}): () => void {
         const list = this.#systems[options.phase ?? "update"];
-        if (!list) throw new Error(`World: unknown phase "${options.phase}"`);
+
+        if (!list) {
+            throw new Error(`World: unknown phase "${options.phase}"`);
+        }
+
         list.push(system);
         return () => {
             const i = list.indexOf(system);
-            if (i >= 0) list.splice(i, 1);
+
+            if (i >= 0) {
+                list.splice(i, 1);
+            }
         };
     }
 
@@ -500,7 +637,10 @@ export class World implements Plugin {
         this.#drawSystems.push(system);
         return () => {
             const i = this.#drawSystems.indexOf(system);
-            if (i >= 0) this.#drawSystems.splice(i, 1);
+
+            if (i >= 0) {
+                this.#drawSystems.splice(i, 1);
+            }
         };
     }
 
@@ -512,15 +652,20 @@ export class World implements Plugin {
         this.#stepCount++;
         const t = this.fields(Transform);
         const list = this.#transforms.entities;
+
         for (let i = 0; i < this.#transforms.count; i++) {
             const e = list[i] as number;
             t.prevX[e] = t.x[e] as number;
             t.prevY[e] = t.y[e] as number;
             t.prevRotation[e] = t.rotation[e] as number;
         }
+
         for (const phase of PHASES) {
-            for (const system of this.#systems[phase].slice()) this.#run(() => system(dt, this));
+            for (const system of this.#systems[phase].slice()) {
+                this.#run(() => system(dt, this));
+            }
         }
+
         return this;
     }
 
@@ -532,6 +677,7 @@ export class World implements Plugin {
         const bounds = camera ? camera.visibleBounds(this.#bounds) : null;
         const depth = g.stackDepth;
         g.push();
+
         this.#run(() => {
             this.#renderer.render(
                 g,
@@ -543,12 +689,14 @@ export class World implements Plugin {
                 this.#isAlive,
                 index => this.entity(index),
             );
+
             for (const system of this.#drawSystems.slice()) {
                 g.push();
                 system(g, alpha, camera, this);
                 g.pop();
             }
         });
+
         g.popTo(depth);
         return this;
     }
@@ -560,21 +708,33 @@ export class World implements Plugin {
         this.#overlays.push(overlay);
         return () => {
             const i = this.#overlays.indexOf(overlay);
-            if (i >= 0) this.#overlays.splice(i, 1);
+
+            if (i >= 0) {
+                this.#overlays.splice(i, 1);
+            }
         };
     }
 
     /** @internal */
     debugInfo(): readonly string[] {
         const lines = [`${this.name}: ${this.#count} entities`];
-        for (const overlay of this.#overlays) if (overlay.info) lines.push(...overlay.info());
+
+        for (const overlay of this.#overlays) {
+            if (overlay.info) {
+                lines.push(...overlay.info());
+            }
+        }
+
         return lines;
     }
 
     /** @internal */
     debugDraw(g: Graphics, camera: Camera): void {
         for (const overlay of this.#overlays) {
-            if (!overlay.draw) continue;
+            if (!overlay.draw) {
+                continue;
+            }
+
             const depth = g.stackDepth;
             g.push();
             overlay.draw(g, camera);
@@ -587,7 +747,11 @@ export class World implements Plugin {
     /** @internal Steps once per step of the ticker, even when several sketches share the world. */
     beforeUpdate(dt: number, sketch: Sketch): void {
         const ticker = sketch.ticker;
-        if (ticker === this.#lastTicker && ticker.stepCount === this.#lastStep) return;
+
+        if (ticker === this.#lastTicker && ticker.stepCount === this.#lastStep) {
+            return;
+        }
+
         this.#lastTicker = ticker;
         this.#lastStep = ticker.stepCount;
         this.step(dt);
@@ -595,7 +759,9 @@ export class World implements Plugin {
 
     /** @internal */
     beforeDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
-        if (this.render) this.draw(g, sketch.ticker.alpha, camera);
+        if (this.render) {
+            this.draw(g, sketch.ticker.alpha, camera);
+        }
     }
 
     // ── internals ────────────────────────────────────────────────────────
@@ -603,10 +769,14 @@ export class World implements Plugin {
     readonly #runBehaviors = (dt: number): void => {
         const update = this.fields(Behavior).update;
         const list = this.#behaviors.entities;
+
         for (let i = 0; i < this.#behaviors.count; i++) {
             const e = list[i] as number;
             const fn = update[e];
-            if (fn && this.#state[e] === ALIVE) fn(this.entity(e), dt, this);
+
+            if (fn && this.#state[e] === ALIVE) {
+                fn(this.entity(e), dt, this);
+            }
         }
     };
 
@@ -614,6 +784,7 @@ export class World implements Plugin {
         const t = this.fields(Transform);
         const v = this.fields(Velocity);
         const list = this.#movers.entities;
+
         for (let i = 0; i < this.#movers.count; i++) {
             const e = list[i] as number;
             t.x[e] = (t.x[e] as number) + (v.x[e] as number) * dt;
@@ -624,27 +795,44 @@ export class World implements Plugin {
 
     #store<S extends Schema>(type: ComponentType<S>): Store<S> {
         let store = this.#stores[type.id];
+
         if (!store) {
             store = new Store(type, this.#capacity) as unknown as Store;
             this.#stores[type.id] = store;
         }
+
         return store as unknown as Store<S>;
     }
 
     #assertAlive(index: number, action: string): void {
-        if (this.#state[index] !== ALIVE) throw new Error(`World.${action}: entity ${index} is not alive`);
+        if (this.#state[index] !== ALIVE) {
+            throw new Error(`World.${action}: entity ${index} is not alive`);
+        }
     }
 
     #matches(index: number, query: Query): boolean {
-        for (const type of query.all) if (this.#stores[type.id]?.has[index] !== 1) return false;
-        for (const type of query.none) if (this.#stores[type.id]?.has[index] === 1) return false;
+        for (const type of query.all) {
+            if (this.#stores[type.id]?.has[index] !== 1) {
+                return false;
+            }
+        }
+
+        for (const type of query.none) {
+            if (this.#stores[type.id]?.has[index] === 1) {
+                return false;
+            }
+        }
+
         return true;
     }
 
     #refresh(index: number, type: ComponentType): void {
         for (const query of this.#byComponent[type.id] ?? []) {
-            if (this.#matches(index, query)) query.add(index);
-            else query.delete(index);
+            if (this.#matches(index, query)) {
+                query.add(index);
+            } else {
+                query.delete(index);
+            }
         }
     }
 
@@ -654,8 +842,16 @@ export class World implements Plugin {
     }
 
     #release(index: number): void {
-        for (const store of this.#stores) if (store?.has[index]) store.clear(index);
-        for (const query of this.#queries.values()) query.delete(index);
+        for (const store of this.#stores) {
+            if (store?.has[index]) {
+                store.clear(index);
+            }
+        }
+
+        for (const query of this.#queries.values()) {
+            query.delete(index);
+        }
+
         this.#state[index] = DEAD;
         this.#generation[index] = ((this.#generation[index] as number) + 1) >>> 0;
         this.#facades[index] = undefined;
@@ -665,19 +861,27 @@ export class World implements Plugin {
     /** Runs `fn` with structural removals deferred until it returns. */
     #run(fn: () => void): void {
         this.#locked++;
+
         try {
             fn();
         } finally {
-            if (--this.#locked === 0) this.#flush();
+            if (--this.#locked === 0) {
+                this.#flush();
+            }
         }
     }
 
     #flush(): void {
         while (this.#pendingRemove.length > 0 || this.#pendingDestroy.length > 0) {
             for (const [index, type] of this.#pendingRemove.splice(0)) {
-                if (this.#state[index] !== DEAD && this.has(index, type)) this.#detach(index, type);
+                if (this.#state[index] !== DEAD && this.has(index, type)) {
+                    this.#detach(index, type);
+                }
             }
-            for (const index of this.#pendingDestroy.splice(0)) this.#release(index);
+
+            for (const index of this.#pendingDestroy.splice(0)) {
+                this.#release(index);
+            }
         }
     }
 
@@ -688,8 +892,15 @@ export class World implements Plugin {
         const generation = new Uint32Array(capacity);
         generation.set(this.#generation);
         this.#generation = generation;
-        for (const store of this.#stores) store?.grow(capacity);
-        for (const query of this.#queries.values()) query.grow(capacity);
+
+        for (const store of this.#stores) {
+            store?.grow(capacity);
+        }
+
+        for (const query of this.#queries.values()) {
+            query.grow(capacity);
+        }
+
         this.#capacity = capacity;
     }
 }

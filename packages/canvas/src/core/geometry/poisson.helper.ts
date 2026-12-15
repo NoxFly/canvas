@@ -17,7 +17,10 @@ export interface PoissonDiskOptions {
  */
 export const poissonDisk = (bounds: RectLike, minDistance: number, options: PoissonDiskOptions = {}): Vec2[] => {
     const { rng = defaultRandom, tries = 30, max = Infinity } = options;
-    if (minDistance <= 0 || bounds.width <= 0 || bounds.height <= 0 || max <= 0) return [];
+
+    if (minDistance <= 0 || bounds.width <= 0 || bounds.height <= 0 || max <= 0) {
+        return [];
+    }
 
     const cell = minDistance / Math.SQRT2; // one point per cell at most
     const cols = Math.ceil(bounds.width / cell);
@@ -37,16 +40,25 @@ export const poissonDisk = (bounds: RectLike, minDistance: number, options: Pois
     const isFree = (x: number, y: number) => {
         const cx = Math.floor((x - bounds.x) / cell);
         const cy = Math.floor((y - bounds.y) / cell);
+
         for (let j = Math.max(0, cy - 2); j <= Math.min(rows - 1, cy + 2); j++) {
             for (let i = Math.max(0, cx - 2); i <= Math.min(cols - 1, cx + 2); i++) {
                 const k = grid[j * cols + i] as number;
-                if (k < 0) continue;
+
+                if (k < 0) {
+                    continue;
+                }
+
                 const p = points[k] as Vec2;
                 const dx = p.x - x;
                 const dy = p.y - y;
-                if (dx * dx + dy * dy < minSq) return false;
+
+                if (dx * dx + dy * dy < minSq) {
+                    return false;
+                }
             }
         }
+
         return true;
     };
 
@@ -63,8 +75,15 @@ export const poissonDisk = (bounds: RectLike, minDistance: number, options: Pois
             const radius = minDistance * Math.sqrt(1 + rng.next() * 3);
             const x = origin.x + Math.cos(angle) * radius;
             const y = origin.y + Math.sin(angle) * radius;
-            if (x < bounds.x || y < bounds.y || x >= bounds.x + bounds.width || y >= bounds.y + bounds.height) continue;
-            if (!isFree(x, y)) continue;
+
+            if (x < bounds.x || y < bounds.y || x >= bounds.x + bounds.width || y >= bounds.y + bounds.height) {
+                continue;
+            }
+
+            if (!isFree(x, y)) {
+                continue;
+            }
+
             add(x, y);
             found = true;
             break;

@@ -10,11 +10,16 @@ const DURATION = 2; // seconds per run
 // the column count that makes the cells largest, whatever the shape of the window
 const layout = () => {
     let best = { cols: 1, rows: names.length, cell: 0 };
+
     for (let cols = 1; cols <= names.length; cols++) {
         const rows = ceil(names.length / cols);
         const cell = min(width / cols, (height - 40) / rows);
-        if (cell > best.cell) best = { cols, rows, cell };
+
+        if (cell > best.cell) {
+            best = { cols, rows, cell };
+        }
     }
+
     return best;
 };
 
@@ -23,7 +28,10 @@ window.setup = () => {
 };
 
 const progress = () => {
-    if (mouseIsOver) return clamp(mouseScreenX / width, 0, 1);
+    if (mouseIsOver) {
+        return clamp(mouseScreenX / width, 0, 1);
+    }
+
     // t goes 0 → 1, then pauses for half a run
     return clamp((time % (DURATION * 1.5)) / DURATION, 0, 1);
 };
@@ -52,7 +60,11 @@ window.draw = () => {
         noFill().stroke("#333").strokeWeight(1).rect(0, 0, s, s);
         stroke("#2a3a44").line(t * s, -0.37 * s, t * s, 1.37 * s);
         const points = [];
-        for (let k = 0; k <= 80; k++) points.push((k / 80) * s, ease(k / 80) * s);
+
+        for (let k = 0; k <= 80; k++) {
+            points.push((k / 80) * s, ease(k / 80) * s);
+        }
+
         stroke("#4fc3f7")
             .strokeWeight(max(1.5, cell * 0.012))
             .polyline(points);

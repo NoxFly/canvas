@@ -11,7 +11,10 @@ const cssCache = new Map<string, string>();
 const warned = new Set<string>();
 
 const warnOnce = (input: string): void => {
-    if (warned.has(input)) return;
+    if (warned.has(input)) {
+        return;
+    }
+
     warned.add(input);
     console.warn(`[canvas] unrecognized color ${input}: black is used instead.`);
 };
@@ -22,16 +25,23 @@ const isNativePaint = (value: unknown): value is CanvasGradient | CanvasPattern 
 
 const cssOf = (input: string): string => {
     let css = cssCache.get(input);
+
     if (css === undefined) {
         const color = Color.tryParse(input);
+
         if (!color) {
             warnOnce(JSON.stringify(input));
             return BLACK;
         }
-        if (cssCache.size >= CACHE_LIMIT) cssCache.clear();
+
+        if (cssCache.size >= CACHE_LIMIT) {
+            cssCache.clear();
+        }
+
         css = color.toCss();
         cssCache.set(input, css);
     }
+
     return css;
 };
 
@@ -42,11 +52,21 @@ const cssOf = (input: string): string => {
  */
 export const toCanvasStyle = (...args: unknown[]): string | CanvasGradient | CanvasPattern => {
     const [first] = args;
+
     if (args.length === 1) {
-        if (first instanceof Color) return first.toCss();
-        if (typeof first === "string") return cssOf(first);
-        if (isNativePaint(first)) return first;
+        if (first instanceof Color) {
+            return first.toCss();
+        }
+
+        if (typeof first === "string") {
+            return cssOf(first);
+        }
+
+        if (isNativePaint(first)) {
+            return first;
+        }
     }
+
     if (args.length >= 1 && args.length <= 4 && args.every(a => typeof a === "number")) {
         const n = args as number[];
         const color =
@@ -55,6 +75,7 @@ export const toCanvasStyle = (...args: unknown[]): string | CanvasGradient | Can
                 : Color.rgb(n[0] as number, n[1] as number, n[2] as number, n[3] ?? 1);
         return color.toCss();
     }
+
     warnOnce(args.length === 0 ? "(no argument)" : String(args));
     return BLACK;
 };

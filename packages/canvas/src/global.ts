@@ -35,10 +35,12 @@ export interface GlobalCanvasOptions {
 type Hook = (...args: any[]) => unknown;
 
 const scope = globalThis as unknown as Record<string, unknown>;
+
 const hook = (name: string): Hook | undefined => {
     const fn = scope[name];
     return typeof fn === "function" ? (fn as Hook) : undefined;
 };
+
 const call = (name: string, ...args: unknown[]): unknown => hook(name)?.(...args);
 
 let sketch: Sketch | null = null;
@@ -48,13 +50,17 @@ const current = (): Sketch => {
     if (!sketch) {
         throw new Error("[canvas] no global sketch yet: define setup(), update() or draw(), and draw from them");
     }
+
     return sketch;
 };
 
 /** Runs `fn` on the default sketch now, or as soon as it exists. */
 const withSketch = (fn: (s: Sketch) => void): void => {
-    if (sketch) fn(sketch);
-    else pending.push(() => fn(sketch as Sketch));
+    if (sketch) {
+        fn(sketch);
+    } else {
+        pending.push(() => fn(sketch as Sketch));
+    }
 };
 
 // ── library ──────────────────────────────────────────────────────────────
@@ -69,7 +75,11 @@ const INTERNAL = new Set(["constructor", "setViewport", "setBaseTransform", "pop
 
 for (const name of Object.getOwnPropertyNames(Graphics.prototype)) {
     const descriptor = Object.getOwnPropertyDescriptor(Graphics.prototype, name);
-    if (INTERNAL.has(name) || typeof descriptor?.value !== "function") continue;
+
+    if (INTERNAL.has(name) || typeof descriptor?.value !== "function") {
+        continue;
+    }
+
     const method = descriptor.value as Hook;
     Object.defineProperty(globalThis, name, {
         value: (...args: unknown[]) => method.apply(current().graphics, args),
@@ -119,13 +129,34 @@ const controls = {
     createCanvas(width?: number | null, height?: number | null, options: GlobalCanvasOptions = {}): void {
         withSketch(s => {
             s.setSize(width && height ? { width, height } : "fill");
-            if (options.background !== undefined) s.background = options.background;
-            if (options.yUp !== undefined) s.yUp = options.yUp;
-            if (options.origin !== undefined) s.origin = options.origin;
-            if (options.pixelRatio !== undefined) s.setPixelRatio(options.pixelRatio);
-            if (options.frameRate !== undefined) s.frameRate = options.frameRate;
-            if (options.fixedStep !== undefined) s.fixedStep = options.fixedStep;
-            for (const plugin of options.plugins ?? []) s.use(plugin);
+
+            if (options.background !== undefined) {
+                s.background = options.background;
+            }
+
+            if (options.yUp !== undefined) {
+                s.yUp = options.yUp;
+            }
+
+            if (options.origin !== undefined) {
+                s.origin = options.origin;
+            }
+
+            if (options.pixelRatio !== undefined) {
+                s.setPixelRatio(options.pixelRatio);
+            }
+
+            if (options.frameRate !== undefined) {
+                s.frameRate = options.frameRate;
+            }
+
+            if (options.fixedStep !== undefined) {
+                s.fixedStep = options.fixedStep;
+            }
+
+            for (const plugin of options.plugins ?? []) {
+                s.use(plugin);
+            }
         });
     },
     pause: () => current().pause(),
@@ -133,7 +164,10 @@ const controls = {
     redraw: () => current().redraw(),
     /** Caps the frame rate (`null`: the display rate); without argument, gives the cap. */
     frameRate(rate?: number | null): number | null {
-        if (rate !== undefined) current().frameRate = rate;
+        if (rate !== undefined) {
+            current().frameRate = rate;
+        }
+
         return current().frameRate;
     },
     isKeyDown: (key: string) => current().input.isDown(key),
@@ -166,31 +200,62 @@ const EVENTS: [string, keyof InputEventMap][] = [
 ];
 
 const start = (): void => {
-    if (sketch || !(hook("setup") || hook("update") || hook("draw"))) return;
+    if (sketch || !(hook("setup") || hook("update") || hook("draw"))) {
+        return;
+    }
 
     // a callback is given only when the page defines it: the sketch behaves differently without
     // update (input edges reach draw) and only blocks the wheel when someone listens to it
     const options: SketchOptions = {
         setup: () => call("setup") as void | Promise<void>,
     };
-    if (hook("update")) options.update = dt => call("update", dt);
-    if (hook("draw")) options.draw = (_g, alpha, camera) => call("draw", alpha, camera);
-    if (hook("drawCameraHud")) options.drawCameraHud = (_g, camera) => call("drawCameraHud", camera);
-    if (hook("drawHud")) options.drawHud = () => call("drawHud");
-    if (hook("resize")) options.resize = (w, h) => call("resize", w, h);
-    if (hook("resizeEnd")) options.resizeEnd = (w, h) => call("resizeEnd", w, h);
+
+    if (hook("update")) {
+        options.update = dt => call("update", dt);
+    }
+
+    if (hook("draw")) {
+        options.draw = (_g, alpha, camera) => call("draw", alpha, camera);
+    }
+
+    if (hook("drawCameraHud")) {
+        options.drawCameraHud = (_g, camera) => call("drawCameraHud", camera);
+    }
+
+    if (hook("drawHud")) {
+        options.drawHud = () => call("drawHud");
+    }
+
+    if (hook("resize")) {
+        options.resize = (w, h) => call("resize", w, h);
+    }
+
+    if (hook("resizeEnd")) {
+        options.resizeEnd = (w, h) => call("resizeEnd", w, h);
+    }
 
     sketch = createSketch({ ...options, autoStart: false });
+
     for (const [name, event] of EVENTS) {
-        if (hook(name)) sketch.input.on(event, e => call(name, e));
+        if (hook(name)) {
+            sketch.input.on(event, e => call(name, e));
+        }
     }
+
     const queued = pending;
     pending = [];
-    for (const fn of queued) fn();
+
+    for (const fn of queued) {
+        fn();
+    }
+
     void sketch.start();
 };
 
 if (typeof document !== "undefined") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
-    else setTimeout(start);
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", start, { once: true });
+    } else {
+        setTimeout(start);
+    }
 }

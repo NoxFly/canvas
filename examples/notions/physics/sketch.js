@@ -38,6 +38,7 @@ const scenery = () => {
     world.spawn({ ...wall, y: -h + 10, shape: { type: "rect", width: width, height: 20 } });
     world.spawn({ ...wall, x: -w + 10, shape: { type: "rect", width: 20, height: height } });
     world.spawn({ ...wall, x: w - 10, shape: { type: "rect", width: 20, height: height } });
+
     // stairs on the left
     for (let i = 0; i < 4; i++) {
         world.spawn({
@@ -47,6 +48,7 @@ const scenery = () => {
             shape: { type: "rect", width: 60, height: 40 + i * 60 },
         });
     }
+
     // a stack of boxes on the right
     for (let i = 0; i < 6; i++) {
         world.spawn({
@@ -57,6 +59,7 @@ const scenery = () => {
             body: { friction: 0.6 },
         });
     }
+
     // a kinematic platform: it moves by its velocity only, and carries what lies on it
     world.spawn({
         y: -h / 3,
@@ -89,19 +92,37 @@ window.pointerUp = () => {
 };
 
 window.click = e => {
-    if (physics.entitiesAt(e.world.x, e.world.y).length === 0) drop(e.world.x, e.world.y);
+    if (physics.entitiesAt(e.world.x, e.world.y).length === 0) {
+        drop(e.world.x, e.world.y);
+    }
 };
 
 window.keyDown = e => {
     const key = e.key.toLowerCase();
-    if (key === "r") restitution = (restitution + 1) % RESTITUTIONS.length;
-    if (key === "f") friction = (friction + 1) % FRICTIONS.length;
-    if (key === "b") boxes = !boxes;
-    if (key === "g") physics.gravity.y = physics.gravity.y === 0 ? -980 : 0;
+
+    if (key === "r") {
+        restitution = (restitution + 1) % RESTITUTIONS.length;
+    }
+
+    if (key === "f") {
+        friction = (friction + 1) % FRICTIONS.length;
+    }
+
+    if (key === "b") {
+        boxes = !boxes;
+    }
+
+    if (key === "g") {
+        physics.gravity.y = physics.gravity.y === 0 ? -980 : 0;
+    }
+
     if (key === "c") {
         for (const index of world.query([Body])) {
             const entity = world.entity(index);
-            if (entity.bodyType === "dynamic" && entity.fill !== "#9aa5b1") entity.destroy();
+
+            if (entity.bodyType === "dynamic" && entity.fill !== "#9aa5b1") {
+                entity.destroy();
+            }
         }
     }
 };

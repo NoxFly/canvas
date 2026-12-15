@@ -4,12 +4,15 @@ import { fakeCtx, record } from "../helpers/env";
 
 class RecordingPath2D {
     calls: unknown[][] = [];
+
     moveTo(...args: unknown[]) {
         this.calls.push(["moveTo", ...args]);
     }
+
     lineTo(...args: unknown[]) {
         this.calls.push(["lineTo", ...args]);
     }
+
     closePath() {
         this.calls.push(["closePath"]);
     }

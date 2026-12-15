@@ -163,6 +163,7 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
             this.x = a.x;
             this.y = a.y;
         }
+
         return this;
     }
 
@@ -187,6 +188,7 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
             this.x += a.x;
             this.y += a.y;
         }
+
         return this;
     }
 
@@ -201,6 +203,7 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
             this.x -= a.x;
             this.y -= a.y;
         }
+
         return this;
     }
 
@@ -215,6 +218,7 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
             this.x *= a.x;
             this.y *= a.y;
         }
+
         return this;
     }
 
@@ -229,6 +233,7 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
             this.x /= a.x;
             this.y /= a.y;
         }
+
         return this;
     }
 
@@ -246,10 +251,12 @@ export class Vec2 implements Vec<Vec2, Vec2Like> {
 
     normalize(): this {
         const m = this.magnitude;
+
         if (m !== 0) {
             this.x /= m;
             this.y /= m;
         }
+
         return this;
     }
 

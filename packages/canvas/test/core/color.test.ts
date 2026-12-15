@@ -167,6 +167,7 @@ describe("Color.parse", () => {
         ]) {
             expect([bad, Color.tryParse(bad)]).toEqual([bad, null]);
         }
+
         expect(() => Color.parse("nope")).toThrow(SyntaxError);
     });
 });

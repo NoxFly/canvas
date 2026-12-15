@@ -84,7 +84,10 @@ export class WorleyNoise {
             for (let dk = -r; dk <= r; dk++) {
                 for (let dj = -r; dj <= r; dj++) {
                     for (let di = -r; di <= r; di++) {
-                        if (Math.max(Math.abs(di), Math.abs(dj), Math.abs(dk)) !== r) continue; // the ring only
+                        if (Math.max(Math.abs(di), Math.abs(dj), Math.abs(dk)) !== r) {
+                            continue; // the ring only
+                        }
+
                         const ci = xi + di;
                         const cj = yi + dj;
                         const ck = zi + dk;
@@ -94,13 +97,20 @@ export class WorleyNoise {
                         const dy = cj + 0.5 + ((h >>> 16) * U16 - 0.5) * jitter - y;
                         const dz = ck + 0.5 + ((h2 & 0xffff) * U16 - 0.5) * jitter - z;
                         const d = this.#measure(dx, dy, dz);
-                        if (d < f1) f1 = d;
+
+                        if (d < f1) {
+                            f1 = d;
+                        }
                     }
                 }
             }
+
             // any point further out is at least `r + edge` away
-            if (f1 <= r + edge) break;
+            if (f1 <= r + edge) {
+                break;
+            }
         }
+
         return f1;
     }
 
@@ -126,13 +136,17 @@ export class WorleyNoise {
         for (let r = 0; r <= MAX_RING; r++) {
             for (let dj = -r; dj <= r; dj++) {
                 for (let di = -r; di <= r; di++) {
-                    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue; // the ring only
+                    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) {
+                        continue; // the ring only
+                    }
+
                     const ci = xi + di;
                     const cj = yi + dj;
                     const h = this.#hash2(ci, cj);
                     const px = ci + 0.5 + ((h & 0xffff) * U16 - 0.5) * jitter;
                     const py = cj + 0.5 + ((h >>> 16) * U16 - 0.5) * jitter;
                     const d = this.#measure(px - x, py - y, 0);
+
                     if (d < f1) {
                         f2 = f1;
                         f1 = d;
@@ -144,15 +158,22 @@ export class WorleyNoise {
                     }
                 }
             }
+
             // any point further out is at least `r + edge` away
-            if ((second ? f2 : f1) <= r + edge) break;
+            if ((second ? f2 : f1) <= r + edge) {
+                break;
+            }
         }
+
         this.#f1 = f1;
         this.#f2 = f2;
     }
 
     #measure(dx: number, dy: number, dz: number): number {
-        if (this.#metric === 0) return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (this.#metric === 0) {
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
         const ax = Math.abs(dx);
         const ay = Math.abs(dy);
         const az = Math.abs(dz);

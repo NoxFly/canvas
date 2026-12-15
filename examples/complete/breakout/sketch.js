@@ -48,8 +48,14 @@ const restart = () => {
 };
 
 const launch = () => {
-    if (lives === 0 || bricks.every(b => !b.alive)) return restart();
-    if (!ball.stuck) return;
+    if (lives === 0 || bricks.every(b => !b.alive)) {
+        return restart();
+    }
+
+    if (!ball.stuck) {
+        return;
+    }
+
     ball.stuck = false;
     ball.vel.copy(Vec2.fromAngle(HALF_PI + random(-0.4, 0.4), SPEED));
 };
@@ -57,7 +63,11 @@ const launch = () => {
 // circle against rectangle: pushes the ball out and returns the hit normal, or null
 const collide = r => {
     const contact = circleRect(ball.pos, BALL_R, r);
-    if (!contact || contact.depth === 0) return null;
+
+    if (!contact || contact.depth === 0) {
+        return null;
+    }
+
     ball.pos.add(contact.normal.x * contact.depth, contact.normal.y * contact.depth);
     return contact.normal;
 };
@@ -65,7 +75,10 @@ const collide = r => {
 const bounce = n => {
     // reflect: v - 2 (v · n) n, only when moving into the surface
     const dot = ball.vel.dot(n);
-    if (dot < 0) ball.vel.sub(n.x * 2 * dot, n.y * 2 * dot);
+
+    if (dot < 0) {
+        ball.vel.sub(n.x * 2 * dot, n.y * 2 * dot);
+    }
 };
 
 restart();
@@ -75,13 +88,17 @@ createSketch({
 
     update(dt, s) {
         const { input } = s;
-        if (input.justPressed("Mouse0") || input.justPressed("Space")) launch();
+
+        if (input.justPressed("Mouse0") || input.justPressed("Space")) {
+            launch();
+        }
 
         // paddle: the mouse when it moves, else the keys
         if (input.pointer.x !== lastPointerX) {
             paddle.x = input.pointer.world.x;
             lastPointerX = input.pointer.x;
         }
+
         paddle.x += input.axis("ArrowLeft", "ArrowRight") * 500 * dt;
         paddle.x = clamp(paddle.x, -W / 2 + PADDLE.w / 2, W / 2 - PADDLE.w / 2);
 
@@ -97,10 +114,12 @@ createSketch({
             ball.pos.x = clamp(ball.pos.x, -W / 2 + BALL_R, W / 2 - BALL_R);
             ball.vel.x *= -1;
         }
+
         if (ball.pos.y > H / 2 - BALL_R) {
             ball.pos.y = H / 2 - BALL_R;
             ball.vel.y = -Math.abs(ball.vel.y);
         }
+
         if (ball.pos.y < -H / 2 - BALL_R) {
             lives--;
             resetBall();
@@ -109,6 +128,7 @@ createSketch({
 
         // paddle: the hit position sets the angle, from -60° to +60° around the vertical
         const p = new Rect(paddle.x - PADDLE.w / 2, PADDLE.y, PADDLE.w, PADDLE.h);
+
         if (collide(p) && ball.vel.y < 0) {
             const offset = clamp((ball.pos.x - paddle.x) / (PADDLE.w / 2), -1, 1);
             ball.vel.copy(Vec2.fromAngle(HALF_PI - offset * toRadians(60), SPEED + score * 2));
@@ -116,8 +136,12 @@ createSketch({
 
         // bricks: one per step
         for (const b of bricks) {
-            if (!b.alive) continue;
+            if (!b.alive) {
+                continue;
+            }
+
             const n = collide(b);
+
             if (n) {
                 bounce(n);
                 b.alive = false;
@@ -134,8 +158,11 @@ createSketch({
             .rect(-W / 2, -H / 2, W, H);
 
         g.noStroke();
+
         for (const b of bricks) {
-            if (b.alive) g.fill(b.color).rect(b.x, b.y, b.width, b.height, 3);
+            if (b.alive) {
+                g.fill(b.color).rect(b.x, b.y, b.width, b.height, 3);
+            }
         }
 
         g.fill("#eceff1").rect(paddle.x - PADDLE.w / 2, PADDLE.y, PADDLE.w, PADDLE.h, 6);
@@ -147,6 +174,7 @@ createSketch({
         g.textAlign("right").text(`lives ${"●".repeat(lives)}`, W / 2, H / 2 + 12);
 
         const won = bricks.every(b => !b.alive);
+
         if (lives === 0 || won || ball.stuck) {
             const message = lives === 0 ? "Game over · click" : won ? "You win · click" : "click or space to launch";
             g.fill("#eee")

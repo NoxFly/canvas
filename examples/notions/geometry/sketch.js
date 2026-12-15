@@ -50,11 +50,15 @@ window.draw = () => {
         stroke("#444").strokeWeight(1).line(mouse.x, mouse.y, closest.x, closest.y);
         handle(closest, "#888");
     }
-    for (const h of segments.flat()) handle(h, "#4fc3f7");
+
+    for (const h of segments.flat()) {
+        handle(h, "#4fc3f7");
+    }
 
     if (segmentIntersection(...segments[0], ...segments[1], hit)) {
         noFill().stroke("#ffb74d").strokeWeight(2).circle(hit.x, hit.y, 9);
     }
+
     noStroke().fill("#888");
     text(`distance: ${distanceToSegment(mouse, ...segments[0]).toFixed(0)} px`, -260, -120);
 
@@ -67,7 +71,11 @@ window.draw = () => {
         .stroke("#81c784")
         .strokeWeight(2)
         .polygon(hull);
-    for (const p of cloud) handle(p, hull.includes(p) ? "#81c784" : "#666");
+
+    for (const p of cloud) {
+        handle(p, hull.includes(p) ? "#81c784" : "#666");
+    }
+
     fill("#e57373").circle(centroid.x, centroid.y, 4);
     fill("#888").text(`area ${polygonArea(hull).toFixed(0)} px² · ${inside ? "inside" : "outside"}`, 250, -120);
 
@@ -78,6 +86,7 @@ window.draw = () => {
         .strokeWeight(2);
     rect(box.x, box.y, box.width, box.height);
     noFill().stroke("#ffffff33").circle(mouse.x, mouse.y, 30);
+
     if (contact) {
         const { point, normal, depth } = contact;
         stroke("#ffb74d").line(point.x, point.y, point.x + normal.x * 30, point.y + normal.y * 30);

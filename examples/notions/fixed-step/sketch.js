@@ -23,19 +23,27 @@ const sketch = createSketch({
     update(dt) {
         previous = x;
         x += velocity * dt;
+
         if (x > HALF || x < -HALF) {
             velocity = -velocity;
             x = Math.max(-HALF, Math.min(HALF, x));
         }
+
         trail.push(x);
-        if (trail.length > 40) trail.shift();
+
+        if (trail.length > 40) {
+            trail.shift();
+        }
     },
 
     draw(g, alpha) {
         g.noStroke().textSize(14).textFont("monospace").textAlign("left");
 
         g.fill("#555");
-        for (const t of trail) g.circle(t, 0, 3);
+
+        for (const t of trail) {
+            g.circle(t, 0, 3);
+        }
 
         g.fill("#ffb74d").circle(x, 60, 14);
         g.fill("#888").text("state of the last step", -HALF, 90);
@@ -58,8 +66,13 @@ const sketch = createSketch({
 });
 
 addEventListener("keydown", e => {
-    if (e.code === "ArrowUp") stepIndex = Math.min(stepIndex + 1, STEPS.length - 1);
-    else if (e.code === "ArrowDown") stepIndex = Math.max(stepIndex - 1, 0);
-    else return;
+    if (e.code === "ArrowUp") {
+        stepIndex = Math.min(stepIndex + 1, STEPS.length - 1);
+    } else if (e.code === "ArrowDown") {
+        stepIndex = Math.max(stepIndex - 1, 0);
+    } else {
+        return;
+    }
+
     sketch.fixedStep = STEPS[stepIndex];
 });

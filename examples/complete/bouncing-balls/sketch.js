@@ -39,6 +39,9 @@ createSketch({
 
     draw(g) {
         g.noStroke();
-        for (const b of balls) g.fill(b.color).circle(b.pos.x, b.pos.y, b.r);
+
+        for (const b of balls) {
+            g.fill(b.color).circle(b.pos.x, b.pos.y, b.r);
+        }
     },
 });

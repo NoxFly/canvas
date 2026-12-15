@@ -45,7 +45,10 @@ const sketches = [
 
 for (const sketch of sketches) {
     sketch.canvas.addEventListener("click", () => {
-        if (sketch.running) sketch.pause().redraw();
-        else sketch.resume();
+        if (sketch.running) {
+            sketch.pause().redraw();
+        } else {
+            sketch.resume();
+        }
     });
 }

@@ -83,7 +83,11 @@ describe("entities and components", () => {
         const world = new World({ capacity: 2 });
         const energy = world.fields(Energy);
         const query = world.query([Energy]);
-        for (let i = 0; i < 5; i++) world.create(Energy);
+
+        for (let i = 0; i < 5; i++) {
+            world.create(Energy);
+        }
+
         world.set(4, Energy, { value: 4 });
         world.set(0, Energy, { value: 1 });
         expect(world.capacity).toBe(8);
@@ -94,7 +98,11 @@ describe("entities and components", () => {
 
     it("clears the world", () => {
         const world = new World();
-        for (let i = 0; i < 3; i++) world.create(Energy);
+
+        for (let i = 0; i < 3; i++) {
+            world.create(Energy);
+        }
+
         world.clear();
         expect(world.count).toBe(0);
         expect(world.query([Energy]).count).toBe(0);
@@ -158,15 +166,24 @@ describe("systems", () => {
         const query = world.query([Energy]);
         const ids = [world.create(Energy), world.create(Energy), world.create(Energy)];
         const seen: number[] = [];
+
         world.addSystem(() => {
             world.destroy(ids[0] as number);
             expect(world.isAlive(ids[0] as number)).toBe(false);
-            for (let i = 0; i < query.count; i++) seen.push(query.entities[i] as number);
+
+            for (let i = 0; i < query.count; i++) {
+                seen.push(query.entities[i] as number);
+            }
+
             query.forEach(e => {
                 seen.push(-e);
             });
-            for (const e of query) seen.push(e * 10);
+
+            for (const e of query) {
+                seen.push(e * 10);
+            }
         });
+
         world.step(1);
         expect(seen).toEqual([
             ...ids,
@@ -192,7 +209,10 @@ describe("systems", () => {
         const world = new World();
         const onUpdate = vi.fn((e: Entity, dt: number) => {
             e.x += dt;
-            if (e.x >= 2) e.destroy();
+
+            if (e.x >= 2) {
+                e.destroy();
+            }
         });
         const e = world.spawn({ onUpdate });
         world.step(1).step(1).step(1);
@@ -303,7 +323,11 @@ describe("drawing", () => {
 
     it("batches the entities that share a style", () => {
         const world = new World();
-        for (let i = 0; i < 3; i++) world.spawn({ x: i, shape: { type: "circle", radius: 1 }, fill: "red" });
+
+        for (let i = 0; i < 3; i++) {
+            world.spawn({ x: i, shape: { type: "circle", radius: 1 }, fill: "red" });
+        }
+
         world.spawn({ shape: { type: "rect", width: 2, height: 2 }, fill: "blue" });
         const g = graphics();
         const log = record(() => world.draw(g));
@@ -365,12 +389,17 @@ describe("plugin", () => {
     const callbacks = new Map<number, FrameRequestCallback>();
     let nextId = 1;
     let now = 1000;
+
     const frame = (ms = 1000 / 60) => {
         now += ms;
         const pending = [...callbacks.values()];
         callbacks.clear();
-        for (const cb of pending) cb(now);
+
+        for (const cb of pending) {
+            cb(now);
+        }
     };
+
     const sketches: Sketch[] = [];
     const tickers: Ticker[] = [];
 
@@ -385,8 +414,14 @@ describe("plugin", () => {
     });
 
     afterEach(() => {
-        for (const sketch of sketches.splice(0)) sketch.destroy();
-        for (const ticker of tickers.splice(0)) ticker.destroy();
+        for (const sketch of sketches.splice(0)) {
+            sketch.destroy();
+        }
+
+        for (const ticker of tickers.splice(0)) {
+            ticker.destroy();
+        }
+
         callbacks.clear();
     });
 

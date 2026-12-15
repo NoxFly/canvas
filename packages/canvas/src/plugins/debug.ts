@@ -30,7 +30,11 @@ const GRAPH_MAX_MS = 33.3;
 
 const average = (values: Float64Array, count: number): number => {
     let sum = 0;
-    for (let i = 0; i < count; i++) sum += values[i] as number;
+
+    for (let i = 0; i < count; i++) {
+        sum += values[i] as number;
+    }
+
     return count > 0 ? sum / count : 0;
 };
 
@@ -73,9 +77,14 @@ export const debugPlugin = ({
         },
 
         install(sketch) {
-            if (toggleKey === null) return;
+            if (toggleKey === null) {
+                return;
+            }
+
             return sketch.input.on("keydown", e => {
-                if (e.code === toggleKey && !e.repeat) plugin.visible = !plugin.visible;
+                if (e.code === toggleKey && !e.repeat) {
+                    plugin.visible = !plugin.visible;
+                }
             });
         },
 
@@ -89,13 +98,21 @@ export const debugPlugin = ({
         },
 
         beforeDraw(_g, camera, sketch) {
-            if (camera === sketch.cameras[0]) drawStart = performance.now();
+            if (camera === sketch.cameras[0]) {
+                drawStart = performance.now();
+            }
         },
 
         afterDraw(g, camera, sketch) {
-            if (!plugin.visible) return;
+            if (!plugin.visible) {
+                return;
+            }
+
             for (const other of sketch.plugins) {
-                if (other === plugin || !other.debugDraw) continue;
+                if (other === plugin || !other.debugDraw) {
+                    continue;
+                }
+
                 const depth = g.stackDepth;
                 g.push();
                 other.debugDraw(g, camera, sketch);
@@ -115,10 +132,14 @@ export const debugPlugin = ({
             steps = 0;
             drawStart = Number.NaN;
 
-            if (!plugin.visible) return;
+            if (!plugin.visible) {
+                return;
+            }
+
             g.textFont("monospace").textSize(12).strokeWeight(1);
 
             const pointer = sketch.input.pointer;
+
             if (guides && pointer.over) {
                 const { x, y } = pointer;
                 const world = pointer.world;
@@ -138,13 +159,18 @@ export const debugPlugin = ({
                     `draw   ${plugin.drawTime.toFixed(2)} ms`,
                     `${sketch.width.toFixed(0)}×${sketch.height.toFixed(0)} @${sketch.pixelRatio} · ${sketch.cameras.length} cam`,
                 ];
+
                 for (const other of sketch.plugins) {
-                    if (other !== plugin && other.debugInfo) lines.push(...other.debugInfo(sketch));
+                    if (other !== plugin && other.debugInfo) {
+                        lines.push(...other.debugInfo(sketch));
+                    }
                 }
+
                 const left = sketch.width - PANEL_WIDTH - 8;
                 const height = lines.length * 15 + GRAPH_HEIGHT + 18;
                 g.noStroke().fill(0, 0, 0, 0.72).rect(left, 8, PANEL_WIDTH, height, 6);
                 g.fill("#ddd").textAlign("left", "top");
+
                 lines.forEach((line, i) => {
                     g.text(line, left + 8, 14 + i * 15);
                 });
@@ -153,6 +179,7 @@ export const debugPlugin = ({
                 const top = 14 + lines.length * 15 + 2;
                 const bar = (PANEL_WIDTH - 16) / history;
                 const scale = GRAPH_HEIGHT / GRAPH_MAX_MS;
+
                 for (let i = 0; i < count; i++) {
                     const j = (index - count + i + history) % history;
                     const u = Math.min((updates[j] as number) * scale, GRAPH_HEIGHT);
@@ -161,6 +188,7 @@ export const debugPlugin = ({
                     g.fill("#4fc3f7").rect(x, top + GRAPH_HEIGHT - u, bar, u);
                     g.fill("#ffb74d").rect(x, top + GRAPH_HEIGHT - u - d, bar, d);
                 }
+
                 const frame60 = top + GRAPH_HEIGHT - (1000 / 60) * scale;
                 g.stroke("#888")
                     .alpha(0.6)

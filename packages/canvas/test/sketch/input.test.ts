@@ -177,9 +177,11 @@ describe("Input: pointers", () => {
     it("emits a click for a press without a drag", () => {
         make();
         const events: string[] = [];
+
         for (const type of ["pointerdown", "pointerup", "click", "dragstart", "drag", "dragend"] as const) {
             input.on(type, e => events.push(`${type} ${e.x},${e.y} → ${e.world.x},${e.world.y}`));
         }
+
         pointer("pointerdown", 100, 50);
         pointer("pointermove", 102, 51);
         pointer("pointerup", 102, 51);
@@ -189,9 +191,11 @@ describe("Input: pointers", () => {
     it("emits drag events past the threshold, with their movement", () => {
         make({ dragThreshold: 5 });
         const events: string[] = [];
+
         for (const type of ["click", "dragstart", "drag", "dragend"] as const) {
             input.on(type, e => events.push(`${type} ${"dx" in e ? `${e.dx},${e.dy}` : ""}`));
         }
+
         pointer("pointerdown", 100, 50);
         pointer("pointermove", 103, 50);
         pointer("pointermove", 110, 50);
@@ -236,9 +240,11 @@ describe("Input: pointers", () => {
     it("hands the listener errors to onError", () => {
         const onError = vi.fn();
         make({ onError });
+
         input.on("pointerdown", () => {
             throw new Error("listener");
         });
+
         pointer("pointerdown", 0, 0);
         expect(onError).toHaveBeenCalledWith(new Error("listener"));
     });

@@ -42,9 +42,14 @@ createSketch({
             p.life -= dt;
 
             p.trail.push(p.x, p.y);
-            if (p.trail.length > TRAIL * 2) p.trail.splice(0, 2);
 
-            if (p.life <= 0 || Math.abs(p.x) > s.width / 2 || Math.abs(p.y) > s.height / 2) spawn(p, s);
+            if (p.trail.length > TRAIL * 2) {
+                p.trail.splice(0, 2);
+            }
+
+            if (p.life <= 0 || Math.abs(p.x) > s.width / 2 || Math.abs(p.y) > s.height / 2) {
+                spawn(p, s);
+            }
         }
     },
 
@@ -52,7 +57,10 @@ createSketch({
         g.noFill().strokeWeight(1.5).lineCap("round");
 
         for (const p of particles) {
-            if (p.trail.length < 4) continue;
+            if (p.trail.length < 4) {
+                continue;
+            }
+
             g.stroke(p.color).polyline(p.trail);
         }
     },

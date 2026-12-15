@@ -78,17 +78,26 @@ export class Quadtree<T> {
     /** Stores `item` at (x, y). False, and nothing stored, when the point is outside the bounds. */
     insert(x: number, y: number, item: T): boolean {
         const r = this.#root;
-        if (!(x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)) return false;
+
+        if (!(x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)) {
+            return false;
+        }
 
         let node = r;
-        while (node.children) node = node.children[this.#quadrant(node, x, y)];
+
+        while (node.children) {
+            node = node.children[this.#quadrant(node, x, y)];
+        }
 
         node.xs.push(x);
         node.ys.push(y);
         node.items.push(item);
         this.#size++;
 
-        if (node.items.length > this.capacity && node.depth < this.maxDepth) this.#split(node);
+        if (node.items.length > this.capacity && node.depth < this.maxDepth) {
+            this.#split(node);
+        }
+
         return true;
     }
 
@@ -102,17 +111,26 @@ export class Quadtree<T> {
 
         while (stack.length > 0) {
             const n = stack.pop() as Node<T>;
-            if (n.x > maxX || n.y > maxY || n.x + n.width < minX || n.y + n.height < minY) continue;
+
+            if (n.x > maxX || n.y > maxY || n.x + n.width < minX || n.y + n.height < minY) {
+                continue;
+            }
+
             if (n.children) {
                 stack.push(...n.children);
                 continue;
             }
+
             for (let i = 0; i < n.items.length; i++) {
                 const x = n.xs[i] as number;
                 const y = n.ys[i] as number;
-                if (x >= minX && x <= maxX && y >= minY && y <= maxY) out.push(n.items[i] as T);
+
+                if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
+                    out.push(n.items[i] as T);
+                }
             }
         }
+
         return out;
     }
 
@@ -123,17 +141,26 @@ export class Quadtree<T> {
 
         while (stack.length > 0) {
             const n = stack.pop() as Node<T>;
-            if (nodeDistSq(n, x, y) > rSq) continue;
+
+            if (nodeDistSq(n, x, y) > rSq) {
+                continue;
+            }
+
             if (n.children) {
                 stack.push(...n.children);
                 continue;
             }
+
             for (let i = 0; i < n.items.length; i++) {
                 const dx = (n.xs[i] as number) - x;
                 const dy = (n.ys[i] as number) - y;
-                if (dx * dx + dy * dy <= rSq) out.push(n.items[i] as T);
+
+                if (dx * dx + dy * dy <= rSq) {
+                    out.push(n.items[i] as T);
+                }
             }
         }
+
         return out;
     }
 
@@ -143,17 +170,26 @@ export class Quadtree<T> {
         let best: T | undefined;
 
         const visit = (n: Node<T>) => {
-            if (nodeDistSq(n, x, y) > bestSq) return;
+            if (nodeDistSq(n, x, y) > bestSq) {
+                return;
+            }
+
             if (n.children) {
                 // nearest quadrants first: they shrink the search radius sooner
                 const sorted = [...n.children].sort((a, b) => nodeDistSq(a, x, y) - nodeDistSq(b, x, y));
-                for (const c of sorted) visit(c);
+
+                for (const c of sorted) {
+                    visit(c);
+                }
+
                 return;
             }
+
             for (let i = 0; i < n.items.length; i++) {
                 const dx = (n.xs[i] as number) - x;
                 const dy = (n.ys[i] as number) - y;
                 const d = dx * dx + dy * dy;
+
                 if (d <= bestSq) {
                     bestSq = d;
                     best = n.items[i] as T;
@@ -168,6 +204,7 @@ export class Quadtree<T> {
     /** Calls `callback` for every node, parents before children: to draw the tree, for instance. */
     forEachNode(callback: (node: QuadtreeNodeInfo) => void): void {
         const stack: Node<T>[] = [this.#root];
+
         while (stack.length > 0) {
             const n = stack.pop() as Node<T>;
             callback({
@@ -179,7 +216,10 @@ export class Quadtree<T> {
                 count: n.items.length,
                 leaf: n.children === null,
             });
-            if (n.children) stack.push(...n.children);
+
+            if (n.children) {
+                stack.push(...n.children);
+            }
         }
     }
 
@@ -216,13 +256,16 @@ export class Quadtree<T> {
             c.ys.push(y);
             c.items.push(n.items[i] as T);
         }
+
         n.xs = [];
         n.ys = [];
         n.items = [];
 
         // every point may have landed in the same quadrant
         for (const c of children) {
-            if (c.items.length > this.capacity && c.depth < this.maxDepth) this.#split(c);
+            if (c.items.length > this.capacity && c.depth < this.maxDepth) {
+                this.#split(c);
+            }
         }
     }
 }

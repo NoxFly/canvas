@@ -21,7 +21,9 @@ const branch = (g, length, depth, t) => {
         .strokeWeight(Math.max(1, depth * 1.2))
         .line(0, 0, 0, length);
 
-    if (depth === 0) return;
+    if (depth === 0) {
+        return;
+    }
 
     g.translate(0, length);
 
@@ -42,6 +44,7 @@ createSketch({
 
     update(_dt, s) {
         const { x, y } = s.input.pointer;
+
         if (x > 0) {
             spread = remap(x, 0, s.width, 5, 60);
             ratio = remap(y, 0, s.height, 0.8, 0.55);

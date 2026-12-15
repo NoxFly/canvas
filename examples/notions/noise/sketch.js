@@ -78,7 +78,10 @@ window.setup = () => {
 };
 
 window.keyDown = e => {
-    if (/^Digit[1-8]$/.test(e.code)) octaves = Number(e.code.slice(5));
+    if (/^Digit[1-8]$/.test(e.code)) {
+        octaves = Number(e.code.slice(5));
+    }
+
     if (e.key.toLowerCase() === "d") {
         distance = (distance + 1) % DISTANCES.length;
         cells = new WorleyNoise(seed, { distance: DISTANCES[distance] });
@@ -94,7 +97,11 @@ window.click = () => {
 
 const curve = (f, y0, color, weight) => {
     const points = [];
-    for (let x = -360; x <= 360; x += 3) points.push(x, y0 + 30 * f(x));
+
+    for (let x = -360; x <= 360; x += 3) {
+        points.push(x, y0 + 30 * f(x));
+    }
+
     noFill().stroke(color).strokeWeight(weight).polyline(points);
 };
 
@@ -115,8 +122,10 @@ window.draw = () => {
 
     // 2D: each panel computed into ImageData, then scaled up
     const w = SIZE * ZOOM;
+
     panels.forEach((p, i) => {
         const data = p.image.data;
+
         for (let y = 0; y < SIZE; y++) {
             for (let x = 0; x < SIZE; x++) {
                 const k = (y * SIZE + x) * 4;
@@ -124,6 +133,7 @@ window.draw = () => {
                 data[k + 3] = 255;
             }
         }
+
         p.buffer.getContext("2d").putImageData(p.image, 0, 0);
 
         // image(source, x, y, w, h) covers (x, y) to (x + w, y + h), upright: (x, y) is its bottom left here

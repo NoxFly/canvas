@@ -319,6 +319,7 @@ describe("swizzles", () => {
         expectTypeOf(v4.getWZ).toEqualTypeOf<(out: Vec2) => Vec2>();
         expectTypeOf(v2.add(1).scale(2)).toEqualTypeOf<Vec2>();
         v3.xz = v2;
+
         // compile-time checks only: never called
         const typeErrors = () => {
             // @ts-expect-error a swizzle with a repeated component is read-only
@@ -328,6 +329,7 @@ describe("swizzles", () => {
             // @ts-expect-error a swizzle is at most 4 components long
             void v2.xyxyx;
         };
+
         expect(typeof typeErrors).toBe("function");
         // v2 was scaled to (2, 2) by the chaining check above
         expect(v3.toArray()).toEqual([2, 0, 2]);

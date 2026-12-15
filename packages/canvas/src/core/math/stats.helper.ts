@@ -10,7 +10,11 @@ export interface VarianceOptions {
 
 export const sum = (values: ArrayLike<number>): number => {
     let s = 0;
-    for (let i = 0; i < values.length; i++) s += values[i] as number;
+
+    for (let i = 0; i < values.length; i++) {
+        s += values[i] as number;
+    }
+
     return s;
 };
 
@@ -18,7 +22,11 @@ export const mean = (values: ArrayLike<number>): number => (values.length === 0 
 
 export const median = (values: ArrayLike<number>): number => {
     const n = values.length;
-    if (n === 0) return NaN;
+
+    if (n === 0) {
+        return NaN;
+    }
+
     const sorted = Float64Array.from(values).sort();
     const half = n >> 1;
     return n % 2 === 1 ? (sorted[half] as number) : ((sorted[half - 1] as number) + (sorted[half] as number)) / 2;
@@ -28,18 +36,22 @@ export const median = (values: ArrayLike<number>): number => {
 export const mode = (values: ArrayLike<number>): number => {
     // a Map iterates in insertion order: the first value seen comes first
     const counts = new Map<number, number>();
+
     for (let i = 0; i < values.length; i++) {
         const v = values[i] as number;
         counts.set(v, (counts.get(v) ?? 0) + 1);
     }
+
     let best = NaN;
     let bestCount = 0;
+
     for (const [v, c] of counts) {
         if (c > bestCount) {
             best = v;
             bestCount = c;
         }
     }
+
     return best;
 };
 
@@ -47,13 +59,19 @@ export const mode = (values: ArrayLike<number>): number => {
 export const variance = (values: ArrayLike<number>, options: VarianceOptions = {}): number => {
     const n = values.length;
     const divisor = options.sample ? n - 1 : n;
-    if (divisor <= 0) return NaN;
+
+    if (divisor <= 0) {
+        return NaN;
+    }
+
     const m = sum(values) / n;
     let s = 0;
+
     for (let i = 0; i < n; i++) {
         const d = (values[i] as number) - m;
         s += d * d;
     }
+
     return s / divisor;
 };
 

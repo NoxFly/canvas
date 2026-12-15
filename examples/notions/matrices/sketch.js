@@ -59,10 +59,12 @@ const root = node(
 );
 
 const nodes = [];
+
 const collect = n => {
     nodes.push(n);
     n.children.forEach(collect);
 };
+
 collect(root);
 
 const mouse = new Vec2();
@@ -73,8 +75,14 @@ let hovered = null;
 const updateWorld = (n, parentWorld, t) => {
     n.update(n.local, t);
     Mat3.multiply(n.world, parentWorld, n.local); // world = parent × local
-    if (Mat3.invert(n.inverse, n.world) === null) n.inverse.identity();
-    for (const child of n.children) updateWorld(child, n.world, t);
+
+    if (Mat3.invert(n.inverse, n.world) === null) {
+        n.inverse.identity();
+    }
+
+    for (const child of n.children) {
+        updateWorld(child, n.world, t);
+    }
 };
 
 window.setup = () => {
@@ -87,20 +95,32 @@ window.update = () => {
     // the topmost square under the mouse, in its own space
     mouse.set(mouseX, mouseY);
     hovered = null;
+
     for (const n of nodes) {
         Vec2.transform(local, mouse, n.inverse);
-        if (abs(local.x) <= 0.5 && abs(local.y) <= 0.5) hovered = n;
+
+        if (abs(local.x) <= 0.5 && abs(local.y) <= 0.5) {
+            hovered = n;
+        }
     }
 };
 
 window.draw = () => {
     for (const n of nodes) {
         const points = [];
-        for (const c of CORNERS) points.push(...Vec2.transform(corner, c, n.world).toArray());
+
+        for (const c of CORNERS) {
+            points.push(...Vec2.transform(corner, c, n.world).toArray());
+        }
 
         fill(n === hovered ? n.color.clone().lighten(0.2) : n.color.withAlpha(0.7));
-        if (n === hovered) stroke("#fff").strokeWeight(2);
-        else noStroke();
+
+        if (n === hovered) {
+            stroke("#fff").strokeWeight(2);
+        } else {
+            noStroke();
+        }
+
         polygon(points);
 
         // the local axes: transformDirection ignores the translation
@@ -119,7 +139,9 @@ window.drawHud = () => {
     fill("#888");
     text("hover a square: inverse(world) × mouse, then |x|, |y| ≤ 0.5", 16, 28);
 
-    if (!hovered) return;
+    if (!hovered) {
+        return;
+    }
 
     const e = hovered.world.elements;
     const f = v => v.toFixed(2).padStart(8);

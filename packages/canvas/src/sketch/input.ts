@@ -159,19 +159,28 @@ export class GamepadState {
     /** Reads the browser gamepad: runtime use. */
     read(pad: Gamepad | null, deadzone: number): void {
         this.connected = pad?.connected ?? false;
+
         if (!pad || !this.connected) {
-            for (const b of this.#down) this.#released.add(b);
+            for (const b of this.#down) {
+                this.#released.add(b);
+            }
+
             this.#down.clear();
             return;
         }
+
         this.id = pad.id;
         this.axes.length = pad.axes.length;
+
         pad.axes.forEach((value, i) => {
             this.axes[i] = Math.abs(value) < deadzone ? 0 : value;
         });
+
         this.buttons.length = pad.buttons.length;
+
         pad.buttons.forEach((button, i) => {
             this.buttons[i] = button.value;
+
             if (button.pressed && !this.#down.has(i)) {
                 this.#down.add(i);
                 this.#pressed.add(i);
@@ -266,7 +275,10 @@ export class Input {
         const canvas = host.canvas;
         canvas.style.touchAction = "none";
         const keyTarget: EventTarget = this.#options.keyboard === "focus" ? canvas : window;
-        if (this.#options.keyboard === "focus" && canvas.tabIndex < 0) canvas.tabIndex = 0;
+
+        if (this.#options.keyboard === "focus" && canvas.tabIndex < 0) {
+            canvas.tabIndex = 0;
+        }
 
         this.#listen(canvas, "pointerdown", this.#onPointerDown);
         this.#listen(canvas, "pointermove", this.#onPointerMove);
@@ -309,12 +321,28 @@ export class Input {
      */
     keyLabel(code: string): string {
         // digit keycaps always show the digit (on AZERTY, the unshifted character is a symbol)
-        if (code.startsWith("Digit")) return code.slice(5);
+        if (code.startsWith("Digit")) {
+            return code.slice(5);
+        }
+
         const key = this.#layout.get(code);
-        if (key) return key.length === 1 ? key.toUpperCase() : key;
-        if (code in CODE_LABELS) return CODE_LABELS[code] as string;
-        if (code.startsWith("Key")) return code.slice(3);
-        if (code.startsWith("Numpad")) return `Num ${code.slice(6)}`;
+
+        if (key) {
+            return key.length === 1 ? key.toUpperCase() : key;
+        }
+
+        if (code in CODE_LABELS) {
+            return CODE_LABELS[code] as string;
+        }
+
+        if (code.startsWith("Key")) {
+            return code.slice(3);
+        }
+
+        if (code.startsWith("Numpad")) {
+            return `Num ${code.slice(6)}`;
+        }
+
         return code;
     }
 
@@ -339,10 +367,12 @@ export class Input {
     /** Listens to an input event; returns the function that unsubscribes it. */
     on<K extends keyof InputEventMap>(type: K, listener: Listener<K>): () => void {
         let set = this.#listeners.get(type);
+
         if (!set) {
             set = new Set();
             this.#listeners.set(type, set);
         }
+
         set.add(listener as (event: never) => void);
         return () => set.delete(listener as (event: never) => void);
     }
@@ -353,6 +383,7 @@ export class Input {
     poll(): void {
         const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
         const count = Math.max(pads.length, this.#gamepads.length);
+
         for (let i = 0; i < count; i++) {
             this.#gamepads[i] ??= new GamepadState(i);
             this.#gamepads[i]?.read(pads[i] ?? null, this.#options.gamepadDeadzone);
@@ -363,11 +394,17 @@ export class Input {
     consume(): void {
         this.#pressed.clear();
         this.#released.clear();
-        for (const pad of this.#gamepads) pad.consume();
+
+        for (const pad of this.#gamepads) {
+            pad.consume();
+        }
     }
 
     destroy(): void {
-        for (const undo of this.#cleanup) undo();
+        for (const undo of this.#cleanup) {
+            undo();
+        }
+
         this.#cleanup.length = 0;
         this.#listeners.clear();
         this.#down.clear();
@@ -378,10 +415,19 @@ export class Input {
 
     async #loadLayout(): Promise<void> {
         const keyboard = typeof navigator !== "undefined" ? (navigator as LayoutNavigator).keyboard : undefined;
-        if (!keyboard?.getLayoutMap) return;
+
+        if (!keyboard?.getLayoutMap) {
+            return;
+        }
+
         try {
             const map = await keyboard.getLayoutMap();
-            for (const [code, key] of map) if (!this.#layout.has(code)) this.#layout.set(code, normalizeKey(key));
+
+            for (const [code, key] of map) {
+                if (!this.#layout.has(code)) {
+                    this.#layout.set(code, normalizeKey(key));
+                }
+            }
         } catch {
             // not allowed here (iframe without permission…): the typed keys teach the layout instead
         }
@@ -400,40 +446,59 @@ export class Input {
 
     #emit<K extends keyof InputEventMap>(type: K, event: InputEventMap[K]): void {
         const set = this.#listeners.get(type);
-        if (!set) return;
+
+        if (!set) {
+            return;
+        }
+
         for (const listener of set) {
             try {
                 (listener as Listener<K>)(event);
             } catch (error) {
-                if (this.#onError) this.#onError(error);
-                else throw error;
+                if (this.#onError) {
+                    this.#onError(error);
+                } else {
+                    throw error;
+                }
             }
         }
     }
 
     #press(code: string): void {
-        if (this.#down.has(code)) return;
+        if (this.#down.has(code)) {
+            return;
+        }
+
         this.#down.add(code);
         this.#pressed.add(code);
     }
 
     #release(code: string): void {
-        if (!this.#down.delete(code)) return;
+        if (!this.#down.delete(code)) {
+            return;
+        }
+
         this.#released.add(code);
     }
 
     #pointer(e: PointerEvent): PointerState {
         let state = this.#pointers.get(e.pointerId);
+
         if (!state) {
             state = new PointerState(e.pointerId, e.pointerType, this.#host);
             this.#pointers.set(e.pointerId, state);
         }
+
         const rect = this.#host.canvas.getBoundingClientRect();
         state.x = e.clientX - rect.left;
         state.y = e.clientY - rect.top;
         state.over = state.x >= 0 && state.y >= 0 && state.x < rect.width && state.y < rect.height;
         state.buttons = e.buttons;
-        if (e.isPrimary || e.pointerType === "mouse") this.#primary = state;
+
+        if (e.isPrimary || e.pointerType === "mouse") {
+            this.#primary = state;
+        }
+
         return state;
     }
 
@@ -464,7 +529,11 @@ export class Input {
         state.startY = state.y;
         state.startTime = e.timeStamp;
         this.#host.canvas.setPointerCapture?.(e.pointerId);
-        if (e.pointerType === "mouse") this.#press(`Mouse${e.button}`);
+
+        if (e.pointerType === "mouse") {
+            this.#press(`Mouse${e.button}`);
+        }
+
         this.#emit("pointerdown", this.#pointerEvent(state, e));
     };
 
@@ -474,11 +543,18 @@ export class Input {
         const py = state?.y ?? 0;
         const current = this.#pointer(e);
         this.#emit("pointermove", this.#pointerEvent(current, e));
-        if (!current.down) return;
+
+        if (!current.down) {
+            return;
+        }
 
         if (!current.dragging) {
             const distance = Math.hypot(current.x - current.startX, current.y - current.startY);
-            if (distance < this.#options.dragThreshold) return;
+
+            if (distance < this.#options.dragThreshold) {
+                return;
+            }
+
             current.dragging = true;
             this.#emit(
                 "dragstart",
@@ -486,6 +562,7 @@ export class Input {
             );
             return;
         }
+
         this.#emit("drag", this.#dragEvent(current, e, current.x - px, current.y - py));
     };
 
@@ -493,9 +570,16 @@ export class Input {
         const state = this.#pointer(e);
         const wasDown = state.down;
         state.down = false;
-        if (e.pointerType === "mouse") this.#release(`Mouse${e.button}`);
-        else if (e.type === "pointerup" || e.type === "pointercancel") this.#pointers.delete(e.pointerId);
-        if (!wasDown) return;
+
+        if (e.pointerType === "mouse") {
+            this.#release(`Mouse${e.button}`);
+        } else if (e.type === "pointerup" || e.type === "pointercancel") {
+            this.#pointers.delete(e.pointerId);
+        }
+
+        if (!wasDown) {
+            return;
+        }
 
         this.#emit("pointerup", this.#pointerEvent(state, e));
 
@@ -510,6 +594,7 @@ export class Input {
         const dy = state.y - state.startY;
         const distance = Math.hypot(dx, dy);
         const duration = (e.timeStamp - state.startTime) / 1000;
+
         if (distance >= this.#options.swipeDistance && duration <= this.#options.swipeDuration) {
             const direction: SwipeDirection =
                 Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
@@ -519,12 +604,21 @@ export class Input {
 
     readonly #onPointerLeave = (e: PointerEvent): void => {
         const state = this.#pointers.get(e.pointerId);
-        if (state) state.over = false;
-        if (state && !state.down && e.pointerType !== "mouse") this.#pointers.delete(e.pointerId);
+
+        if (state) {
+            state.over = false;
+        }
+
+        if (state && !state.down && e.pointerType !== "mouse") {
+            this.#pointers.delete(e.pointerId);
+        }
     };
 
     readonly #onWheel = (e: WheelEvent): void => {
-        if (this.#listeners.get("wheel")?.size) e.preventDefault();
+        if (this.#listeners.get("wheel")?.size) {
+            e.preventDefault();
+        }
+
         const rect = this.#host.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -542,22 +636,28 @@ export class Input {
     };
 
     readonly #onContextMenu = (e: Event): void => {
-        if (!this.#options.contextMenu) e.preventDefault();
+        if (!this.#options.contextMenu) {
+            e.preventDefault();
+        }
     };
 
     readonly #onKeyDown = (e: KeyboardEvent): void => {
         const key = e.key ? normalizeKey(e.key) : "";
+
         // learn the layout from plain presses (Shift changes the symbols, not the letters)
         if (key.length === 1 && e.code && !e.altKey && !e.ctrlKey && (!e.shiftKey || /\p{L}/u.test(key))) {
             this.#layout.set(e.code, key);
         }
+
         if (!e.repeat) {
             this.#press(e.code);
+
             if (key && key !== e.code) {
                 this.#keyOf.set(e.code, key);
                 this.#press(key);
             }
         }
+
         this.#emit("keydown", e);
     };
 
@@ -565,14 +665,22 @@ export class Input {
         this.#release(e.code);
         const key = this.#keyOf.get(e.code) ?? (e.key ? normalizeKey(e.key) : "");
         this.#keyOf.delete(e.code);
-        if (key && key !== e.code) this.#release(key);
+
+        if (key && key !== e.code) {
+            this.#release(key);
+        }
+
         this.#emit("keyup", e);
     };
 
     readonly #onBlur = (): void => {
-        for (const code of this.#down) this.#released.add(code);
+        for (const code of this.#down) {
+            this.#released.add(code);
+        }
+
         this.#down.clear();
         this.#keyOf.clear();
+
         for (const state of this.#pointers.values()) {
             state.down = false;
             state.dragging = false;

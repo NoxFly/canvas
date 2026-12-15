@@ -89,12 +89,20 @@ export class SimplexNoise {
         let k2: number;
 
         if (x0 >= y0) {
-            if (y0 >= z0) [i1, j1, k1, i2, j2, k2] = [1, 0, 0, 1, 1, 0];
-            else if (x0 >= z0) [i1, j1, k1, i2, j2, k2] = [1, 0, 0, 1, 0, 1];
-            else [i1, j1, k1, i2, j2, k2] = [0, 0, 1, 1, 0, 1];
-        } else if (y0 < z0) [i1, j1, k1, i2, j2, k2] = [0, 0, 1, 0, 1, 1];
-        else if (x0 < z0) [i1, j1, k1, i2, j2, k2] = [0, 1, 0, 0, 1, 1];
-        else [i1, j1, k1, i2, j2, k2] = [0, 1, 0, 1, 1, 0];
+            if (y0 >= z0) {
+                [i1, j1, k1, i2, j2, k2] = [1, 0, 0, 1, 1, 0];
+            } else if (x0 >= z0) {
+                [i1, j1, k1, i2, j2, k2] = [1, 0, 0, 1, 0, 1];
+            } else {
+                [i1, j1, k1, i2, j2, k2] = [0, 0, 1, 1, 0, 1];
+            }
+        } else if (y0 < z0) {
+            [i1, j1, k1, i2, j2, k2] = [0, 0, 1, 0, 1, 1];
+        } else if (x0 < z0) {
+            [i1, j1, k1, i2, j2, k2] = [0, 1, 0, 0, 1, 1];
+        } else {
+            [i1, j1, k1, i2, j2, k2] = [0, 1, 0, 1, 1, 0];
+        }
 
         const x1 = x0 - i1 + G3;
         const y1 = y0 - j1 + G3;
@@ -125,7 +133,11 @@ export class SimplexNoise {
 /** Contribution of one corner: a radial falloff (0.5 − d²)⁴ times the gradient's dot product. */
 const corner2 = (gi: number, x: number, y: number): number => {
     const t = 0.5 - x * x - y * y;
-    if (t < 0) return 0;
+
+    if (t < 0) {
+        return 0;
+    }
+
     const t2 = t * t;
     return t2 * t2 * ((GRAD3[gi * 3] as number) * x + (GRAD3[gi * 3 + 1] as number) * y);
 };
@@ -133,7 +145,11 @@ const corner2 = (gi: number, x: number, y: number): number => {
 const corner3 = (gi: number, x: number, y: number, z: number): number => {
     // 0.5 rather than the 0.6 of the reference code, which leaves small discontinuities
     const t = 0.5 - x * x - y * y - z * z;
-    if (t < 0) return 0;
+
+    if (t < 0) {
+        return 0;
+    }
+
     const t2 = t * t;
     return (
         t2

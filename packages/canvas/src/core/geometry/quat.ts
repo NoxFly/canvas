@@ -85,6 +85,7 @@ export class Quat implements QuatLike {
     static slerp(out: Quat, a: QuatLike, b: QuatLike, t: number): Quat {
         let { x: bx, y: by, z: bz, w: bw } = b;
         let cos = a.x * bx + a.y * by + a.z * bz + a.w * bw;
+
         // q and -q are the same rotation: take the one on the near side
         if (cos < 0) {
             cos = -cos;
@@ -96,12 +97,14 @@ export class Quat implements QuatLike {
 
         let ka = 1 - t;
         let kb = t;
+
         if (cos < 1 - EPSILON) {
             const angle = Math.acos(cos);
             const sin = Math.sin(angle);
             ka = Math.sin((1 - t) * angle) / sin;
             kb = Math.sin(t * angle) / sin;
         }
+
         // nearly the same rotation: a linear blend, normalized
         out.set(a.x * ka + bx * kb, a.y * ka + by * kb, a.z * ka + bz * kb, a.w * ka + bw * kb);
         return cos < 1 - EPSILON ? out : out.normalize();
@@ -132,7 +135,11 @@ export class Quat implements QuatLike {
     /** Rotation of `angle` radians around `axis` (normalized here; a zero axis gives the identity). */
     setFromAxisAngle(axis: Vec3Like, angle: number): this {
         const length = Math.hypot(axis.x, axis.y, axis.z);
-        if (length === 0) return this.identity();
+
+        if (length === 0) {
+            return this.identity();
+        }
+
         const s = Math.sin(angle / 2) / length;
         return this.set(axis.x * s, axis.y * s, axis.z * s, Math.cos(angle / 2));
     }
@@ -141,6 +148,7 @@ export class Quat implements QuatLike {
     setFromEuler(x: number, y: number, z: number, order: EulerOrder = "XYZ"): this {
         const angles = { X: x, Y: y, Z: z };
         this.identity();
+
         // Rx · Ry · Rz for 'XYZ': each axis rotation multiplied on the right, in order
         for (const axis of order as Iterable<"X" | "Y" | "Z">) {
             const half = angles[axis] / 2;
@@ -148,18 +156,21 @@ export class Quat implements QuatLike {
             AXIS.set(axis === "X" ? s : 0, axis === "Y" ? s : 0, axis === "Z" ? s : 0, Math.cos(half));
             this.multiply(AXIS);
         }
+
         return this;
     }
 
     /** The shortest rotation that turns the unit vector `from` onto the unit vector `to`. */
     setFromUnitVectors(from: Vec3Like, to: Vec3Like): this {
         const r = from.x * to.x + from.y * to.y + from.z * to.z + 1;
+
         if (r < EPSILON) {
             // opposite vectors: half a turn around any axis perpendicular to `from`
             return Math.abs(from.x) > Math.abs(from.z)
                 ? this.set(-from.y, from.x, 0, 0).normalize()
                 : this.set(0, -from.z, from.y, 0).normalize();
         }
+
         return this.set(
             from.y * to.z - from.z * to.y,
             from.z * to.x - from.x * to.z,
@@ -187,14 +198,17 @@ export class Quat implements QuatLike {
             const s = 0.5 / Math.sqrt(trace + 1);
             return this.set((m32 - m23) * s, (m13 - m31) * s, (m21 - m12) * s, 0.25 / s);
         }
+
         if (m11 > m22 && m11 > m33) {
             const s = 2 * Math.sqrt(1 + m11 - m22 - m33);
             return this.set(0.25 * s, (m12 + m21) / s, (m13 + m31) / s, (m32 - m23) / s);
         }
+
         if (m22 > m33) {
             const s = 2 * Math.sqrt(1 + m22 - m11 - m33);
             return this.set((m12 + m21) / s, 0.25 * s, (m23 + m32) / s, (m13 - m31) / s);
         }
+
         const s = 2 * Math.sqrt(1 + m33 - m11 - m22);
         return this.set((m13 + m31) / s, (m23 + m32) / s, 0.25 * s, (m21 - m12) / s);
     }
@@ -240,14 +254,22 @@ export class Quat implements QuatLike {
     /** The inverse, for any quaternion: the conjugate divided by the squared length. */
     invert(): this {
         const lengthSq = this.lengthSq;
-        if (lengthSq === 0) return this;
+
+        if (lengthSq === 0) {
+            return this;
+        }
+
         return this.set(-this.x / lengthSq, -this.y / lengthSq, -this.z / lengthSq, this.w / lengthSq);
     }
 
     /** Unit length; a zero quaternion becomes the identity. */
     normalize(): this {
         const length = this.length;
-        if (length === 0) return this.identity();
+
+        if (length === 0) {
+            return this.identity();
+        }
+
         return this.set(this.x / length, this.y / length, this.z / length, this.w / length);
     }
 

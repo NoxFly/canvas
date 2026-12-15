@@ -36,19 +36,35 @@ createSketch({
     background: "#111",
 
     setup(s) {
-        for (const p of poissonDisk(bounds(s), 90)) addSite(p.x, p.y);
+        for (const p of poissonDisk(bounds(s), 90)) {
+            addSite(p.x, p.y);
+        }
+
         s.input.on("click", e => addSite(e.world.x, e.world.y));
     },
 
     update(dt, s) {
-        if (s.input.justPressed("l")) relax = !relax;
-        if (s.input.justPressed("d")) showDelaunay = !showDelaunay;
+        if (s.input.justPressed("l")) {
+            relax = !relax;
+        }
+
+        if (s.input.justPressed("d")) {
+            showDelaunay = !showDelaunay;
+        }
 
         const b = bounds(s);
+
         for (const site of sites) {
             site.pos.add(site.vel.x * dt, site.vel.y * dt);
-            if (site.pos.x < b.minX || site.pos.x > b.maxX) site.vel.x *= -1;
-            if (site.pos.y < b.minY || site.pos.y > b.maxY) site.vel.y *= -1;
+
+            if (site.pos.x < b.minX || site.pos.x > b.maxX) {
+                site.vel.x *= -1;
+            }
+
+            if (site.pos.y < b.minY || site.pos.y > b.maxY) {
+                site.vel.y *= -1;
+            }
+
             site.pos.x = clamp(site.pos.x, b.minX, b.maxX);
             site.pos.y = clamp(site.pos.y, b.minY, b.maxY);
         }
@@ -58,19 +74,28 @@ createSketch({
 
         if (relax) {
             cells.forEach((cell, i) => {
-                if (cell.length > 2) sites[i].pos.lerp(polygonCentroid(cell), Math.min(1, dt * 3));
+                if (cell.length > 2) {
+                    sites[i].pos.lerp(polygonCentroid(cell), Math.min(1, dt * 3));
+                }
             });
         }
     },
 
     draw(g, _alpha, _camera, s) {
-        if (!delaunay) return;
+        if (!delaunay) {
+            return;
+        }
+
         const { world } = s.input.pointer;
         const hovered = delaunay.find(world.x, world.y);
 
         g.stroke("#111").strokeWeight(2);
+
         cells.forEach((cell, i) => {
-            if (cell.length < 3) return;
+            if (cell.length < 3) {
+                return;
+            }
+
             g.fill(i === hovered ? sites[i].color.clone().lighten(0.2) : sites[i].color).polygon(cell);
         });
 
@@ -78,9 +103,13 @@ createSketch({
             const t = delaunay.triangles;
             const c = delaunay.coords;
             g.stroke("#ffffff55").strokeWeight(1);
+
             for (let e = 0; e < t.length; e++) {
                 // each inner edge once: from the half-edge whose twin has a greater index
-                if (delaunay.halfedges[e] > e) continue;
+                if (delaunay.halfedges[e] > e) {
+                    continue;
+                }
+
                 const a = t[e];
                 const b = t[e % 3 === 2 ? e - 2 : e + 1];
                 g.line(c[2 * a], c[2 * a + 1], c[2 * b], c[2 * b + 1]);
@@ -88,7 +117,10 @@ createSketch({
         }
 
         g.noStroke().fill("#fff");
-        for (const site of sites) g.circle(site.pos.x, site.pos.y, 2.5);
+
+        for (const site of sites) {
+            g.circle(site.pos.x, site.pos.y, 2.5);
+        }
     },
 
     drawHud(g, s) {

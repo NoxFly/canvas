@@ -106,10 +106,12 @@ export class Delaunay {
 
     static from(points: readonly Vec2Like[]): Delaunay {
         const coords = new Float64Array(points.length * 2);
+
         points.forEach((p, i) => {
             coords[2 * i] = p.x;
             coords[2 * i + 1] = p.y;
         });
+
         return new Delaunay(coords);
     }
 
@@ -126,26 +128,39 @@ export class Delaunay {
     find(x: number, y: number, start = 0): number {
         const c = this.coords;
         let i = this.#used[start] === 1 ? start : this.hull.length > 0 ? (this.hull[0] as number) : -1;
-        if (i < 0) return -1;
+
+        if (i < 0) {
+            return -1;
+        }
 
         let best = distSq(x, y, c[2 * i] as number, c[2 * i + 1] as number);
+
         for (;;) {
             let next = -1;
+
             for (const j of this.neighbors(i)) {
                 const d = distSq(x, y, c[2 * j] as number, c[2 * j + 1] as number);
+
                 if (d < best) {
                     best = d;
                     next = j;
                 }
             }
-            if (next < 0) return i;
+
+            if (next < 0) {
+                return i;
+            }
+
             i = next;
         }
     }
 
     /** Voronoi cell of point `i`, clipped to `bounds` (empty for a skipped duplicate). */
     voronoiCell(i: number, bounds: RectLike): Vec2[] {
-        if (this.#used[i] !== 1) return [];
+        if (this.#used[i] !== 1) {
+            return [];
+        }
+
         const c = this.coords;
         const px = c[2 * i] as number;
         const py = c[2 * i + 1] as number;
@@ -165,15 +180,24 @@ export class Delaunay {
                 const b = cell[(k + 1) % cell.length] as Vec2;
                 const sa = side(a);
                 const sb = side(b);
-                if (sa <= 0) clipped.push(a);
+
+                if (sa <= 0) {
+                    clipped.push(a);
+                }
+
                 if (sa < 0 !== sb < 0 && sa !== 0 && sb !== 0) {
                     const t = sa / (sa - sb);
                     clipped.push(new Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
                 }
             }
+
             cell = clipped;
-            if (cell.length === 0) break;
+
+            if (cell.length === 0) {
+                break;
+            }
         }
+
         return cell;
     }
 
@@ -194,6 +218,7 @@ export class Delaunay {
         let minY = Infinity;
         let maxX = -Infinity;
         let maxY = -Infinity;
+
         for (let i = 0; i < n; i++) {
             minX = Math.min(minX, X(i));
             minY = Math.min(minY, Y(i));
@@ -201,6 +226,7 @@ export class Delaunay {
             maxY = Math.max(maxY, Y(i));
             ids[i] = i;
         }
+
         const cx = (minX + maxX) / 2;
         const cy = (minY + maxY) / 2;
 
@@ -209,31 +235,56 @@ export class Delaunay {
         let i1 = -1;
         let i2 = -1;
         let best = Infinity;
+
         for (let i = 0; i < n; i++) {
             const d = distSq(cx, cy, X(i), Y(i));
-            if (d < best) [i0, best] = [i, d];
+
+            if (d < best) {
+                [i0, best] = [i, d];
+            }
         }
+
         best = Infinity;
+
         for (let i = 0; i < n && i0 >= 0; i++) {
             const d = distSq(X(i0), Y(i0), X(i), Y(i));
-            if (i !== i0 && d > 0 && d < best) [i1, best] = [i, d];
+
+            if (i !== i0 && d > 0 && d < best) {
+                [i1, best] = [i, d];
+            }
         }
+
         best = Infinity;
+
         for (let i = 0; i < n && i1 >= 0; i++) {
-            if (i === i0 || i === i1) continue;
+            if (i === i0 || i === i1) {
+                continue;
+            }
+
             const o = circumOffset(X(i0), Y(i0), X(i1), Y(i1), X(i), Y(i));
             const r = o.x * o.x + o.y * o.y;
-            if (r < best) [i2, best] = [i, r];
+
+            if (r < best) {
+                [i2, best] = [i, r];
+            }
         }
 
-        if (i2 < 0 || best === Infinity) return this.#collinearHull(ids, dists);
+        if (i2 < 0 || best === Infinity) {
+            return this.#collinearHull(ids, dists);
+        }
 
-        if (orient(X(i0), Y(i0), X(i1), Y(i1), X(i2), Y(i2)) < 0) [i1, i2] = [i2, i1];
+        if (orient(X(i0), Y(i0), X(i1), Y(i1), X(i2), Y(i2)) < 0) {
+            [i1, i2] = [i2, i1];
+        }
 
         const center = circumOffset(X(i0), Y(i0), X(i1), Y(i1), X(i2), Y(i2));
         this.#cx = X(i0) + center.x;
         this.#cy = Y(i0) + center.y;
-        for (let i = 0; i < n; i++) dists[i] = distSq(X(i), Y(i), this.#cx, this.#cy);
+
+        for (let i = 0; i < n; i++) {
+            dists[i] = distSq(X(i), Y(i), this.#cx, this.#cy);
+        }
+
         ids.sort((a, b) => (dists[a] as number) - (dists[b] as number));
 
         const hullPrev = this.#hullPrev;
@@ -257,36 +308,54 @@ export class Delaunay {
 
         let xp = Number.NaN;
         let yp = Number.NaN;
+
         for (let k = 0; k < n; k++) {
             const i = ids[k] as number;
             const x = X(i);
             const y = Y(i);
 
             // skip near-duplicates (they are sorted next to each other) and the seed
-            if (Math.abs(x - xp) <= EPSILON && Math.abs(y - yp) <= EPSILON) continue;
+            if (Math.abs(x - xp) <= EPSILON && Math.abs(y - yp) <= EPSILON) {
+                continue;
+            }
+
             xp = x;
             yp = y;
-            if (i === i0 || i === i1 || i === i2) continue;
+
+            if (i === i0 || i === i1 || i === i2) {
+                continue;
+            }
 
             // find a hull edge visible from the point, through the angular hash
             let start = 0;
+
             for (let j = 0, key = this.#hashKey(x, y); j < this.#hashSize; j++) {
                 start = hullHash[(key + j) % this.#hashSize] as number;
-                if (start !== -1 && start !== hullNext[start]) break;
+
+                if (start !== -1 && start !== hullNext[start]) {
+                    break;
+                }
             }
+
             start = hullPrev[start] as number;
 
             let e = start;
             let q = hullNext[e] as number;
+
             while (orient(x, y, X(e), Y(e), X(q), Y(q)) >= 0) {
                 e = q;
+
                 if (e === start) {
                     e = -1;
                     break;
                 }
+
                 q = hullNext[e] as number;
             }
-            if (e === -1) continue; // a near-duplicate
+
+            if (e === -1) {
+                continue; // a near-duplicate
+            }
 
             // first triangle from the point, then flips
             let t = this.#addTriangle(e, i, hullNext[e] as number, -1, -1, hullTri[e] as number);
@@ -297,6 +366,7 @@ export class Delaunay {
             // walk forward along the hull
             let m = hullNext[e] as number;
             q = hullNext[m] as number;
+
             while (orient(x, y, X(m), Y(m), X(q), Y(q)) < 0) {
                 t = this.#addTriangle(m, i, q, hullTri[i] as number, -1, hullTri[m] as number);
                 hullTri[i] = this.#legalize(t + 2);
@@ -309,6 +379,7 @@ export class Delaunay {
             // walk backward from the other side
             if (e === start) {
                 q = hullPrev[e] as number;
+
                 while (orient(x, y, X(q), Y(q), X(e), Y(e)) < 0) {
                     t = this.#addTriangle(q, i, e, -1, hullTri[e] as number, hullTri[q] as number);
                     this.#legalize(t + 2);
@@ -328,10 +399,12 @@ export class Delaunay {
         }
 
         const hull = new Uint32Array(hullSize);
+
         for (let k = 0, e = this.#hullStart; k < hullSize; k++) {
             hull[k] = e;
             e = hullNext[e] as number;
         }
+
         return hull;
     }
 
@@ -339,19 +412,24 @@ export class Delaunay {
     #collinearHull(ids: Uint32Array, dists: Float64Array): Uint32Array {
         const c = this.coords;
         const n = ids.length;
+
         for (let i = 0; i < n; i++) {
             dists[i] = (c[2 * i] as number) - (c[0] as number) || (c[2 * i + 1] as number) - (c[1] as number);
         }
+
         ids.sort((a, b) => (dists[a] as number) - (dists[b] as number));
         const hull: number[] = [];
         let d0 = -Infinity;
+
         for (const id of ids) {
             const d = dists[id] as number;
+
             if (d > d0) {
                 hull.push(id);
                 d0 = d;
             }
         }
+
         return Uint32Array.from(hull);
     }
 
@@ -362,7 +440,10 @@ export class Delaunay {
 
     #link(a: number, b: number): void {
         this.#half[a] = b;
-        if (b !== -1) this.#half[b] = a;
+
+        if (b !== -1) {
+            this.#half[b] = a;
+        }
     }
 
     #addTriangle(i0: number, i1: number, i2: number, a: number, b: number, c: number): number {
@@ -405,7 +486,10 @@ export class Delaunay {
             ar = a0 + ((a + 2) % 3);
 
             if (b === -1) {
-                if (i === 0) break;
+                if (i === 0) {
+                    break;
+                }
+
                 a = edgeStack[--i] as number;
                 continue;
             }
@@ -437,25 +521,35 @@ export class Delaunay {
                 // the flipped edge was on the hull's other side: fix its reference
                 if (hbl === -1) {
                     let e = this.#hullStart;
+
                     do {
                         if (this.#hullTri[e] === bl) {
                             this.#hullTri[e] = a;
                             break;
                         }
+
                         e = this.#hullPrev[e] as number;
                     } while (e !== this.#hullStart);
                 }
+
                 this.#link(a, hbl);
                 this.#link(b, half[ar] as number);
                 this.#link(ar, bl);
 
                 const br = b0 + ((b + 1) % 3);
-                if (i < edgeStack.length) edgeStack[i++] = br; // only degenerate input can fill it
+
+                if (i < edgeStack.length) {
+                    edgeStack[i++] = br; // only degenerate input can fill it
+                }
             } else {
-                if (i === 0) break;
+                if (i === 0) {
+                    break;
+                }
+
                 a = edgeStack[--i] as number;
             }
         }
+
         return ar;
     }
 
@@ -477,7 +571,10 @@ export class Delaunay {
             const b = tri[e - (e % 3) + ((e + 1) % 3)] as number;
             used[a] = 1;
             addEdge(a, b);
-            if (half[e] === -1) addEdge(b, a); // hull edges are seen once
+
+            if (half[e] === -1) {
+                addEdge(b, a); // hull edges are seen once
+            }
         }
 
         if (tri.length === 0) {
@@ -485,20 +582,32 @@ export class Delaunay {
             for (let k = 0; k < this.hull.length; k++) {
                 const a = this.hull[k] as number;
                 used[a] = 1;
-                if (k > 0) addEdge(a, this.hull[k - 1] as number);
-                if (k < this.hull.length - 1) addEdge(a, this.hull[k + 1] as number);
+
+                if (k > 0) {
+                    addEdge(a, this.hull[k - 1] as number);
+                }
+
+                if (k < this.hull.length - 1) {
+                    addEdge(a, this.hull[k + 1] as number);
+                }
             }
         }
 
         const start = new Uint32Array(n + 1);
-        for (let i = 0; i < n; i++) start[i + 1] = (start[i] as number) + (counts[i] as number);
+
+        for (let i = 0; i < n; i++) {
+            start[i + 1] = (start[i] as number) + (counts[i] as number);
+        }
+
         const fill = start.slice(0, n);
         const list = new Uint32Array(pairs.length / 2);
+
         for (let k = 0; k < pairs.length; k += 2) {
             const a = pairs[k] as number;
             list[fill[a] as number] = pairs[k + 1] as number;
             fill[a] = (fill[a] as number) + 1;
         }
+
         return { start, list, used };
     }
 }

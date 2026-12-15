@@ -13,10 +13,15 @@ const simulate = (options: FrameLoopOptions, hz: number, seconds: number) => {
     let minAlpha = 1;
 
     const frames = Math.round(seconds * hz);
+
     for (let i = 0; i <= frames; i++) {
         const now = 1000 + i * period + (i % 2 === 0 ? 0.05 : -0.05);
         const tick = loop.advance(now);
-        if (!tick) continue;
+
+        if (!tick) {
+            continue;
+        }
+
         renders++;
         steps += tick.steps;
         simulated += tick.steps * tick.dt;
@@ -24,6 +29,7 @@ const simulate = (options: FrameLoopOptions, hz: number, seconds: number) => {
         maxAlpha = Math.max(maxAlpha, tick.alpha);
         minAlpha = Math.min(minAlpha, tick.alpha);
     }
+
     const real = (frames * period) / 1000;
     return { simulated, real, renders, steps, stepsPerRender, maxAlpha, minAlpha };
 };

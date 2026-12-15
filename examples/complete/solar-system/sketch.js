@@ -55,8 +55,12 @@ const flatten = (body, parent) => {
     body.phase = random(TAU);
     body.pos = new Vec2();
     bodies.push(body);
-    for (const child of body.children ?? []) flatten(child, body);
+
+    for (const child of body.children ?? []) {
+        flatten(child, body);
+    }
 };
+
 flatten(SYSTEM, null);
 
 const rng = new Random(7);
@@ -83,7 +87,10 @@ createSketch({
         t += dt;
 
         for (const b of bodies) {
-            if (!b.parent) continue;
+            if (!b.parent) {
+                continue;
+            }
+
             const angle = b.phase + (TAU * t) / b.period;
             b.pos.set(b.parent.pos).add(Math.cos(angle) * b.orbit, Math.sin(angle) * b.orbit);
         }
@@ -94,11 +101,19 @@ createSketch({
         const px = 1 / camera.zoom;
 
         g.noStroke().fill("#ffffff99");
-        for (const [x, y, r] of stars) g.circle(x, y, r * px);
+
+        for (const [x, y, r] of stars) {
+            g.circle(x, y, r * px);
+        }
 
         // orbits
         g.noFill().strokeWeight(px).stroke("#ffffff1a");
-        for (const b of bodies) if (b.parent) g.circle(b.parent.pos.x, b.parent.pos.y, b.orbit);
+
+        for (const b of bodies) {
+            if (b.parent) {
+                g.circle(b.parent.pos.x, b.parent.pos.y, b.orbit);
+            }
+        }
 
         for (const b of bodies) {
             if (b.ring) {
@@ -107,7 +122,11 @@ createSketch({
             }
 
             g.push().noStroke().fill(b.color);
-            if (!b.parent) g.shadow(b.color, 40);
+
+            if (!b.parent) {
+                g.shadow(b.color, 40);
+            }
+
             g.circle(b.pos.x, b.pos.y, b.r).pop();
         }
 

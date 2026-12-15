@@ -148,9 +148,13 @@ describe("poissonDisk", () => {
         expect(pts.length).toBeGreaterThan(100);
         expect(pts.every(p => p.x >= 0 && p.x < 200 && p.y >= 0 && p.y < 100)).toBe(true);
         let min = Infinity;
+
         for (let i = 0; i < pts.length; i++) {
-            for (let j = i + 1; j < pts.length; j++) min = Math.min(min, Vec2.distance(pts[i] as Vec2, pts[j] as Vec2));
+            for (let j = i + 1; j < pts.length; j++) {
+                min = Math.min(min, Vec2.distance(pts[i] as Vec2, pts[j] as Vec2));
+            }
         }
+
         expect(min).toBeGreaterThanOrEqual(10);
     });
 
@@ -158,6 +162,7 @@ describe("poissonDisk", () => {
         const pts = poissonDisk(bounds, 10, { rng: new Random(4) });
         const d = Delaunay.from(pts);
         const r = new Random(5);
+
         for (let k = 0; k < 200; k++) {
             const q = v(r.float(0, 200), r.float(0, 100));
             expect(Vec2.distance(q, pts[d.find(q.x, q.y)] as Vec2)).toBeLessThan(20);
@@ -204,17 +209,24 @@ describe("Delaunay", () => {
     it("halfedges pair up, the hull is convex", () => {
         const pts = random(200, 2);
         const d = Delaunay.from(pts);
+
         d.halfedges.forEach((o, e) => {
-            if (o !== -1) expect(d.halfedges[o]).toBe(e);
+            if (o !== -1) {
+                expect(d.halfedges[o]).toBe(e);
+            }
         });
+
         expect(d.halfedges.filter(o => o === -1)).toHaveLength(d.hull.length);
         expect(new Set(d.hull)).toEqual(new Set(convexHull(pts).map(p => pts.indexOf(p))));
     });
 
     it("neighbors are symmetric", () => {
         const d = Delaunay.from(random(100, 3));
+
         for (let i = 0; i < d.length; i++) {
-            for (const j of d.neighbors(i)) expect([...d.neighbors(j)]).toContain(i);
+            for (const j of d.neighbors(i)) {
+                expect([...d.neighbors(j)]).toContain(i);
+            }
         }
     });
 
@@ -222,6 +234,7 @@ describe("Delaunay", () => {
         const pts = random(500, 4);
         const d = Delaunay.from(pts);
         const r = new Random(9);
+
         for (let k = 0; k < 200; k++) {
             const q = v(r.float(-100, 1100), r.float(-100, 1100));
             const nearest = pts.reduce(
@@ -237,6 +250,7 @@ describe("Delaunay", () => {
         const bounds = new Rect(0, 0, 1000, 1000);
         const cells = Delaunay.from(pts).voronoi(bounds);
         expect(cells.reduce((s, c) => s + Math.abs(polygonArea(c)), 0)).toBeCloseTo(1e6, 3);
+
         cells.forEach((cell, i) => {
             expect(pointInPolygon(pts[i] as Vec2, cell)).toBe(true);
         });

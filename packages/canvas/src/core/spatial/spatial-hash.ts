@@ -17,7 +17,10 @@ export class SpatialHash<T> {
     #size = 0;
 
     constructor(cellSize: number) {
-        if (!(cellSize > 0)) throw new RangeError(`SpatialHash: cellSize must be positive, got ${cellSize}`);
+        if (!(cellSize > 0)) {
+            throw new RangeError(`SpatialHash: cellSize must be positive, got ${cellSize}`);
+        }
+
         this.cellSize = cellSize;
     }
 
@@ -28,10 +31,12 @@ export class SpatialHash<T> {
     insert(x: number, y: number, item: T): void {
         const key = this.#key(Math.floor(x / this.cellSize), Math.floor(y / this.cellSize));
         let bucket = this.#buckets.get(key);
+
         if (!bucket) {
             bucket = { xs: [], ys: [], items: [] };
             this.#buckets.set(key, bucket);
         }
+
         bucket.xs.push(x);
         bucket.ys.push(y);
         bucket.items.push(item);
@@ -42,20 +47,29 @@ export class SpatialHash<T> {
     query(rect: RectLike, out: T[] = []): T[] {
         const maxX = rect.x + rect.width;
         const maxY = rect.y + rect.height;
+
         this.#scan(rect.x, rect.y, maxX, maxY, (x, y, item) => {
-            if (x >= rect.x && x <= maxX && y >= rect.y && y <= maxY) out.push(item);
+            if (x >= rect.x && x <= maxX && y >= rect.y && y <= maxY) {
+                out.push(item);
+            }
         });
+
         return out;
     }
 
     /** Items within `radius` of (x, y) (boundary included), appended to `out`. */
     queryRadius(x: number, y: number, radius: number, out: T[] = []): T[] {
         const rSq = radius * radius;
+
         this.#scan(x - radius, y - radius, x + radius, y + radius, (px, py, item) => {
             const dx = px - x;
             const dy = py - y;
-            if (dx * dx + dy * dy <= rSq) out.push(item);
+
+            if (dx * dx + dy * dy <= rSq) {
+                out.push(item);
+            }
         });
+
         return out;
     }
 
@@ -66,6 +80,7 @@ export class SpatialHash<T> {
             bucket.ys.length = 0;
             bucket.items.length = 0;
         }
+
         this.#size = 0;
     }
 
@@ -84,13 +99,18 @@ export class SpatialHash<T> {
                     visit(bucket.xs[i] as number, bucket.ys[i] as number, bucket.items[i] as T);
                 }
             }
+
             return;
         }
 
         for (let cy = y0; cy <= y1; cy++) {
             for (let cx = x0; cx <= x1; cx++) {
                 const bucket = this.#buckets.get(this.#key(cx, cy));
-                if (!bucket) continue;
+
+                if (!bucket) {
+                    continue;
+                }
+
                 for (let i = 0; i < bucket.items.length; i++) {
                     visit(bucket.xs[i] as number, bucket.ys[i] as number, bucket.items[i] as T);
                 }

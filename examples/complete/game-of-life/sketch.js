@@ -25,7 +25,10 @@ const allocate = (width, height) => {
 };
 
 const randomize = () => {
-    for (let i = 0; i < cells.length; i++) cells[i] = random() < 0.25 ? 1 : 0;
+    for (let i = 0; i < cells.length; i++) {
+        cells[i] = random() < 0.25 ? 1 : 0;
+    }
+
     age.fill(0);
     generation = 0;
 };
@@ -56,14 +59,20 @@ const step = () => {
 
     [cells, next] = [next, cells];
 
-    for (let i = 0; i < cells.length; i++) age[i] = cells[i] ? Math.min(age[i] + 1, 60) : 0;
+    for (let i = 0; i < cells.length; i++) {
+        age[i] = cells[i] ? Math.min(age[i] + 1, 60) : 0;
+    }
+
     generation++;
 };
 
 const paint = (px, py) => {
     const x = Math.floor(px / CELL);
     const y = Math.floor(py / CELL);
-    if (x >= 0 && x < cols && y >= 0 && y < rows) cells[y * cols + x] = 1;
+
+    if (x >= 0 && x < cols && y >= 0 && y < rows) {
+        cells[y * cols + x] = 1;
+    }
 };
 
 // young cells are bright, old ones settle to blue
@@ -84,17 +93,30 @@ createSketch({
 
     update(dt, s) {
         const { input } = s;
-        if (input.pointer.down) paint(input.pointer.x, input.pointer.y);
-        if (input.justPressed("Space")) paused = !paused;
-        if (input.justPressed("r")) randomize();
+
+        if (input.pointer.down) {
+            paint(input.pointer.x, input.pointer.y);
+        }
+
+        if (input.justPressed("Space")) {
+            paused = !paused;
+        }
+
+        if (input.justPressed("r")) {
+            randomize();
+        }
+
         if (input.justPressed("c")) {
             cells.fill(0);
             generation = 0;
         }
 
-        if (paused) return;
+        if (paused) {
+            return;
+        }
 
         elapsed += dt;
+
         while (elapsed >= STEP) {
             step();
             elapsed -= STEP;
@@ -107,7 +129,11 @@ createSketch({
         for (let y = 0; y < rows; y++) {
             for (let x = 0; x < cols; x++) {
                 const i = y * cols + x;
-                if (!cells[i]) continue;
+
+                if (!cells[i]) {
+                    continue;
+                }
+
                 g.fill(palette[age[i]]).rect(x * CELL, y * CELL, CELL - 1, CELL - 1);
             }
         }

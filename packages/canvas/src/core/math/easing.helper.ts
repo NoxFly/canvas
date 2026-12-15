@@ -23,8 +23,12 @@ export const easeInOutSine: EaseFunction = t => (1 - Math.cos(Math.PI * t)) / 2;
 
 export const easeInExpo: EaseFunction = t => (t === 0 ? 0 : 2 ** (10 * t - 10));
 export const easeOutExpo: EaseFunction = t => (t === 1 ? 1 : 1 - 2 ** (-10 * t));
+
 export const easeInOutExpo: EaseFunction = t => {
-    if (t === 0 || t === 1) return t;
+    if (t === 0 || t === 1) {
+        return t;
+    }
+
     return t < 0.5 ? 2 ** (20 * t - 10) / 2 : (2 - 2 ** (-20 * t + 10)) / 2;
 };
 
@@ -49,23 +53,38 @@ export const easeInOutQuint: EaseFunction = t => (t < 0.5 ? 16 * t ** 5 : 1 - (-
 export const easeInBack: EaseFunction = t => (t === 0 || t === 1 ? t : (BACK + 1) * t ** 3 - BACK * t * t);
 export const easeOutBack: EaseFunction = t =>
     t === 0 || t === 1 ? t : 1 + (BACK + 1) * (t - 1) ** 3 + BACK * (t - 1) ** 2;
+
 export const easeInOutBack: EaseFunction = t => {
-    if (t === 0 || t === 1) return t;
+    if (t === 0 || t === 1) {
+        return t;
+    }
+
     return t < 0.5
         ? ((2 * t) ** 2 * ((BACK_IN_OUT + 1) * 2 * t - BACK_IN_OUT)) / 2
         : ((2 * t - 2) ** 2 * ((BACK_IN_OUT + 1) * (t * 2 - 2) + BACK_IN_OUT) + 2) / 2;
 };
 
 export const easeInElastic: EaseFunction = t => {
-    if (t === 0 || t === 1) return t;
+    if (t === 0 || t === 1) {
+        return t;
+    }
+
     return -(2 ** (10 * t - 10)) * Math.sin((t * 10 - 10.75) * ELASTIC);
 };
+
 export const easeOutElastic: EaseFunction = t => {
-    if (t === 0 || t === 1) return t;
+    if (t === 0 || t === 1) {
+        return t;
+    }
+
     return 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ELASTIC) + 1;
 };
+
 export const easeInOutElastic: EaseFunction = t => {
-    if (t === 0 || t === 1) return t;
+    if (t === 0 || t === 1) {
+        return t;
+    }
+
     const s = Math.sin((20 * t - 11.125) * ELASTIC_IN_OUT);
     return t < 0.5 ? -(2 ** (20 * t - 10) * s) / 2 : (2 ** (-20 * t + 10) * s) / 2 + 1;
 };

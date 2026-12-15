@@ -181,6 +181,7 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
             this.y += a.y;
             this.z += a.z;
         }
+
         return this;
     }
 
@@ -197,6 +198,7 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
             this.y -= a.y;
             this.z -= a.z;
         }
+
         return this;
     }
 
@@ -213,6 +215,7 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
             this.y *= a.y;
             this.z *= a.z;
         }
+
         return this;
     }
 
@@ -229,6 +232,7 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
             this.y /= a.y;
             this.z /= a.z;
         }
+
         return this;
     }
 
@@ -248,11 +252,13 @@ export class Vec3 implements Vec<Vec3, Vec3Like> {
 
     normalize(): this {
         const m = this.magnitude;
+
         if (m !== 0) {
             this.x /= m;
             this.y /= m;
             this.z /= m;
         }
+
         return this;
     }
 

@@ -24,6 +24,7 @@ export const applyErrorPolicy = <Phase extends string>(
         } catch (handlerError) {
             console.error("[canvas] the onError handler threw:", handlerError);
         }
+
         return "skip";
     }
 
@@ -33,9 +34,11 @@ export const applyErrorPolicy = <Phase extends string>(
     }
 
     const key = `${phase}:${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+
     if (!logged.has(key)) {
         logged.add(key);
         console.error(`[canvas] ${phase}() threw (logged once):`, error);
     }
+
     return policy === "log" ? "continue" : "skip";
 };

@@ -75,9 +75,16 @@ export interface SketchOptions {
 }
 
 const resolveContainer = (container: HTMLElement | string | undefined): HTMLElement | undefined => {
-    if (typeof container !== "string") return container;
+    if (typeof container !== "string") {
+        return container;
+    }
+
     const element = document.querySelector<HTMLElement>(container);
-    if (!element) throw new Error(`createSketch: no element matches the container selector "${container}"`);
+
+    if (!element) {
+        throw new Error(`createSketch: no element matches the container selector "${container}"`);
+    }
+
     return element;
 };
 
@@ -161,13 +168,18 @@ export class Sketch {
             render: alpha => this.#renderFrame(alpha),
         };
         this.ticker.add(this.#client);
-        for (const plugin of options.plugins ?? []) this.use(plugin);
+
+        for (const plugin of options.plugins ?? []) {
+            this.use(plugin);
+        }
 
         this.ready = new Promise(resolve => {
             this.#resolveReady = resolve;
         });
 
-        if (options.autoStart ?? true) void this.start();
+        if (options.autoStart ?? true) {
+            void this.start();
+        }
     }
 
     // ── state ────────────────────────────────────────────────────────────
@@ -261,7 +273,10 @@ export class Sketch {
 
     set yUp(yUp: boolean) {
         this.#yUp = yUp;
-        for (const camera of this.#cameras) this.#screen(camera);
+
+        for (const camera of this.#cameras) {
+            this.#screen(camera);
+        }
     }
 
     get origin(): WorldOrigin {
@@ -270,7 +285,10 @@ export class Sketch {
 
     set origin(origin: WorldOrigin) {
         this.#origin = origin;
-        for (const camera of this.#cameras) this.#screen(camera);
+
+        for (const camera of this.#cameras) {
+            this.#screen(camera);
+        }
     }
 
     get background(): Paint | null {
@@ -304,7 +322,11 @@ export class Sketch {
     /** Removes a camera; the last one left stays. */
     removeCamera(camera: Camera): this {
         const i = this.#cameras.indexOf(camera);
-        if (i >= 0 && this.#cameras.length > 1) this.#cameras.splice(i, 1);
+
+        if (i >= 0 && this.#cameras.length > 1) {
+            this.#cameras.splice(i, 1);
+        }
+
         return this;
     }
 
@@ -312,8 +334,12 @@ export class Sketch {
     cameraAt(x: number, y: number): Camera | null {
         for (let i = this.#cameras.length - 1; i >= 0; i--) {
             const camera = this.#cameras[i] as Camera;
-            if (camera.containsScreen(x, y)) return camera;
+
+            if (camera.containsScreen(x, y)) {
+                return camera;
+            }
         }
+
         return null;
     }
 
@@ -326,11 +352,16 @@ export class Sketch {
 
     /** Adds a plugin; throws if its name is taken or a dependency is missing. */
     use(plugin: Plugin): this {
-        if (this.plugin(plugin.name)) throw new Error(`Sketch: the plugin "${plugin.name}" is already used`);
+        if (this.plugin(plugin.name)) {
+            throw new Error(`Sketch: the plugin "${plugin.name}" is already used`);
+        }
+
         const missing = (plugin.dependsOn ?? []).filter(name => !this.plugin(name));
+
         if (missing.length > 0) {
             throw new Error(`Sketch: the plugin "${plugin.name}" needs ${missing.map(n => `"${n}"`).join(", ")} first`);
         }
+
         const uninstall = plugin.install?.(this) ?? undefined;
         this.#plugins.push({ plugin, uninstall });
         return this;
@@ -339,9 +370,17 @@ export class Sketch {
     /** Removes a plugin; throws if another plugin depends on it. */
     unuse(name: string): this {
         const i = this.#plugins.findIndex(entry => entry.plugin.name === name);
-        if (i < 0) return this;
+
+        if (i < 0) {
+            return this;
+        }
+
         const dependent = this.#plugins.find(entry => entry.plugin.dependsOn?.includes(name));
-        if (dependent) throw new Error(`Sketch: the plugin "${dependent.plugin.name}" depends on "${name}"`);
+
+        if (dependent) {
+            throw new Error(`Sketch: the plugin "${dependent.plugin.name}" depends on "${name}"`);
+        }
+
         const [entry] = this.#plugins.splice(i, 1);
         entry?.uninstall?.();
         entry?.plugin.dispose?.(this);
@@ -362,17 +401,25 @@ export class Sketch {
 
     /** Runs `setup`, then starts the sketch. Called by the constructor unless `autoStart` is false. */
     start(): Promise<void> {
-        if (this.#started || this.#destroyed) return this.ready;
+        if (this.#started || this.#destroyed) {
+            return this.ready;
+        }
+
         this.#started = true;
 
         const finish = () => {
             this.#setupDone = true;
-            if (this.#error === null) this.resume();
+
+            if (this.#error === null) {
+                this.resume();
+            }
+
             this.#resolveReady();
         };
 
         let result: void | Promise<void>;
         this.graphics.setBaseTransform(this.#matrix.identity().scale(this.pixelRatio), false);
+
         try {
             result = this.#options.setup?.(this);
         } catch (error) {
@@ -389,44 +436,71 @@ export class Sketch {
         } else {
             finish();
         }
+
         return this.ready;
     }
 
     /** Stops this sketch (and its own ticker); `resume()` continues without a time jump. */
     pause(): this {
         this.#active = false;
-        if (this.#ownsTicker) this.ticker.pause();
+
+        if (this.#ownsTicker) {
+            this.ticker.pause();
+        }
+
         return this;
     }
 
     /** Restarts after `pause()` (or after an error, once fixed). */
     resume(): this {
-        if (this.#destroyed || !this.#setupDone) return this;
+        if (this.#destroyed || !this.#setupDone) {
+            return this;
+        }
+
         this.#error = null;
         this.#active = true;
-        if (this.#ownsTicker) this.ticker.resume();
+
+        if (this.#ownsTicker) {
+            this.ticker.resume();
+        }
+
         return this;
     }
 
     /** Renders one frame without stepping the simulation (useful while paused). */
     redraw(): this {
-        if (!this.#destroyed && this.#setupDone) this.#render(this.ticker.alpha, 0);
+        if (!this.#destroyed && this.#setupDone) {
+            this.#render(this.ticker.alpha, 0);
+        }
+
         return this;
     }
 
     /** Stops, removes the listeners and the canvas the sketch created. */
     destroy(): void {
-        if (this.#destroyed) return;
+        if (this.#destroyed) {
+            return;
+        }
+
         this.#active = false;
         this.#destroyed = true;
         this.ticker.remove(this.#client);
-        if (this.#ownsTicker) this.ticker.destroy();
+
+        if (this.#ownsTicker) {
+            this.ticker.destroy();
+        }
+
         for (const { plugin, uninstall } of this.#plugins.splice(0).reverse()) {
             uninstall?.();
             plugin.dispose?.(this);
         }
+
         clearTimeout(this.#resizeEndTimer);
-        for (const undo of this.#cleanup) undo();
+
+        for (const undo of this.#cleanup) {
+            undo();
+        }
+
         this.#cleanup.length = 0;
         this.#surface.destroy();
     }
@@ -434,13 +508,17 @@ export class Sketch {
     // ── frame ────────────────────────────────────────────────────────────
 
     #beginFrame(): boolean {
-        if (!this.#active || !this.#setupDone || this.#error !== null) return false;
+        if (!this.#active || !this.#setupDone || this.#error !== null) {
+            return false;
+        }
+
         this.input.poll();
         return true;
     }
 
     #step(dt: number): boolean {
         const update = this.#options.update;
+
         try {
             return (
                 this.#updateHooks("beforeUpdate", dt)
@@ -448,37 +526,55 @@ export class Sketch {
                 && this.#updateHooks("afterUpdate", dt)
             );
         } finally {
-            if (update) this.input.consume();
+            if (update) {
+                this.input.consume();
+            }
         }
     }
 
     #updateHooks(hook: "beforeUpdate" | "afterUpdate", dt: number): boolean {
         for (const { plugin } of this.#plugins) {
             const fn = plugin[hook];
-            if (fn && !this.#guard("plugin", () => fn.call(plugin, dt, this))) return false;
+
+            if (fn && !this.#guard("plugin", () => fn.call(plugin, dt, this))) {
+                return false;
+            }
         }
+
         return true;
     }
 
     /** Runs a drawing hook of every plugin, each in its own push / pop. */
     #drawHooks(run: (plugin: Plugin) => (() => void) | undefined): boolean {
         const g = this.graphics;
+
         for (const { plugin } of this.#plugins) {
             const call = run(plugin);
-            if (!call) continue;
+
+            if (!call) {
+                continue;
+            }
+
             const depth = g.stackDepth;
             g.push();
             const ok = this.#guard("plugin", call);
             g.popTo(depth);
-            if (!ok) return false;
+
+            if (!ok) {
+                return false;
+            }
         }
+
         return true;
     }
 
     #renderFrame(alpha: number): void {
         this.#render(alpha, this.ticker.deltaTime);
+
         // without update, the edges are for draw: forget them once drawn
-        if (!this.#options.update) this.input.consume();
+        if (!this.#options.update) {
+            this.input.consume();
+        }
     }
 
     #render(alpha: number, frameTime: number): void {
@@ -487,8 +583,11 @@ export class Sketch {
         const { draw, drawCameraHud, drawHud } = this.#options;
         const ratio = this.pixelRatio;
 
-        if (this.#background === null) g.clear();
-        else g.background(this.#background);
+        if (this.#background === null) {
+            g.clear();
+        } else {
+            g.background(this.#background);
+        }
 
         for (const camera of this.#cameras) {
             this.#screen(camera).update(frameTime);
@@ -496,11 +595,13 @@ export class Sketch {
             const full = vp.x <= 0 && vp.y <= 0 && vp.width >= this.width && vp.height >= this.height;
 
             g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
+
             if (!full) {
                 ctx.beginPath();
                 ctx.rect(vp.x, vp.y, vp.width, vp.height);
                 ctx.clip();
             }
+
             if (camera.background !== null) {
                 g.push().noStroke().fill(camera.background).rect(vp.x, vp.y, vp.width, vp.height).pop();
             }
@@ -525,7 +626,9 @@ export class Sketch {
                 g.push().setBaseTransform(this.#matrix.identity().scale(ratio).translate(vp.x, vp.y), false);
                 ok = this.#guard("drawCameraHud", () => drawCameraHud(g, camera, this));
             }
+
             g.popTo(0);
+
             if (!ok) {
                 this.#frameCount++;
                 return;
@@ -533,9 +636,11 @@ export class Sketch {
         }
 
         g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
+
         if (!drawHud || this.#guard("drawHud", () => drawHud(g, this))) {
             this.#drawHooks(p => p.drawHud && (() => p.drawHud?.(g, this)));
         }
+
         g.popTo(0);
         this.#frameCount++;
     }
@@ -558,31 +663,58 @@ export class Sketch {
     // ── events ───────────────────────────────────────────────────────────
 
     readonly #onResizeEnd = (): void => {
-        if (this.#destroyed) return;
+        if (this.#destroyed) {
+            return;
+        }
+
         const { width, height } = this;
         const resizeEnd = this.#options.resizeEnd;
-        if (resizeEnd) this.#guard("resize", () => resizeEnd(width, height, this));
+
+        if (resizeEnd) {
+            this.#guard("resize", () => resizeEnd(width, height, this));
+        }
+
         for (const { plugin } of this.#plugins) {
             const fn = plugin.resizeEnd;
-            if (fn) this.#guard("plugin", () => fn.call(plugin, width, height, this));
+
+            if (fn) {
+                this.#guard("plugin", () => fn.call(plugin, width, height, this));
+            }
         }
+
         this.redraw();
     };
 
     readonly #onResize = (width: number, height: number, pixelRatio: number): void => {
         this.graphics.setViewport(width, height, pixelRatio);
-        for (const camera of this.#cameras) this.#screen(camera);
-        if (!this.#setupDone) return;
+
+        for (const camera of this.#cameras) {
+            this.#screen(camera);
+        }
+
+        if (!this.#setupDone) {
+            return;
+        }
+
         const resize = this.#options.resize;
-        if (resize) this.#guard("resize", () => resize(width, height, this));
+
+        if (resize) {
+            this.#guard("resize", () => resize(width, height, this));
+        }
+
         for (const { plugin } of this.#plugins) {
             const fn = plugin.resize;
-            if (fn) this.#guard("plugin", () => fn.call(plugin, width, height, this));
+
+            if (fn) {
+                this.#guard("plugin", () => fn.call(plugin, width, height, this));
+            }
         }
+
         if (this.#options.resizeEnd || this.#plugins.some(({ plugin }) => plugin.resizeEnd)) {
             clearTimeout(this.#resizeEndTimer);
             this.#resizeEndTimer = setTimeout(this.#onResizeEnd, this.#options.resizeEndDelay ?? 150);
         }
+
         // a resize erases the canvas: repaint now (ResizeObserver runs before the paint, so no empty frame
         // shows up), whether the next frame is far away (frame-rate cap) or never comes (paused)
         this.redraw();
@@ -591,11 +723,16 @@ export class Sketch {
     /** Applies the error policy. */
     #fail(error: unknown, phase: SketchPhase): ErrorOutcome {
         const outcome = applyErrorPolicy(this.#onError, error, phase, this.#logged);
+
         if (outcome === "stop") {
             this.#error = error;
             this.#active = false;
-            if (this.#ownsTicker) this.ticker.pause();
+
+            if (this.#ownsTicker) {
+                this.ticker.pause();
+            }
         }
+
         return outcome;
     }
 }

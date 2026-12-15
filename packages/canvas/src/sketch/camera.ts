@@ -162,6 +162,7 @@ export class Camera {
             tween.elapsed += dt;
             const t = tween.duration > 0 ? Math.min(tween.elapsed / tween.duration, 1) : 1;
             this.#set(key, tween.from + (tween.to - tween.from) * tween.easing(t));
+
             if (t >= 1) {
                 this.#tweens.delete(key);
                 tween.done();
@@ -169,6 +170,7 @@ export class Camera {
         }
 
         const target = this.#target;
+
         if (target && !this.#tweens.has("x") && !this.#tweens.has("y")) {
             const k = this.#smoothing > 0 ? 1 - Math.exp(-dt / this.#smoothing) : 1;
             const p = this.position;
@@ -186,7 +188,10 @@ export class Camera {
             this.#shakeY = 0;
         }
 
-        if (this.bounds) this.#clampToBounds(this.bounds);
+        if (this.bounds) {
+            this.#clampToBounds(this.bounds);
+        }
+
         return this;
     }
 
@@ -223,7 +228,10 @@ export class Camera {
 
     /** Stops the animations (their promises resolve), the follow and the shake. */
     stop(): this {
-        for (const tween of this.#tweens.values()) tween.done();
+        for (const tween of this.#tweens.values()) {
+            tween.done();
+        }
+
         this.#tweens.clear();
         this.#target = null;
         this.#shakeLeft = 0;
@@ -258,7 +266,11 @@ export class Camera {
                   : top;
 
         out.identity().translate(ax + this.#shakeX, ay + this.#shakeY);
-        if (this.#yUp) out.scale(1, -1);
+
+        if (this.#yUp) {
+            out.scale(1, -1);
+        }
+
         return out.rotate(-this.rotation).scale(this.zoom).translate(-this.position.x, -this.position.y);
     }
 
@@ -297,9 +309,13 @@ export class Camera {
     // ── internals ────────────────────────────────────────────────────────
 
     #set(key: TweenKey, value: number): void {
-        if (key === "x") this.position.x = value;
-        else if (key === "y") this.position.y = value;
-        else this[key] = value;
+        if (key === "x") {
+            this.position.x = value;
+        } else if (key === "y") {
+            this.position.y = value;
+        } else {
+            this[key] = value;
+        }
     }
 
     #get(key: TweenKey): number {
@@ -323,12 +339,21 @@ export class Camera {
         this.#shakeY = shakeY;
 
         const p = this.position;
-        if (visible.width >= bounds.width) p.x += bounds.center.x - visible.center.x;
-        else if (visible.x < bounds.x) p.x += bounds.x - visible.x;
-        else if (visible.maxX > bounds.maxX) p.x += bounds.maxX - visible.maxX;
 
-        if (visible.height >= bounds.height) p.y += bounds.center.y - visible.center.y;
-        else if (visible.y < bounds.y) p.y += bounds.y - visible.y;
-        else if (visible.maxY > bounds.maxY) p.y += bounds.maxY - visible.maxY;
+        if (visible.width >= bounds.width) {
+            p.x += bounds.center.x - visible.center.x;
+        } else if (visible.x < bounds.x) {
+            p.x += bounds.x - visible.x;
+        } else if (visible.maxX > bounds.maxX) {
+            p.x += bounds.maxX - visible.maxX;
+        }
+
+        if (visible.height >= bounds.height) {
+            p.y += bounds.center.y - visible.center.y;
+        } else if (visible.y < bounds.y) {
+            p.y += bounds.y - visible.y;
+        } else if (visible.maxY > bounds.maxY) {
+            p.y += bounds.maxY - visible.maxY;
+        }
     }
 }

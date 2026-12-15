@@ -35,9 +35,11 @@ export const commandsToPath2D = (commands: readonly PathCommand[]): Path2D => {
                 y = startY;
                 continue;
         }
+
         x = c.x;
         y = c.y;
     }
+
     return p;
 };
 
@@ -47,12 +49,17 @@ const pathCache = new Map<string, Path2D>();
 /** The `Path2D` of an SVG `d` string, parsed once then cached (the least recently used go first). */
 export const svgPath2D = (d: string): Path2D => {
     let p = pathCache.get(d);
+
     if (p) {
         pathCache.delete(d); // refresh its rank
     } else {
         p = commandsToPath2D(parseSvgPath(d));
-        if (pathCache.size >= PATH_CACHE_LIMIT) pathCache.delete(pathCache.keys().next().value as string);
+
+        if (pathCache.size >= PATH_CACHE_LIMIT) {
+            pathCache.delete(pathCache.keys().next().value as string);
+        }
     }
+
     pathCache.set(d, p);
     return p;
 };

@@ -23,7 +23,9 @@ const generate = s => {
     wall(w, h, -w, h);
     wall(-w, h, -w, -h);
 
-    for (let i = 0; i < 8; i++) wall(random(-w, w), random(-h, h), random(-w, w), random(-h, h));
+    for (let i = 0; i < 8; i++) {
+        wall(random(-w, w), random(-h, h), random(-w, w), random(-h, h));
+    }
 
     for (let i = 0; i < 5; i++) {
         const x = random(-w + 50, w - 100);
@@ -45,7 +47,10 @@ const cast = () => {
 
         for (const [wa, wb] of walls) {
             const t = raySegment(light, direction, wa, wb);
-            if (t !== null && t > 0 && t < nearest) nearest = t; // 0: the light is on that wall
+
+            if (t !== null && t > 0 && t < nearest) {
+                nearest = t; // 0: the light is on that wall
+            }
         }
 
         points[i * 2] = light.x + direction.x * nearest;
@@ -67,7 +72,10 @@ createSketch({
     },
 
     draw(g, _alpha, _camera, s) {
-        if (s.input.pointer.over) light.copy(s.input.pointer.world);
+        if (s.input.pointer.over) {
+            light.copy(s.input.pointer.world);
+        }
+
         cast();
 
         // the lit area, with a radial gradient around the light
@@ -80,7 +88,10 @@ createSketch({
 
         // walls
         g.stroke("#90a4ae").strokeWeight(3).lineCap("round");
-        for (const [a, b] of walls) g.line(a.x, a.y, b.x, b.y);
+
+        for (const [a, b] of walls) {
+            g.line(a.x, a.y, b.x, b.y);
+        }
 
         g.noStroke().fill("#fff").circle(light.x, light.y, 5);
     },

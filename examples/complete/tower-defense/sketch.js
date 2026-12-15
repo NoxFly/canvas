@@ -43,25 +43,31 @@ const reset = () => {
 const layoutPath = (w, h) => {
     path = WAYPOINTS.map(([x, y]) => ({ x: x * w, y: y * h }));
     pathLength = 0;
-    for (let i = 1; i < path.length; i++)
+
+    for (let i = 1; i < path.length; i++) {
         pathLength += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    }
 };
 
 /** Position on the path at a distance from its start. */
 const pointAt = (distance, out) => {
     let d = distance;
+
     for (let i = 1; i < path.length; i++) {
         const a = path[i - 1];
         const b = path[i];
         const len = Math.hypot(b.x - a.x, b.y - a.y);
+
         if (d <= len || i === path.length - 1) {
             const t = Math.min(1, d / len);
             out.x = a.x + (b.x - a.x) * t;
             out.y = a.y + (b.y - a.y) * t;
             return out;
         }
+
         d -= len;
     }
+
     return out;
 };
 
@@ -95,25 +101,35 @@ const spawnEnemy = () => {
 function walk(e, dt) {
     const enemy = e.get(Enemy);
     enemy.distance += enemy.speed * dt;
+
     if (enemy.distance >= pathLength) {
         state.lives = Math.max(0, state.lives - 1);
         e.destroy();
         return;
     }
+
     pointAt(enemy.distance, e);
 }
 
 function drawHealth(g, e) {
     const { hp, maxHp } = e.get(Enemy);
-    if (hp >= maxHp) return;
+
+    if (hp >= maxHp) {
+        return;
+    }
+
     g.noStroke().fill("#00000099").rect(-11, 13, 22, 4);
     g.fill(hp / maxHp > 0.4 ? "#7bd389" : "#ff6b6b").rect(-11, 13, (22 * hp) / maxHp, 4);
 }
 
 const damage = (target, amount) => {
-    if (!target.alive) return;
+    if (!target.alive) {
+        return;
+    }
+
     const enemy = target.get(Enemy);
     enemy.hp -= amount;
+
     if (enemy.hp <= 0) {
         state.money += enemy.reward;
         target.destroy();
@@ -144,14 +160,17 @@ const build = (kind, x, y) => {
 const targetFor = (x, y, range) => {
     let best = null;
     let bestDistance = -1;
+
     for (const index of enemies) {
         const enemy = world.entity(index);
         const distance = enemy.get(Enemy).distance;
+
         if (distance > bestDistance && Math.hypot(enemy.x - x, enemy.y - y) <= range) {
             best = enemy;
             bestDistance = distance;
         }
     }
+
     return best;
 };
 
@@ -160,9 +179,17 @@ function aim(e, dt) {
     const spec = TOWERS[tower.kind];
     tower.cooldown -= dt;
     const target = targetFor(e.x, e.y, spec.range);
-    if (!target) return;
+
+    if (!target) {
+        return;
+    }
+
     e.rotation = Math.atan2(target.y - e.y, target.x - e.x);
-    if (tower.cooldown > 0) return;
+
+    if (tower.cooldown > 0) {
+        return;
+    }
+
     tower.cooldown = spec.reload;
     world
         .spawn({
@@ -187,46 +214,71 @@ function drawBarrel(g, e) {
 function fly(e, dt) {
     const shell = e.get(Shell);
     const target = shell.target;
+
     if (!target.alive) {
         e.destroy();
         return;
     }
+
     const spec = TOWERS[shell.splash > 0 ? 1 : 0];
     const dx = target.x - e.x;
     const dy = target.y - e.y;
     const d = Math.hypot(dx, dy);
+
     if (d < spec.speed * dt + 9) {
         if (shell.splash > 0) {
             // every enemy in the blast, the target included
             for (const index of enemies) {
                 const other = world.entity(index);
-                if (Math.hypot(other.x - target.x, other.y - target.y) <= shell.splash) damage(other, shell.damage);
+
+                if (Math.hypot(other.x - target.x, other.y - target.y) <= shell.splash) {
+                    damage(other, shell.damage);
+                }
             }
         } else {
             damage(target, shell.damage);
         }
+
         e.destroy();
         return;
     }
+
     e.vx = (dx / d) * spec.speed;
     e.vy = (dy / d) * spec.speed;
 }
 
 const canBuild = (x, y, s) => {
-    if (Math.abs(x) > s.width / 2 - 20 || Math.abs(y) > s.height / 2 - 20) return false;
-    for (let i = 1; i < path.length; i++) if (distanceToSegment({ x, y }, path[i - 1], path[i]) < 34) return false;
+    if (Math.abs(x) > s.width / 2 - 20 || Math.abs(y) > s.height / 2 - 20) {
+        return false;
+    }
+
+    for (let i = 1; i < path.length; i++) {
+        if (distanceToSegment({ x, y }, path[i - 1], path[i]) < 34) {
+            return false;
+        }
+    }
+
     for (const index of towers) {
         const t = world.entity(index);
-        if (Math.hypot(t.x - x, t.y - y) < 32) return false;
+
+        if (Math.hypot(t.x - x, t.y - y) < 32) {
+            return false;
+        }
     }
+
     return true;
 };
 
 // ghost tower and range under the mouse: drawn after the shapes
 let sketch;
+
 world.addDrawSystem(g => {
     const { pointer } = sketch.input;
-    if (!pointer.over || state.over) return;
+
+    if (!pointer.over || state.over) {
+        return;
+    }
+
     const { x, y } = pointer.world;
     const spec = TOWERS[selected];
     const ok = canBuild(x, y, sketch) && state.money >= spec.cost;
@@ -255,19 +307,36 @@ sketch = createSketch({
     },
 
     update(dt, s) {
-        if (s.input.justPressed("Digit1")) selected = 0;
-        if (s.input.justPressed("Digit2")) selected = 1;
-        if (s.input.justPressed("r")) reset();
-        if (state.over) return;
+        if (s.input.justPressed("Digit1")) {
+            selected = 0;
+        }
+
+        if (s.input.justPressed("Digit2")) {
+            selected = 1;
+        }
+
+        if (s.input.justPressed("r")) {
+            reset();
+        }
+
+        if (state.over) {
+            return;
+        }
+
         if (state.lives <= 0) {
             state.over = true;
-            for (const index of enemies) world.entity(index).onUpdate(null);
+
+            for (const index of enemies) {
+                world.entity(index).onUpdate(null);
+            }
+
             return;
         }
 
         // waves: the next one starts a few seconds after the last enemy is gone
         if (state.toSpawn > 0) {
             state.spawnTimer -= dt;
+
             if (state.spawnTimer <= 0) {
                 spawnEnemy();
                 state.toSpawn--;
@@ -275,6 +344,7 @@ sketch = createSketch({
             }
         } else if (enemies.count === 0) {
             state.nextWave -= dt;
+
             if (state.nextWave <= 0) {
                 state.wave++;
                 state.toSpawn = 6 + state.wave * 2;
@@ -293,6 +363,7 @@ sketch = createSketch({
             12,
             34,
         );
+
         if (state.over) {
             g.textAlign("center", "middle")
                 .textSize(36)
@@ -307,6 +378,7 @@ sketch = createSketch({
 
 sketch.input.on("click", e => {
     const spec = TOWERS[selected];
+
     if (!state.over && state.money >= spec.cost && canBuild(e.world.x, e.world.y, sketch)) {
         build(selected, e.world.x, e.world.y);
     }

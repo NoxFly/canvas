@@ -24,9 +24,14 @@ const structures = [
 
 describe.each(structures)("%s", (_, create) => {
     const all = items(500);
+
     const filled = () => {
         const s = create();
-        for (const i of all) s.insert(i.x, i.y, i);
+
+        for (const i of all) {
+            s.insert(i.x, i.y, i);
+        }
+
         return s;
     };
 
@@ -34,16 +39,19 @@ describe.each(structures)("%s", (_, create) => {
         const s = filled();
         expect(s.size).toBe(500);
         const r = new Random(2);
+
         for (let k = 0; k < 50; k++) {
             const rect = new Rect(r.float(-10, 100), r.float(-10, 100), r.float(0, 40), r.float(0, 40));
             expect(ids(s.query(rect))).toEqual(ids(bruteRect(all, rect)));
         }
+
         expect(ids(s.query(new Rect(-1000, -1000, 5000, 5000)))).toHaveLength(500);
     });
 
     it("queryRadius matches a brute-force search", () => {
         const s = filled();
         const r = new Random(3);
+
         for (let k = 0; k < 50; k++) {
             const [x, y, radius] = [r.float(0, 100), r.float(0, 100), r.float(0, 25)];
             expect(ids(s.queryRadius(x, y, radius))).toEqual(ids(bruteRadius(all, x, y, radius)));
@@ -77,7 +85,11 @@ describe("Quadtree", () => {
 
     it("identical points stop splitting at maxDepth", () => {
         const q = new Quadtree<number>(new Rect(0, 0, 100, 100), { capacity: 1, maxDepth: 5 });
-        for (let i = 0; i < 1000; i++) q.insert(10, 10, i);
+
+        for (let i = 0; i < 1000; i++) {
+            q.insert(10, 10, i);
+        }
+
         expect(q.size).toBe(1000);
         const nodes: QuadtreeNodeInfo[] = [];
         q.forEachNode(n => nodes.push(n));
@@ -88,6 +100,7 @@ describe("Quadtree", () => {
 
     it("forEachNode visits parents first, leaves hold the items", () => {
         const q = new Quadtree<number>(new Rect(0, 0, 100, 100), { capacity: 2 });
+
         [
             [10, 10],
             [20, 20],
@@ -96,6 +109,7 @@ describe("Quadtree", () => {
         ].forEach(([x, y], i) => {
             q.insert(x as number, y as number, i);
         });
+
         const nodes: QuadtreeNodeInfo[] = [];
         q.forEachNode(n => nodes.push(n));
         expect(nodes[0]).toMatchObject({ x: 0, y: 0, width: 100, height: 100, depth: 0, count: 0, leaf: false });
@@ -107,13 +121,19 @@ describe("Quadtree", () => {
     it("nearest matches a brute-force search", () => {
         const all = items(400, 7);
         const q = new Quadtree<Item>(new Rect(0, 0, 100, 100), { capacity: 3 });
-        for (const i of all) q.insert(i.x, i.y, i);
+
+        for (const i of all) {
+            q.insert(i.x, i.y, i);
+        }
+
         const r = new Random(8);
+
         for (let k = 0; k < 100; k++) {
             const [x, y] = [r.float(-20, 120), r.float(-20, 120)];
             const best = all.reduce((b, i) => (Math.hypot(i.x - x, i.y - y) < Math.hypot(b.x - x, b.y - y) ? i : b));
             expect(q.nearest(x, y)).toBe(best);
         }
+
         expect(q.nearest(-500, -500, 10)).toBeUndefined();
         expect(new Quadtree(new Rect(0, 0, 1, 1)).nearest(0, 0)).toBeUndefined();
     });

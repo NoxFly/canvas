@@ -44,6 +44,7 @@ const sketch = createSketch({
             g.fill(color).circle(wrap(distance), y, 12);
             g.fill("#888").text(label, -300, y + 22);
         };
+
         ball(byClock, 70, "#eee", "reference: speed × real time");
         ball(byUpdate, 0, "#4fc3f7", "update(dt): speed × dt");
         ball(byFrame, -70, "#ffb74d", "draw(): fixed distance per frame");
@@ -70,8 +71,13 @@ const sketch = createSketch({
 document.addEventListener("visibilitychange", reset);
 
 addEventListener("keydown", e => {
-    if (e.code in CAPS) sketch.frameRate = CAPS[e.code];
-    else if (e.key.toLowerCase() === "v") sketch.fixedStep = sketch.fixedStep === null ? 1 / 60 : null;
-    else return;
+    if (e.code in CAPS) {
+        sketch.frameRate = CAPS[e.code];
+    } else if (e.key.toLowerCase() === "v") {
+        sketch.fixedStep = sketch.fixedStep === null ? 1 / 60 : null;
+    } else {
+        return;
+    }
+
     reset();
 });

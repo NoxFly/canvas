@@ -41,24 +41,36 @@ export const parseSvgPath = (d: string): PathCommand[] => {
         SEPARATORS.test(d);
         i = SEPARATORS.lastIndex;
     };
+
     const fail = (what: string): never => {
         throw new SyntaxError(`parseSvgPath: ${what} at position ${i} in "${d}"`);
     };
+
     const number = (): number => {
         skip();
         NUMBER.lastIndex = i;
         const m = NUMBER.exec(d);
-        if (!m) return fail("expected a number");
+
+        if (!m) {
+            return fail("expected a number");
+        }
+
         i = NUMBER.lastIndex;
         return Number(m[0]);
     };
+
     const flag = (): boolean => {
         skip();
         const c = d[i];
-        if (c !== "0" && c !== "1") return fail("expected an arc flag (0 or 1)");
+
+        if (c !== "0" && c !== "1") {
+            return fail("expected an arc flag (0 or 1)");
+        }
+
         i++;
         return c === "1";
     };
+
     const startsNumber = () => {
         skip();
         return i < d.length && /[\d.+-]/.test(d[i] as string);
@@ -73,12 +85,19 @@ export const parseSvgPath = (d: string): PathCommand[] => {
     let quad: { x: number; y: number } | null = null;
 
     skip();
-    if (i < d.length && !/[Mm]/.test(d[i] as string)) fail("a path must start with M or m");
+
+    if (i < d.length && !/[Mm]/.test(d[i] as string)) {
+        fail("a path must start with M or m");
+    }
 
     for (skip(); i < d.length; skip()) {
         const letter = d[i] as string;
         const type = letter.toUpperCase();
-        if (!(type in ARG_COUNT)) fail(`unknown command "${letter}"`);
+
+        if (!(type in ARG_COUNT)) {
+            fail(`unknown command "${letter}"`);
+        }
+
         const relative = letter !== type;
         i++;
 
@@ -91,6 +110,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
         }
 
         let repeat = type;
+
         do {
             const ox = relative ? x : 0;
             const oy = relative ? y : 0;
@@ -123,6 +143,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
                 case "S": {
                     let x1: number;
                     let y1: number;
+
                     if (repeat === "C") {
                         x1 = ox + number();
                         y1 = oy + number();
@@ -130,6 +151,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
                         x1 = cubic ? 2 * x - cubic.x : x;
                         y1 = cubic ? 2 * y - cubic.y : y;
                     }
+
                     const x2 = ox + number();
                     const y2 = oy + number();
                     x = ox + number();
@@ -142,6 +164,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
                 case "T": {
                     let x1: number;
                     let y1: number;
+
                     if (repeat === "Q") {
                         x1 = ox + number();
                         y1 = oy + number();
@@ -149,6 +172,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
                         x1 = quad ? 2 * x - quad.x : x;
                         y1 = quad ? 2 * y - quad.y : y;
                     }
+
                     x = ox + number();
                     y = oy + number();
                     out.push({ type: "Q", x1, y1, x, y });
@@ -165,7 +189,11 @@ export const parseSvgPath = (d: string): PathCommand[] => {
                     const fromY = y;
                     x = ox + number();
                     y = oy + number();
-                    if (x === fromX && y === fromY) break; // the spec omits such an arc
+
+                    if (x === fromX && y === fromY) {
+                        break; // the spec omits such an arc
+                    }
+
                     out.push(
                         rx === 0 || ry === 0
                             ? { type: "L", x, y }
@@ -174,6 +202,7 @@ export const parseSvgPath = (d: string): PathCommand[] => {
                     break;
                 }
             }
+
             cubic = nextCubic;
             quad = nextQuad;
         } while (startsNumber());
@@ -233,6 +262,7 @@ export const arcToCenter = (x1: number, y1: number, arc: Extract<PathCommand, { 
     let rx = arc.rx;
     let ry = arc.ry;
     const lambda = (xp * xp) / (rx * rx) + (yp * yp) / (ry * ry);
+
     if (lambda > 1) {
         rx *= Math.sqrt(lambda);
         ry *= Math.sqrt(lambda);
@@ -247,8 +277,12 @@ export const arcToCenter = (x1: number, y1: number, arc: Extract<PathCommand, { 
     const angle = (ux: number, uy: number, vx: number, vy: number) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
     const startAngle = angle(1, 0, (xp - cxp) / rx, (yp - cyp) / ry);
     let deltaAngle = angle((xp - cxp) / rx, (yp - cyp) / ry, (-xp - cxp) / rx, (-yp - cyp) / ry);
-    if (!sweep && deltaAngle > 0) deltaAngle -= 2 * Math.PI;
-    else if (sweep && deltaAngle < 0) deltaAngle += 2 * Math.PI;
+
+    if (!sweep && deltaAngle > 0) {
+        deltaAngle -= 2 * Math.PI;
+    } else if (sweep && deltaAngle < 0) {
+        deltaAngle += 2 * Math.PI;
+    }
 
     return {
         cx: cos * cxp - sin * cyp + (x1 + x2) / 2,
@@ -279,6 +313,7 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
             current = { points: [new Vec2(x, y)], closed: false };
             polylines.push(current);
         }
+
         current.points.push(new Vec2(px, py));
         x = px;
         y = py;
@@ -299,11 +334,13 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                 const x0 = x;
                 const y0 = y;
                 const n = segmentsFor(2 * Math.hypot(x0 - 2 * c.x1 + c.x, y0 - 2 * c.y1 + c.y), tolerance);
+
                 for (let k = 1; k <= n; k++) {
                     const t = k / n;
                     const u = 1 - t;
                     lineTo(u * u * x0 + 2 * u * t * c.x1 + t * t * c.x, u * u * y0 + 2 * u * t * c.y1 + t * t * c.y);
                 }
+
                 break;
             }
             case "C": {
@@ -314,6 +351,7 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                     Math.hypot(c.x1 - 2 * c.x2 + c.x, c.y1 - 2 * c.y2 + c.y),
                 );
                 const n = segmentsFor(6 * dd, tolerance);
+
                 for (let k = 1; k <= n; k++) {
                     const t = k / n;
                     const u = 1 - t;
@@ -323,6 +361,7 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                     const f = t * t * t;
                     lineTo(a * x0 + b * c.x1 + e * c.x2 + f * c.x, a * y0 + b * c.y1 + e * c.y2 + f * c.y);
                 }
+
                 break;
             }
             case "A": {
@@ -332,12 +371,14 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                 const n = Math.min(1000, Math.max(1, Math.ceil(Math.abs(deltaAngle) / step)));
                 const cos = Math.cos(phi);
                 const sin = Math.sin(phi);
+
                 for (let k = 1; k < n; k++) {
                     const a = startAngle + (deltaAngle * k) / n;
                     const ex = rx * Math.cos(a);
                     const ey = ry * Math.sin(a);
                     lineTo(cx + cos * ex - sin * ey, cy + sin * ex + cos * ey);
                 }
+
                 lineTo(c.x, c.y); // exactly on the end point
                 break;
             }
@@ -349,9 +390,11 @@ export const flattenPath = (source: PathSource, tolerance = 0.25): Polyline[] =>
                     y = first.y;
                     current = null;
                 }
+
                 break;
         }
     }
+
     return polylines;
 };
 
@@ -361,8 +404,15 @@ export const pathBounds = (source: PathSource, tolerance = 0.01): Rect =>
 
 const polylineLength = ({ points, closed }: Polyline) => {
     let length = 0;
-    for (let k = 1; k < points.length; k++) length += Vec2.distance(points[k - 1] as Vec2, points[k] as Vec2);
-    if (closed && points.length > 1) length += Vec2.distance(points[points.length - 1] as Vec2, points[0] as Vec2);
+
+    for (let k = 1; k < points.length; k++) {
+        length += Vec2.distance(points[k - 1] as Vec2, points[k] as Vec2);
+    }
+
+    if (closed && points.length > 1) {
+        length += Vec2.distance(points[points.length - 1] as Vec2, points[0] as Vec2);
+    }
+
     return length;
 };
 
@@ -382,15 +432,24 @@ export const pointAtLength = (source: PathSource, distance: number, tolerance = 
     for (const { points, closed } of polylines) {
         const n = points.length;
         const segments = closed ? n : n - 1;
+
         for (let k = 0; k < segments; k++) {
             const a = points[k] as Vec2;
             const b = points[(k + 1) % n] as Vec2;
             const length = Vec2.distance(a, b);
-            if (left <= length) return length === 0 ? a.clone() : Vec2.lerp(new Vec2(), a, b, left / length);
+
+            if (left <= length) {
+                return length === 0 ? a.clone() : Vec2.lerp(new Vec2(), a, b, left / length);
+            }
+
             left -= length;
             last = b;
         }
-        if (segments === 0) last = (points[0] as Vec2 | undefined) ?? last;
+
+        if (segments === 0) {
+            last = (points[0] as Vec2 | undefined) ?? last;
+        }
     }
+
     return last ? last.clone() : null;
 };

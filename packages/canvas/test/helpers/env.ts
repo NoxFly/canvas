@@ -49,15 +49,24 @@ const returns: Record<string, (...args: any[]) => unknown> = {
 
 export const fakeCtx = new Proxy(Object.create(ContextCtor.prototype) as Record<string | symbol, unknown>, {
     get: (target, key) => {
-        if (typeof key === "symbol" || Object.hasOwn(target, key)) return target[key];
-        if (key === "constructor") return ContextCtor;
+        if (typeof key === "symbol" || Object.hasOwn(target, key)) {
+            return target[key];
+        }
+
+        if (key === "constructor") {
+            return ContextCtor;
+        }
+
         return (...args: unknown[]) => {
             ctxLog.push([key, ...args]);
             return returns[key]?.(...args);
         };
     },
     set: (target, key, value) => {
-        if (typeof key === "string") ctxLog.push([`${key}=`, value]);
+        if (typeof key === "string") {
+            ctxLog.push([`${key}=`, value]);
+        }
+
         target[key] = value;
         return true;
     },
@@ -73,11 +82,13 @@ export const clearCtxLog = () => {
 /** Runs `fn` and returns only the context entries it produced; an error ends the log as `['!throws', message]`. */
 export const record = (fn: () => unknown): CtxEntry[] => {
     clearCtxLog();
+
     try {
         fn();
     } catch (e) {
         ctxLog.push(["!throws", e instanceof Error ? e.message : String(e)]);
     }
+
     return [...ctxLog];
 };
 

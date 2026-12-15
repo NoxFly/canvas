@@ -4,14 +4,19 @@ import { Body, BodyType, Collider, createPhysics, createWorld, type Entity, Tran
 import { fakeCtx, record } from "../helpers/env";
 
 const DT = 1 / 60;
+
 const run = (world: ReturnType<typeof createWorld>, seconds: number) => {
-    for (let i = 0; i < Math.round(seconds / DT); i++) world.step(DT);
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+        world.step(DT);
+    }
 };
+
 const setup = (gravity = -1000, options = {}) => {
     const world = createWorld();
     const physics = createPhysics(world, { gravity: { x: 0, y: gravity }, ...options });
     return { world, physics };
 };
+
 const ground = (world: ReturnType<typeof createWorld>, y = 0, width = 2000) =>
     world.spawn({ y, shape: { type: "rect", width, height: 20 }, body: "static" });
 
@@ -92,10 +97,15 @@ describe("collisions", () => {
         ground(world);
         const ball = world.spawn({ y: 100, shape: { type: "circle", radius: 10 }, body: { restitution: 0.9 } });
         let rose = false;
+
         for (let i = 0; i < 90; i++) {
             world.step(DT);
-            if (ball.vy > 200) rose = true;
+
+            if (ball.vy > 200) {
+                rose = true;
+            }
         }
+
         expect(rose).toBe(true);
     });
 
@@ -103,12 +113,15 @@ describe("collisions", () => {
         const { world } = setup();
         ground(world);
         const boxes: Entity[] = [];
+
         for (let i = 0; i < 30; i++) {
             boxes.push(
                 world.spawn({ y: 25 + i * 31, shape: { type: "rect", width: 30, height: 30 }, body: "dynamic" }),
             );
         }
+
         run(world, 6);
+
         boxes.forEach((box, i) => {
             expect(box.x).toBeCloseTo(0, 3);
             expect(Math.abs(box.vy)).toBeLessThan(0.01);
@@ -122,6 +135,7 @@ describe("collisions", () => {
         const { world } = setup(-400, { bounds: { x: -150, y: 0, width: 300, height: 400 } });
         const rng = new Random(5);
         const balls: Entity[] = [];
+
         // a loose square lattice: it collapses into a denser packing, then must rest
         for (let i = 0; i < 1500; i++) {
             balls.push(
@@ -133,13 +147,16 @@ describe("collisions", () => {
                 }),
             );
         }
+
         run(world, 5);
         let energy = 0;
         let top = 0;
+
         for (const ball of balls) {
             energy += ball.vx ** 2 + ball.vy ** 2;
             top = Math.max(top, ball.y);
         }
+
         expect(energy / balls.length).toBeLessThan(1);
         // 1500 discs of radius 2 over 300 units: a hexagonal packing is 75 high, a square one 87
         expect(top).toBeGreaterThan(70);
@@ -268,6 +285,7 @@ describe("collisions", () => {
         const { world, physics } = setup(0, { substeps: 1 });
         const rng = new Random(3);
         const balls: [number, number, number][] = [];
+
         for (let i = 0; i < 400; i++) {
             const ball: [number, number, number] = [
                 rng.float(-300, 300),
@@ -277,17 +295,27 @@ describe("collisions", () => {
             balls.push(ball);
             world.spawn({ x: ball[0], y: ball[1], shape: { type: "circle", radius: ball[2] }, body: "dynamic" });
         }
+
         ground(world, 0, 5000);
         // touching: 0.01 apart at most
         let expected = 0;
+
         for (let i = 0; i < balls.length; i++) {
             const [x, y, r] = balls[i] as [number, number, number];
-            if (Math.abs(y) <= r + 10.01) expected++; // against the ground
+
+            if (Math.abs(y) <= r + 10.01) {
+                expected++; // against the ground
+            }
+
             for (let j = i + 1; j < balls.length; j++) {
                 const [x2, y2, r2] = balls[j] as [number, number, number];
-                if (Math.hypot(x2 - x, y2 - y) <= r + r2 + 0.01) expected++;
+
+                if (Math.hypot(x2 - x, y2 - y) <= r + r2 + 0.01) {
+                    expected++;
+                }
             }
         }
+
         world.step(DT);
         expect(physics.stats.contacts).toBe(expected);
         expect(physics.stats.colliders).toBe(401);

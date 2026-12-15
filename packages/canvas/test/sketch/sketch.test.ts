@@ -21,11 +21,16 @@ const frame = (ms = 1000 / 60) => {
     now += ms;
     const pending = [...callbacks.values()];
     callbacks.clear();
-    for (const cb of pending) cb(now);
+
+    for (const cb of pending) {
+        cb(now);
+    }
 };
 
 const frames = (count: number, ms?: number) => {
-    for (let i = 0; i < count; i++) frame(ms);
+    for (let i = 0; i < count; i++) {
+        frame(ms);
+    }
 };
 
 /** Signed zeros come and go with the matrix products: compare them as 0. */
@@ -35,6 +40,7 @@ const lastTransform = () => ctxLog.filter(([name]) => name === "setTransform").a
 
 const sketches: Sketch[] = [];
 const tickers: Ticker[] = [];
+
 const make = (options: SketchOptions = {}) => {
     const sketch = createSketch({ size: { width: 200, height: 100 }, pixelRatio: 2, ...options });
     sketches.push(sketch);
@@ -54,12 +60,19 @@ beforeEach(() => {
     window.cancelAnimationFrame = id => {
         callbacks.delete(id);
     };
+
     vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
-    for (const sketch of sketches.splice(0)) sketch.destroy();
-    for (const ticker of tickers.splice(0)) ticker.destroy();
+    for (const sketch of sketches.splice(0)) {
+        sketch.destroy();
+    }
+
+    for (const ticker of tickers.splice(0)) {
+        ticker.destroy();
+    }
+
     callbacks.clear();
     vi.restoreAllMocks();
 });
@@ -152,8 +165,11 @@ describe("createSketch", () => {
                 s.graphics.noStroke();
             },
             draw: (g, _alpha, _camera, s) => {
-                if (s.frameCount === 0) g.noFill().push().push();
-                else g.rect(0, 0, 1, 1);
+                if (s.frameCount === 0) {
+                    g.noFill().push().push();
+                } else {
+                    g.rect(0, 0, 1, 1);
+                }
             },
         });
         await sketch.ready;
@@ -263,6 +279,7 @@ describe("createSketch", () => {
         const sketch = make({ resizeEnd, plugins: [{ name: "p", resizeEnd: pluginEnd }] });
         await sketch.ready;
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
         try {
             sketch.setSize({ width: 300, height: 150 });
             vi.advanceTimersByTime(100);

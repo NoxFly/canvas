@@ -22,6 +22,7 @@ const PLAYERS = [
 });
 
 const obstacles = [];
+
 while (obstacles.length < 45) {
     const r = new Rect(
         rng.float(WORLD.x, WORLD.maxX - 200),
@@ -29,16 +30,23 @@ while (obstacles.length < 45) {
         rng.float(60, 260),
         rng.float(60, 260),
     );
-    if (!r.intersects(new Rect(-400, -350, 800, 700))) obstacles.push(r);
+
+    if (!r.intersects(new Rect(-400, -350, 800, 700))) {
+        obstacles.push(r);
+    }
 }
 
 const freeSpot = () => {
     for (;;) {
         const x = rng.float(WORLD.x + 40, WORLD.maxX - 40);
         const y = rng.float(WORLD.y + 40, WORLD.maxY - 40);
-        if (!obstacles.some(o => circleRect({ x, y }, 20, o))) return { x, y };
+
+        if (!obstacles.some(o => circleRect({ x, y }, 20, o))) {
+            return { x, y };
+        }
     }
 };
+
 const coins = Array.from({ length: 70 }, freeSpot);
 
 let count = 2;
@@ -50,8 +58,15 @@ const sketch = createSketch({
 
     update(dt, s) {
         const { input } = s;
-        if (input.justPressed("Digit2")) setPlayers(2);
-        if (input.justPressed("Digit4")) setPlayers(4);
+
+        if (input.justPressed("Digit2")) {
+            setPlayers(2);
+        }
+
+        if (input.justPressed("Digit4")) {
+            setPlayers(4);
+        }
+
         if (input.justPressed("m")) {
             minimapOn = !minimapOn;
             layout();
@@ -71,10 +86,15 @@ const sketch = createSketch({
 
             for (const o of obstacles) {
                 const contact = circleRect(p, RADIUS, o);
-                if (!contact) continue;
+
+                if (!contact) {
+                    continue;
+                }
+
                 p.x += contact.normal.x * contact.depth;
                 p.y += contact.normal.y * contact.depth;
                 const v = p.vx * contact.normal.x + p.vy * contact.normal.y;
+
                 if (v < 0) {
                     p.vx -= v * contact.normal.x;
                     p.vy -= v * contact.normal.y;
@@ -87,6 +107,7 @@ const sketch = createSketch({
                     coins[j] = freeSpot();
                 }
             });
+
             p.at.x = p.x;
             p.at.y = p.y;
         });
@@ -100,30 +121,51 @@ const sketch = createSketch({
 
         if (!small) {
             g.stroke("#1c1c1c").strokeWeight(1);
-            for (let x = Math.ceil(view.x / 100) * 100; x < view.maxX; x += 100) g.line(x, view.y, x, view.maxY);
-            for (let y = Math.ceil(view.y / 100) * 100; y < view.maxY; y += 100) g.line(view.x, y, view.maxX, y);
+
+            for (let x = Math.ceil(view.x / 100) * 100; x < view.maxX; x += 100) {
+                g.line(x, view.y, x, view.maxY);
+            }
+
+            for (let y = Math.ceil(view.y / 100) * 100; y < view.maxY; y += 100) {
+                g.line(view.x, y, view.maxX, y);
+            }
         }
+
         g.noFill()
             .stroke("#555")
             .strokeWeight(small ? 30 : 4)
             .rect(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
 
         g.noStroke().fill("#37474f");
-        for (const o of obstacles) if (o.intersects(view)) g.rect(o.x, o.y, o.width, o.height, small ? 0 : 8);
+
+        for (const o of obstacles) {
+            if (o.intersects(view)) {
+                g.rect(o.x, o.y, o.width, o.height, small ? 0 : 8);
+            }
+        }
 
         g.fill("#ffd54f");
-        for (const c of coins) if (view.contains(c)) g.circle(c.x, c.y, small ? 20 : 8);
+
+        for (const c of coins) {
+            if (view.contains(c)) {
+                g.circle(c.x, c.y, small ? 20 : 8);
+            }
+        }
 
         PLAYERS.slice(0, count).forEach(p => {
             const x = p.px + (p.x - p.px) * alpha;
             const y = p.py + (p.y - p.py) * alpha;
             g.fill(p.color).circle(x, y, small ? 60 : RADIUS);
-            if (!small) g.fill("#111").textSize(14).textAlign("center", "middle").text(p.name, x, y);
+
+            if (!small) {
+                g.fill("#111").textSize(14).textAlign("center", "middle").text(p.name, x, y);
+            }
         });
 
         if (small) {
             // what each player sees
             g.noFill().strokeWeight(12);
+
             cameras.slice(0, count).forEach((c, i) => {
                 const r = c.visibleBounds();
                 g.stroke(PLAYERS[i].color).rect(r.x, r.y, r.width, r.height);
@@ -137,7 +179,11 @@ const sketch = createSketch({
             .stroke("#000")
             .strokeWeight(camera === minimap ? 2 : 6)
             .rect(0, 0, vp.width, vp.height);
-        if (camera === minimap) return;
+
+        if (camera === minimap) {
+            return;
+        }
+
         const p = PLAYERS[cameras.indexOf(camera)];
         g.noStroke().fill(p.color).textSize(20).textFont("monospace").textAlign("left", "top");
         g.text(`${p.name} · ${p.score}`, 14, 12);
@@ -145,19 +191,26 @@ const sketch = createSketch({
 
     drawHud(g, s) {
         g.noStroke().fill("#aaa").textSize(13).textFont("monospace").textAlign("center", "bottom");
+
         // keys listed up, left, down, right, in the user's layout
         const label = p => {
             const keys = [3, 0, 2, 1].map(i => s.input.keyLabel(p.keys[i]));
             return keys.join(keys.every(k => k.length === 1) ? "" : " ");
         };
+
         const players = PLAYERS.map(p => `${p.name} ${label(p)}`).join(" · ");
         g.text(`${players} · 2 / 4: players · M: minimap`, s.width / 2, s.height - 10);
     },
 });
 
 const cameras = [sketch.camera];
-for (let i = 1; i < 4; i++) cameras.push(sketch.addCamera({ name: PLAYERS[i].name, bounds: WORLD }));
+
+for (let i = 1; i < 4; i++) {
+    cameras.push(sketch.addCamera({ name: PLAYERS[i].name, bounds: WORLD }));
+}
+
 const minimap = sketch.addCamera({ name: "minimap", background: "rgba(0, 0, 0, 0.75)" });
+
 cameras.forEach((c, i) => {
     c.follow(PLAYERS[i].at, { smoothing: 0.12 });
 });
@@ -176,14 +229,24 @@ const VIEWPORTS = {
 };
 
 function layout() {
-    for (const c of [...sketch.cameras].slice(1)) sketch.removeCamera(c);
+    for (const c of [...sketch.cameras].slice(1)) {
+        sketch.removeCamera(c);
+    }
+
     VIEWPORTS[count].forEach((v, i) => {
         const c = cameras[i];
         c.viewport.set(v.x, v.y, v.width, v.height);
-        if (i > 0) sketch.addCamera(c);
+
+        if (i > 0) {
+            sketch.addCamera(c);
+        }
     });
+
     minimap.viewport.set(0.39, count === 2 ? 0.72 : 0.39, 0.22, 0.22);
-    if (minimapOn) sketch.addCamera(minimap);
+
+    if (minimapOn) {
+        sketch.addCamera(minimap);
+    }
 }
 
 function setPlayers(n) {

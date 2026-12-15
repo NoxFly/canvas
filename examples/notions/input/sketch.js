@@ -29,11 +29,16 @@ const sketch = createSketch({
         ball.x += ball.vx * dt;
         ball.y += ball.vy * dt;
 
-        if ((input.justPressed("Space") || pad?.justPressed(0)) && ball.z === 0) ball.vz = 400;
+        if ((input.justPressed("Space") || pad?.justPressed(0)) && ball.z === 0) {
+            ball.vz = 400;
+        }
+
         ball.vz -= 1200 * dt;
         ball.z = Math.max(ball.z + ball.vz * dt, 0);
 
-        for (const n of notes) n.age += dt;
+        for (const n of notes) {
+            n.age += dt;
+        }
     },
 
     draw(g, _alpha, camera, s) {
@@ -45,8 +50,13 @@ const sketch = createSketch({
 
         // drag trails and pointers, in world coordinates
         g.noFill().stroke("#ffb74d").strokeWeight(3).lineJoin("round");
-        for (const points of trails.values()) g.polyline(points);
+
+        for (const points of trails.values()) {
+            g.polyline(points);
+        }
+
         g.noStroke();
+
         for (const pointer of s.input.pointers.values()) {
             const p = camera.screenToWorld(pointer.x, pointer.y);
             g.fill(pointer.down ? "#e57373" : "#555").circle(p.x, p.y, pointer.down ? 18 : 8);
@@ -78,6 +88,7 @@ const sketch = createSketch({
         );
 
         g.textAlign("right", "top");
+
         notes.forEach((n, i) => {
             g.fill(255, 255, 255, Math.max(1 - n.age / 3, 0)).text(n.text, s.width - 12, 12 + i * 18);
         });
@@ -86,19 +97,27 @@ const sketch = createSketch({
 
 const { input } = sketch;
 input.on("click", e => note(`click (${e.pointerType}) at ${e.world.x.toFixed(0)}, ${e.world.y.toFixed(0)}`));
+
 input.on("dragstart", e => {
     trails.set(e.pointerId, [e.world.x, e.world.y]);
     note("dragstart");
 });
+
 input.on("drag", e => trails.get(e.pointerId)?.push(e.world.x, e.world.y));
+
 input.on("dragend", e => {
     trails.delete(e.pointerId);
     note("dragend");
 });
+
 input.on("swipe", e => note(`swipe ${e.direction} (${e.distance.toFixed(0)} px in ${e.duration.toFixed(2)} s)`));
+
 input.on("wheel", e => {
     wheel += e.deltaY;
 });
+
 input.on("keydown", e => {
-    if (!e.repeat) note(`keydown ${e.code}`);
+    if (!e.repeat) {
+        note(`keydown ${e.code}`);
+    }
 });

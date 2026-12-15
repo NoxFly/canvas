@@ -37,6 +37,7 @@ const TOKEN =
 const highlight = code => {
     let html = "";
     let last = 0;
+
     for (const m of code.matchAll(TOKEN)) {
         html += escapeHtml(code.slice(last, m.index));
         const [text, comment, string, number, word, call] = m;
@@ -56,17 +57,22 @@ const highlight = code => {
         html += kind ? `<span class="tok-${kind}">${escapeHtml(text)}</span>` : escapeHtml(text);
         last = m.index + text.length;
     }
+
     return html + escapeHtml(code.slice(last));
 };
 
 let shownPath = null;
 
 const showCode = async path => {
-    if (codePanel.hidden || shownPath === path) return;
+    if (codePanel.hidden || shownPath === path) {
+        return;
+    }
+
     shownPath = path;
     codeFile.textContent = `${path}/sketch.js`;
     const load = sources[`./${path}/sketch.js`];
     const code = load ? await load() : "// source not found";
+
     if (shownPath === path) {
         codeContent.innerHTML = highlight(code);
         codeContent.dataset.raw = code;
@@ -78,13 +84,18 @@ const setCodeOpen = open => {
     codePanel.hidden = !open;
     codeToggle.setAttribute("aria-pressed", String(open));
     localStorage.setItem(CODE_KEY, open ? "1" : "0");
-    if (open) void showCode(currentPath());
+
+    if (open) {
+        void showCode(currentPath());
+    }
 };
 
 codeToggle.addEventListener("click", () => setCodeOpen(codePanel.hidden));
+
 codeCopy.addEventListener("click", async () => {
     await navigator.clipboard.writeText(codeContent.dataset.raw ?? "");
     codeCopy.textContent = "Copied";
+
     setTimeout(() => {
         codeCopy.textContent = "Copy";
     }, 1200);
@@ -118,7 +129,9 @@ const show = () => {
     const slug = location.hash.slice(1);
     const example = examples.find(e => e.slug === slug) ?? examples[0];
 
-    for (const [s, link] of links) link.classList.toggle("selected", s === example.slug);
+    for (const [s, link] of links) {
+        link.classList.toggle("selected", s === example.slug);
+    }
 
     const path = pathOf(example);
     viewer.src = `./${path}/`;

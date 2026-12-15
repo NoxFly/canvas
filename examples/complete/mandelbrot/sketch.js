@@ -52,6 +52,7 @@ createSketch({
             } else {
                 return;
             }
+
             restart(s);
         });
     },
@@ -61,7 +62,9 @@ createSketch({
     },
 
     update(_dt, s) {
-        if (row >= image.height) return;
+        if (row >= image.height) {
+            return;
+        }
 
         const { width: w, height: h, data } = image;
         const limit = maxIterations(s);
@@ -100,7 +103,9 @@ createSketch({
             }
         }
 
-        if (row >= h) renderTime = performance.now() - startedAt;
+        if (row >= h) {
+            renderTime = performance.now() - startedAt;
+        }
     },
 
     draw(g) {

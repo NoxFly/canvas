@@ -29,7 +29,11 @@ const panel = (points, x, color, shown) => {
     push().translate(x, -area.height / 2 + 10);
     noFill().stroke("#333").strokeWeight(1).rect(0, 0, area.width, area.height);
     noStroke().fill(color);
-    for (let i = 0; i < shown; i++) circle(points[i].x, points[i].y, 3);
+
+    for (let i = 0; i < shown; i++) {
+        circle(points[i].x, points[i].y, 3);
+    }
+
     pop();
 };
 

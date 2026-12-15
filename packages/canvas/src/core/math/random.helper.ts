@@ -7,7 +7,11 @@
 /** FNV-1a: turns a string seed into 32 bits. */
 const hashString = (s: string): number => {
     let h = 0x811c9dc5;
-    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+
+    for (let i = 0; i < s.length; i++) {
+        h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+    }
+
     return h >>> 0;
 };
 
@@ -33,6 +37,7 @@ export class Random {
     /** Restarts the sequence from `seed`. */
     seed(seed: number | string): this {
         let a = typeof seed === "string" ? hashString(seed) : Math.trunc(seed) >>> 0;
+
         const splitmix32 = (): number => {
             a = (a + 0x9e3779b9) | 0;
             let t = a ^ (a >>> 16);
@@ -41,6 +46,7 @@ export class Random {
             t = Math.imul(t, 0x735a2d97);
             return (t ^ (t >>> 15)) >>> 0;
         };
+
         this.s0 = splitmix32();
         this.s1 = splitmix32();
         this.s2 = splitmix32();
@@ -72,7 +78,10 @@ export class Random {
     float(max: number): number;
     float(min: number, max: number): number;
     float(a?: number, b?: number): number {
-        if (a === undefined) return this.next();
+        if (a === undefined) {
+            return this.next();
+        }
+
         const [lo, hi] = b === undefined ? [0, a] : [a, b];
         return lo + (hi - lo) * this.next();
     }
@@ -103,6 +112,7 @@ export class Random {
             const j = Math.floor(this.next() * (i + 1));
             [items[i], items[j]] = [items[j] as T, items[i] as T];
         }
+
         return items;
     }
 
@@ -113,8 +123,13 @@ export class Random {
             this.spareGaussian = null;
             return mean + std * spare;
         }
+
         let u = 0;
-        while (u === 0) u = this.next();
+
+        while (u === 0) {
+            u = this.next();
+        }
+
         const r = Math.sqrt(-2 * Math.log(u));
         const theta = 2 * Math.PI * this.next();
         this.spareGaussian = r * Math.sin(theta);
@@ -130,7 +145,10 @@ export function random(): number;
 export function random(max: number): number;
 export function random(min: number, max: number): number;
 export function random(a?: number, b?: number): number {
-    if (a === undefined) return defaultRandom.next();
+    if (a === undefined) {
+        return defaultRandom.next();
+    }
+
     return b === undefined ? defaultRandom.float(a) : defaultRandom.float(a, b);
 }
 

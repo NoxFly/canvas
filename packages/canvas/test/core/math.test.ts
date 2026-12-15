@@ -102,6 +102,7 @@ describe("Random", () => {
 
     it("ranges", () => {
         const r = new L.Random(7);
+
         for (let i = 0; i < 2000; i++) {
             const f = r.next();
             expect(f >= 0 && f < 1).toBe(true);
@@ -120,11 +121,15 @@ describe("Random", () => {
     it("int covers both bounds evenly", () => {
         const r = new L.Random(3);
         const counts = [0, 0, 0, 0, 0, 0];
+
         for (let i = 0; i < 60000; i++) {
             const k = r.int(1, 6) - 1;
             counts[k] = (counts[k] as number) + 1;
         }
-        for (const c of counts) expect(Math.abs(c - 10000)).toBeLessThan(400);
+
+        for (const c of counts) {
+            expect(Math.abs(c - 10000)).toBeLessThan(400);
+        }
     });
 
     it("bool, pick, shuffle, gaussian", () => {
@@ -216,6 +221,7 @@ describe("easings", () => {
 
     it("every easing goes from 0 to 1", () => {
         expect(entries.length).toBe(28);
+
         for (const [name, f] of entries) {
             expect([name, f(0)]).toEqual([name, 0]);
             expect([name, f(1)]).toEqual([name, expect.closeTo(1, 12)]);
@@ -225,7 +231,10 @@ describe("easings", () => {
     it("in-out easings are symmetric around (0.5, 0.5)", () => {
         for (const [name, f] of entries.filter(([n]) => n.startsWith("inOut"))) {
             expect([name, f(0.5)]).toEqual([name, expect.closeTo(0.5, 12)]);
-            for (const t of [0.1, 0.25, 0.4]) expect([name, f(t) + f(1 - t)]).toEqual([name, expect.closeTo(1, 12)]);
+
+            for (const t of [0.1, 0.25, 0.4]) {
+                expect([name, f(t) + f(1 - t)]).toEqual([name, expect.closeTo(1, 12)]);
+            }
         }
     });
 
@@ -233,8 +242,10 @@ describe("easings", () => {
         for (const base of ["Quad", "Sine", "Expo", "Circ", "Cubic", "Quart", "Quint", "Back", "Elastic"]) {
             const fin = L.easings[`in${base}` as L.EasingName];
             const fout = L.easings[`out${base}` as L.EasingName];
-            for (const t of [0.2, 0.5, 0.7])
+
+            for (const t of [0.2, 0.5, 0.7]) {
                 expect([base, fout(t)]).toEqual([base, expect.closeTo(1 - fin(1 - t), 12)]);
+            }
         }
     });
 
@@ -261,13 +272,19 @@ describe("generateUUID", () => {
     it("falls back to crypto.getRandomValues", () => {
         // shadow the prototype method, as in an insecure context
         Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
+
         try {
             const ids = Array.from({ length: 50 }, () => L.generateUUID());
-            for (const id of ids) expect(id).toMatch(UUID_V4);
+
+            for (const id of ids) {
+                expect(id).toMatch(UUID_V4);
+            }
+
             expect(new Set(ids).size).toBe(50);
         } finally {
             delete (globalThis.crypto as { randomUUID?: unknown }).randomUUID;
         }
+
         expect(L.generateUUID()).toMatch(UUID_V4);
     });
 });

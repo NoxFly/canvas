@@ -65,17 +65,27 @@ export class Color {
             if (!Number.isInteger(value) || value < 0 || value > 0xffffff) {
                 throw new RangeError(`Color.hex: ${value} is not a 0xRRGGBB number`);
             }
+
             return Color.rgb((value >>> 16) & 255, (value >>> 8) & 255, value & 255);
         }
+
         const rgba = parseHex(value);
-        if (!rgba) throw new SyntaxError(`Color.hex: invalid hexadecimal color "${value}"`);
+
+        if (!rgba) {
+            throw new SyntaxError(`Color.hex: invalid hexadecimal color "${value}"`);
+        }
+
         return new Color(...rgba);
     }
 
     /** Any CSS color: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()` (legacy and modern syntax), names, `transparent`. */
     static parse(css: string): Color {
         const color = Color.tryParse(css);
-        if (!color) throw new SyntaxError(`Color.parse: unrecognized color "${css}"`);
+
+        if (!color) {
+            throw new SyntaxError(`Color.parse: unrecognized color "${css}"`);
+        }
+
         return color;
     }
 
@@ -126,7 +136,11 @@ export class Color {
         this.#r = clamp01(r);
         this.#g = clamp01(g);
         this.#b = clamp01(b);
-        if (a !== undefined) this.#a = clamp01(a);
+
+        if (a !== undefined) {
+            this.#a = clamp01(a);
+        }
+
         this.#css = null;
         return this;
     }
@@ -197,6 +211,7 @@ export class Color {
                     ? this.toHex()
                     : `rgba(${byte(this.#r)}, ${byte(this.#g)}, ${byte(this.#b)}, ${alphaText(this.#a)})`;
         }
+
         return this.#css;
     }
 

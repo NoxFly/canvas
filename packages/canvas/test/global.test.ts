@@ -23,11 +23,15 @@ const g = globalThis as unknown as Record<string, unknown> & {
 const callbacks = new Map<number, FrameRequestCallback>();
 let nextId = 1;
 let now = 1000;
+
 const frame = (ms = 1000 / 60) => {
     now += ms;
     const pending = [...callbacks.values()];
     callbacks.clear();
-    for (const cb of pending) cb(now);
+
+    for (const cb of pending) {
+        cb(now);
+    }
 };
 
 const calls: string[] = [];
@@ -64,7 +68,10 @@ beforeAll(async () => {
 
 afterAll(() => {
     g.sketch?.destroy();
-    for (const name of ["setup", "update", "draw", "keyDown"]) delete g[name];
+
+    for (const name of ["setup", "update", "draw", "keyDown"]) {
+        delete g[name];
+    }
 });
 
 describe("global mode", () => {

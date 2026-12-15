@@ -144,6 +144,7 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
             this.z += a.z;
             this.w += a.w;
         }
+
         return this;
     }
 
@@ -162,6 +163,7 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
             this.z -= a.z;
             this.w -= a.w;
         }
+
         return this;
     }
 
@@ -180,6 +182,7 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
             this.z *= a.z;
             this.w *= a.w;
         }
+
         return this;
     }
 
@@ -198,6 +201,7 @@ export class Vec4 implements Vec<Vec4, Vec4Like> {
             this.z /= a.z;
             this.w /= a.w;
         }
+
         return this;
     }
 

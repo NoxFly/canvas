@@ -27,7 +27,9 @@ window.update = dt => {
         ball.vel.x *= -1;
     }
 
-    if (abs(ball.vel.y) < 60 && ball.pos.y <= FLOOR + 1) ball.vel.y = 700; // bounce forever
+    if (abs(ball.vel.y) < 60 && ball.pos.y <= FLOOR + 1) {
+        ball.vel.y = 700; // bounce forever
+    }
 
     angle += TAU * 0.25 * dt; // a quarter turn per second, anticlockwise
 };

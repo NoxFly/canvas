@@ -12,8 +12,15 @@ const sketch = createSketch({
 
     update(dt, s) {
         s.camera.rotation += s.input.axis("e", "q") * dt;
-        if (s.input.justPressed("Space")) s.camera.shake(12, 0.4);
-        if (s.input.justPressed("b")) s.camera.bounds = s.camera.bounds ? null : WORLD;
+
+        if (s.input.justPressed("Space")) {
+            s.camera.shake(12, 0.4);
+        }
+
+        if (s.input.justPressed("b")) {
+            s.camera.bounds = s.camera.bounds ? null : WORLD;
+        }
+
         if (s.input.justPressed("r")) {
             const tween = { duration: 0.6, easing: easeInOutCubic };
             void s.camera.moveTo(0, 0, tween);
@@ -26,12 +33,15 @@ const sketch = createSketch({
         // only the visible part of the grid
         const view = camera.visibleBounds();
         g.strokeWeight(1 / camera.zoom);
+
         for (let x = Math.floor(view.x / GRID) * GRID; x <= view.maxX; x += GRID) {
             g.stroke(x === 0 ? "#4fc3f7" : "#2a2a2a").line(x, view.y, x, view.maxY);
         }
+
         for (let y = Math.floor(view.y / GRID) * GRID; y <= view.maxY; y += GRID) {
             g.stroke(y === 0 ? "#e57373" : "#2a2a2a").line(view.x, y, view.maxX, y);
         }
+
         g.noFill()
             .stroke("#555")
             .strokeWeight(3 / camera.zoom)
@@ -40,6 +50,7 @@ const sketch = createSketch({
         g.noStroke()
             .fill("#666")
             .textSize(12 / camera.zoom);
+
         for (let x = Math.floor(view.x / GRID) * GRID; x <= view.maxX; x += GRID * 2) {
             for (let y = Math.floor(view.y / GRID) * GRID; y <= view.maxY; y += GRID * 2) {
                 g.text(`${x}, ${y}`, x + 4 / camera.zoom, y + 4 / camera.zoom);

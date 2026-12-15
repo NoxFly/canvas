@@ -14,7 +14,10 @@ let byRadius = false;
 
 const add = (x, y) => {
     const dot = { x, y };
-    if (tree.insert(x, y, dot)) dots.push(dot);
+
+    if (tree.insert(x, y, dot)) {
+        dots.push(dot);
+    }
 };
 
 window.setup = () => {
@@ -22,31 +25,48 @@ window.setup = () => {
     textFont("monospace").textSize(14);
 
     // clustered: the tree is deeper where the points are dense
-    for (let i = 0; i < 300; i++) add(randomGaussian(-80, 70), randomGaussian(-50, 60));
-    for (let i = 0; i < 100; i++) add(random(-250, 250), random(-250, 250));
+    for (let i = 0; i < 300; i++) {
+        add(randomGaussian(-80, 70), randomGaussian(-50, 60));
+    }
+
+    for (let i = 0; i < 100; i++) {
+        add(random(-250, 250), random(-250, 250));
+    }
 };
 
 window.click = e => {
-    for (let i = 0; i < 20; i++) add(e.world.x + randomGaussian(0, 20), e.world.y + randomGaussian(0, 20));
+    for (let i = 0; i < 20; i++) {
+        add(e.world.x + randomGaussian(0, 20), e.world.y + randomGaussian(0, 20));
+    }
 };
 
 window.keyDown = e => {
-    if (e.key.toLowerCase() === "r") byRadius = !byRadius;
+    if (e.key.toLowerCase() === "r") {
+        byRadius = !byRadius;
+    }
 };
 
 window.draw = () => {
     // the regions, brighter when deeper
     noFill().strokeWeight(1);
+
     tree.forEachNode(n => {
-        if (!n.leaf) return;
+        if (!n.leaf) {
+            return;
+        }
+
         stroke(Color.hsl(210, 0.3, 0.12 + n.depth * 0.035)).rect(n.x, n.y, n.width, n.height);
     });
 
     noStroke().fill("#555");
-    for (const d of dots) circle(d.x, d.y, 2);
+
+    for (const d of dots) {
+        circle(d.x, d.y, 2);
+    }
 
     // the queries, around the mouse while it is over the canvas
     let found = [];
+
     if (mouseIsOver) {
         const x = mouseX;
         const y = mouseY;
@@ -55,11 +75,18 @@ window.draw = () => {
         const nearest = tree.nearest(x, y);
 
         fill("#ffb74d");
-        for (const d of found) circle(d.x, d.y, 3);
+
+        for (const d of found) {
+            circle(d.x, d.y, 3);
+        }
 
         noFill().stroke("#4fc3f7");
-        if (byRadius) circle(x, y, RANGE / 2);
-        else rect(range.x, range.y, range.width, range.height);
+
+        if (byRadius) {
+            circle(x, y, RANGE / 2);
+        } else {
+            rect(range.x, range.y, range.width, range.height);
+        }
 
         if (nearest) {
             stroke("#e57373").line(x, y, nearest.x, nearest.y);

@@ -63,7 +63,10 @@ export class Ticker {
             document.addEventListener("visibilitychange", this.#onVisibility);
             this.#cleanup = () => document.removeEventListener("visibilitychange", this.#onVisibility);
         }
-        if (autoStart) this.resume();
+
+        if (autoStart) {
+            this.resume();
+        }
     }
 
     /** Simulated time in seconds: the sum of the steps. */
@@ -128,13 +131,20 @@ export class Ticker {
     }
 
     add(client: TickerClient): this {
-        if (!this.#clients.includes(client)) this.#clients.push(client);
+        if (!this.#clients.includes(client)) {
+            this.#clients.push(client);
+        }
+
         return this;
     }
 
     remove(client: TickerClient): this {
         const i = this.#clients.indexOf(client);
-        if (i >= 0) this.#clients.splice(i, 1);
+
+        if (i >= 0) {
+            this.#clients.splice(i, 1);
+        }
+
         return this;
     }
 
@@ -146,7 +156,10 @@ export class Ticker {
 
     /** Starts or restarts the loop, without a time jump. */
     resume(): this {
-        if (this.#running || this.#destroyed) return this;
+        if (this.#running || this.#destroyed) {
+            return this;
+        }
+
         this.#running = true;
         this.#loop.reset();
         this.#fpsStart = Number.NaN;
@@ -155,7 +168,10 @@ export class Ticker {
     }
 
     destroy(): void {
-        if (this.#destroyed) return;
+        if (this.#destroyed) {
+            return;
+        }
+
         this.#stop();
         this.#destroyed = true;
         this.#cleanup?.();
@@ -170,14 +186,23 @@ export class Ticker {
     readonly #frame = (now: number): void => {
         this.#raf = requestAnimationFrame(this.#frame);
         const tick = this.#loop.advance(now);
-        if (!tick) return;
+
+        if (!tick) {
+            return;
+        }
+
         this.#deltaTime = tick.frameTime;
 
         const active = this.#active;
         const skipped = this.#skipped;
         active.length = 0;
         skipped.clear();
-        for (const client of this.#clients) if (client.beginFrame()) active.push(client);
+
+        for (const client of this.#clients) {
+            if (client.beginFrame()) {
+                active.push(client);
+            }
+        }
 
         for (let i = 0; i < tick.steps; i++) {
             if (this.#update) {
@@ -185,18 +210,33 @@ export class Ticker {
                     this.#update(tick.dt, this);
                 } catch (error) {
                     const outcome = applyErrorPolicy(this.#onError, error, "update", this.#logged);
-                    if (outcome === "stop") this.#stop();
-                    if (outcome !== "continue") return;
+
+                    if (outcome === "stop") {
+                        this.#stop();
+                    }
+
+                    if (outcome !== "continue") {
+                        return;
+                    }
                 }
             }
+
             this.#time += tick.dt;
             this.#stepCount++;
+
             for (const client of active) {
-                if (!skipped.has(client) && !client.step(tick.dt)) skipped.add(client);
+                if (!skipped.has(client) && !client.step(tick.dt)) {
+                    skipped.add(client);
+                }
             }
         }
 
-        for (const client of active) if (!skipped.has(client)) client.render(tick.alpha);
+        for (const client of active) {
+            if (!skipped.has(client)) {
+                client.render(tick.alpha);
+            }
+        }
+
         this.#frameCount++;
         this.#countFps(now);
     };
@@ -207,8 +247,10 @@ export class Ticker {
             this.#fpsFrames = 0;
             return;
         }
+
         this.#fpsFrames++;
         const elapsed = now - this.#fpsStart;
+
         if (elapsed >= FPS_WINDOW) {
             this.#fps = (this.#fpsFrames * 1000) / elapsed;
             this.#fpsStart = now;

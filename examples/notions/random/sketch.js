@@ -14,7 +14,10 @@ const generate = () => {
 
     for (let i = 0; i < SAMPLES; i++) {
         const bin = round(rng.gaussian(BINS / 2, BINS / 8));
-        if (bin >= 0 && bin < BINS) histogram[bin]++;
+
+        if (bin >= 0 && bin < BINS) {
+            histogram[bin]++;
+        }
     }
 };
 

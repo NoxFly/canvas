@@ -27,6 +27,7 @@ createSketch({
         g.noStroke().shadow("#00000088", 30, 0, 10).fill("#f5f5f0").circle(0, 0, R).noShadow();
 
         g.lineCap("round");
+
         for (let i = 0; i < 60; i++) {
             const a = (i / 60) * TAU;
             const hour = i % 5 === 0;
@@ -36,6 +37,7 @@ createSketch({
         }
 
         g.noStroke().fill("#333").textSize(22).textFont("Georgia, serif").textAlign("center", "middle");
+
         for (let i = 1; i <= 12; i++) {
             const a = (i / 12) * TAU;
             g.text(i, Math.sin(a) * (R - 44), Math.cos(a) * (R - 44));

@@ -25,9 +25,18 @@ const STACK_STRIDE = 6;
 type SizedSource = { width: number | { baseVal: { value: number } }; height: number | { baseVal: { value: number } } };
 
 const sourceSize = (image: CanvasImageSource): [number, number] => {
-    if ("naturalWidth" in image) return [image.naturalWidth, image.naturalHeight];
-    if ("videoWidth" in image) return [image.videoWidth, image.videoHeight];
-    if ("displayWidth" in image) return [image.displayWidth, image.displayHeight];
+    if ("naturalWidth" in image) {
+        return [image.naturalWidth, image.naturalHeight];
+    }
+
+    if ("videoWidth" in image) {
+        return [image.videoWidth, image.videoHeight];
+    }
+
+    if ("displayWidth" in image) {
+        return [image.displayWidth, image.displayHeight];
+    }
+
     const { width, height } = image as SizedSource;
     return [
         typeof width === "number" ? width : width.baseVal.value,
@@ -114,7 +123,10 @@ export class Graphics {
 
     /** Pops until `stackDepth` is `depth`: rebalances the stack after an exception or a missing `pop()`. */
     popTo(depth = 0): this {
-        while (this.stackDepth > depth) this.pop();
+        while (this.stackDepth > depth) {
+            this.pop();
+        }
+
         return this;
     }
 
@@ -128,7 +140,10 @@ export class Graphics {
 
     /** Restores the state of the matching `push()`; does nothing on an empty stack. */
     pop(): this {
-        if (this.#stack.length === 0) return this;
+        if (this.#stack.length === 0) {
+            return this;
+        }
+
         const s = this.#stack;
         this.#leading = s.pop() as number | null;
         this.#fontStyle = s.pop() as string;
@@ -303,7 +318,10 @@ export class Graphics {
 
     /** A dot of the stroke color, as wide as the stroke weight. */
     point(x: number, y: number): this {
-        if (!this.#stroke) return this;
+        if (!this.#stroke) {
+            return this;
+        }
+
         const ctx = this.context;
         const fill = ctx.fillStyle;
         ctx.fillStyle = ctx.strokeStyle;
@@ -315,7 +333,10 @@ export class Graphics {
     }
 
     line(x1: number, y1: number, x2: number, y2: number): this {
-        if (!this.#stroke) return this;
+        if (!this.#stroke) {
+            return this;
+        }
+
         const ctx = this.context;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -328,8 +349,13 @@ export class Graphics {
     rect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): this {
         const ctx = this.context;
         ctx.beginPath();
-        if (radii === undefined) ctx.rect(x, y, width, height);
-        else ctx.roundRect(x, y, width, height, radii as number | number[]);
+
+        if (radii === undefined) {
+            ctx.rect(x, y, width, height);
+        } else {
+            ctx.roundRect(x, y, width, height, radii as number | number[]);
+        }
+
         return this.#paint();
     }
 
@@ -351,9 +377,17 @@ export class Graphics {
     arc(x: number, y: number, radius: number, start: number, end: number, mode: ArcMode = "open"): this {
         const ctx = this.context;
         ctx.beginPath();
-        if (mode === "pie") ctx.moveTo(x, y);
+
+        if (mode === "pie") {
+            ctx.moveTo(x, y);
+        }
+
         ctx.arc(x, y, Math.abs(radius), start, end);
-        if (mode !== "open") ctx.closePath();
+
+        if (mode !== "open") {
+            ctx.closePath();
+        }
+
         return this.#paint();
     }
 
@@ -374,15 +408,25 @@ export class Graphics {
 
     /** Open line through `points`: stroked only. */
     polyline(points: Points): this {
-        if (this.#trace(points, false) && this.#stroke) this.context.stroke();
+        if (this.#trace(points, false) && this.#stroke) {
+            this.context.stroke();
+        }
+
         return this;
     }
 
     /** An SVG path string, a `Path` or a `Path2D`. Throws a `SyntaxError` on an invalid string. */
     path(path: string | Path | Path2D): this {
         const p = typeof path === "string" ? svgPath2D(path) : path instanceof Path ? path.toPath2D() : path;
-        if (this.#fill) this.context.fill(p);
-        if (this.#stroke) this.context.stroke(p);
+
+        if (this.#fill) {
+            this.context.fill(p);
+        }
+
+        if (this.#stroke) {
+            this.context.stroke(p);
+        }
+
         return this;
     }
 
@@ -407,7 +451,11 @@ export class Graphics {
 
     textAlign(horizontal: CanvasTextAlign, vertical?: CanvasTextBaseline): this {
         this.context.textAlign = horizontal;
-        if (vertical) this.context.textBaseline = vertical;
+
+        if (vertical) {
+            this.context.textBaseline = vertical;
+        }
+
         return this;
     }
 
@@ -419,7 +467,10 @@ export class Graphics {
 
     /** Filled text at (x, y); `\n` starts a new line, below the previous one on screen. */
     text(value: string | number, x: number, y: number): this {
-        if (!this.#fill) return this;
+        if (!this.#fill) {
+            return this;
+        }
+
         const ctx = this.context;
         const str = String(value);
 
@@ -434,12 +485,18 @@ export class Graphics {
         if (str.includes("\n")) {
             const leading = this.#leading ?? this.#fontSize * 1.2;
             const lines = str.split("\n");
-            for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i] as string, x, y + i * leading);
+
+            for (let i = 0; i < lines.length; i++) {
+                ctx.fillText(lines[i] as string, x, y + i * leading);
+            }
         } else {
             ctx.fillText(str, x, y);
         }
 
-        if (this.#yUp) ctx.restore();
+        if (this.#yUp) {
+            ctx.restore();
+        }
+
         return this;
     }
 
@@ -450,7 +507,11 @@ export class Graphics {
     /** Width of the widest line of `value`. */
     textWidth(value: string | number): number {
         let width = 0;
-        for (const line of String(value).split("\n")) width = Math.max(width, this.context.measureText(line).width);
+
+        for (const line of String(value).split("\n")) {
+            width = Math.max(width, this.context.measureText(line).width);
+        }
+
         return width;
     }
 
@@ -462,11 +523,13 @@ export class Graphics {
      */
     image(image: CanvasImageSource, x: number, y: number, width?: number, height?: number): this {
         const ctx = this.context;
+
         if (width === undefined || height === undefined) {
             const [w, h] = sourceSize(image);
             width ??= w;
             height ??= h;
         }
+
         if (this.#yUp) {
             ctx.save();
             ctx.translate(x, y + height);
@@ -476,6 +539,7 @@ export class Graphics {
         } else {
             ctx.drawImage(image, x, y, width, height);
         }
+
         return this;
     }
 
@@ -503,8 +567,14 @@ export class Graphics {
     // ── internals ────────────────────────────────────────────────────────
 
     #paint(): this {
-        if (this.#fill) this.context.fill();
-        if (this.#stroke) this.context.stroke();
+        if (this.#fill) {
+            this.context.fill();
+        }
+
+        if (this.#stroke) {
+            this.context.stroke();
+        }
+
         return this;
     }
 
@@ -512,29 +582,46 @@ export class Graphics {
         const ctx = this.context;
         const n = points.length;
         ctx.beginPath();
-        if (n === 0) return false;
+
+        if (n === 0) {
+            return false;
+        }
 
         if (typeof points[0] === "number") {
             const flat = points as ArrayLike<number>;
-            if (n % 2 !== 0) throw new RangeError(`Graphics: flat points need an even length, got ${n}`);
+
+            if (n % 2 !== 0) {
+                throw new RangeError(`Graphics: flat points need an even length, got ${n}`);
+            }
+
             ctx.moveTo(flat[0] as number, flat[1] as number);
-            for (let i = 2; i < n; i += 2) ctx.lineTo(flat[i] as number, flat[i + 1] as number);
+
+            for (let i = 2; i < n; i += 2) {
+                ctx.lineTo(flat[i] as number, flat[i + 1] as number);
+            }
         } else {
             const list = points as readonly Vec2Like[];
             const first = list[0] as Vec2Like;
             ctx.moveTo(first.x, first.y);
+
             for (let i = 1; i < n; i++) {
                 const p = list[i] as Vec2Like;
                 ctx.lineTo(p.x, p.y);
             }
         }
 
-        if (close) ctx.closePath();
+        if (close) {
+            ctx.closePath();
+        }
+
         return true;
     }
 
     #stops(gradient: CanvasGradient, stops: readonly ColorStop[]): CanvasGradient {
-        for (const [offset, color] of stops) gradient.addColorStop(offset, toCanvasStyle(color) as string);
+        for (const [offset, color] of stops) {
+            gradient.addColorStop(offset, toCanvasStyle(color) as string);
+        }
+
         return gradient;
     }
 

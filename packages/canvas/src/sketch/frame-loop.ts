@@ -32,6 +32,7 @@ const checkStep = (step: number | null): number | null => {
     if (step !== null && !(step > 0 && Number.isFinite(step))) {
         throw new RangeError(`FrameLoop: fixedStep must be a positive number or null, got ${step}`);
     }
+
     return step;
 };
 
@@ -39,6 +40,7 @@ const checkRate = (rate: number | null): number | null => {
     if (rate !== null && !(rate > 0)) {
         throw new RangeError(`FrameLoop: frameRate must be a positive number or null, got ${rate}`);
     }
+
     return rate;
 };
 
@@ -121,7 +123,11 @@ export class FrameLoop {
 
         if (this.#frameRate !== null) {
             const interval = 1000 / this.#frameRate;
-            if (now < this.#next - CAP_TOLERANCE) return null;
+
+            if (now < this.#next - CAP_TOLERANCE) {
+                return null;
+            }
+
             // keep the phase so the average rate matches the cap, unless far behind
             this.#next =
                 Number.isNaN(this.#next) || this.#next + interval < now ? now + interval : this.#next + interval;
@@ -150,10 +156,12 @@ export class FrameLoop {
         let acc = this.#accumulator + frameTime;
         let steps = 0;
         const threshold = step * (1 - STEP_TOLERANCE);
+
         while (acc >= threshold) {
             acc -= step;
             steps++;
         }
+
         this.#accumulator = acc;
         tick.steps = steps;
         tick.dt = step;

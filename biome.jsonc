@@ -7,7 +7,17 @@
     },
     "files": {
         // the v1 builds at the root are not linted (they are removed from the v2 branch)
-        "includes": ["packages/**", "examples/**", "*.ts", "*.json", "*.jsonc", ".github/**", "!**/dist", "!**/*.md"]
+        "includes": [
+            "packages/**",
+            "examples/**",
+            "scripts/**",
+            "*.ts",
+            "*.json",
+            "*.jsonc",
+            ".github/**",
+            "!**/dist",
+            "!**/*.md"
+        ]
     },
     "formatter": {
         "enabled": true,
@@ -28,7 +38,10 @@
     "linter": {
         "enabled": true,
         "rules": {
-            "preset": "recommended"
+            "preset": "recommended",
+            "style": {
+                "useBlockStatements": "error"
+            }
         }
     },
     "assist": {

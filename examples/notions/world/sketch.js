@@ -18,6 +18,7 @@ const bouncing = world.query([Transform, Velocity, Shape]);
 
 const randomShape = () => {
     const size = random(10, 26);
+
     switch (randomInt(0, 2)) {
         case 0:
             return { type: "circle", radius: size };
@@ -25,10 +26,12 @@ const randomShape = () => {
             return { type: "rect", width: size * 2, height: size * 1.2 };
         default: {
             const points = [];
+
             for (let i = 0; i < 10; i++) {
                 const r = i % 2 === 0 ? size * 1.2 : size * 0.5;
                 points.push({ x: r * Math.cos((i * TAU) / 10), y: r * Math.sin((i * TAU) / 10) });
             }
+
             return { type: "polygon", points };
         }
     }
@@ -59,7 +62,10 @@ const burst = (x, y, color) => {
             layer: 1,
             onUpdate(e, dt) {
                 e.alpha -= dt * 1.2;
-                if (e.alpha <= 0) e.destroy();
+
+                if (e.alpha <= 0) {
+                    e.destroy();
+                }
             },
         });
     }
@@ -69,6 +75,7 @@ const burst = (x, y, color) => {
 world.addSystem(() => {
     const s = world.fields(Shape);
     const p = world.fields(Pulse);
+
     for (let i = 0; i < pulsing.count; i++) {
         const e = pulsing.entities[i];
         s.alpha[e] = 0.6 + 0.4 * Math.sin(world.time * p.speed[e] + p.phase[e]);
@@ -82,11 +89,18 @@ world.addSystem(
         const s = world.fields(Shape);
         const hw = width / 2;
         const hh = height / 2;
+
         for (let i = 0; i < bouncing.count; i++) {
             const e = bouncing.entities[i];
             const r = s.radius[e];
-            if ((t.x[e] < -hw + r && v.x[e] < 0) || (t.x[e] > hw - r && v.x[e] > 0)) v.x[e] = -v.x[e];
-            if ((t.y[e] < -hh + r && v.y[e] < 0) || (t.y[e] > hh - r && v.y[e] > 0)) v.y[e] = -v.y[e];
+
+            if ((t.x[e] < -hw + r && v.x[e] < 0) || (t.x[e] > hw - r && v.x[e] > 0)) {
+                v.x[e] = -v.x[e];
+            }
+
+            if ((t.y[e] < -hh + r && v.y[e] < 0) || (t.y[e] > hh - r && v.y[e] > 0)) {
+                v.y[e] = -v.y[e];
+            }
         }
     },
     { phase: "postUpdate" },
@@ -94,7 +108,10 @@ world.addSystem(
 
 window.setup = () => {
     createCanvas(null, null, { background: "#10151c", plugins: [world] });
-    for (let i = 0; i < 24; i++) addShape(random(-width / 3, width / 3), random(-height / 3, height / 3));
+
+    for (let i = 0; i < 24; i++) {
+        addShape(random(-width / 3, width / 3), random(-height / 3, height / 3));
+    }
 
     // onDraw: drawing of its own, in the entity's space (origin on it, turning with it)
     world.spawn({
@@ -113,12 +130,15 @@ window.setup = () => {
 window.click = e => {
     // the topmost shape under the pointer, through the facades
     let hit = null;
+
     for (const index of world.query([Pulse])) {
         const entity = world.entity(index);
+
         if (Math.hypot(entity.x - e.world.x, entity.y - e.world.y) < world.fields(Shape).radius[index] * 0.8) {
             hit = entity;
         }
     }
+
     if (hit) {
         burst(hit.x, hit.y, hit.fill);
         hit.destroy();
@@ -128,7 +148,9 @@ window.click = e => {
 };
 
 window.keyDown = e => {
-    if (e.key === " ") sketch.running ? pause() : resume();
+    if (e.key === " ") {
+        sketch.running ? pause() : resume();
+    }
 };
 
 window.drawHud = () => {

@@ -29,7 +29,10 @@ createSketch({
             // attraction towards the mouse within 200 px
             Vec2.sub(force, mouse, p.pos);
             const d = force.magnitude;
-            if (d < 200 && d > 1) p.vel.add(force.setMagnitude((1 - d / 200) * 200 * dt));
+
+            if (d < 200 && d > 1) {
+                p.vel.add(force.setMagnitude((1 - d / 200) * 200 * dt));
+            }
 
             p.vel.limit(80);
             p.pos.add(p.vel.x * dt, p.vel.y * dt);
@@ -50,11 +53,16 @@ createSketch({
                 const b = points[j].pos;
                 const dSq = a.distanceSq(b);
 
-                if (dSq < LINK * LINK) g.stroke(120, 190, 255, 1 - Math.sqrt(dSq) / LINK).line(a.x, a.y, b.x, b.y);
+                if (dSq < LINK * LINK) {
+                    g.stroke(120, 190, 255, 1 - Math.sqrt(dSq) / LINK).line(a.x, a.y, b.x, b.y);
+                }
             }
         }
 
         g.noStroke().fill("#cfe8ff");
-        for (const p of points) g.circle(p.pos.x, p.pos.y, 2);
+
+        for (const p of points) {
+            g.circle(p.pos.x, p.pos.y, 2);
+        }
     },
 });

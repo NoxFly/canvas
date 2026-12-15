@@ -41,7 +41,10 @@ export class Mat3 {
         if (elements === undefined) {
             this.identity();
         } else {
-            if (elements.length !== 9) throw new RangeError(`Mat3: 9 elements expected, got ${elements.length}`);
+            if (elements.length !== 9) {
+                throw new RangeError(`Mat3: 9 elements expected, got ${elements.length}`);
+            }
+
             this.elements.set(elements);
         }
     }
@@ -102,7 +105,9 @@ export class Mat3 {
         const c2 = e3 * e7 - e4 * e6;
         const det = e0 * c0 + e1 * c1 + e2 * c2;
 
-        if (det === 0 || !Number.isFinite(det)) return null;
+        if (det === 0 || !Number.isFinite(det)) {
+            return null;
+        }
 
         const inv = 1 / det;
         const o = el(out);

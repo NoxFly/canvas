@@ -41,7 +41,9 @@ window.draw = () => {
         stroke(Color.hex("#4fc3f7").withAlpha(1 - age)).circle(c.x, c.y, 10 + age * 60);
     }
 
-    while (clicks.length > 0 && time - clicks[0].t > 1) clicks.shift();
+    while (clicks.length > 0 && time - clicks[0].t > 1) {
+        clicks.shift();
+    }
 
     // drag: the path drawn while the button is down
     if (trail.length >= 4) {
@@ -56,7 +58,10 @@ window.drawHud = () => {
     noStroke().fill("#888").textFont("monospace").textSize(14).textAlign("center");
     text("click, or drag to draw", width / 2, 30);
 
-    if (!mouseIsOver) return;
+    if (!mouseIsOver) {
+        return;
+    }
+
     fill("#ddd");
     text(
         `world (${mouseX.toFixed(0)}, ${mouseY.toFixed(0)}) · screen (${mouseScreenX.toFixed(0)}, ${mouseScreenY.toFixed(0)})`,

@@ -28,7 +28,11 @@ export class Path {
 
     /** Starts from an SVG `d` string, if given. */
     constructor(d?: string) {
-        if (d) for (const c of parseSvgPath(d)) this.#push(c);
+        if (d) {
+            for (const c of parseSvgPath(d)) {
+                this.#push(c);
+            }
+        }
     }
 
     /** Normalized commands, absolute (read-only view). */
@@ -85,8 +89,14 @@ export class Path {
      * `largeArc` picks the longer of the two possible arcs, `sweep` the one going towards growing angles.
      */
     arcTo(rx: number, ry: number, rotation: number, largeArc: boolean, sweep: boolean, x: number, y: number): this {
-        if (x === this.#x && y === this.#y) return this;
-        if (rx === 0 || ry === 0) return this.lineTo(x, y);
+        if (x === this.#x && y === this.#y) {
+            return this;
+        }
+
+        if (rx === 0 || ry === 0) {
+            return this.lineTo(x, y);
+        }
+
         return this.#push({ type: "A", rx: Math.abs(rx), ry: Math.abs(ry), rotation, largeArc, sweep, x, y });
     }
 
@@ -108,7 +118,11 @@ export class Path {
 
     clone(): Path {
         const p = new Path();
-        for (const c of this.#commands) p.#push({ ...c });
+
+        for (const c of this.#commands) {
+            p.#push({ ...c });
+        }
+
         return p;
     }
 
@@ -142,17 +156,20 @@ export class Path {
     #push(c: PathCommand): this {
         this.#commands.push(c);
         this.#path2D = null;
+
         if (c.type === "Z") {
             this.#x = this.#startX;
             this.#y = this.#startY;
         } else {
             this.#x = c.x;
             this.#y = c.y;
+
             if (c.type === "M") {
                 this.#startX = c.x;
                 this.#startY = c.y;
             }
         }
+
         return this;
     }
 }

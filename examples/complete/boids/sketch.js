@@ -24,7 +24,10 @@ const neighbours = [];
 
 // a steering force towards `desired`: (desired at max speed) - velocity, limited
 const steerTo = (out, desired, vel) => {
-    if (desired.isZero) return out.set(0, 0);
+    if (desired.isZero) {
+        return out.set(0, 0);
+    }
+
     return out.copy(desired).setMagnitude(MAX_SPEED).sub(vel).limit(MAX_FORCE);
 };
 
@@ -39,7 +42,10 @@ const flock = (boid, mouse) => {
 
     for (const other of neighbours) {
         const dSq = boid.pos.distanceSq(other.pos);
-        if (other === boid || dSq === 0) continue;
+
+        if (other === boid || dSq === 0) {
+            continue;
+        }
 
         // separation: away from the neighbour, stronger when closer
         separation.add((boid.pos.x - other.pos.x) / dSq, (boid.pos.y - other.pos.y) / dSq);
@@ -57,9 +63,15 @@ const flock = (boid, mouse) => {
     }
 
     // fear of the mouse
-    if (!mouse) return;
+    if (!mouse) {
+        return;
+    }
+
     Vec2.sub(away, boid.pos, mouse);
-    if (away.magnitudeSq < 100 * 100) boid.acc.add(steerTo(steer, away, boid.vel).scale(WEIGHTS.fear));
+
+    if (away.magnitudeSq < 100 * 100) {
+        boid.acc.add(steerTo(steer, away, boid.vel).scale(WEIGHTS.fear));
+    }
 };
 
 createSketch({
@@ -77,7 +89,9 @@ createSketch({
     },
 
     update(dt, s) {
-        if (s.input.justPressed("q")) showTree = !showTree;
+        if (s.input.justPressed("q")) {
+            showTree = !showTree;
+        }
 
         const halfW = s.width / 2;
         const halfH = s.height / 2;
@@ -85,13 +99,22 @@ createSketch({
 
         // bounds are half-open: a margin keeps the boids on the right and top edges
         tree = new Quadtree(new Rect(-halfW, -halfH, s.width, s.height).expand(1), { capacity: 8 });
-        for (const b of boids) tree.insert(b.pos.x, b.pos.y, b);
 
-        for (const b of boids) flock(b, mouse);
+        for (const b of boids) {
+            tree.insert(b.pos.x, b.pos.y, b);
+        }
+
+        for (const b of boids) {
+            flock(b, mouse);
+        }
 
         for (const b of boids) {
             b.vel.add(b.acc.scale(dt)).limit(MAX_SPEED);
-            if (b.vel.magnitude < MAX_SPEED / 3) b.vel.setMagnitude(MAX_SPEED / 3);
+
+            if (b.vel.magnitude < MAX_SPEED / 3) {
+                b.vel.setMagnitude(MAX_SPEED / 3);
+            }
+
             b.pos.add(b.vel.x * dt, b.vel.y * dt);
             b.pos.x = wrap(b.pos.x, -halfW, halfW);
             b.pos.y = wrap(b.pos.y, -halfH, halfH);
@@ -101,12 +124,16 @@ createSketch({
     draw(g) {
         if (showTree && tree) {
             g.noFill().stroke("#1f2a36").strokeWeight(1);
+
             tree.forEachNode(n => {
-                if (n.leaf) g.rect(n.x, n.y, n.width, n.height);
+                if (n.leaf) {
+                    g.rect(n.x, n.y, n.width, n.height);
+                }
             });
         }
 
         g.noStroke();
+
         for (const b of boids) {
             // a triangle pointing along the velocity
             const a = b.vel.angle();

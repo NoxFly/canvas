@@ -22,17 +22,24 @@ window.update = dt => {
     );
 
     // normalized: diagonals are not faster
-    if (!dir.isZero) player.add(dir.normalize().scale(SPEED * dt));
+    if (!dir.isZero) {
+        player.add(dir.normalize().scale(SPEED * dt));
+    }
 
     player.x = clamp(player.x, -width / 2 + 20, width / 2 - 20);
     player.y = clamp(player.y, -height / 2 + 20, height / 2 - 20);
 
     // a letter shortcut goes by character: the same key on every layout prints 'c'
-    if (justPressed("c")) log.length = 0;
+    if (justPressed("c")) {
+        log.length = 0;
+    }
 };
 
 const record = type => e => {
-    if (e.repeat) return;
+    if (e.repeat) {
+        return;
+    }
+
     log.unshift(`${type.padEnd(7)} ${e.code.padEnd(12)} '${e.key}'`);
     log.length = min(log.length, 10);
 };

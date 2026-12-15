@@ -66,6 +66,7 @@ createSketch({
 
     setup(s) {
         start(s);
+
         s.input.on("click", () => {
             seed = randomInt(1, 99999);
             start(s);
@@ -77,7 +78,9 @@ createSketch({
     },
 
     update() {
-        for (let i = 0; i < STEPS_PER_UPDATE && stack.length > 0; i++) step();
+        for (let i = 0; i < STEPS_PER_UPDATE && stack.length > 0; i++) {
+            step();
+        }
     },
 
     draw(g) {
@@ -89,8 +92,11 @@ createSketch({
 
         // visited cells, and the current path in the stack
         g.noStroke().fill("#1d2b3a");
+
         for (let i = 0; i < visited.length; i++) {
-            if (visited[i]) g.rect(cellX(i), cellY(i) - CELL, CELL, CELL);
+            if (visited[i]) {
+                g.rect(cellX(i), cellY(i) - CELL, CELL, CELL);
+            }
         }
 
         stack.forEach((i, k) => {
@@ -100,17 +106,30 @@ createSketch({
 
         // walls, in a single path
         const path = new Path();
+
         for (let i = 0; i < walls.length; i++) {
             const x = cellX(i);
             const y = cellY(i);
             const w = walls[i];
 
-            if (w & N) path.moveTo(x, y).lineTo(x + CELL, y);
-            if (w & W) path.moveTo(x, y).lineTo(x, y - CELL);
+            if (w & N) {
+                path.moveTo(x, y).lineTo(x + CELL, y);
+            }
+
+            if (w & W) {
+                path.moveTo(x, y).lineTo(x, y - CELL);
+            }
+
             // south and east only on the border: inner ones are the neighbours' north and west
-            if (w & S && Math.floor(i / cols) === rows - 1) path.moveTo(x, y - CELL).lineTo(x + CELL, y - CELL);
-            if (w & E && i % cols === cols - 1) path.moveTo(x + CELL, y).lineTo(x + CELL, y - CELL);
+            if (w & S && Math.floor(i / cols) === rows - 1) {
+                path.moveTo(x, y - CELL).lineTo(x + CELL, y - CELL);
+            }
+
+            if (w & E && i % cols === cols - 1) {
+                path.moveTo(x + CELL, y).lineTo(x + CELL, y - CELL);
+            }
         }
+
         g.noFill().stroke("#cfd8dc").strokeWeight(2).lineCap("round").path(path);
 
         const done = stack.length === 0;

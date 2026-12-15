@@ -45,6 +45,9 @@ const sketch = createSketch({
 });
 
 sketch.canvas.addEventListener("click", () => {
-    if (sketch.running) sketch.pause().redraw();
-    else sketch.resume();
+    if (sketch.running) {
+        sketch.pause().redraw();
+    } else {
+        sketch.resume();
+    }
 });

@@ -52,6 +52,7 @@ type OutGetter = (this: Components, out: Out) => unknown;
 const accessors = (k: Component[]): { get: Getter; set: Setter | null; out: OutGetter } => {
     const distinct = new Set(k).size === k.length;
     const [a, b, c, d] = k as [Component, Component, Component, Component];
+
     switch (k.length) {
         case 2:
             return {
@@ -117,7 +118,10 @@ const installed = new WeakSet<object>();
 
 /** Defines every swizzle of 2 to 4 `components` on `proto` (non-enumerable, like methods). */
 const install = (proto: object, components: readonly Component[]): void => {
-    if (installed.has(proto)) return;
+    if (installed.has(proto)) {
+        return;
+    }
+
     installed.add(proto);
 
     for (let length = 2; length <= 4; length++) {

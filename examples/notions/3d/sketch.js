@@ -23,11 +23,15 @@ const vertices = [
     [-PHI, 0, 1],
 ].map(([x, y, z]) => new Vec3(x, y, z).normalize());
 const edges = [];
+
 for (let i = 0; i < vertices.length; i++) {
     for (let j = i + 1; j < vertices.length; j++) {
-        if (vertices[i].distance(vertices[j]) < 1.1) edges.push([i, j]);
+        if (vertices[i].distance(vertices[j]) < 1.1) {
+            edges.push([i, j]);
+        }
     }
 }
+
 const AXES = [
     [new Vec3(1.4, 0, 0), "#e57373", "x"],
     [new Vec3(0, 1.4, 0), "#81c784", "y"],
@@ -71,12 +75,16 @@ window.drag = e => {
 
 window.keyDown = e => {
     const key = e.key.toLowerCase();
+
     if (key === "s") {
         const to = Quat.fromEuler(random(-Math.PI, Math.PI), random(-Math.PI, Math.PI), random(-Math.PI, Math.PI));
         slerp = { from: rotation.clone(), to, t: 0 };
         spin = false;
     }
-    if (e.code === "Space") spin = !spin;
+
+    if (e.code === "Space") {
+        spin = !spin;
+    }
 };
 
 window.wheel = e => {
@@ -87,7 +95,10 @@ window.update = dt => {
     if (slerp) {
         slerp.t = Math.min(slerp.t + dt, 1);
         Quat.slerp(rotation, slerp.from, slerp.to, easeInOutCubic(slerp.t));
-        if (slerp.t === 1) slerp = null;
+
+        if (slerp.t === 1) {
+            slerp = null;
+        }
     } else if (spin) {
         rotation.premultiply(Quat.fromAxisAngle({ x: 0.3, y: 1, z: 0 }, 0.6 * dt));
     }
@@ -104,10 +115,12 @@ window.draw = () => {
         const p = mvp.transformPoint(v);
         return [(p.x * width) / 2, (p.y * height) / 2];
     };
+
     // view-space depth: the camera looks down -z, so the nearer the larger z
     const depth = v => modelView.transformPoint(v).z;
 
     strokeWeight(2).lineCap("round");
+
     for (const [i, j] of edges) {
         const a = vertices[i];
         const b = vertices[j];
@@ -116,9 +129,11 @@ window.draw = () => {
         const [x2, y2] = toScreen(b);
         stroke("#ffb74d").alpha(near).line(x1, y1, x2, y2);
     }
+
     alpha(1);
 
     noStroke();
+
     for (const v of vertices) {
         const [x, y] = toScreen(v);
         fill("#ffe0b2").circle(x, y, 3);
@@ -127,6 +142,7 @@ window.draw = () => {
     // the object's own axes
     const [ox, oy] = toScreen(new Vec3());
     textFont("monospace").textSize(13).textAlign("center", "middle");
+
     for (const [axis, color, name] of AXES) {
         const [x, y] = toScreen(axis);
         stroke(color).strokeWeight(2).line(ox, oy, x, y);

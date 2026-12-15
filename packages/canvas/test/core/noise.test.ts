@@ -53,10 +53,12 @@ describe.each(generators)("%s", (_, create) => {
     it("is continuous: close inputs give close values", () => {
         const n = create(3);
         const eps = 1e-4;
+
         for (const [x, y, z] of samples(2000)) {
             expect(Math.abs(n.noise2(x + eps, y) - n.noise2(x, y))).toBeLessThan(0.01);
             expect(Math.abs(n.noise3(x, y + eps, z) - n.noise3(x, y, z))).toBeLessThan(0.01);
         }
+
         // across integer lines, where the cells meet
         for (let x = -5; x <= 5; x++) {
             expect(Math.abs(n.noise2(x - eps, 0.37) - n.noise2(x + eps, 0.37))).toBeLessThan(0.01);
@@ -68,6 +70,7 @@ describe.each(generators)("%s", (_, create) => {
 describe("Perlin specifics", () => {
     it("is 0 on every integer point", () => {
         const n = new PerlinNoise(5);
+
         for (let x = -3; x <= 3; x++) {
             for (let y = -3; y <= 3; y++) {
                 expect(Math.abs(n.noise2(x, y))).toBe(0);
@@ -86,7 +89,10 @@ describe("Perlin specifics", () => {
         const n = new PerlinNoise(11);
         const h = 1e-5;
         const slope = (x: number) => (n.noise2(x + h, 0.4) - n.noise2(x - h, 0.4)) / (2 * h);
-        for (let x = -3; x <= 3; x++) expect(slope(x - 1e-3)).toBeCloseTo(slope(x + 1e-3), 1);
+
+        for (let x = -3; x <= 3; x++) {
+            expect(slope(x - 1e-3)).toBeCloseTo(slope(x + 1e-3), 1);
+        }
     });
 });
 
@@ -152,6 +158,7 @@ describe("WorleyNoise", () => {
         const n = new WorleyNoise(7);
         const cell = { f1: 0, f2: 0, x: 0, y: 0, id: 0 };
         const f1s: number[] = [];
+
         for (const [x, y, z] of samples(20000)) {
             expect(n.cell2(x, y, cell)).toBe(cell);
             expect(cell.f2).toBeGreaterThanOrEqual(cell.f1);
@@ -163,6 +170,7 @@ describe("WorleyNoise", () => {
             expect(Number.isFinite(f3) && f3 >= 0 && f3 <= Math.sqrt(3)).toBe(true);
             f1s.push(cell.f1);
         }
+
         // mostly below 1, and spread over the range
         expect(f1s.filter(v => v < 1).length / f1s.length).toBeGreaterThan(0.99);
         expect(Math.max(...f1s)).toBeGreaterThan(0.7);
@@ -171,6 +179,7 @@ describe("WorleyNoise", () => {
     it("is continuous: close inputs give close values", () => {
         const n = new WorleyNoise(3);
         const eps = 1e-5;
+
         for (const [x, y, z] of samples(2000)) {
             expect(Math.abs(n.noise2(x + eps, y) - n.noise2(x, y))).toBeLessThan(1e-4);
             expect(Math.abs(n.noise3(x, y + eps, z) - n.noise3(x, y, z))).toBeLessThan(1e-4);
@@ -180,6 +189,7 @@ describe("WorleyNoise", () => {
     it("is a regular grid with no jitter", () => {
         for (const distance of DISTANCES) {
             const n = new WorleyNoise(1, { distance, jitter: 0 });
+
             for (const [x, y] of samples(500)) {
                 const fx = x - Math.floor(x) - 0.5;
                 const fy = y - Math.floor(y) - 0.5;
@@ -192,14 +202,17 @@ describe("WorleyNoise", () => {
         const n = new WorleyNoise(5, { distance });
         // every feature point of the area, collected from the nearest points around
         const points = new Map<string, [number, number]>();
+
         for (let y = -12; y <= 12; y += 0.05) {
             for (let x = -12; x <= 12; x += 0.05) {
                 const c = n.cell2(x, y);
                 points.set(`${c.x},${c.y}`, [c.x, c.y]);
             }
         }
+
         const all = [...points.values()];
         const r = new Random(9);
+
         for (let i = 0; i < 3000; i++) {
             const x = r.float(-6, 6);
             const y = r.float(-6, 6);

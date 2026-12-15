@@ -17,7 +17,9 @@ const reset = (star, z = random(1, DEPTH)) => {
     return star;
 };
 
-for (let i = 0; i < COUNT; i++) stars.push(reset({}));
+for (let i = 0; i < COUNT; i++) {
+    stars.push(reset({}));
+}
 
 createSketch({
     background: "#000",
@@ -30,7 +32,10 @@ createSketch({
         for (const star of stars) {
             star.pz = star.z;
             star.z -= speed * dt;
-            if (star.z < 1) reset(star, DEPTH);
+
+            if (star.z < 1) {
+                reset(star, DEPTH);
+            }
         }
     },
 

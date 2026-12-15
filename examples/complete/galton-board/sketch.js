@@ -20,7 +20,11 @@ let restartTimer;
 
 const binomial = (n, k) => {
     let c = 1;
-    for (let i = 1; i <= k; i++) c = (c * (n - k + i)) / i;
+
+    for (let i = 1; i <= k; i++) {
+        c = (c * (n - k + i)) / i;
+    }
+
     return c;
 };
 
@@ -60,7 +64,9 @@ const build = s => {
             });
         }
     }
+
     const wall = dx * 0.08;
+
     for (let k = 0; k <= BINS; k++) {
         world.spawn({
             ...solid,
@@ -69,7 +75,9 @@ const build = s => {
             shape: { type: "rect", width: wall, height: binHeight },
         });
     }
+
     world.spawn({ ...solid, y: floor - wall / 2, shape: { type: "rect", width: (BINS + 0.2) * dx, height: wall } });
+
     // side walls along the pegs: no ball leaves the board
     for (const side of [-1, 1]) {
         world.spawn({
@@ -88,7 +96,10 @@ const build = s => {
             collider: { type: "box", width: dx * 0.4, height: binHeight, sensor: true },
             // a ball can graze a sensor more than once: it counts at its first entry only
             onCollisionStart: ball => {
-                if (counted.has(ball.index)) return;
+                if (counted.has(ball.index)) {
+                    return;
+                }
+
                 counted.add(ball.index);
                 counts[k]++;
             },
@@ -113,8 +124,13 @@ const dropBall = () => {
 // the binomial law, scaled to the height of the piles: the bins should follow it
 world.addDrawSystem(g => {
     const total = counts.reduce((a, b) => a + b, 0);
-    if (total === 0) return;
+
+    if (total === 0) {
+        return;
+    }
+
     const points = [];
+
     for (let i = 0; i <= 200; i++) {
         const k = (i / 200) * ROWS;
         // a smooth curve through the binomial values (normal approximation)
@@ -123,6 +139,7 @@ world.addDrawSystem(g => {
         const p = Math.exp(-((k - mean) ** 2) / (2 * sd * sd)) / (sd * Math.sqrt(2 * Math.PI));
         points.push({ x: (k - ROWS / 2) * geo.dx, y: geo.floor + total * p * geo.perBall });
     }
+
     g.noFill().stroke("#ff6b6b").strokeWeight(2).polyline(points);
 });
 
@@ -134,16 +151,23 @@ createSketch({
     resizeEnd: (_w, _h, s) => build(s),
 
     update(dt, s) {
-        if (s.input.justPressed("r")) build(s);
+        if (s.input.justPressed("r")) {
+            build(s);
+        }
+
         if (dropped < geo.capacity) {
             dropTimer -= dt * (s.input.isDown("Space") ? 4 : 1);
+
             if (dropTimer <= 0) {
                 dropBall();
                 dropTimer = 0.09;
             }
         } else {
             restartTimer += dt;
-            if (restartTimer > 6) build(s); // a new run, for the gallery
+
+            if (restartTimer > 6) {
+                build(s); // a new run, for the gallery
+            }
         }
     },
 
@@ -158,6 +182,7 @@ createSketch({
         g.fill("#cfd8e3")
             .textAlign("center", "top")
             .textSize(Math.max(10, geo.dx * 0.32));
+
         for (let k = 0; k < BINS; k++) {
             const p = camera.worldToScreen((k - ROWS / 2) * geo.dx, geo.floor - geo.dx * 0.15);
             g.text(String(counts[k]), p.x, p.y);

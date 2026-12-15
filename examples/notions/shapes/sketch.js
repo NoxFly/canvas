@@ -52,7 +52,10 @@ const demos = [
         "strokeWeight()",
         () => {
             stroke("#4dd0e1");
-            for (let i = 1; i <= 6; i++) strokeWeight(i).line(-50, 42 - i * 12, 50, 42 - i * 12);
+
+            for (let i = 1; i <= 6; i++) {
+                strokeWeight(i).line(-50, 42 - i * 12, 50, 42 - i * 12);
+            }
         },
     ],
 ];

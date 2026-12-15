@@ -26,7 +26,11 @@ const STOPS = [
 const LUT = Array.from({ length: 256 }, (_, i) => {
     const h = i / 255;
     const k = STOPS.findIndex(([a]) => a >= h);
-    if (k <= 0) return STOPS[0][1].toRgb();
+
+    if (k <= 0) {
+        return STOPS[0][1].toRgb();
+    }
+
     const [h0, c0] = STOPS[k - 1];
     const [h1, c1] = STOPS[k];
     return c0
@@ -102,6 +106,7 @@ const generate = (width, height) => {
             // hillshading: the slope along the light direction (from the north-west, the top-left),
             // by central differences, darkens the faces turned away from it
             let shade = 1;
+
             if (h > SEA && i > 0 && j > 0 && i < cols - 1 && j < rows - 1) {
                 const slope = heights[(j + 1) * cols + i + 1] - heights[(j - 1) * cols + i - 1];
                 shade = clamp(1 - slope * 12, 0.7, 1.25);
@@ -125,6 +130,7 @@ createSketch({
 
     setup(s) {
         generate(s.width, s.height);
+
         s.input.on("click", () => {
             seed = randomInt(1, 99999);
             generate(s.width, s.height);
