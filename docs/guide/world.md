@@ -195,6 +195,14 @@ for (const e of movers) {
 }
 ```
 
+To remove many entities outside a system, loop with `forEach()`:
+
+```js
+movers.forEach(e => world.destroy(e));
+```
+
+Reading `count` is always cheap, but outside a system the first read of `entities` after a removal goes over the whole list to close the gaps. A loop such as `while (movers.count > 0) world.destroy(movers.entities[0])` therefore gets very slow with thousands of entities.
+
 ## Systems
 
 `world.addSystem(fn, { phase })` runs `fn(dt, world)` at each step and returns a function that removes it. The phases run in this order: `"preUpdate"`, `"update"` (the default), `"physics"`, `"postUpdate"`; within a phase, in the order the systems were added.

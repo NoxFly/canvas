@@ -189,12 +189,41 @@ describe("queries", () => {
                 expected.push(world.create(Energy));
             }
 
+            expect(query.count).toBe(expected.length);
+
             if (round % 7 === 0) {
                 expect([...query]).toEqual(expected);
             }
         }
 
         expect(Array.from(query.entities.subarray(0, query.count))).toEqual(expected);
+    });
+
+    it("counts without going over the list, after removals", () => {
+        const world = new World();
+        const query = world.query([Energy]);
+        const ids = [world.create(Energy), world.create(Energy), world.create(Energy)];
+        const list = query.entities;
+        world.destroy(ids[0] as number);
+        expect(query.count).toBe(2);
+        // still there: reading the count did not compact the list
+        expect(list[0]).toBe(ids[0]);
+        expect(Array.from(query.entities.subarray(0, query.count))).toEqual(ids.slice(1));
+    });
+
+    it("can be emptied from its own forEach", () => {
+        const world = new World();
+        const query = world.query([Energy]);
+        const ids = [world.create(Energy), world.create(Energy), world.create(Energy)];
+        const seen: number[] = [];
+
+        query.forEach(e => {
+            seen.push(e);
+            world.destroy(e);
+        });
+
+        expect(seen).toEqual(ids);
+        expect(query.count).toBe(0);
     });
 
     it("keeps the entities that leave it during a system until it returns", () => {
