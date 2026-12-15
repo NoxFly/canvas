@@ -8,20 +8,22 @@
 
 import type { Rect } from "../core/geometry/rect";
 import type { Graphics } from "../render/graphics";
-import { type Paint, toCanvasStyle } from "../render/paint";
-import { type Shape, ShapeKind, type Transform } from "./builtins";
+import type { ShapeRun } from "../render/renderer";
+import type { Shape, Transform } from "./builtins";
 import type { Columns } from "./component";
 import type { Entity } from "./entity";
 import type { Query } from "./query";
 
-const TAU: number = Math.PI * 2;
 /** Room for the entity order in a sort key: layer × SLOTS + order. */
 const SLOTS = 2 ** 22;
 
+/** A {@link ShapeRun} that the renderer refills for each series of shapes. */
+type MutableShapeRun = { -readonly [K in keyof ShapeRun]: ShapeRun[K] };
+
 /**
- * Draws the shapes of a world: culled, sorted by layer, interpolated, and batched (one path, one
- * fill, one stroke for consecutive entities with the same style). In a batch, strokes go over all
- * the fills. @internal
+ * Prepares the shapes of a world for the renderer: culled, sorted by layer and interpolated. The
+ * renderer then draws them in series (the 2D one batches the consecutive entities with the same
+ * style); the custom `draw` of an entity ends a series. @internal
  */
 export class ShapeRenderer {
     #order = new Uint32Array(0);
@@ -29,6 +31,11 @@ export class ShapeRenderer {
     #ys = new Float64Array(0);
     #angles = new Float64Array(0);
     #keys = new Float64Array(0);
+    /** The same, in drawing order: only filled when the layers sort the entities. */
+    #sortedOrder = new Uint32Array(0);
+    #sortedXs = new Float64Array(0);
+    #sortedYs = new Float64Array(0);
+    #sortedAngles = new Float64Array(0);
 
     public render(
         g: Graphics,
@@ -94,10 +101,15 @@ export class ShapeRenderer {
             n++;
         }
 
-        // sort by layer, stable: the key holds the layer, then the position in the list
-        const keys = this.#keys;
+        let entities = order;
+        let drawXs = xs;
+        let drawYs = ys;
+        let drawAngles = angles;
 
+        // sort by layer, stable: the key holds the layer, then the position in the list
         if (layered) {
+            const keys = this.#keys;
+
             for (let k = 0; k < n; k++) {
                 const layer = s.layer[order[k] as number] as number;
                 // + 32768 makes the i16 layers positive, so that the keys sort as numbers
@@ -105,138 +117,69 @@ export class ShapeRenderer {
             }
 
             keys.subarray(0, n).sort();
-        } else {
+            this.#reserveSorted();
+            entities = this.#sortedOrder;
+            drawXs = this.#sortedXs;
+            drawYs = this.#sortedYs;
+            drawAngles = this.#sortedAngles;
+
             for (let k = 0; k < n; k++) {
-                keys[k] = k;
+                const at = (keys[k] as number) % SLOTS;
+                entities[k] = order[at] as number;
+                drawXs[k] = xs[at] as number;
+                drawYs[k] = ys[at] as number;
+                drawAngles[k] = angles[at] as number;
             }
         }
 
-        const ctx = g.context;
-        const baseAlpha = ctx.globalAlpha;
-        let open = false;
-        let fill: Paint | undefined;
-        let stroke: Paint | undefined;
-        let lineWidth = 1;
-        let opacity = 1;
-
-        const flush = (): void => {
-            if (!open) {
-                return;
-            }
-
-            open = false;
-            ctx.globalAlpha = baseAlpha * opacity;
-
-            if (fill !== undefined) {
-                ctx.fillStyle = toCanvasStyle(fill);
-                ctx.fill();
-            }
-
-            if (stroke !== undefined) {
-                ctx.lineWidth = lineWidth;
-                ctx.strokeStyle = toCanvasStyle(stroke);
-                ctx.stroke();
-            }
+        const renderer = g.renderer;
+        const baseAlpha = renderer.alpha;
+        const run: MutableShapeRun = {
+            entities,
+            xs: drawXs,
+            ys: drawYs,
+            angles: drawAngles,
+            start: 0,
+            end: 0,
+            baseAlpha,
+            shapes: s,
         };
+        let start = 0;
 
         for (let k = 0; k < n; k++) {
-            const at = (keys[k] as number) % SLOTS;
-            const e = order[at] as number;
-            const x = xs[at] as number;
-            const y = ys[at] as number;
-            const angle = angles[at] as number;
-            const kind = s.kind[e] as number;
-            const f = s.fill[e];
-            const st = s.stroke[e];
-
-            if (kind !== ShapeKind.None && (f !== undefined || st !== undefined)) {
-                const w = s.lineWidth[e] as number;
-                const a = s.alpha[e] as number;
-
-                if (open && (f !== fill || st !== stroke || a !== opacity || (st !== undefined && w !== lineWidth))) {
-                    flush();
-                }
-
-                if (!open) {
-                    open = true;
-                    fill = f;
-                    stroke = st;
-                    lineWidth = w;
-                    opacity = a;
-                    ctx.beginPath();
-                }
-
-                if (kind === ShapeKind.Circle) {
-                    const r = s.radius[e] as number;
-                    ctx.moveTo(x + r, y);
-                    ctx.arc(x, y, r, 0, TAU);
-                } else if (kind === ShapeKind.Rect) {
-                    const hw = (s.width[e] as number) / 2;
-                    const hh = (s.height[e] as number) / 2;
-
-                    if (angle === 0) {
-                        ctx.rect(x - hw, y - hh, hw * 2, hh * 2);
-                    } else {
-                        const c = Math.cos(angle);
-                        const sn = Math.sin(angle);
-                        // corners in the entity's space, rotated then moved to its position
-                        const bottomLeftX = x + -hw * c - -hh * sn;
-                        const bottomLeftY = y + -hw * sn + -hh * c;
-                        const bottomRightX = x + hw * c - -hh * sn;
-                        const bottomRightY = y + hw * sn + -hh * c;
-                        const topRightX = x + hw * c - hh * sn;
-                        const topRightY = y + hw * sn + hh * c;
-                        const topLeftX = x + -hw * c - hh * sn;
-                        const topLeftY = y + -hw * sn + hh * c;
-                        ctx.moveTo(bottomLeftX, bottomLeftY);
-                        ctx.lineTo(bottomRightX, bottomRightY);
-                        ctx.lineTo(topRightX, topRightY);
-                        ctx.lineTo(topLeftX, topLeftY);
-                        ctx.closePath();
-                    }
-                } else if (kind === ShapeKind.Polygon) {
-                    const points = s.points[e];
-
-                    if (points && points.length >= 4) {
-                        const c = Math.cos(angle);
-                        const sn = Math.sin(angle);
-
-                        for (let p = 0; p < points.length; p += 2) {
-                            const px = points[p] as number;
-                            const py = points[p + 1] as number;
-                            const wx = x + px * c - py * sn;
-                            const wy = y + px * sn + py * c;
-
-                            if (p === 0) {
-                                ctx.moveTo(wx, wy);
-                            } else {
-                                ctx.lineTo(wx, wy);
-                            }
-                        }
-
-                        ctx.closePath();
-                    }
-                }
-            }
-
+            const e = entities[k] as number;
             const draw = s.draw[e];
 
-            if (draw) {
-                flush();
-                const depth = g.stackDepth;
-                g.push().translate(x, y).rotate(angle);
-                ctx.globalAlpha = baseAlpha * (s.alpha[e] as number);
+            if (!draw) {
+                continue;
+            }
 
-                try {
-                    draw(g, entityOf(e), alpha);
-                } finally {
-                    g.popTo(depth);
-                }
+            // the shape of an entity goes before its custom drawing
+            run.start = start;
+            run.end = k + 1;
+            renderer.shapes(run);
+            start = k + 1;
+
+            const depth = g.stackDepth;
+            g.push()
+                .translate(drawXs[k] as number, drawYs[k] as number)
+                .rotate(drawAngles[k] as number);
+            renderer.setAlpha(baseAlpha * (s.alpha[e] as number));
+
+            try {
+                draw(g, entityOf(e), alpha);
+            } finally {
+                g.popTo(depth);
             }
         }
 
-        flush();
-        ctx.globalAlpha = baseAlpha;
+        if (start < n) {
+            run.start = start;
+            run.end = n;
+            renderer.shapes(run);
+        }
+
+        renderer.setAlpha(baseAlpha);
     }
 
     #reserve(count: number): void {
@@ -251,5 +194,18 @@ export class ShapeRenderer {
         this.#ys = new Float64Array(size);
         this.#angles = new Float64Array(size);
         this.#keys = new Float64Array(size);
+    }
+
+    #reserveSorted(): void {
+        const size = this.#order.length;
+
+        if (this.#sortedOrder.length >= size) {
+            return;
+        }
+
+        this.#sortedOrder = new Uint32Array(size);
+        this.#sortedXs = new Float64Array(size);
+        this.#sortedYs = new Float64Array(size);
+        this.#sortedAngles = new Float64Array(size);
     }
 }

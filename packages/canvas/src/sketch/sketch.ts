@@ -11,6 +11,7 @@ import { Rect } from "../core/geometry/rect";
 import type { Vec2 } from "../core/geometry/vec2";
 import { Graphics } from "../render/graphics";
 import { type PaintValue, paintArgs } from "../render/paint";
+import type { Renderer, RendererFactory } from "../render/renderer";
 import { Camera, type CameraAnchor, type CameraOptions } from "./camera";
 import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from "./error-policy";
 import { Input, type InputOptions } from "./input";
@@ -34,6 +35,8 @@ export interface SketchOptions {
     size?: SurfaceSize;
     /** Default `'auto'` (`devicePixelRatio`, followed when it changes). */
     pixelRatio?: number | "auto";
+    /** What draws on the canvas: `canvas2d()` (default), or `webgl()` from `@noxfly/canvas/webgl`. */
+    renderer?: RendererFactory;
     /** World Y axis pointing up. Default `true`. */
     yUp?: boolean;
     /** Default `'center'`. */
@@ -107,6 +110,8 @@ function resolveContainer(container: HTMLElement | string, caller: string): HTML
 export class Sketch {
     public readonly canvas: HTMLCanvasElement;
     public readonly graphics: Graphics;
+    /** What draws on the canvas: its `kind` is `'2d'` or `'webgl'`. */
+    public readonly renderer: Renderer;
     public readonly input: Input;
     public readonly ticker: Ticker;
     /** Resolves once `setup` has finished (or failed): the sketch then runs. */
@@ -158,9 +163,11 @@ export class Sketch {
             ...(options.canvas ? { canvas: options.canvas } : {}),
             size: options.size ?? "fill",
             pixelRatio: options.pixelRatio ?? "auto",
+            ...(options.renderer ? { renderer: options.renderer } : {}),
         });
         this.canvas = this.#surface.canvas;
-        this.graphics = new Graphics(this.#surface.context);
+        this.renderer = this.#surface.renderer;
+        this.graphics = new Graphics(this.renderer);
         this.graphics.setViewport(this.#surface.width, this.#surface.height, this.#surface.pixelRatio);
 
         this.#cameras = [this.#screen(new Camera(options.camera))];
@@ -652,17 +659,18 @@ export class Sketch {
 
     #render(alpha: number, frameTime: number): void {
         const start = performance.now();
+        this.renderer.beginFrame();
 
         try {
             this.#drawFrame(alpha, frameTime);
         } finally {
+            this.renderer.endFrame();
             this.#drawTime = performance.now() - start;
         }
     }
 
     #drawFrame(alpha: number, frameTime: number): void {
         const g = this.graphics;
-        const ctx = g.context;
         const { draw, drawCameraHud, drawHud } = this.#options;
         const ratio = this.pixelRatio;
 
@@ -681,9 +689,7 @@ export class Sketch {
             g.push().setBaseTransform(screenTransform, false);
 
             if (!full) {
-                ctx.beginPath();
-                ctx.rect(vp.x, vp.y, vp.width, vp.height);
-                ctx.clip();
+                this.renderer.clipRect(vp.x, vp.y, vp.width, vp.height);
             }
 
             if (camera.background !== null) {

@@ -53,7 +53,7 @@ window.draw = () => {
 };
 ```
 
-`fill`, `stroke` and `background` accept a CSS string, a [`Color`](./color.md), a gradient or pattern, or p5-like numbers: `(gray)`, `(gray, alpha)`, `(r, g, b)`, `(r, g, b, alpha)`, channels in 0–255 and alpha in 0–1.
+`fill`, `stroke` and `background` accept a CSS string, a [`Color`](./color.md), a gradient or pattern (made by `linearGradient()`…, `pattern()`), or p5-like numbers: `(gray)`, `(gray, alpha)`, `(r, g, b)`, `(r, g, b, alpha)`, channels in 0–255 and alpha in 0–1.
 
 - `strokeWeight(w)` is in the units of the current transform: it grows with `scale()` and the camera zoom.
 - `lineDash(segments, offset)` sets a dash pattern; `lineDash([])` goes back to a solid line.
@@ -203,6 +203,16 @@ window.draw = () => {
 
 `radialGradient(x0, y0, r0, x1, y1, r1, stops)` goes from one circle to the other; `conicGradient(startAngle, x, y, stops)` turns around (x, y).
 
+A gradient is plain data (`Gradient`), not a `CanvasGradient`: it is created once on the context the first time it is used, and the same object can be reused every frame.
+
+## Patterns
+
+`pattern(image, repetition)` returns a `Pattern`, an image repeated over what it fills: `fill(pattern(tile))`. `repetition` is `"repeat"` (default), `"repeat-x"`, `"repeat-y"` or `"no-repeat"`; `image` is anything `image()` takes (an `HTMLImageElement` from `loadImage()`, a canvas…).
+
+::: warning
+A native `CanvasGradient` or `CanvasPattern` (from `context.createLinearGradient()`…) is no longer a valid paint: `fill()` warns once and paints black. Use the `Graphics` methods, so that the same code draws with any renderer.
+:::
+
 ## Shadows, alpha and blend modes
 
 These apply to every next draw call, until `pop()`:
@@ -298,6 +308,8 @@ window.draw = () => {
 ## The native context
 
 For anything the `Graphics` does not wrap, `graphics.context` (the `context` global in global mode) is the underlying `CanvasRenderingContext2D`, with the current transform and styles already set.
+
+What draws is the sketch's *renderer*: `sketch.renderer.kind` is `"2d"` for the default `canvas2d()`. Only the 2D renderer has a `context`; with another renderer, `graphics.context` throws and the `context` global is `null`.
 
 ## Examples
 

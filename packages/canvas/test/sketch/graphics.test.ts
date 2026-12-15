@@ -7,8 +7,9 @@
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Color, Graphics, Mat3 } from "../../src/index";
-import { fakeCtx, record } from "../helpers/env";
+import { Color, Gradient, Graphics, Mat3, Pattern } from "../../src/index";
+import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
+import { createGraphics, fakeCtx, record } from "../helpers/env";
 
 class RecordingPath2D {
     public calls: unknown[][] = [];
@@ -33,13 +34,12 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-    g = new Graphics(fakeCtx as unknown as CanvasRenderingContext2D, 200, 100);
-    g.setViewport(200, 100, 2);
+    g = createGraphics(200, 100, 2);
 });
 
 describe("Graphics", () => {
     it("sets readable defaults", () => {
-        expect(record(() => new Graphics(fakeCtx as unknown as CanvasRenderingContext2D))).toEqual([
+        expect(record(() => new Graphics(new Canvas2dRenderer(document.createElement("canvas"))))).toEqual([
             ["fillStyle=", "#ffffff"],
             ["strokeStyle=", "#000000"],
             ["lineWidth=", 1],
@@ -228,15 +228,32 @@ describe("Graphics", () => {
         expect(record(() => g.shadow("#000", 0, 1, 2))).toContainEqual(["shadowOffsetY=", 4]);
     });
 
-    it("builds gradients with color stops", () => {
-        const gradient = g.linearGradient(0, 0, 10, 0, [
+    it("describes gradients and patterns as data, created on the context when used", () => {
+        const stops = [
             [0, "red"],
             [1, Color.rgb(0, 0, 255)],
-        ]) as unknown as { stops: unknown[] };
-        expect(gradient.stops).toEqual([
+        ] as const;
+        const gradient = g.linearGradient(0, 0, 10, 0, stops);
+        expect(gradient).toBeInstanceOf(Gradient);
+        expect([gradient.type, gradient.coords]).toEqual(["linear", [0, 0, 10, 0]]);
+        expect(g.radialGradient(1, 2, 3, 4, 5, 6, stops).coords).toEqual([1, 2, 3, 4, 5, 6]);
+        expect(g.conicGradient(1, 2, 3, stops).type).toBe("conic");
+
+        const log = record(() => g.fill(gradient).stroke(gradient));
+        expect(log.map(([name]) => name)).toEqual(["createLinearGradient", "fillStyle=", "strokeStyle="]);
+        expect(log[0]).toEqual(["createLinearGradient", 0, 0, 10, 0]);
+        const native = (log[1] as unknown[])[1] as { stops: unknown[] };
+        expect(native.stops).toEqual([
             [0, "#ff0000"],
             [1, "#0000ff"],
         ]);
+        expect((log[2] as unknown[])[1]).toBe(native);
+
+        const image = document.createElement("canvas");
+        expect(g.pattern(image)).toBeInstanceOf(Pattern);
+        expect(g.pattern(image, "repeat-x").repetition).toBe("repeat-x");
+        const patternLog = record(() => g.fill(g.pattern(image, "no-repeat")));
+        expect(patternLog[0]).toEqual(["createPattern", image, "no-repeat"]);
     });
 
     it("draws SVG path strings, Path builders and Path2D", () => {

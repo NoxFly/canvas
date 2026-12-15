@@ -82,14 +82,15 @@ In global mode the drawing functions are globals, as in v1. In an ES module they
 | `globalAlpha(a)`, `globalCompositeOperation(op)` | `alpha(a)`, `blendMode(op)` | |
 | `setShadow`, `removeShadow` | `shadow(color, blur, dx, dy)`, `noShadow()` | |
 | `enableSmoothing()`, `disableSmoothing()` | `smoothing(true / false)` | |
-| `createLinearGradient`, `makeLinearGradient` | `linearGradient(x1, y1, x2, y2, stops)` | Also `radialGradient`, `conicGradient`. `stops`: `[[0, "red"], [1, "blue"]]`. |
+| `createLinearGradient`, `makeLinearGradient` | `linearGradient(x1, y1, x2, y2, stops)` | Also `radialGradient`, `conicGradient`. `stops`: `[[0, "red"], [1, "blue"]]`. Returns a `Gradient`, not a `CanvasGradient`: a native one is no longer a valid paint. |
+| `createPattern` | `pattern(image, repetition)` | Returns a `Pattern`, for `fill()` and `stroke()`. |
 | `drawImage(img, …)` | `image(img, x, y, w?, h?)` | Upright with Y up. `loadImage(src)` returns a promise. |
 | `loadPixels()` + `pixels`, `updatePixels()` | `const data = loadPixels()`, `updatePixels(data)` | `ImageData` in device pixels, from the top-left. |
 | `getImageData`, `putImageData`, `createImageData` | `loadPixels()`, `updatePixels(data, x, y)`, `createImageData(w, h)` | `loadPixels` reads the whole canvas; `context.getImageData` for a region. |
 | `path(d)` | `path(d)` | Real SVG path syntax now (`A` is the SVG elliptic arc, not v1's degrees arc). |
 | `Path` (`MoveTo`, `LineTo`, `Arc`…) | `Path` (`moveTo`/`moveBy`, `lineTo`/`lineBy`, `quadTo`, `cubicTo`, `arcTo`, `close`) | `…To` absolute, `…By` relative. Draw it with `path(p)`. |
 | `setTransform(m)`, `resetTransform()` | `transform(mat3)`, `resetTransform()` | `transform` multiplies the current transform; `resetTransform` goes back to the world (or HUD) base, camera included. |
-| `beginPath`, `moveTo`, `lineTo`, `clip`, `createPattern`, `isPointInPath`… | `context.…` | The raw `CanvasRenderingContext2D`; a `Path` covers most path building. |
+| `beginPath`, `moveTo`, `lineTo`, `clip`, `isPointInPath`… | `context.…` | The raw `CanvasRenderingContext2D`; a `Path` covers most path building. |
 
 See [Drawing](./drawing.md), and the [Shapes](https://noxfly.github.io/canvas/examples/#shapes), [Text](https://noxfly.github.io/canvas/examples/#text), [Transforms](https://noxfly.github.io/canvas/examples/#transforms), [SVG paths](https://noxfly.github.io/canvas/examples/#svg-path) and [Pixels](https://noxfly.github.io/canvas/examples/#pixels) examples.
 

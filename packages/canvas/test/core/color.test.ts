@@ -8,7 +8,6 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Color, hslToRgb, NAMED_COLORS, rgbToHsl } from "../../src/index";
-import { toCanvasStyle } from "../../src/render/paint";
 
 function rgba(c: Color): number[] {
     return [c.toRgb().r, c.toRgb().g, c.toRgb().b, c.a];
@@ -179,34 +178,5 @@ describe("Color.parse", () => {
         }
 
         expect(() => Color.parse("nope")).toThrow(SyntaxError);
-    });
-});
-
-describe("toCanvasStyle (fill, stroke, background…)", () => {
-    it("colors, strings and p5-like numbers", () => {
-        expect(toCanvasStyle(Color.rgb(1, 2, 3))).toBe("#010203");
-        expect(toCanvasStyle("red")).toBe("#ff0000");
-        expect(toCanvasStyle("red")).toBe("#ff0000");
-        expect(toCanvasStyle(128)).toBe("#808080");
-        expect(toCanvasStyle(128, 0.5)).toBe("rgba(128, 128, 128, 0.5)");
-        expect(toCanvasStyle(255, 0, 0)).toBe("#ff0000");
-        expect(toCanvasStyle(255, 0, 0, 0.25)).toBe("rgba(255, 0, 0, 0.25)");
-    });
-
-    it("passes gradients and patterns through", () => {
-        const g = globalThis as Record<string, unknown>;
-        g.CanvasGradient ??= class {};
-        const gradient = new (g.CanvasGradient as new () => CanvasGradient)();
-        expect(toCanvasStyle(gradient)).toBe(gradient);
-    });
-
-    it("falls back to black, warning once per distinct input", () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        expect(toCanvasStyle("not a color!")).toBe("#000000");
-        expect(toCanvasStyle("not a color!")).toBe("#000000");
-        expect(toCanvasStyle()).toBe("#000000");
-        expect(toCanvasStyle(1, 2, 3, 4, 5)).toBe("#000000");
-        expect(toCanvasStyle({})).toBe("#000000");
-        expect(warn).toHaveBeenCalledTimes(4);
     });
 });

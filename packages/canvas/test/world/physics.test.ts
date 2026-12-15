@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { Camera, Graphics, Random } from "../../src/index";
+import { Camera, Random } from "../../src/index";
 import {
     Body,
     BodyType,
@@ -19,7 +19,7 @@ import {
     Transform,
     type World,
 } from "../../src/world/index";
-import { fakeCtx, record } from "../helpers/env";
+import { createGraphics, fakeCtx, record } from "../helpers/env";
 
 const DT = 1 / 60;
 
@@ -446,7 +446,7 @@ describe("debug", () => {
             `physics: 1 contacts · ${physics.stats.time.toFixed(2)} ms`,
         ]);
         (fakeCtx as Record<string, unknown>).globalAlpha = 1;
-        const g = new Graphics(fakeCtx as unknown as CanvasRenderingContext2D);
+        const g = createGraphics();
         physics.debug.velocities = true;
         const log = record(() => world.debugDraw(g, new Camera()));
         expect(log.filter(([n]) => n === "arc").length).toBe(2); // ball + contact point
