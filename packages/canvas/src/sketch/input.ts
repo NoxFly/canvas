@@ -235,6 +235,18 @@ function normalizeKey(key: string): string {
     return normalized;
 }
 
+/** Adds an event listener; returns the function that removes it. */
+function listenTo<E extends Event>(
+    target: EventTarget,
+    type: string,
+    handler: (event: E) => void,
+    options?: AddEventListenerOptions,
+): () => void {
+    const listener = handler as EventListener;
+    target.addEventListener(type, listener, options);
+    return (): void => target.removeEventListener(type, listener, options);
+}
+
 /** Keyboard Layout Map API (Chromium): code → character of the user's layout. */
 type LayoutNavigator = Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } };
 
@@ -255,7 +267,7 @@ type LayoutNavigator = Navigator & { keyboard?: { getLayoutMap?: () => Promise<R
 export class Input {
     readonly #host: InputHost;
     readonly #options: Required<Omit<InputOptions, "onError">>;
-    readonly #onError: ((error: unknown) => void) | undefined;
+    #onError: ((error: unknown) => void) | undefined;
     readonly #down = new Set<string>();
     readonly #pressed = new Set<string>();
     readonly #released = new Set<string>();
@@ -267,6 +279,8 @@ export class Input {
     readonly #gamepads: GamepadState[] = [];
     readonly #listeners = new Map<keyof InputEventMap, Set<(event: never) => void>>();
     readonly #cleanup: (() => void)[] = [];
+    /** Removes the keyboard listeners, which depend on the `keyboard` option. */
+    #unbindKeys: (() => void) | null = null;
     #primary: PointerState;
 
     public constructor(host: InputHost, options: InputOptions = {}) {
@@ -285,11 +299,7 @@ export class Input {
 
         const canvas = host.canvas;
         canvas.style.touchAction = "none";
-        const keyTarget: EventTarget = this.#options.keyboard === "focus" ? canvas : window;
-
-        if (this.#options.keyboard === "focus" && canvas.tabIndex < 0) {
-            canvas.tabIndex = 0;
-        }
+        this.#bindKeys();
 
         this.#listen(canvas, "pointerdown", this.#onPointerDown);
         this.#listen(canvas, "pointermove", this.#onPointerMove);
@@ -298,9 +308,33 @@ export class Input {
         this.#listen(canvas, "pointerleave", this.#onPointerLeave);
         this.#listen(canvas, "wheel", this.#onWheel, { passive: false });
         this.#listen(canvas, "contextmenu", this.#onContextMenu);
-        this.#listen(keyTarget, "keydown", this.#onKeyDown);
-        this.#listen(keyTarget, "keyup", this.#onKeyUp);
         this.#listen(window, "blur", this.#onBlur);
+    }
+
+    /**
+     * Changes some settings after creation (the others are kept): `input.configure({ keyboard: "focus" })`.
+     * Changing `keyboard` releases the keys held, as a blur does.
+     */
+    public configure(options: InputOptions): this {
+        const keyboard = this.#options.keyboard;
+        const o = this.#options;
+        o.keyboard = options.keyboard ?? o.keyboard;
+        o.contextMenu = options.contextMenu ?? o.contextMenu;
+        o.dragThreshold = options.dragThreshold ?? o.dragThreshold;
+        o.swipeDistance = options.swipeDistance ?? o.swipeDistance;
+        o.swipeDuration = options.swipeDuration ?? o.swipeDuration;
+        o.gamepadDeadzone = options.gamepadDeadzone ?? o.gamepadDeadzone;
+
+        if (options.onError !== undefined) {
+            this.#onError = options.onError;
+        }
+
+        if (o.keyboard !== keyboard && this.#unbindKeys) {
+            this.#onBlur();
+            this.#bindKeys();
+        }
+
+        return this;
     }
 
     // ── polling ──────────────────────────────────────────────────────────
@@ -416,6 +450,9 @@ export class Input {
     }
 
     public destroy(): void {
+        this.#unbindKeys?.();
+        this.#unbindKeys = null;
+
         for (const undo of this.#cleanup) {
             undo();
         }
@@ -454,9 +491,26 @@ export class Input {
         handler: (event: E) => void,
         options?: AddEventListenerOptions,
     ): void {
-        const listener = handler as EventListener;
-        target.addEventListener(type, listener, options);
-        this.#cleanup.push(() => target.removeEventListener(type, listener, options));
+        this.#cleanup.push(listenTo(target, type, handler, options));
+    }
+
+    /** Listens to the keys of the window, or of the canvas only (`keyboard: "focus"`). */
+    #bindKeys(): void {
+        this.#unbindKeys?.();
+        const canvas = this.#host.canvas;
+        const focus = this.#options.keyboard === "focus";
+        const keyTarget: EventTarget = focus ? canvas : window;
+
+        if (focus && canvas.tabIndex < 0) {
+            canvas.tabIndex = 0;
+        }
+
+        const offDown = listenTo(keyTarget, "keydown", this.#onKeyDown);
+        const offUp = listenTo(keyTarget, "keyup", this.#onKeyUp);
+        this.#unbindKeys = (): void => {
+            offDown();
+            offUp();
+        };
     }
 
     #emit<K extends keyof InputEventMap>(type: K, event: InputEventMap[K]): void {

@@ -10,7 +10,7 @@ import type { ComponentType } from "./component";
 
 /**
  * The entities that have every component of `all` and none of `none`, kept up to date by the world
- * (see `world.query`). Iterate over `entities` up to `count`:
+ * (see `world.query`), in the order they started to match. Iterate over `entities` up to `count`:
  * ```
  * const t = world.fields(Transform);
  * for (let i = 0; i < movers.count; i++) {
@@ -18,17 +18,24 @@ import type { ComponentType } from "./component";
  *     t.x[e] += 1;
  * }
  * ```
- * Entities destroyed while a system runs stay in `entities` until it returns (`world.isAlive(e)`
- * is already false), so that the order does not change during the loop; `for…of` and `forEach`
- * skip them.
+ * Entities that leave the query while a system runs (destroyed, or a component added that the query
+ * excludes) stay in `entities` until it returns (`world.isAlive(e)` is already false for the destroyed
+ * ones), so that the order does not change during the loop; `for…of` and `forEach` skip them.
  */
 export class Query {
     public readonly all: readonly ComponentType[];
     public readonly none: readonly ComponentType[];
     readonly #isAlive: (index: number) => boolean;
+    readonly #isLocked: () => boolean;
+    /** Matching entities in order, with holes where some left, up to `#end`. */
     #dense: Uint32Array;
+    /**
+     * By entity: its position in `#dense` while it matches; -1 when it is not there; `-2 - position`
+     * when it left but its hole is still at `position` (removed at the next compaction).
+     */
     #sparse: Int32Array;
-    #count = 0;
+    #end = 0;
+    #holes = 0;
 
     /** @internal */
     public constructor(
@@ -36,21 +43,31 @@ export class Query {
         none: readonly ComponentType[],
         capacity: number,
         isAlive: (index: number) => boolean,
+        isLocked: () => boolean = (): boolean => false,
     ) {
         this.all = all;
         this.none = none;
         this.#isAlive = isAlive;
+        this.#isLocked = isLocked;
         this.#dense = new Uint32Array(capacity);
         this.#sparse = new Int32Array(capacity).fill(-1);
     }
 
-    /** Number of matching entities. */
+    /** Number of matching entities (while a system runs, those that left during it are counted). */
     public get count(): number {
-        return this.#count;
+        if (this.#holes > 0) {
+            this.compact();
+        }
+
+        return this.#end;
     }
 
-    /** Matching entity indices, valid up to `count` (replaced when the world grows). */
+    /** Matching entity indices, valid up to `count` (the array is replaced when the world grows). */
     public get entities(): Uint32Array {
+        if (this.#holes > 0) {
+            this.compact();
+        }
+
         return this.#dense;
     }
 
@@ -62,12 +79,13 @@ export class Query {
 
     /** Calls `fn` for each matching entity that is alive, in order. */
     public forEach(fn: (index: number) => void): void {
+        this.#settle();
         const dense = this.#dense;
 
-        for (let i = 0; i < this.#count; i++) {
+        for (let i = 0; i < this.#end; i++) {
             const e = dense[i] as number;
 
-            if (this.#isAlive(e)) {
+            if (this.#sparse[e] === i && this.#isAlive(e)) {
                 fn(e);
             }
         }
@@ -75,26 +93,48 @@ export class Query {
 
     /** The matching entities that are alive, in order (`for (const e of query)`). */
     public *[Symbol.iterator](): IterableIterator<number> {
-        for (let i = 0; i < this.#count; i++) {
+        this.#settle();
+
+        for (let i = 0; i < this.#end; i++) {
             const e = this.#dense[i] as number;
 
-            if (this.#isAlive(e)) {
+            if (this.#sparse[e] === i && this.#isAlive(e)) {
                 yield e;
             }
         }
     }
 
-    /** @internal */
+    /** @internal Appends the entity; while a system runs, one that left during it gets its place back. */
     public add(index: number): void {
-        if ((this.#sparse[index] ?? -1) >= 0) {
+        const at = this.#sparse[index] ?? -1;
+
+        if (at >= 0) {
             return;
         }
 
-        this.#sparse[index] = this.#count;
-        this.#dense[this.#count++] = index;
+        if (at <= -2 && this.#isLocked()) {
+            // the loop that runs still sees it at its place: it never left
+            this.#sparse[index] = -2 - at;
+            this.#holes--;
+            return;
+        }
+
+        // otherwise its hole (if any) stays a hole: `#sparse` no longer points to it
+
+        if (this.#end === this.#dense.length) {
+            this.#settle();
+        }
+
+        if (this.#end === this.#dense.length) {
+            // holes kept while a system runs: room beyond the world's capacity
+            this.#resizeDense(this.#dense.length * 2);
+        }
+
+        this.#sparse[index] = this.#end;
+        this.#dense[this.#end++] = index;
     }
 
-    /** @internal Swaps the last entity into the hole. */
+    /** @internal Leaves a hole, removed in one pass before the next read: the order is kept. */
     public delete(index: number): void {
         const at = this.#sparse[index] ?? -1;
 
@@ -102,25 +142,65 @@ export class Query {
             return;
         }
 
-        const last = this.#dense[--this.#count] as number;
-        this.#dense[at] = last;
-        this.#sparse[last] = at;
-        this.#sparse[index] = -1;
+        this.#sparse[index] = -2 - at;
+        this.#holes++;
     }
 
     /** @internal */
     public clear(): void {
-        this.#count = 0;
+        this.#end = 0;
+        this.#holes = 0;
         this.#sparse.fill(-1);
     }
 
     /** @internal */
     public grow(capacity: number): void {
-        const dense = new Uint32Array(capacity);
-        dense.set(this.#dense);
-        this.#dense = dense;
+        if (this.#dense.length < capacity) {
+            this.#resizeDense(capacity);
+        }
+
         const sparse = new Int32Array(capacity).fill(-1);
         sparse.set(this.#sparse);
         this.#sparse = sparse;
+    }
+
+    /** @internal Removes the holes, in one stable pass, unless a system is running. */
+    public compact(): void {
+        if (this.#holes === 0 || this.#isLocked()) {
+            return;
+        }
+
+        const dense = this.#dense;
+        const sparse = this.#sparse;
+        let kept = 0;
+
+        for (let i = 0; i < this.#end; i++) {
+            const e = dense[i] as number;
+            const at = sparse[e] as number;
+
+            if (at === i) {
+                sparse[e] = kept;
+                dense[kept++] = e;
+            } else if (at === -2 - i) {
+                sparse[e] = -1;
+            }
+
+            // otherwise a hole of an entity that came back further on: dropped
+        }
+
+        this.#end = kept;
+        this.#holes = 0;
+    }
+
+    #settle(): void {
+        if (this.#holes > 0) {
+            this.compact();
+        }
+    }
+
+    #resizeDense(length: number): void {
+        const dense = new Uint32Array(length);
+        dense.set(this.#dense.subarray(0, this.#end));
+        this.#dense = dense;
     }
 }

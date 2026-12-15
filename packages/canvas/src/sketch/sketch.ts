@@ -10,7 +10,7 @@ import { Mat3 } from "../core/geometry/mat3";
 import { Rect } from "../core/geometry/rect";
 import type { Vec2 } from "../core/geometry/vec2";
 import { Graphics } from "../render/graphics";
-import type { Paint } from "../render/paint";
+import { type PaintValue, paintArgs } from "../render/paint";
 import { Camera, type CameraAnchor, type CameraOptions } from "./camera";
 import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from "./error-policy";
 import { Input, type InputOptions } from "./input";
@@ -38,8 +38,11 @@ export interface SketchOptions {
     yUp?: boolean;
     /** Default `'center'`. */
     origin?: WorldOrigin;
-    /** Painted before each frame; `null` (default) clears to transparent. */
-    background?: Paint | null;
+    /**
+     * Painted before each frame, as `background(...)` takes it (`"#123"`, `30`, `[30, 30, 40]`); `null`
+     * (default) clears to transparent.
+     */
+    background?: PaintValue | null;
     /** Settings of the main camera. */
     camera?: CameraOptions;
     /** Settings of `sketch.input`. */
@@ -82,7 +85,8 @@ export interface SketchOptions {
     resizeEndDelay?: number;
 }
 
-function resolveContainer(container: HTMLElement | string | undefined): HTMLElement | undefined {
+/** The element itself, or the one a CSS selector matches (throws when none does). */
+function resolveContainer(container: HTMLElement | string, caller: string): HTMLElement {
     if (typeof container !== "string") {
         return container;
     }
@@ -90,7 +94,7 @@ function resolveContainer(container: HTMLElement | string | undefined): HTMLElem
     const element = document.querySelector<HTMLElement>(container);
 
     if (!element) {
-        throw new Error(`createSketch: no element matches the container selector "${container}"`);
+        throw new Error(`${caller}: no element matches the container selector "${container}"`);
     }
 
     return element;
@@ -123,7 +127,7 @@ export class Sketch {
 
     #yUp: boolean;
     #origin: WorldOrigin;
-    #background: Paint | null;
+    #background: PaintValue | null;
     #onError: ErrorPolicy<SketchPhase>;
 
     #started = false;
@@ -132,6 +136,12 @@ export class Sketch {
     #destroyed = false;
     #error: unknown = null;
     #frameCount = 0;
+    /** Update time (ms) and steps since the last frame, then of the last frame. */
+    #pendingUpdateTime = 0;
+    #pendingSteps = 0;
+    #updateTime = 0;
+    #frameSteps = 0;
+    #drawTime = 0;
     #resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
 
     public constructor(options: SketchOptions = {}) {
@@ -141,7 +151,8 @@ export class Sketch {
         this.#background = options.background ?? null;
         this.#onError = options.onError ?? "stop";
 
-        const container = resolveContainer(options.container);
+        const container =
+            options.container === undefined ? undefined : resolveContainer(options.container, "createSketch");
         this.#surface = new Surface({
             ...(container ? { container } : {}),
             ...(options.canvas ? { canvas: options.canvas } : {}),
@@ -232,6 +243,27 @@ export class Sketch {
         return this.ticker.fps;
     }
 
+    /**
+     * Time spent in the update steps that led to the last frame, in ms: the whole phase, plugins
+     * included (`beforeUpdate`, `update`, `afterUpdate` of every step).
+     */
+    public get updateTime(): number {
+        return this.#updateTime;
+    }
+
+    /** Number of update steps that led to the last frame. */
+    public get frameSteps(): number {
+        return this.#frameSteps;
+    }
+
+    /**
+     * Duration of the last complete render, in ms: background, cameras, HUD, plugins included. Read
+     * during a render, it is the one of the previous frame.
+     */
+    public get drawTime(): number {
+        return this.#drawTime;
+    }
+
     /** False when paused, stopped by an error, destroyed, or before `setup` has finished. */
     public get running(): boolean {
         return this.#active && this.ticker.running;
@@ -300,12 +332,28 @@ export class Sketch {
         }
     }
 
-    public get background(): Paint | null {
+    /** Painted before each frame (see `SketchOptions.background`); `null` clears to transparent. */
+    public get background(): PaintValue | null {
         return this.#background;
     }
 
-    public set background(background: Paint | null) {
+    public set background(background: PaintValue | null) {
         this.#background = background;
+    }
+
+    /** Element the canvas is in. */
+    public get container(): HTMLElement {
+        return this.#surface.container;
+    }
+
+    /**
+     * Moves the canvas into another element (or the one a CSS selector matches); with the `'fill'`
+     * size, the canvas then follows the size of that element.
+     */
+    public setContainer(container: HTMLElement | string): this {
+        const element = resolveContainer(container, "Sketch.setContainer");
+        this.#surface.setContainer(element);
+        return this;
     }
 
     /** `'fill'` or a fixed size in CSS pixels. */
@@ -531,6 +579,7 @@ export class Sketch {
 
     #step(dt: number): boolean {
         const update = this.#options.update;
+        const start = performance.now();
 
         try {
             if (!this.#updateHooks("beforeUpdate", dt)) {
@@ -546,6 +595,9 @@ export class Sketch {
             if (update) {
                 this.input.consume();
             }
+
+            this.#pendingUpdateTime += performance.now() - start;
+            this.#pendingSteps++;
         }
     }
 
@@ -586,6 +638,10 @@ export class Sketch {
     }
 
     #renderFrame(alpha: number): void {
+        this.#updateTime = this.#pendingUpdateTime;
+        this.#frameSteps = this.#pendingSteps;
+        this.#pendingUpdateTime = 0;
+        this.#pendingSteps = 0;
         this.#render(alpha, this.ticker.deltaTime);
 
         // without update, the edges are for draw: forget them once drawn
@@ -595,6 +651,16 @@ export class Sketch {
     }
 
     #render(alpha: number, frameTime: number): void {
+        const start = performance.now();
+
+        try {
+            this.#drawFrame(alpha, frameTime);
+        } finally {
+            this.#drawTime = performance.now() - start;
+        }
+    }
+
+    #drawFrame(alpha: number, frameTime: number): void {
         const g = this.graphics;
         const ctx = g.context;
         const { draw, drawCameraHud, drawHud } = this.#options;
@@ -603,7 +669,7 @@ export class Sketch {
         if (this.#background === null) {
             g.clear();
         } else {
-            g.background(this.#background);
+            g.background(...paintArgs(this.#background));
         }
 
         for (const camera of this.#cameras) {
@@ -621,7 +687,12 @@ export class Sketch {
             }
 
             if (camera.background !== null) {
-                g.push().noStroke().fill(camera.background).rect(vp.x, vp.y, vp.width, vp.height).pop();
+                const cameraBackground = paintArgs(camera.background);
+                g.push()
+                    .noStroke()
+                    .fill(...cameraBackground)
+                    .rect(vp.x, vp.y, vp.width, vp.height)
+                    .pop();
             }
 
             const worldTransform = this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view));
@@ -759,9 +830,9 @@ export class Sketch {
  * Creates a sketch: a canvas with its own loop, size, pixel ratio, cameras, input and drawing state.
  * ```
  * const sketch = createSketch({
- *     container: '#app',
+ *     container: "#app",
  *     update(dt) { angle += dt; },
- *     draw(g) { g.fill('tomato').circle(Math.cos(angle) * 100, Math.sin(angle) * 100, 20); },
+ *     draw(g) { g.fill("tomato").circle(Math.cos(angle) * 100, Math.sin(angle) * 100, 20); },
  * });
  * ```
  */

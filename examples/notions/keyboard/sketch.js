@@ -8,7 +8,8 @@
 
 // Keyboard input. isKeyDown(key) polls the state of a key in update(dt): by position with a
 // KeyboardEvent.code ('KeyW' is Z on an AZERTY keyboard, keyLabel() tells), or by character ('c').
-// justPressed(key) sees a press in exactly one update step; the keyDown / keyUp globals receive the events.
+// keyAxis(negative, positive) gives -1, 0 or 1 from two keys. justPressed(key) sees a press in exactly
+// one update step; the keyDown / keyUp globals receive the events.
 import "@noxfly/canvas/global";
 
 const SPEED = 300; // px per second
@@ -20,21 +21,16 @@ window.setup = () => {
     createCanvas(null, null, { background: "#111" });
 };
 
-// 1 when one of the keys is held, else 0
-function held(...keys) {
-    const down = keys.some(k => isKeyDown(k));
-    return Number(down);
-}
-
 window.update = dt => {
-    // polling: smooth motion while the keys are held; Y goes up
-    const dx = held("ArrowRight", "KeyD") - held("ArrowLeft", "KeyA");
-    const dy = held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS");
+    // polling: smooth motion while the keys are held, with the arrows or WASD (ZQSD on AZERTY); Y goes up
+    const dx = keyAxis("ArrowLeft", "ArrowRight") + keyAxis("KeyA", "KeyD");
+    const dy = keyAxis("ArrowDown", "ArrowUp") + keyAxis("KeyS", "KeyW");
     dir.set(dx, dy);
+    const speed = isKeyDown("Shift") ? SPEED * 2 : SPEED;
 
-    // normalized: diagonals are not faster
+    // normalized: diagonals (or an arrow and its letter together) are not faster
     if (!dir.isZero) {
-        player.add(dir.normalize().scale(SPEED * dt));
+        player.add(dir.normalize().scale(speed * dt));
     }
 
     const limitX = width / 2 - 20;
@@ -72,7 +68,8 @@ window.draw = () => {
 window.drawHud = () => {
     const wasd = ["KeyW", "KeyA", "KeyS", "KeyD"].map(keyLabel).join("");
     textSize(14).textFont("monospace").textAlign("left");
-    fill("#888").text(`arrows or ${wasd}: move (isKeyDown) · c: clear the log (justPressed)`, 20, 30);
+    const help = `arrows or ${wasd}: move (keyAxis) · shift: faster (isKeyDown) · c: clear the log (justPressed)`;
+    fill("#888").text(help, 20, 30);
 
     log.forEach((line, i) => {
         const alpha = 1 - i / log.length;

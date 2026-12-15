@@ -35,7 +35,7 @@ window.pointerUp = () => {
     dragging = false;
 };
 
-// e.world is reused by the library: copy its coordinates
+// each event gets its own e.world (only input.pointer.world is reused between reads)
 window.drag = e => {
     trail.push(e.world.x, e.world.y);
 };

@@ -14,29 +14,37 @@
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
- *   values (`width`, `mouseX`, `frameCount`…) and controls (`pause`, `frameRate`, `isKeyDown`…).
- * - The other hooks are looked up by name: `drawHud`, `drawCameraHud`, `resize`, `resizeEnd`,
- *   `keyDown`, `keyUp`, `pointerDown`, `pointerUp`, `pointerMove`, `click`, `dragStart`, `drag`,
- *   `dragEnd`, `wheel`, `swipe`.
+ *   values (`width`, `mouseX`, `frameCount`…) and controls (`pause`, `frameRate`, `isKeyDown`, `keyAxis`…).
+ * - The other hooks are looked up by name: `drawHud`, `drawCameraHud`, `resize`, `resizeEnd`, then
+ *   the events `keyDown`, `keyUp`, `pointerDown`, `pointerUp`, `pointerMove`, `click`, `dragStart`,
+ *   `drag`, `dragEnd`, `wheel`, `swipe`. An event hook may be defined at any time (in `setup` too);
+ *   `wheel` must exist once `setup` has finished: the page scroll is blocked over the canvas only
+ *   when it does.
  */
 import * as lib from "./index";
 import { Graphics } from "./render/graphics";
-import type { Paint } from "./render/paint";
+import type { PaintValue } from "./render/paint";
 import type { Camera } from "./sketch/camera";
-import type { InputEventMap } from "./sketch/input";
+import type { InputEventMap, InputOptions } from "./sketch/input";
 import type { Plugin } from "./sketch/plugin";
 import type { WorldOrigin } from "./sketch/sketch";
 import { createSketch, type Sketch, type SketchOptions } from "./sketch/sketch";
+import type { SurfaceSize } from "./sketch/surface";
 import * as world from "./world/index";
 
 /** Settings of the default sketch that `createCanvas` can change. */
 export interface GlobalCanvasOptions {
-    background?: Paint | null;
+    /** Element (or CSS selector) the canvas moves into; without a size, it fills it. Default `document.body`. */
+    container?: HTMLElement | string;
+    /** As `background(...)` takes it: `"#123"`, `30`, `[30, 30, 40]`; `null` clears to transparent. */
+    background?: PaintValue | null;
     yUp?: boolean;
     origin?: WorldOrigin;
     pixelRatio?: number | "auto";
     frameRate?: number | null;
     fixedStep?: number | null;
+    /** Settings of `input` (see `Input.configure`). */
+    input?: InputOptions;
     plugins?: readonly Plugin[];
 }
 
@@ -133,15 +141,48 @@ for (const [name, get] of Object.entries(live)) {
 
 // ── controls ─────────────────────────────────────────────────────────────
 
+/** `"fill"` without width and height, or a size; throws a RangeError when only one is given or one is invalid. */
+function canvasSize(width: number | null | undefined, height: number | null | undefined): SurfaceSize {
+    const noWidth = width === null || width === undefined;
+    const noHeight = height === null || height === undefined;
+
+    if (noWidth && noHeight) {
+        return "fill";
+    }
+
+    if (noWidth || noHeight) {
+        throw new RangeError(
+            `createCanvas: give both the width and the height, or neither to fill the page (got ${width} × ${height})`,
+        );
+    }
+
+    if (!(Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0)) {
+        throw new RangeError(`createCanvas: the size must be positive and finite, got ${width} × ${height}`);
+    }
+
+    return { width, height };
+}
+
 const controls = {
     /**
-     * Sizes the canvas in CSS pixels (`null` / nothing: it fills the window) and changes the
-     * settings of the default sketch. Call it in `setup`, or before.
+     * Sizes the canvas in CSS pixels and changes the settings of the default sketch. Without width
+     * and height (`createCanvas()`, or `null` for both), the canvas fills the page, or its
+     * `container`. Throws a RangeError when only one of them is given, or when one is not a positive
+     * finite number. Call it in `setup`, or before.
      */
     createCanvas(width?: number | null, height?: number | null, options: GlobalCanvasOptions = {}): void {
+        const size = canvasSize(width, height);
+
         withSketch(s => {
-            const size = width && height ? { width, height } : "fill";
+            if (options.container !== undefined) {
+                s.setContainer(options.container);
+            }
+
             s.setSize(size);
+
+            if (options.input !== undefined) {
+                s.input.configure(options.input);
+            }
 
             if (options.background !== undefined) {
                 s.background = options.background;
@@ -184,6 +225,8 @@ const controls = {
         return current().frameRate;
     },
     isKeyDown: (key: string): boolean => current().input.isDown(key),
+    /** -1, 0 or 1 from two keys: `keyAxis("KeyA", "KeyD")` (see `input.axis`). */
+    keyAxis: (negative: string, positive: string): number => current().input.axis(negative, positive),
     justPressed: (key: string): boolean => current().input.justPressed(key),
     justReleased: (key: string): boolean => current().input.justReleased(key),
     keyLabel: (code: string): string => current().input.keyLabel(code),
@@ -259,13 +302,25 @@ function start(): void {
         };
     }
 
-    sketch = createSketch({ ...options, autoStart: false });
+    const created = createSketch({ ...options, autoStart: false });
+    sketch = created;
+    const listened = new Set<string>();
 
-    for (const [name, event] of EVENTS) {
-        if (hook(name)) {
-            sketch.input.on(event, e => call(name, e));
+    // the listeners look the hook up at each event: it may be defined later (in setup…), but a wheel
+    // listener blocks the page scroll, so the wheel is listened to only once the page defines it
+    const listen = (): void => {
+        for (const [name, event] of EVENTS) {
+            if (listened.has(name) || (event === "wheel" && !hook(name))) {
+                continue;
+            }
+
+            listened.add(name);
+            created.input.on(event, e => call(name, e));
         }
-    }
+    };
+
+    listen();
+    void created.ready.then(listen);
 
     const queued = pending;
     pending = [];

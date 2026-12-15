@@ -11,6 +11,15 @@ import { Color } from "../core/color/color";
 /** What `fill`, `stroke`, `background`… accept: a Color, a CSS string, a gradient or a pattern. */
 export type Paint = Color | string | CanvasGradient | CanvasPattern;
 
+/** Values of a style argument: a Paint, or p5-like numbers (gray, alpha) / (r, g, b, alpha). */
+export type PaintArgs = [Paint] | [gray: number, alpha?: number] | [r: number, g: number, b: number, alpha?: number];
+
+/**
+ * A style as one value, for options (`background`…): what `fill(...)` accepts, as a Paint, a gray
+ * level (0–255, as `fill(gray)`), or its arguments in an array (`[30, 30, 40]`, `[0, 0.5]`).
+ */
+export type PaintValue = Paint | number | Readonly<PaintArgs>;
+
 const BLACK = "#000000";
 const CACHE_LIMIT = 512;
 
@@ -94,4 +103,13 @@ export function toCanvasStyle(...args: unknown[]): string | CanvasGradient | Can
     const description = args.length === 0 ? "(no argument)" : String(args);
     warnOnce(description);
     return BLACK;
+}
+
+/** The arguments of `fill(...)` for a {@link PaintValue}. */
+export function paintArgs(value: PaintValue): PaintArgs {
+    if (Array.isArray(value)) {
+        return [...value] as PaintArgs;
+    }
+
+    return [value as Paint | number] as PaintArgs;
 }

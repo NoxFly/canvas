@@ -9,7 +9,7 @@
 import type { Color } from "../core/color/color";
 import type { Mat3 } from "../core/geometry/mat3";
 import type { Vec2Like } from "../core/geometry/vec-like";
-import { type Paint, toCanvasStyle } from "./paint";
+import { type PaintArgs, toCanvasStyle } from "./paint";
 import { Path } from "./path";
 import { svgPath2D } from "./path2d";
 
@@ -23,9 +23,6 @@ export type ArcMode = "open" | "chord" | "pie";
 
 /** One stop of a gradient: offset in [0, 1] and color. */
 export type ColorStop = readonly [offset: number, color: Color | string];
-
-/** Values of a style argument: a Paint, or p5-like numbers (gray, alpha) / (r, g, b, alpha). */
-export type PaintArgs = [Paint] | [gray: number, alpha?: number] | [r: number, g: number, b: number, alpha?: number];
 
 /** Values kept by `push()` besides the context state: fill on, stroke on, font size, family, style, leading. */
 const STACK_STRIDE = 6;
@@ -248,13 +245,20 @@ export class Graphics {
         return this;
     }
 
-    /** Shadow of the next shapes; blur and offsets are in CSS pixels, whatever the transform. */
+    /**
+     * Shadow of the next shapes. Blur and offsets are in CSS pixels on screen, whatever the transform
+     * (camera zoom and rotation included). `offsetY` follows the Y axis of the space `shadow()` is
+     * called in: in a Y-up space (the world, by default) a positive `offsetY` moves the shadow up, in
+     * a Y-down space (the HUD) down.
+     */
     public shadow(color: Color | string, blur: number, offsetX = 0, offsetY = 0): this {
         const ctx = this.context;
+        // the canvas shadow offsets are in device pixels, Y down
+        const screenOffsetY = this.#yUp ? -offsetY : offsetY;
         ctx.shadowColor = toCanvasStyle(color) as string;
         ctx.shadowBlur = blur * this.#pixelRatio;
         ctx.shadowOffsetX = offsetX * this.#pixelRatio;
-        ctx.shadowOffsetY = offsetY * this.#pixelRatio;
+        ctx.shadowOffsetY = screenOffsetY * this.#pixelRatio;
         return this;
     }
 

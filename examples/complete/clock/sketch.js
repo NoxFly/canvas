@@ -31,8 +31,8 @@ createSketch({
         const m = now.getMinutes() + s / 60;
         const h = (now.getHours() % 12) + m / 60;
 
-        // the dial (shadow offsets are in screen pixels: 10 px down)
-        g.noStroke().shadow("#00000088", 30, 0, 10).fill("#f5f5f0").circle(0, 0, R).noShadow();
+        // the dial (shadow offsets are in screen pixels, along the world's axes: Y up, so -10 is 10 px down)
+        g.noStroke().shadow("#00000088", 30, 0, -10).fill("#f5f5f0").circle(0, 0, R).noShadow();
 
         g.lineCap("round");
 

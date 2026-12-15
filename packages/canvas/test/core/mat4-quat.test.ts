@@ -77,7 +77,7 @@ describe("Mat4", () => {
         const singular = Mat4.fromScale(1, 0, 1);
         expect(singular.invert()).toBeNull();
         expect(singular.equals(Mat4.fromScale(1, 0, 1))).toBe(true);
-        expect(Mat4.fromScale(2, 3, 4).determinant).toBe(24);
+        expect(Mat4.fromScale(2, 3, 4).determinant()).toBe(24);
     });
 
     it("composes and decomposes translation, rotation and scale", () => {

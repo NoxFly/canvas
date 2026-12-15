@@ -541,8 +541,9 @@ export class Physics {
         const gx = this.gravity.x;
         const gy = this.gravity.y;
         const list = this.#points.entities;
+        const n = this.#points.count;
 
-        for (let i = 0; i < this.#points.count; i++) {
+        for (let i = 0; i < n; i++) {
             const e = list[i] as number;
 
             if (b.type[e] !== BodyType.Dynamic) {
@@ -1379,8 +1380,9 @@ export class Physics {
         const x1 = bounds ? bounds.x + bounds.width : Infinity;
         const y1 = bounds ? bounds.y + bounds.height : Infinity;
         const list = this.#points.entities;
+        const n = this.#points.count;
 
-        for (let i = 0; i < this.#points.count; i++) {
+        for (let i = 0; i < n; i++) {
             const e = list[i] as number;
             const type = b.type[e];
 
@@ -1600,8 +1602,8 @@ export class Physics {
  * ```
  * const world = createWorld();
  * const physics = createPhysics(world, { gravity: { x: 0, y: -980 } });
- * world.spawn({ y: 200, shape: { type: 'circle', radius: 10 }, body: { restitution: 0.6 } });
- * world.spawn({ shape: { type: 'rect', width: 400, height: 20 }, body: 'static' });
+ * world.spawn({ y: 200, shape: { type: "circle", radius: 10 }, body: { restitution: 0.6 } });
+ * world.spawn({ shape: { type: "rect", width: 400, height: 20 }, body: "static" });
  * ```
  */
 export function createPhysics(world: World, options: PhysicsOptions = {}): Physics {

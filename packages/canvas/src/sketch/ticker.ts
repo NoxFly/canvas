@@ -283,8 +283,8 @@ export class Ticker {
  * Creates a loop shared by several sketches:
  * ```
  * const ticker = createTicker({ update(dt) { world.step(dt); } });
- * createSketch({ ticker, container: '#left', draw(g) { drawWorld(g); } });
- * createSketch({ ticker, container: '#right', draw(g) { drawWorld(g); } });
+ * createSketch({ ticker, container: "#left", draw(g) { drawWorld(g); } });
+ * createSketch({ ticker, container: "#right", draw(g) { drawWorld(g); } });
  * ```
  */
 export function createTicker(options: TickerOptions = {}): Ticker {

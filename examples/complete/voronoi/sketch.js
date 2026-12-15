@@ -119,7 +119,8 @@ createSketch({
             g.stroke("#ffffff55").strokeWeight(1);
 
             for (let e = 0; e < t.length; e++) {
-                // each inner edge once: from the half-edge whose twin has a greater index
+                // each inner edge once, from the half-edge whose twin has a smaller index; the hull edges
+                // (no twin: -1) are drawn too
                 if (delaunay.halfedges[e] > e) {
                     continue;
                 }
