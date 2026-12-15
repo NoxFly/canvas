@@ -22,7 +22,7 @@ export function hslToRgb(h: number, s: number, l: number): [number, number, numb
     return [f(0), f(8), f(4)];
 }
 
-/** [h, s, l]: hue in degrees in [0, 360) (0 for grays), saturation and lightness in [0, 1]. */
+/** Returns `[h, s, l]`: hue in degrees in [0, 360) (0 for grays), saturation and lightness in [0, 1]. */
 export function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
     const max = Math.max(r, g, b);
     const min = Math.min(r, g, b);

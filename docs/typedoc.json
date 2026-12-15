@@ -1,0 +1,19 @@
+{
+    "$schema": "https://typedoc.org/schema.json",
+    "name": "@noxfly/canvas",
+    "entryPoints": ["../packages/canvas/src/index.ts", "../packages/canvas/src/world/index.ts"],
+    "tsconfig": "../packages/canvas/tsconfig.json",
+    "out": ".vitepress/dist-api",
+    "readme": "none",
+    "excludePrivate": true,
+    "excludeInternal": true,
+    "githubPages": false,
+    "navigationLinks": {
+        "Guide": "https://noxfly.github.io/canvas/guide/getting-started",
+        "Examples": "https://noxfly.github.io/canvas/examples/",
+        "GitHub": "https://github.com/NoxFly/canvas"
+    },
+    "validation": {
+        "notExported": false
+    }
+}
