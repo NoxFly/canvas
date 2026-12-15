@@ -519,10 +519,7 @@ onBeforeUnmount(() => {
 
         <!-- ROADMAP -->
         <section class="home-roadmap home-wrap">
-            <div class="home-roadmap-head">
-                <h2 class="home-h2">On the roadmap.</h2>
-                <p class="home-roadmap-note">Planned after v2.0.0 — not available yet.</p>
-            </div>
+            <h2 class="home-h2">On the roadmap.</h2>
             <div class="home-roadmap-grid">
                 <article v-for="item in roadmap" :key="item.art" class="home-roadmap-card">
                     <div class="home-roadmap-art" :style="{ background: item.bg }">
@@ -531,10 +528,7 @@ onBeforeUnmount(() => {
                         <svg v-else-if="item.art === 'shaders'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2"><circle cx="100" cy="60" r="54" fill="#F3C64A" /><circle cx="96" cy="58" r="42" fill="#FBF9F4" /><circle cx="92" cy="56" r="31" fill="#2E55E6" /><circle cx="89" cy="54" r="20" fill="#C8B8F5" /><circle cx="86" cy="52" r="10" fill="#1C1B19" /><path d="M10 96c20-14 34 14 54 0s34 14 54 0 34 14 54 0 18 8 18 8" fill="none" /><path d="M10 22c20-14 34 14 54 0s34 14 54 0 34 14 54 0 18 8 18 8" fill="none" stroke-opacity="0.5" /></svg>
                         <svg v-else width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2"><defs><pattern id="rm-check" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#FBF9F4" stroke="none" /><rect width="8" height="8" fill="#1C1B19" stroke="none" /><rect x="8" y="8" width="8" height="8" fill="#1C1B19" stroke="none" /></pattern><pattern id="rm-stripe" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#F05A3E" stroke="none" /><rect width="5" height="10" fill="#FBF9F4" stroke="none" /></pattern><pattern id="rm-dots" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#2E55E6" stroke="none" /><circle cx="6" cy="6" r="2.5" fill="#FBF9F4" stroke="none" /></pattern></defs><rect x="28" y="30" width="64" height="64" rx="6" fill="url(#rm-check)" transform="rotate(-8 60 62)" /><rect x="68" y="20" width="64" height="64" rx="6" fill="url(#rm-stripe)" /><rect x="108" y="36" width="64" height="64" rx="6" fill="url(#rm-dots)" transform="rotate(7 140 68)" /></svg>
                     </div>
-                    <div class="home-roadmap-foot">
-                        <h3 class="home-roadmap-title">{{ item.title }}</h3>
-                        <span class="home-badge">planned</span>
-                    </div>
+                    <h3 class="home-roadmap-title">{{ item.title }}</h3>
                 </article>
             </div>
         </section>
