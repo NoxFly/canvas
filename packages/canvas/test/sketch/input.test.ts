@@ -1,277 +1,277 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Camera, Input, type InputOptions } from '../../src/index';
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Camera, Input, type InputOptions } from "../../src/index";
 
 let canvas: HTMLCanvasElement;
 let camera: Camera;
 let input: Input;
 
 const make = (options: InputOptions = {}) => {
-	input = new Input({ canvas, camera, cameraAt: (x, y) => (camera.containsScreen(x, y) ? camera : null) }, options);
-	return input;
+    input = new Input({ canvas, camera, cameraAt: (x, y) => (camera.containsScreen(x, y) ? camera : null) }, options);
+    return input;
 };
 
 /** happy-dom has no layout: the canvas sits at (10, 20) of the page. */
 const pointer = (type: string, x: number, y: number, init: PointerEventInit = {}) =>
-	canvas.dispatchEvent(
-		new PointerEvent(type, {
-			clientX: x + 10,
-			clientY: y + 20,
-			pointerId: 1,
-			pointerType: 'mouse',
-			isPrimary: true,
-			bubbles: true,
-			...init,
-		}),
-	);
+    canvas.dispatchEvent(
+        new PointerEvent(type, {
+            clientX: x + 10,
+            clientY: y + 20,
+            pointerId: 1,
+            pointerType: "mouse",
+            isPrimary: true,
+            bubbles: true,
+            ...init,
+        }),
+    );
 
-const key = (type: 'keydown' | 'keyup', code: string, key = code, init: KeyboardEventInit = {}) =>
-	window.dispatchEvent(new KeyboardEvent(type, { code, key, ...init }));
+const key = (type: "keydown" | "keyup", code: string, key = code, init: KeyboardEventInit = {}) =>
+    window.dispatchEvent(new KeyboardEvent(type, { code, key, ...init }));
 
 beforeEach(() => {
-	canvas = document.createElement('canvas');
-	document.body.append(canvas);
-	canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 100 }) as DOMRect;
-	canvas.setPointerCapture = () => {};
-	camera = new Camera().setScreen(200, 100, true, 'center');
+    canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 100 }) as DOMRect;
+    canvas.setPointerCapture = () => {};
+    camera = new Camera().setScreen(200, 100, true, "center");
 });
 
 afterEach(() => {
-	input.destroy();
-	canvas.remove();
+    input.destroy();
+    canvas.remove();
 });
 
-describe('Input: keyboard', () => {
-	it('tracks held keys by code and by key, with edges until consumed', () => {
-		make();
-		key('keydown', 'KeyW', 'w');
-		expect([input.isDown('KeyW'), input.isDown('w'), input.justPressed('KeyW')]).toEqual([true, true, true]);
-		input.consume();
-		expect([input.isDown('KeyW'), input.justPressed('KeyW')]).toEqual([true, false]);
-		key('keydown', 'KeyW', 'w', { repeat: true });
-		expect(input.justPressed('KeyW')).toBe(false);
-		key('keyup', 'KeyW', 'w');
-		expect([input.isDown('KeyW'), input.isDown('w'), input.justReleased('w')]).toEqual([false, false, true]);
-	});
+describe("Input: keyboard", () => {
+    it("tracks held keys by code and by key, with edges until consumed", () => {
+        make();
+        key("keydown", "KeyW", "w");
+        expect([input.isDown("KeyW"), input.isDown("w"), input.justPressed("KeyW")]).toEqual([true, true, true]);
+        input.consume();
+        expect([input.isDown("KeyW"), input.justPressed("KeyW")]).toEqual([true, false]);
+        key("keydown", "KeyW", "w", { repeat: true });
+        expect(input.justPressed("KeyW")).toBe(false);
+        key("keyup", "KeyW", "w");
+        expect([input.isDown("KeyW"), input.isDown("w"), input.justReleased("w")]).toEqual([false, false, true]);
+    });
 
-	it('releases the key pressed with a code, even if Shift changed it', () => {
-		make();
-		key('keydown', 'KeyA', 'a');
-		key('keyup', 'KeyA', 'A');
-		expect(input.isDown('a')).toBe(false);
-	});
+    it("releases the key pressed with a code, even if Shift changed it", () => {
+        make();
+        key("keydown", "KeyA", "a");
+        key("keyup", "KeyA", "A");
+        expect(input.isDown("a")).toBe(false);
+    });
 
-	it('tracks characters in lower case', () => {
-		make();
-		key('keydown', 'KeyM', 'M', { shiftKey: true });
-		expect([input.isDown('m'), input.justPressed('m'), input.isDown('M')]).toEqual([true, true, false]);
-		key('keyup', 'KeyM', 'm');
-		expect(input.isDown('m')).toBe(false);
-	});
+    it("tracks characters in lower case", () => {
+        make();
+        key("keydown", "KeyM", "M", { shiftKey: true });
+        expect([input.isDown("m"), input.justPressed("m"), input.isDown("M")]).toEqual([true, true, false]);
+        key("keyup", "KeyM", "m");
+        expect(input.isDown("m")).toBe(false);
+    });
 
-	it('labels key positions in the QWERTY layout until it learns better', () => {
-		make();
-		expect(['KeyW', 'Digit1', 'ArrowUp', 'Space', 'Numpad8', 'F5'].map((c) => input.keyLabel(c))).toEqual([
-			'W',
-			'1',
-			'↑',
-			'Space',
-			'Num 8',
-			'F5',
-		]);
-		// an AZERTY keyboard: the key at the W position types z, the one at Digit1 types &
-		key('keydown', 'KeyW', 'z');
-		key('keydown', 'Digit1', '&');
-		key('keydown', 'KeyQ', 'A', { shiftKey: true });
-		key('keydown', 'Semicolon', '.', { shiftKey: true });
-		expect(['KeyW', 'KeyQ', 'Digit1', 'Semicolon'].map((c) => input.keyLabel(c))).toEqual([
-			'Z',
-			'A',
-			'1',
-			'Semicolon',
-		]);
-	});
+    it("labels key positions in the QWERTY layout until it learns better", () => {
+        make();
+        expect(["KeyW", "Digit1", "ArrowUp", "Space", "Numpad8", "F5"].map(c => input.keyLabel(c))).toEqual([
+            "W",
+            "1",
+            "↑",
+            "Space",
+            "Num 8",
+            "F5",
+        ]);
+        // an AZERTY keyboard: the key at the W position types z, the one at Digit1 types &
+        key("keydown", "KeyW", "z");
+        key("keydown", "Digit1", "&");
+        key("keydown", "KeyQ", "A", { shiftKey: true });
+        key("keydown", "Semicolon", ".", { shiftKey: true });
+        expect(["KeyW", "KeyQ", "Digit1", "Semicolon"].map(c => input.keyLabel(c))).toEqual([
+            "Z",
+            "A",
+            "1",
+            "Semicolon",
+        ]);
+    });
 
-	it('reads the layout from the Keyboard Layout Map API when there is one', async () => {
-		vi.stubGlobal('navigator', {
-			keyboard: {
-				getLayoutMap: async () =>
-					new Map([
-						['KeyW', 'z'],
-						['KeyM', ','],
-					]),
-			},
-		});
-		make();
-		await Promise.resolve();
-		await Promise.resolve();
-		expect([input.keyLabel('KeyW'), input.keyLabel('KeyM')]).toEqual(['Z', ',']);
-		vi.unstubAllGlobals();
-	});
+    it("reads the layout from the Keyboard Layout Map API when there is one", async () => {
+        vi.stubGlobal("navigator", {
+            keyboard: {
+                getLayoutMap: async () =>
+                    new Map([
+                        ["KeyW", "z"],
+                        ["KeyM", ","],
+                    ]),
+            },
+        });
+        make();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect([input.keyLabel("KeyW"), input.keyLabel("KeyM")]).toEqual(["Z", ","]);
+        vi.unstubAllGlobals();
+    });
 
-	it('reads an axis from two keys', () => {
-		make();
-		key('keydown', 'KeyD', 'd');
-		expect(input.axis('KeyA', 'KeyD')).toBe(1);
-		key('keydown', 'KeyA', 'a');
-		expect(input.axis('KeyA', 'KeyD')).toBe(0);
-	});
+    it("reads an axis from two keys", () => {
+        make();
+        key("keydown", "KeyD", "d");
+        expect(input.axis("KeyA", "KeyD")).toBe(1);
+        key("keydown", "KeyA", "a");
+        expect(input.axis("KeyA", "KeyD")).toBe(0);
+    });
 
-	it('releases everything when the window loses the focus', () => {
-		make();
-		key('keydown', 'Space', ' ');
-		window.dispatchEvent(new Event('blur'));
-		expect([input.isDown('Space'), input.justReleased('Space')]).toEqual([false, true]);
-	});
+    it("releases everything when the window loses the focus", () => {
+        make();
+        key("keydown", "Space", " ");
+        window.dispatchEvent(new Event("blur"));
+        expect([input.isDown("Space"), input.justReleased("Space")]).toEqual([false, true]);
+    });
 
-	it("only listens to the canvas in 'focus' mode", () => {
-		make({ keyboard: 'focus' });
-		expect(canvas.tabIndex).toBe(0);
-		key('keydown', 'KeyQ');
-		expect(input.isDown('KeyQ')).toBe(false);
-		canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ', key: 'q' }));
-		expect(input.isDown('KeyQ')).toBe(true);
-	});
+    it("only listens to the canvas in 'focus' mode", () => {
+        make({ keyboard: "focus" });
+        expect(canvas.tabIndex).toBe(0);
+        key("keydown", "KeyQ");
+        expect(input.isDown("KeyQ")).toBe(false);
+        canvas.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ", key: "q" }));
+        expect(input.isDown("KeyQ")).toBe(true);
+    });
 
-	it('emits key events, and unsubscribes', () => {
-		make();
-		const listener = vi.fn();
-		const off = input.on('keydown', listener);
-		key('keydown', 'KeyE');
-		off();
-		key('keydown', 'KeyR');
-		expect(listener).toHaveBeenCalledTimes(1);
-	});
+    it("emits key events, and unsubscribes", () => {
+        make();
+        const listener = vi.fn();
+        const off = input.on("keydown", listener);
+        key("keydown", "KeyE");
+        off();
+        key("keydown", "KeyR");
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
 });
 
-describe('Input: pointers', () => {
-	it('knows when the pointer is over the canvas', () => {
-		make();
-		expect(input.pointer.over).toBe(false);
-		pointer('pointermove', 50, 40);
-		expect(input.pointer.over).toBe(true);
-		pointer('pointerleave', 250, 40);
-		expect(input.pointer.over).toBe(false);
-		// a captured drag going outside is not over the canvas
-		pointer('pointermove', 50, 40);
-		pointer('pointermove', -5, 40, { buttons: 1 });
-		expect(input.pointer.over).toBe(false);
-	});
+describe("Input: pointers", () => {
+    it("knows when the pointer is over the canvas", () => {
+        make();
+        expect(input.pointer.over).toBe(false);
+        pointer("pointermove", 50, 40);
+        expect(input.pointer.over).toBe(true);
+        pointer("pointerleave", 250, 40);
+        expect(input.pointer.over).toBe(false);
+        // a captured drag going outside is not over the canvas
+        pointer("pointermove", 50, 40);
+        pointer("pointermove", -5, 40, { buttons: 1 });
+        expect(input.pointer.over).toBe(false);
+    });
 
-	it('gives canvas and world coordinates', () => {
-		make();
-		pointer('pointermove', 150, 25);
-		expect([input.pointer.x, input.pointer.y]).toEqual([150, 25]);
-		expect(input.pointer.world.toArray()).toEqual([50, 25]);
-		expect(input.pointer.camera).toBe(camera);
-		expect(input.pointers.size).toBe(1);
-	});
+    it("gives canvas and world coordinates", () => {
+        make();
+        pointer("pointermove", 150, 25);
+        expect([input.pointer.x, input.pointer.y]).toEqual([150, 25]);
+        expect(input.pointer.world.toArray()).toEqual([50, 25]);
+        expect(input.pointer.camera).toBe(camera);
+        expect(input.pointers.size).toBe(1);
+    });
 
-	it('turns mouse buttons into keys', () => {
-		make();
-		pointer('pointerdown', 0, 0, { button: 2, buttons: 2 });
-		expect([input.isDown('Mouse2'), input.justPressed('Mouse2')]).toEqual([true, true]);
-		pointer('pointerup', 0, 0, { button: 2 });
-		expect([input.isDown('Mouse2'), input.justReleased('Mouse2')]).toEqual([false, true]);
-	});
+    it("turns mouse buttons into keys", () => {
+        make();
+        pointer("pointerdown", 0, 0, { button: 2, buttons: 2 });
+        expect([input.isDown("Mouse2"), input.justPressed("Mouse2")]).toEqual([true, true]);
+        pointer("pointerup", 0, 0, { button: 2 });
+        expect([input.isDown("Mouse2"), input.justReleased("Mouse2")]).toEqual([false, true]);
+    });
 
-	it('emits a click for a press without a drag', () => {
-		make();
-		const events: string[] = [];
-		for (const type of ['pointerdown', 'pointerup', 'click', 'dragstart', 'drag', 'dragend'] as const) {
-			input.on(type, (e) => events.push(`${type} ${e.x},${e.y} → ${e.world.x},${e.world.y}`));
-		}
-		pointer('pointerdown', 100, 50);
-		pointer('pointermove', 102, 51);
-		pointer('pointerup', 102, 51);
-		expect(events).toEqual(['pointerdown 100,50 → 0,0', 'pointerup 102,51 → 2,-1', 'click 102,51 → 2,-1']);
-	});
+    it("emits a click for a press without a drag", () => {
+        make();
+        const events: string[] = [];
+        for (const type of ["pointerdown", "pointerup", "click", "dragstart", "drag", "dragend"] as const) {
+            input.on(type, e => events.push(`${type} ${e.x},${e.y} → ${e.world.x},${e.world.y}`));
+        }
+        pointer("pointerdown", 100, 50);
+        pointer("pointermove", 102, 51);
+        pointer("pointerup", 102, 51);
+        expect(events).toEqual(["pointerdown 100,50 → 0,0", "pointerup 102,51 → 2,-1", "click 102,51 → 2,-1"]);
+    });
 
-	it('emits drag events past the threshold, with their movement', () => {
-		make({ dragThreshold: 5 });
-		const events: string[] = [];
-		for (const type of ['click', 'dragstart', 'drag', 'dragend'] as const) {
-			input.on(type, (e) => events.push(`${type} ${'dx' in e ? `${e.dx},${e.dy}` : ''}`));
-		}
-		pointer('pointerdown', 100, 50);
-		pointer('pointermove', 103, 50);
-		pointer('pointermove', 110, 50);
-		pointer('pointermove', 115, 48);
-		pointer('pointerup', 115, 48);
-		expect(events).toEqual(['dragstart 10,0', 'drag 5,-2', 'dragend 0,0']);
-	});
+    it("emits drag events past the threshold, with their movement", () => {
+        make({ dragThreshold: 5 });
+        const events: string[] = [];
+        for (const type of ["click", "dragstart", "drag", "dragend"] as const) {
+            input.on(type, e => events.push(`${type} ${"dx" in e ? `${e.dx},${e.dy}` : ""}`));
+        }
+        pointer("pointerdown", 100, 50);
+        pointer("pointermove", 103, 50);
+        pointer("pointermove", 110, 50);
+        pointer("pointermove", 115, 48);
+        pointer("pointerup", 115, 48);
+        expect(events).toEqual(["dragstart 10,0", "drag 5,-2", "dragend 0,0"]);
+    });
 
-	it('detects swipes', () => {
-		make();
-		const swipe = vi.fn();
-		input.on('swipe', swipe);
-		pointer('pointerdown', 100, 90, { pointerType: 'touch' });
-		pointer('pointermove', 100, 30, { pointerType: 'touch' });
-		pointer('pointerup', 100, 30, { pointerType: 'touch' });
-		expect(swipe.mock.calls[0]?.[0]).toMatchObject({ direction: 'up', distance: 60 });
-		expect(input.pointers.size).toBe(0);
-	});
+    it("detects swipes", () => {
+        make();
+        const swipe = vi.fn();
+        input.on("swipe", swipe);
+        pointer("pointerdown", 100, 90, { pointerType: "touch" });
+        pointer("pointermove", 100, 30, { pointerType: "touch" });
+        pointer("pointerup", 100, 30, { pointerType: "touch" });
+        expect(swipe.mock.calls[0]?.[0]).toMatchObject({ direction: "up", distance: 60 });
+        expect(input.pointers.size).toBe(0);
+    });
 
-	it('normalizes the wheel, and prevents the page scroll when listened to', () => {
-		make();
-		const wheel = new WheelEvent('wheel', { clientX: 110, clientY: 70, deltaY: 3, deltaMode: 1, cancelable: true });
-		canvas.dispatchEvent(wheel);
-		expect(wheel.defaultPrevented).toBe(false);
-		const listener = vi.fn();
-		input.on('wheel', listener);
-		const listened = new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, cancelable: true });
-		// happy-dom's WheelEvent ignores the mouse fields of its init
-		Object.defineProperties(listened, { clientX: { value: 110 }, clientY: { value: 70 } });
-		canvas.dispatchEvent(listened);
-		expect(listened.defaultPrevented).toBe(true);
-		expect(listener.mock.calls[0]?.[0]).toMatchObject({ x: 100, y: 50, deltaY: 48 });
-	});
+    it("normalizes the wheel, and prevents the page scroll when listened to", () => {
+        make();
+        const wheel = new WheelEvent("wheel", { clientX: 110, clientY: 70, deltaY: 3, deltaMode: 1, cancelable: true });
+        canvas.dispatchEvent(wheel);
+        expect(wheel.defaultPrevented).toBe(false);
+        const listener = vi.fn();
+        input.on("wheel", listener);
+        const listened = new WheelEvent("wheel", { deltaY: 3, deltaMode: 1, cancelable: true });
+        // happy-dom's WheelEvent ignores the mouse fields of its init
+        Object.defineProperties(listened, { clientX: { value: 110 }, clientY: { value: 70 } });
+        canvas.dispatchEvent(listened);
+        expect(listened.defaultPrevented).toBe(true);
+        expect(listener.mock.calls[0]?.[0]).toMatchObject({ x: 100, y: 50, deltaY: 48 });
+    });
 
-	it('can block the context menu', () => {
-		make({ contextMenu: false });
-		const event = new MouseEvent('contextmenu', { cancelable: true });
-		canvas.dispatchEvent(event);
-		expect(event.defaultPrevented).toBe(true);
-	});
+    it("can block the context menu", () => {
+        make({ contextMenu: false });
+        const event = new MouseEvent("contextmenu", { cancelable: true });
+        canvas.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+    });
 
-	it('hands the listener errors to onError', () => {
-		const onError = vi.fn();
-		make({ onError });
-		input.on('pointerdown', () => {
-			throw new Error('listener');
-		});
-		pointer('pointerdown', 0, 0);
-		expect(onError).toHaveBeenCalledWith(new Error('listener'));
-	});
+    it("hands the listener errors to onError", () => {
+        const onError = vi.fn();
+        make({ onError });
+        input.on("pointerdown", () => {
+            throw new Error("listener");
+        });
+        pointer("pointerdown", 0, 0);
+        expect(onError).toHaveBeenCalledWith(new Error("listener"));
+    });
 });
 
-describe('Input: gamepads', () => {
-	it('polls the gamepads, with a deadzone and latched edges', () => {
-		const pad = {
-			id: 'pad',
-			connected: true,
-			axes: [0.1, -0.8],
-			buttons: [
-				{ pressed: true, value: 1 },
-				{ pressed: false, value: 0.2 },
-			],
-		};
-		const pads: (typeof pad | null)[] = [pad];
-		vi.stubGlobal('navigator', { getGamepads: () => pads });
-		make();
-		expect(input.gamepad(0)).toBeNull();
-		input.poll();
-		const state = input.gamepad(0);
-		expect(state?.axes).toEqual([0, -0.8]);
-		expect(state?.buttons).toEqual([1, 0.2]);
-		expect([state?.isDown(0), state?.justPressed(0)]).toEqual([true, true]);
-		input.consume();
-		expect(state?.justPressed(0)).toBe(false);
-		pad.buttons[0] = { pressed: false, value: 0 };
-		input.poll();
-		expect([state?.isDown(0), state?.justReleased(0)]).toEqual([false, true]);
-		pads[0] = null;
-		input.poll();
-		expect(input.gamepad(0)).toBeNull();
-		vi.unstubAllGlobals();
-	});
+describe("Input: gamepads", () => {
+    it("polls the gamepads, with a deadzone and latched edges", () => {
+        const pad = {
+            id: "pad",
+            connected: true,
+            axes: [0.1, -0.8],
+            buttons: [
+                { pressed: true, value: 1 },
+                { pressed: false, value: 0.2 },
+            ],
+        };
+        const pads: (typeof pad | null)[] = [pad];
+        vi.stubGlobal("navigator", { getGamepads: () => pads });
+        make();
+        expect(input.gamepad(0)).toBeNull();
+        input.poll();
+        const state = input.gamepad(0);
+        expect(state?.axes).toEqual([0, -0.8]);
+        expect(state?.buttons).toEqual([1, 0.2]);
+        expect([state?.isDown(0), state?.justPressed(0)]).toEqual([true, true]);
+        input.consume();
+        expect(state?.justPressed(0)).toBe(false);
+        pad.buttons[0] = { pressed: false, value: 0 };
+        input.poll();
+        expect([state?.isDown(0), state?.justReleased(0)]).toEqual([false, true]);
+        pads[0] = null;
+        input.poll();
+        expect(input.gamepad(0)).toBeNull();
+        vi.unstubAllGlobals();
+    });
 });

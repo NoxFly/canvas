@@ -17,8 +17,8 @@ export const toDegrees = (radians: number): number => radians * RAD_TO_DEG;
 
 /** The same angle, in (-π, π]. */
 export const normalizeAngle = (angle: number): number => {
-	const a = angle - TAU * Math.floor((angle + PI) / TAU);
-	return a === -PI ? PI : a;
+    const a = angle - TAU * Math.floor((angle + PI) / TAU);
+    return a === -PI ? PI : a;
 };
 
 /** Shortest signed turn from `from` to `to`, in (-π, π]: positive is anticlockwise. */

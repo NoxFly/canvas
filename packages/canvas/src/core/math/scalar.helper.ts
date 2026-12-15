@@ -26,12 +26,12 @@ export const inverseLerp = (a: number, b: number, value: number): number => (a =
 
 /** Maps `value` from [inMin, inMax] to [outMin, outMax] (not clamped). */
 export const remap = (value: number, inMin: number, inMax: number, outMin: number, outMax: number): number =>
-	lerp(outMin, outMax, inverseLerp(inMin, inMax, value));
+    lerp(outMin, outMax, inverseLerp(inMin, inMax, value));
 
 /** `value` wrapped into [min, max): wrap(370, 0, 360) = 10, wrap(-1, 0, 4) = 3. */
 export const wrap = (value: number, min: number, max: number): number => {
-	const range = max - min;
-	return range === 0 ? min : min + ((((value - min) % range) + range) % range);
+    const range = max - min;
+    return range === 0 ? min : min + ((((value - min) % range) + range) % range);
 };
 
 /** True when |a - b| ≤ epsilon. */
@@ -39,6 +39,6 @@ export const approxEqual = (a: number, b: number, epsilon = 1e-6): boolean => Ma
 
 /** Hermite step: 0 below `edge0`, 1 above `edge1`, smooth in between. */
 export const smoothstep = (edge0: number, edge1: number, x: number): number => {
-	const t = clamp(inverseLerp(edge0, edge1, x), 0, 1);
-	return t * t * (3 - 2 * t);
+    const t = clamp(inverseLerp(edge0, edge1, x), 0, 1);
+    return t * t * (3 - 2 * t);
 };

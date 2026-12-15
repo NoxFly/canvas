@@ -3,16 +3,16 @@
  * or vector instances all fit.
  */
 export interface Vec2Like {
-	x: number;
-	y: number;
+    x: number;
+    y: number;
 }
 
 export interface Vec3Like extends Vec2Like {
-	z: number;
+    z: number;
 }
 
 export interface Vec4Like extends Vec3Like {
-	w: number;
+    w: number;
 }
 
 export type VecLike = Vec2Like | Vec3Like | Vec4Like;
@@ -23,49 +23,49 @@ export type VecLike = Vec2Like | Vec3Like | Vec4Like;
  * Use `clone()` to keep the original.
  */
 export interface Vec<Self, Like> {
-	/** Euclidean norm. */
-	readonly magnitude: number;
-	/** Squared norm: cheaper, enough to compare lengths. */
-	readonly magnitudeSq: number;
-	/** True when every component is exactly 0. */
-	readonly isZero: boolean;
+    /** Euclidean norm. */
+    readonly magnitude: number;
+    /** Squared norm: cheaper, enough to compare lengths. */
+    readonly magnitudeSq: number;
+    /** True when every component is exactly 0. */
+    readonly isZero: boolean;
 
-	clone(): Self;
-	copy(v: Like): Self;
-	add(v: Like): Self;
-	add(s: number): Self;
-	sub(v: Like): Self;
-	sub(s: number): Self;
-	/** Component-wise product. */
-	mul(v: Like): Self;
-	mul(s: number): Self;
-	/** Component-wise quotient (division by 0 gives ±Infinity or NaN, as in JS). */
-	div(v: Like): Self;
-	div(s: number): Self;
-	scale(s: number): Self;
-	negate(): Self;
-	/** Unit vector with the same direction; the zero vector stays zero. */
-	normalize(): Self;
-	/** Same direction, given magnitude; the zero vector stays zero. */
-	setMagnitude(magnitude: number): Self;
-	/** Caps the magnitude at `max`. */
-	limit(max: number): Self;
-	dot(v: Like): number;
-	distance(v: Like): number;
-	distanceSq(v: Like): number;
-	/** Unsigned angle with `v`, in radians, in [0, π]; 0 if either vector is zero. */
-	angleTo(v: Like): number;
-	lerp(v: Like, t: number): Self;
-	min(v: Like): Self;
-	max(v: Like): Self;
-	floor(): Self;
-	ceil(): Self;
-	round(): Self;
-	equals(v: Like): boolean;
-	approxEquals(v: Like, epsilon?: number): boolean;
-	toArray(): number[];
-	toString(): string;
-	[Symbol.iterator](): IterableIterator<number>;
+    clone(): Self;
+    copy(v: Like): Self;
+    add(v: Like): Self;
+    add(s: number): Self;
+    sub(v: Like): Self;
+    sub(s: number): Self;
+    /** Component-wise product. */
+    mul(v: Like): Self;
+    mul(s: number): Self;
+    /** Component-wise quotient (division by 0 gives ±Infinity or NaN, as in JS). */
+    div(v: Like): Self;
+    div(s: number): Self;
+    scale(s: number): Self;
+    negate(): Self;
+    /** Unit vector with the same direction; the zero vector stays zero. */
+    normalize(): Self;
+    /** Same direction, given magnitude; the zero vector stays zero. */
+    setMagnitude(magnitude: number): Self;
+    /** Caps the magnitude at `max`. */
+    limit(max: number): Self;
+    dot(v: Like): number;
+    distance(v: Like): number;
+    distanceSq(v: Like): number;
+    /** Unsigned angle with `v`, in radians, in [0, π]; 0 if either vector is zero. */
+    angleTo(v: Like): number;
+    lerp(v: Like, t: number): Self;
+    min(v: Like): Self;
+    max(v: Like): Self;
+    floor(): Self;
+    ceil(): Self;
+    round(): Self;
+    equals(v: Like): boolean;
+    approxEquals(v: Like, epsilon?: number): boolean;
+    toArray(): number[];
+    toString(): string;
+    [Symbol.iterator](): IterableIterator<number>;
 }
 
 /** Default tolerance of `approxEquals`. */

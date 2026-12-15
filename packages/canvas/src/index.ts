@@ -2,157 +2,157 @@
  * ES module entry: every public binding of the library, without side effects.
  * The global mode (`@noxfly/canvas/global`) is a separate entry.
  */
-export type { HslaObject, RgbaObject } from './core/color/color';
-export { Color } from './core/color/color';
-export { hslToRgb, rgbToHsl } from './core/color/convert.helper';
-export { NAMED_COLORS } from './core/color/named-colors';
-export { Delaunay } from './core/geometry/delaunay';
+export type { HslaObject, RgbaObject } from "./core/color/color";
+export { Color } from "./core/color/color";
+export { hslToRgb, rgbToHsl } from "./core/color/convert.helper";
+export { NAMED_COLORS } from "./core/color/named-colors";
+export { Delaunay } from "./core/geometry/delaunay";
 export {
-	circleCircle,
-	circleRect,
-	closestPointOnSegment,
-	distanceToSegment,
-	raySegment,
-	segmentIntersection,
-} from './core/geometry/intersect.helper';
-export type { CanvasTransform, Matrix2DLike } from './core/geometry/mat3';
-export { Mat3 } from './core/geometry/mat3';
-export { Mat4 } from './core/geometry/mat4';
-export { Matrix } from './core/geometry/matrix';
-export type { PoissonDiskOptions } from './core/geometry/poisson.helper';
-export { poissonDisk } from './core/geometry/poisson.helper';
-export { convexHull, pointInPolygon, polygonArea, polygonCentroid } from './core/geometry/polygon.helper';
-export type { AxisAngle, EulerOrder, QuatLike } from './core/geometry/quat';
-export { Quat } from './core/geometry/quat';
-export type { RectLike } from './core/geometry/rect';
-export { Rect } from './core/geometry/rect';
-export type { ArcCenter, PathCommand, PathSource, Polyline } from './core/geometry/svg-path';
+    circleCircle,
+    circleRect,
+    closestPointOnSegment,
+    distanceToSegment,
+    raySegment,
+    segmentIntersection,
+} from "./core/geometry/intersect.helper";
+export type { CanvasTransform, Matrix2DLike } from "./core/geometry/mat3";
+export { Mat3 } from "./core/geometry/mat3";
+export { Mat4 } from "./core/geometry/mat4";
+export { Matrix } from "./core/geometry/matrix";
+export type { PoissonDiskOptions } from "./core/geometry/poisson.helper";
+export { poissonDisk } from "./core/geometry/poisson.helper";
+export { convexHull, pointInPolygon, polygonArea, polygonCentroid } from "./core/geometry/polygon.helper";
+export type { AxisAngle, EulerOrder, QuatLike } from "./core/geometry/quat";
+export { Quat } from "./core/geometry/quat";
+export type { RectLike } from "./core/geometry/rect";
+export { Rect } from "./core/geometry/rect";
+export type { ArcCenter, PathCommand, PathSource, Polyline } from "./core/geometry/svg-path";
 export {
-	arcToCenter,
-	flattenPath,
-	parseSvgPath,
-	pathBounds,
-	pathLength,
-	pointAtLength,
-	serializePath,
-} from './core/geometry/svg-path';
+    arcToCenter,
+    flattenPath,
+    parseSvgPath,
+    pathBounds,
+    pathLength,
+    pointAtLength,
+    serializePath,
+} from "./core/geometry/svg-path";
 export type {
-	Swizzles,
-	Vec,
-	Vec2Like,
-	Vec2Swizzles,
-	Vec3Like,
-	Vec3Swizzles,
-	Vec4Like,
-	Vec4Swizzles,
-	VecLike,
-} from './core/geometry/vec';
-export { VEC_EPSILON, Vec2, Vec3, Vec4 } from './core/geometry/vec';
-export { angleDifference, HALF_PI, normalizeAngle, PI, TAU, toDegrees, toRadians } from './core/math/angle.helper';
-export type { EaseFunction, EasingName } from './core/math/easing.helper';
+    Swizzles,
+    Vec,
+    Vec2Like,
+    Vec2Swizzles,
+    Vec3Like,
+    Vec3Swizzles,
+    Vec4Like,
+    Vec4Swizzles,
+    VecLike,
+} from "./core/geometry/vec";
+export { VEC_EPSILON, Vec2, Vec3, Vec4 } from "./core/geometry/vec";
+export { angleDifference, HALF_PI, normalizeAngle, PI, TAU, toDegrees, toRadians } from "./core/math/angle.helper";
+export type { EaseFunction, EasingName } from "./core/math/easing.helper";
 export {
-	easeInBack,
-	easeInCirc,
-	easeInCubic,
-	easeInElastic,
-	easeInExpo,
-	easeInOutBack,
-	easeInOutCirc,
-	easeInOutCubic,
-	easeInOutElastic,
-	easeInOutExpo,
-	easeInOutQuad,
-	easeInOutQuart,
-	easeInOutQuint,
-	easeInOutSine,
-	easeInQuad,
-	easeInQuart,
-	easeInQuint,
-	easeInSine,
-	easeLinear,
-	easeOutBack,
-	easeOutCirc,
-	easeOutCubic,
-	easeOutElastic,
-	easeOutExpo,
-	easeOutQuad,
-	easeOutQuart,
-	easeOutQuint,
-	easeOutSine,
-	easings,
-} from './core/math/easing.helper';
+    easeInBack,
+    easeInCirc,
+    easeInCubic,
+    easeInElastic,
+    easeInExpo,
+    easeInOutBack,
+    easeInOutCirc,
+    easeInOutCubic,
+    easeInOutElastic,
+    easeInOutExpo,
+    easeInOutQuad,
+    easeInOutQuart,
+    easeInOutQuint,
+    easeInOutSine,
+    easeInQuad,
+    easeInQuart,
+    easeInQuint,
+    easeInSine,
+    easeLinear,
+    easeOutBack,
+    easeOutCirc,
+    easeOutCubic,
+    easeOutElastic,
+    easeOutExpo,
+    easeOutQuad,
+    easeOutQuart,
+    easeOutQuint,
+    easeOutSine,
+    easings,
+} from "./core/math/easing.helper";
 export {
-	defaultRandom,
-	Random,
-	random,
-	randomGaussian,
-	randomInt,
-	randomSeed,
-} from './core/math/random.helper';
+    defaultRandom,
+    Random,
+    random,
+    randomGaussian,
+    randomInt,
+    randomSeed,
+} from "./core/math/random.helper";
 export {
-	abs,
-	approxEqual,
-	ceil,
-	clamp,
-	exp,
-	floor,
-	inverseLerp,
-	lerp,
-	log,
-	log10,
-	max,
-	min,
-	pow,
-	remap,
-	round,
-	smoothstep,
-	sqrt,
-	trunc,
-	wrap,
-} from './core/math/scalar.helper';
-export type { VarianceOptions } from './core/math/stats.helper';
-export { mean, median, mode, std, sum, variance } from './core/math/stats.helper';
-export { acos, asin, atan, atan2, cos, cosh, sin, sinh, tan } from './core/math/trigonometry.helper';
-export type { FbmOptions, NoiseFunction2D } from './core/noise/noise';
-export { fbm, noiseSeed, perlin, simplex, worley } from './core/noise/noise';
-export { PerlinNoise } from './core/noise/perlin';
-export type { NoiseSeed } from './core/noise/permutation.helper';
-export { SimplexNoise } from './core/noise/simplex';
-export type { WorleyCell, WorleyDistance, WorleyOptions } from './core/noise/worley';
-export { WorleyNoise } from './core/noise/worley';
-export type { QuadtreeNodeInfo, QuadtreeOptions } from './core/spatial/quadtree';
-export { Quadtree } from './core/spatial/quadtree';
-export { SpatialHash } from './core/spatial/spatial-hash';
-export { Clock } from './core/time/clock';
-export { generateUUID } from './core/utils/uuid.helper';
-export type { DebugPlugin, DebugPluginOptions } from './plugins/debug';
-export { debugPlugin } from './plugins/debug';
-export type { ArcMode, ColorStop, PaintArgs, Points } from './render/graphics';
-export { Graphics } from './render/graphics';
-export { loadImage } from './render/load-image';
-export type { Paint } from './render/paint';
-export { Path } from './render/path';
-export { commandsToPath2D, svgPath2D } from './render/path2d';
-export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from './sketch/camera';
-export { Camera } from './sketch/camera';
-export type { ErrorOutcome, ErrorPolicy } from './sketch/error-policy';
-export type { FrameLoopOptions, FrameTick } from './sketch/frame-loop';
-export { FrameLoop } from './sketch/frame-loop';
+    abs,
+    approxEqual,
+    ceil,
+    clamp,
+    exp,
+    floor,
+    inverseLerp,
+    lerp,
+    log,
+    log10,
+    max,
+    min,
+    pow,
+    remap,
+    round,
+    smoothstep,
+    sqrt,
+    trunc,
+    wrap,
+} from "./core/math/scalar.helper";
+export type { VarianceOptions } from "./core/math/stats.helper";
+export { mean, median, mode, std, sum, variance } from "./core/math/stats.helper";
+export { acos, asin, atan, atan2, cos, cosh, sin, sinh, tan } from "./core/math/trigonometry.helper";
+export type { FbmOptions, NoiseFunction2D } from "./core/noise/noise";
+export { fbm, noiseSeed, perlin, simplex, worley } from "./core/noise/noise";
+export { PerlinNoise } from "./core/noise/perlin";
+export type { NoiseSeed } from "./core/noise/permutation.helper";
+export { SimplexNoise } from "./core/noise/simplex";
+export type { WorleyCell, WorleyDistance, WorleyOptions } from "./core/noise/worley";
+export { WorleyNoise } from "./core/noise/worley";
+export type { QuadtreeNodeInfo, QuadtreeOptions } from "./core/spatial/quadtree";
+export { Quadtree } from "./core/spatial/quadtree";
+export { SpatialHash } from "./core/spatial/spatial-hash";
+export { Clock } from "./core/time/clock";
+export { generateUUID } from "./core/utils/uuid.helper";
+export type { DebugPlugin, DebugPluginOptions } from "./plugins/debug";
+export { debugPlugin } from "./plugins/debug";
+export type { ArcMode, ColorStop, PaintArgs, Points } from "./render/graphics";
+export { Graphics } from "./render/graphics";
+export { loadImage } from "./render/load-image";
+export type { Paint } from "./render/paint";
+export { Path } from "./render/path";
+export { commandsToPath2D, svgPath2D } from "./render/path2d";
+export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from "./sketch/camera";
+export { Camera } from "./sketch/camera";
+export type { ErrorOutcome, ErrorPolicy } from "./sketch/error-policy";
+export type { FrameLoopOptions, FrameTick } from "./sketch/frame-loop";
+export { FrameLoop } from "./sketch/frame-loop";
 export type {
-	InputEventMap,
-	InputHost,
-	InputOptions,
-	SketchDragEvent,
-	SketchPointerEvent,
-	SketchSwipeEvent,
-	SketchWheelEvent,
-	SwipeDirection,
-} from './sketch/input';
-export { GamepadState, Input, PointerState } from './sketch/input';
-export type { Plugin } from './sketch/plugin';
-export type { SketchOptions, SketchPhase, WorldOrigin } from './sketch/sketch';
-export { createSketch, Sketch } from './sketch/sketch';
-export type { SurfaceOptions, SurfaceResizeListener, SurfaceSize } from './sketch/surface';
-export { Surface } from './sketch/surface';
-export type { TickerClient, TickerOptions } from './sketch/ticker';
-export { createTicker, Ticker } from './sketch/ticker';
+    InputEventMap,
+    InputHost,
+    InputOptions,
+    SketchDragEvent,
+    SketchPointerEvent,
+    SketchSwipeEvent,
+    SketchWheelEvent,
+    SwipeDirection,
+} from "./sketch/input";
+export { GamepadState, Input, PointerState } from "./sketch/input";
+export type { Plugin } from "./sketch/plugin";
+export type { SketchOptions, SketchPhase, WorldOrigin } from "./sketch/sketch";
+export { createSketch, Sketch } from "./sketch/sketch";
+export type { SurfaceOptions, SurfaceResizeListener, SurfaceSize } from "./sketch/surface";
+export { Surface } from "./sketch/surface";
+export type { TickerClient, TickerOptions } from "./sketch/ticker";
+export { createTicker, Ticker } from "./sketch/ticker";

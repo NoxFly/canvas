@@ -2,7 +2,7 @@
 // so a query only visits the regions that meet the searched area.
 // query(rect), queryRadius(x, y, r) and nearest(x, y) around the mouse; forEachNode() draws the tree.
 // Click to add points, R to switch between the rectangle and the radius query.
-import '@noxfly/canvas/global';
+import "@noxfly/canvas/global";
 
 const SIZE = 500;
 const RANGE = 120;
@@ -13,64 +13,64 @@ const dots = [];
 let byRadius = false;
 
 const add = (x, y) => {
-	const dot = { x, y };
-	if (tree.insert(x, y, dot)) dots.push(dot);
+    const dot = { x, y };
+    if (tree.insert(x, y, dot)) dots.push(dot);
 };
 
 window.setup = () => {
-	createCanvas(null, null, { background: '#111' });
-	textFont('monospace').textSize(14);
+    createCanvas(null, null, { background: "#111" });
+    textFont("monospace").textSize(14);
 
-	// clustered: the tree is deeper where the points are dense
-	for (let i = 0; i < 300; i++) add(randomGaussian(-80, 70), randomGaussian(-50, 60));
-	for (let i = 0; i < 100; i++) add(random(-250, 250), random(-250, 250));
+    // clustered: the tree is deeper where the points are dense
+    for (let i = 0; i < 300; i++) add(randomGaussian(-80, 70), randomGaussian(-50, 60));
+    for (let i = 0; i < 100; i++) add(random(-250, 250), random(-250, 250));
 };
 
-window.click = (e) => {
-	for (let i = 0; i < 20; i++) add(e.world.x + randomGaussian(0, 20), e.world.y + randomGaussian(0, 20));
+window.click = e => {
+    for (let i = 0; i < 20; i++) add(e.world.x + randomGaussian(0, 20), e.world.y + randomGaussian(0, 20));
 };
 
-window.keyDown = (e) => {
-	if (e.key.toLowerCase() === 'r') byRadius = !byRadius;
+window.keyDown = e => {
+    if (e.key.toLowerCase() === "r") byRadius = !byRadius;
 };
 
 window.draw = () => {
-	// the regions, brighter when deeper
-	noFill().strokeWeight(1);
-	tree.forEachNode((n) => {
-		if (!n.leaf) return;
-		stroke(Color.hsl(210, 0.3, 0.12 + n.depth * 0.035)).rect(n.x, n.y, n.width, n.height);
-	});
+    // the regions, brighter when deeper
+    noFill().strokeWeight(1);
+    tree.forEachNode(n => {
+        if (!n.leaf) return;
+        stroke(Color.hsl(210, 0.3, 0.12 + n.depth * 0.035)).rect(n.x, n.y, n.width, n.height);
+    });
 
-	noStroke().fill('#555');
-	for (const d of dots) circle(d.x, d.y, 2);
+    noStroke().fill("#555");
+    for (const d of dots) circle(d.x, d.y, 2);
 
-	// the queries, around the mouse while it is over the canvas
-	let found = [];
-	if (mouseIsOver) {
-		const x = mouseX;
-		const y = mouseY;
-		const range = Rect.fromCenter({ x, y }, RANGE);
-		found = byRadius ? tree.queryRadius(x, y, RANGE / 2) : tree.query(range);
-		const nearest = tree.nearest(x, y);
+    // the queries, around the mouse while it is over the canvas
+    let found = [];
+    if (mouseIsOver) {
+        const x = mouseX;
+        const y = mouseY;
+        const range = Rect.fromCenter({ x, y }, RANGE);
+        found = byRadius ? tree.queryRadius(x, y, RANGE / 2) : tree.query(range);
+        const nearest = tree.nearest(x, y);
 
-		fill('#ffb74d');
-		for (const d of found) circle(d.x, d.y, 3);
+        fill("#ffb74d");
+        for (const d of found) circle(d.x, d.y, 3);
 
-		noFill().stroke('#4fc3f7');
-		if (byRadius) circle(x, y, RANGE / 2);
-		else rect(range.x, range.y, range.width, range.height);
+        noFill().stroke("#4fc3f7");
+        if (byRadius) circle(x, y, RANGE / 2);
+        else rect(range.x, range.y, range.width, range.height);
 
-		if (nearest) {
-			stroke('#e57373').line(x, y, nearest.x, nearest.y);
-			circle(nearest.x, nearest.y, 6);
-		}
-	}
+        if (nearest) {
+            stroke("#e57373").line(x, y, nearest.x, nearest.y);
+            circle(nearest.x, nearest.y, 6);
+        }
+    }
 
-	noStroke().fill('#ddd').textAlign('center');
-	text(
-		`${tree.size} points, ${found.length} in the ${byRadius ? 'circle' : 'rectangle'} · click to add · R: query`,
-		0,
-		-SIZE / 2 - 30,
-	);
+    noStroke().fill("#ddd").textAlign("center");
+    text(
+        `${tree.size} points, ${found.length} in the ${byRadius ? "circle" : "rectangle"} · click to add · R: query`,
+        0,
+        -SIZE / 2 - 30,
+    );
 };

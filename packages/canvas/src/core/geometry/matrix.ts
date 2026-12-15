@@ -1,9 +1,9 @@
 const EPSILON = 1e-9;
 
 const assertSize = (rows: number, cols: number) => {
-	if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) {
-		throw new RangeError(`Matrix: invalid size ${rows}×${cols}`);
-	}
+    if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) {
+        throw new RangeError(`Matrix: invalid size ${rows}×${cols}`);
+    }
 };
 
 /**
@@ -16,324 +16,323 @@ const assertSize = (rows: number, cols: number) => {
  * For 2D transforms, `Mat3` is faster.
  */
 export class Matrix {
-	readonly rows: number;
-	readonly cols: number;
-	readonly data: Float64Array;
+    readonly rows: number;
+    readonly cols: number;
+    readonly data: Float64Array;
 
-	/** A `rows × cols` matrix of zeros, or of the given elements (row by row). */
-	constructor(rows: number, cols: number, data?: ArrayLike<number>) {
-		assertSize(rows, cols);
-		this.rows = rows;
-		this.cols = cols;
-		this.data = new Float64Array(rows * cols);
+    /** A `rows × cols` matrix of zeros, or of the given elements (row by row). */
+    constructor(rows: number, cols: number, data?: ArrayLike<number>) {
+        assertSize(rows, cols);
+        this.rows = rows;
+        this.cols = cols;
+        this.data = new Float64Array(rows * cols);
 
-		if (data !== undefined) {
-			if (data.length !== rows * cols) {
-				throw new RangeError(`Matrix: ${rows * cols} elements expected, got ${data.length}`);
-			}
-			this.data.set(data);
-		}
-	}
+        if (data !== undefined) {
+            if (data.length !== rows * cols) {
+                throw new RangeError(`Matrix: ${rows * cols} elements expected, got ${data.length}`);
+            }
+            this.data.set(data);
+        }
+    }
 
-	static zeros(rows: number, cols = rows): Matrix {
-		return new Matrix(rows, cols);
-	}
+    static zeros(rows: number, cols = rows): Matrix {
+        return new Matrix(rows, cols);
+    }
 
-	static identity(n: number): Matrix {
-		const m = new Matrix(n, n);
-		for (let i = 0; i < n; i++) m.data[i * n + i] = 1;
-		return m;
-	}
+    static identity(n: number): Matrix {
+        const m = new Matrix(n, n);
+        for (let i = 0; i < n; i++) m.data[i * n + i] = 1;
+        return m;
+    }
 
-	/** From an array of rows: `Matrix.from([[1, 2], [3, 4]])`. Throws on an empty or ragged array. */
-	static from(rows: readonly (readonly number[])[]): Matrix {
-		const cols = rows[0]?.length ?? 0;
+    /** From an array of rows: `Matrix.from([[1, 2], [3, 4]])`. Throws on an empty or ragged array. */
+    static from(rows: readonly (readonly number[])[]): Matrix {
+        const cols = rows[0]?.length ?? 0;
 
-		if (rows.some((r) => r.length !== cols))
-			throw new RangeError('Matrix.from: every row must have the same length');
+        if (rows.some(r => r.length !== cols)) throw new RangeError("Matrix.from: every row must have the same length");
 
-		return new Matrix(rows.length, cols, rows.flat());
-	}
+        return new Matrix(rows.length, cols, rows.flat());
+    }
 
-	// --- access ---
+    // --- access ---
 
-	#index(row: number, col: number): number {
-		if (
-			!Number.isInteger(row) ||
-			!Number.isInteger(col) ||
-			row < 0 ||
-			col < 0 ||
-			row >= this.rows ||
-			col >= this.cols
-		) {
-			throw new RangeError(`Matrix: (${row}, ${col}) is outside the ${this.rows}×${this.cols} matrix`);
-		}
-		return row * this.cols + col;
-	}
+    #index(row: number, col: number): number {
+        if (
+            !Number.isInteger(row)
+            || !Number.isInteger(col)
+            || row < 0
+            || col < 0
+            || row >= this.rows
+            || col >= this.cols
+        ) {
+            throw new RangeError(`Matrix: (${row}, ${col}) is outside the ${this.rows}×${this.cols} matrix`);
+        }
+        return row * this.cols + col;
+    }
 
-	get(row: number, col: number): number {
-		return this.data[this.#index(row, col)] as number;
-	}
+    get(row: number, col: number): number {
+        return this.data[this.#index(row, col)] as number;
+    }
 
-	set(row: number, col: number, value: number): this {
-		this.data[this.#index(row, col)] = value;
-		return this;
-	}
+    set(row: number, col: number, value: number): this {
+        this.data[this.#index(row, col)] = value;
+        return this;
+    }
 
-	getRow(row: number): number[] {
-		const start = this.#index(row, 0);
-		return Array.from(this.data.subarray(start, start + this.cols));
-	}
+    getRow(row: number): number[] {
+        const start = this.#index(row, 0);
+        return Array.from(this.data.subarray(start, start + this.cols));
+    }
 
-	getColumn(col: number): number[] {
-		this.#index(0, col);
-		return Array.from({ length: this.rows }, (_, row) => this.data[row * this.cols + col] as number);
-	}
+    getColumn(col: number): number[] {
+        this.#index(0, col);
+        return Array.from({ length: this.rows }, (_, row) => this.data[row * this.cols + col] as number);
+    }
 
-	setRow(row: number, values: readonly number[]): this {
-		if (values.length !== this.cols) throw new RangeError(`Matrix.setRow: ${this.cols} values expected`);
-		this.data.set(values, this.#index(row, 0));
-		return this;
-	}
+    setRow(row: number, values: readonly number[]): this {
+        if (values.length !== this.cols) throw new RangeError(`Matrix.setRow: ${this.cols} values expected`);
+        this.data.set(values, this.#index(row, 0));
+        return this;
+    }
 
-	setColumn(col: number, values: readonly number[]): this {
-		if (values.length !== this.rows) throw new RangeError(`Matrix.setColumn: ${this.rows} values expected`);
-		this.#index(0, col);
-		values.forEach((v, row) => {
-			this.data[row * this.cols + col] = v;
-		});
-		return this;
-	}
+    setColumn(col: number, values: readonly number[]): this {
+        if (values.length !== this.rows) throw new RangeError(`Matrix.setColumn: ${this.rows} values expected`);
+        this.#index(0, col);
+        values.forEach((v, row) => {
+            this.data[row * this.cols + col] = v;
+        });
+        return this;
+    }
 
-	get isSquare(): boolean {
-		return this.rows === this.cols;
-	}
+    get isSquare(): boolean {
+        return this.rows === this.cols;
+    }
 
-	sameSize(m: Matrix): boolean {
-		return this.rows === m.rows && this.cols === m.cols;
-	}
+    sameSize(m: Matrix): boolean {
+        return this.rows === m.rows && this.cols === m.cols;
+    }
 
-	// --- in place ---
+    // --- in place ---
 
-	copy(m: Matrix): this {
-		this.#assertSameSize(m, 'copy');
-		this.data.set(m.data);
-		return this;
-	}
+    copy(m: Matrix): this {
+        this.#assertSameSize(m, "copy");
+        this.data.set(m.data);
+        return this;
+    }
 
-	clone(): Matrix {
-		return new Matrix(this.rows, this.cols, this.data);
-	}
+    clone(): Matrix {
+        return new Matrix(this.rows, this.cols, this.data);
+    }
 
-	/** Adds a matrix of the same size, or a number to every element. */
-	add(m: Matrix | number): this {
-		return this.#combine(m, 'add', (a, b) => a + b);
-	}
+    /** Adds a matrix of the same size, or a number to every element. */
+    add(m: Matrix | number): this {
+        return this.#combine(m, "add", (a, b) => a + b);
+    }
 
-	/** Subtracts a matrix of the same size, or a number from every element. */
-	sub(m: Matrix | number): this {
-		return this.#combine(m, 'sub', (a, b) => a - b);
-	}
+    /** Subtracts a matrix of the same size, or a number from every element. */
+    sub(m: Matrix | number): this {
+        return this.#combine(m, "sub", (a, b) => a - b);
+    }
 
-	scale(s: number): this {
-		for (let i = 0; i < this.data.length; i++) this.data[i] = (this.data[i] as number) * s;
-		return this;
-	}
+    scale(s: number): this {
+        for (let i = 0; i < this.data.length; i++) this.data[i] = (this.data[i] as number) * s;
+        return this;
+    }
 
-	/** Replaces every element by `fn(value, row, col)`. */
-	map(fn: (value: number, row: number, col: number) => number): this {
-		for (let i = 0; i < this.data.length; i++) {
-			this.data[i] = fn(this.data[i] as number, Math.floor(i / this.cols), i % this.cols);
-		}
-		return this;
-	}
+    /** Replaces every element by `fn(value, row, col)`. */
+    map(fn: (value: number, row: number, col: number) => number): this {
+        for (let i = 0; i < this.data.length; i++) {
+            this.data[i] = fn(this.data[i] as number, Math.floor(i / this.cols), i % this.cols);
+        }
+        return this;
+    }
 
-	// --- new matrices ---
+    // --- new matrices ---
 
-	/** Matrix product `this × m` (`this.cols` must equal `m.rows`): a new `this.rows × m.cols` matrix. */
-	multiply(m: Matrix): Matrix {
-		if (this.cols !== m.rows) {
-			throw new RangeError(`Matrix.multiply: ${this.rows}×${this.cols} × ${m.rows}×${m.cols}`);
-		}
+    /** Matrix product `this × m` (`this.cols` must equal `m.rows`): a new `this.rows × m.cols` matrix. */
+    multiply(m: Matrix): Matrix {
+        if (this.cols !== m.rows) {
+            throw new RangeError(`Matrix.multiply: ${this.rows}×${this.cols} × ${m.rows}×${m.cols}`);
+        }
 
-		const out = new Matrix(this.rows, m.cols);
-		const a = this.data;
-		const b = m.data;
+        const out = new Matrix(this.rows, m.cols);
+        const a = this.data;
+        const b = m.data;
 
-		for (let i = 0; i < this.rows; i++) {
-			for (let k = 0; k < this.cols; k++) {
-				const aik = a[i * this.cols + k] as number;
-				if (aik === 0) continue;
-				for (let j = 0; j < m.cols; j++) {
-					out.data[i * m.cols + j] =
-						(out.data[i * m.cols + j] as number) + aik * (b[k * m.cols + j] as number);
-				}
-			}
-		}
-		return out;
-	}
+        for (let i = 0; i < this.rows; i++) {
+            for (let k = 0; k < this.cols; k++) {
+                const aik = a[i * this.cols + k] as number;
+                if (aik === 0) continue;
+                for (let j = 0; j < m.cols; j++) {
+                    out.data[i * m.cols + j] =
+                        (out.data[i * m.cols + j] as number) + aik * (b[k * m.cols + j] as number);
+                }
+            }
+        }
+        return out;
+    }
 
-	transpose(): Matrix {
-		const out = new Matrix(this.cols, this.rows);
-		for (let i = 0; i < this.rows; i++) {
-			for (let j = 0; j < this.cols; j++) out.data[j * this.rows + i] = this.data[i * this.cols + j] as number;
-		}
-		return out;
-	}
+    transpose(): Matrix {
+        const out = new Matrix(this.cols, this.rows);
+        for (let i = 0; i < this.rows; i++) {
+            for (let j = 0; j < this.cols; j++) out.data[j * this.rows + i] = this.data[i * this.cols + j] as number;
+        }
+        return out;
+    }
 
-	/** Determinant by LU decomposition, O(n³). Square matrices only. */
-	determinant(): number {
-		const lu = this.#lu('determinant');
-		if (lu === null) return 0;
+    /** Determinant by LU decomposition, O(n³). Square matrices only. */
+    determinant(): number {
+        const lu = this.#lu("determinant");
+        if (lu === null) return 0;
 
-		let det = lu.sign;
-		for (let i = 0; i < this.rows; i++) det *= lu.data[i * this.rows + i] as number;
-		return det;
-	}
+        let det = lu.sign;
+        for (let i = 0; i < this.rows; i++) det *= lu.data[i * this.rows + i] as number;
+        return det;
+    }
 
-	/** Inverse by LU decomposition, or null when the matrix is singular. Square matrices only. */
-	inverse(): Matrix | null {
-		const lu = this.#lu('inverse');
-		if (lu === null) return null;
+    /** Inverse by LU decomposition, or null when the matrix is singular. Square matrices only. */
+    inverse(): Matrix | null {
+        const lu = this.#lu("inverse");
+        if (lu === null) return null;
 
-		const n = this.rows;
-		const out = new Matrix(n, n);
-		const column = new Float64Array(n);
+        const n = this.rows;
+        const out = new Matrix(n, n);
+        const column = new Float64Array(n);
 
-		// solve L U x = P e_j for every column j of the identity
-		for (let j = 0; j < n; j++) {
-			for (let i = 0; i < n; i++) column[i] = lu.perm[i] === j ? 1 : 0;
+        // solve L U x = P e_j for every column j of the identity
+        for (let j = 0; j < n; j++) {
+            for (let i = 0; i < n; i++) column[i] = lu.perm[i] === j ? 1 : 0;
 
-			for (let i = 0; i < n; i++) {
-				let sum = column[i] as number;
-				for (let k = 0; k < i; k++) sum -= (lu.data[i * n + k] as number) * (column[k] as number);
-				column[i] = sum;
-			}
+            for (let i = 0; i < n; i++) {
+                let sum = column[i] as number;
+                for (let k = 0; k < i; k++) sum -= (lu.data[i * n + k] as number) * (column[k] as number);
+                column[i] = sum;
+            }
 
-			for (let i = n - 1; i >= 0; i--) {
-				let sum = column[i] as number;
-				for (let k = i + 1; k < n; k++) sum -= (lu.data[i * n + k] as number) * (column[k] as number);
-				column[i] = sum / (lu.data[i * n + i] as number);
-			}
+            for (let i = n - 1; i >= 0; i--) {
+                let sum = column[i] as number;
+                for (let k = i + 1; k < n; k++) sum -= (lu.data[i * n + k] as number) * (column[k] as number);
+                column[i] = sum / (lu.data[i * n + i] as number);
+            }
 
-			for (let i = 0; i < n; i++) out.data[i * n + j] = column[i] as number;
-		}
-		return out;
-	}
+            for (let i = 0; i < n; i++) out.data[i * n + j] = column[i] as number;
+        }
+        return out;
+    }
 
-	// --- predicates ---
+    // --- predicates ---
 
-	get isIdentity(): boolean {
-		return this.isSquare && this.data.every((v, i) => v === (Math.floor(i / this.cols) === i % this.cols ? 1 : 0));
-	}
+    get isIdentity(): boolean {
+        return this.isSquare && this.data.every((v, i) => v === (Math.floor(i / this.cols) === i % this.cols ? 1 : 0));
+    }
 
-	get isDiagonal(): boolean {
-		return this.isSquare && this.data.every((v, i) => v === 0 || Math.floor(i / this.cols) === i % this.cols);
-	}
+    get isDiagonal(): boolean {
+        return this.isSquare && this.data.every((v, i) => v === 0 || Math.floor(i / this.cols) === i % this.cols);
+    }
 
-	get isSymmetric(): boolean {
-		if (!this.isSquare) return false;
-		for (let i = 0; i < this.rows; i++) {
-			for (let j = i + 1; j < this.cols; j++) {
-				if (this.data[i * this.cols + j] !== this.data[j * this.cols + i]) return false;
-			}
-		}
-		return true;
-	}
+    get isSymmetric(): boolean {
+        if (!this.isSquare) return false;
+        for (let i = 0; i < this.rows; i++) {
+            for (let j = i + 1; j < this.cols; j++) {
+                if (this.data[i * this.cols + j] !== this.data[j * this.cols + i]) return false;
+            }
+        }
+        return true;
+    }
 
-	/** Zeros above the diagonal. */
-	get isLowerTriangular(): boolean {
-		return this.isSquare && this.data.every((v, i) => v === 0 || i % this.cols <= Math.floor(i / this.cols));
-	}
+    /** Zeros above the diagonal. */
+    get isLowerTriangular(): boolean {
+        return this.isSquare && this.data.every((v, i) => v === 0 || i % this.cols <= Math.floor(i / this.cols));
+    }
 
-	/** Zeros below the diagonal. */
-	get isUpperTriangular(): boolean {
-		return this.isSquare && this.data.every((v, i) => v === 0 || i % this.cols >= Math.floor(i / this.cols));
-	}
+    /** Zeros below the diagonal. */
+    get isUpperTriangular(): boolean {
+        return this.isSquare && this.data.every((v, i) => v === 0 || i % this.cols >= Math.floor(i / this.cols));
+    }
 
-	diagonal(): number[] {
-		return Array.from({ length: Math.min(this.rows, this.cols) }, (_, i) => this.data[i * this.cols + i] as number);
-	}
+    diagonal(): number[] {
+        return Array.from({ length: Math.min(this.rows, this.cols) }, (_, i) => this.data[i * this.cols + i] as number);
+    }
 
-	equals(m: Matrix): boolean {
-		return this.sameSize(m) && this.data.every((v, i) => v === m.data[i]);
-	}
+    equals(m: Matrix): boolean {
+        return this.sameSize(m) && this.data.every((v, i) => v === m.data[i]);
+    }
 
-	approxEquals(m: Matrix, epsilon = EPSILON): boolean {
-		return this.sameSize(m) && this.data.every((v, i) => Math.abs(v - (m.data[i] as number)) <= epsilon);
-	}
+    approxEquals(m: Matrix, epsilon = EPSILON): boolean {
+        return this.sameSize(m) && this.data.every((v, i) => Math.abs(v - (m.data[i] as number)) <= epsilon);
+    }
 
-	/** Rows as arrays. */
-	toArray(): number[][] {
-		return Array.from({ length: this.rows }, (_, i) => this.getRow(i));
-	}
+    /** Rows as arrays. */
+    toArray(): number[][] {
+        return Array.from({ length: this.rows }, (_, i) => this.getRow(i));
+    }
 
-	toString(): string {
-		return `Matrix ${this.rows}×${this.cols} [${this.toArray()
-			.map((r) => r.join(', '))
-			.join(' | ')}]`;
-	}
+    toString(): string {
+        return `Matrix ${this.rows}×${this.cols} [${this.toArray()
+            .map(r => r.join(", "))
+            .join(" | ")}]`;
+    }
 
-	// --- internals ---
+    // --- internals ---
 
-	#assertSameSize(m: Matrix, op: string) {
-		if (!this.sameSize(m)) {
-			throw new RangeError(`Matrix.${op}: ${this.rows}×${this.cols} and ${m.rows}×${m.cols} differ`);
-		}
-	}
+    #assertSameSize(m: Matrix, op: string) {
+        if (!this.sameSize(m)) {
+            throw new RangeError(`Matrix.${op}: ${this.rows}×${this.cols} and ${m.rows}×${m.cols} differ`);
+        }
+    }
 
-	#combine(m: Matrix | number, op: string, f: (a: number, b: number) => number): this {
-		if (typeof m === 'number') {
-			for (let i = 0; i < this.data.length; i++) this.data[i] = f(this.data[i] as number, m);
-		} else {
-			this.#assertSameSize(m, op);
-			for (let i = 0; i < this.data.length; i++) this.data[i] = f(this.data[i] as number, m.data[i] as number);
-		}
-		return this;
-	}
+    #combine(m: Matrix | number, op: string, f: (a: number, b: number) => number): this {
+        if (typeof m === "number") {
+            for (let i = 0; i < this.data.length; i++) this.data[i] = f(this.data[i] as number, m);
+        } else {
+            this.#assertSameSize(m, op);
+            for (let i = 0; i < this.data.length; i++) this.data[i] = f(this.data[i] as number, m.data[i] as number);
+        }
+        return this;
+    }
 
-	/**
-	 * LU decomposition with partial pivoting (Doolittle, in a copy): P A = L U, L with a unit
-	 * diagonal below it and U on and above it, in one array. Null when the matrix is singular.
-	 */
-	#lu(op: string): { data: Float64Array; perm: number[]; sign: number } | null {
-		if (!this.isSquare) throw new RangeError(`Matrix.${op}: square matrix expected, got ${this.rows}×${this.cols}`);
+    /**
+     * LU decomposition with partial pivoting (Doolittle, in a copy): P A = L U, L with a unit
+     * diagonal below it and U on and above it, in one array. Null when the matrix is singular.
+     */
+    #lu(op: string): { data: Float64Array; perm: number[]; sign: number } | null {
+        if (!this.isSquare) throw new RangeError(`Matrix.${op}: square matrix expected, got ${this.rows}×${this.cols}`);
 
-		const n = this.rows;
-		const data = Float64Array.from(this.data);
-		const perm = Array.from({ length: n }, (_, i) => i);
-		let sign = 1;
+        const n = this.rows;
+        const data = Float64Array.from(this.data);
+        const perm = Array.from({ length: n }, (_, i) => i);
+        let sign = 1;
 
-		// a pivot below this, relative to the largest element, counts as zero
-		const tolerance = Number.EPSILON * n * data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+        // a pivot below this, relative to the largest element, counts as zero
+        const tolerance = Number.EPSILON * n * data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
-		for (let k = 0; k < n; k++) {
-			// pivot: the largest value of the column, for stability
-			let p = k;
-			for (let i = k + 1; i < n; i++) {
-				if (Math.abs(data[i * n + k] as number) > Math.abs(data[p * n + k] as number)) p = i;
-			}
+        for (let k = 0; k < n; k++) {
+            // pivot: the largest value of the column, for stability
+            let p = k;
+            for (let i = k + 1; i < n; i++) {
+                if (Math.abs(data[i * n + k] as number) > Math.abs(data[p * n + k] as number)) p = i;
+            }
 
-			const pivot = data[p * n + k] as number;
-			if (Math.abs(pivot) <= tolerance) return null;
+            const pivot = data[p * n + k] as number;
+            if (Math.abs(pivot) <= tolerance) return null;
 
-			if (p !== k) {
-				for (let j = 0; j < n; j++) {
-					const t = data[k * n + j] as number;
-					data[k * n + j] = data[p * n + j] as number;
-					data[p * n + j] = t;
-				}
-				[perm[k], perm[p]] = [perm[p] as number, perm[k] as number];
-				sign = -sign;
-			}
+            if (p !== k) {
+                for (let j = 0; j < n; j++) {
+                    const t = data[k * n + j] as number;
+                    data[k * n + j] = data[p * n + j] as number;
+                    data[p * n + j] = t;
+                }
+                [perm[k], perm[p]] = [perm[p] as number, perm[k] as number];
+                sign = -sign;
+            }
 
-			for (let i = k + 1; i < n; i++) {
-				const f = (data[i * n + k] as number) / pivot;
-				data[i * n + k] = f;
-				for (let j = k + 1; j < n; j++)
-					data[i * n + j] = (data[i * n + j] as number) - f * (data[k * n + j] as number);
-			}
-		}
-		return { data, perm, sign };
-	}
+            for (let i = k + 1; i < n; i++) {
+                const f = (data[i * n + k] as number) / pivot;
+                data[i * n + k] = f;
+                for (let j = k + 1; j < n; j++)
+                    data[i * n + j] = (data[i * n + j] as number) - f * (data[k * n + j] as number);
+            }
+        }
+        return { data, perm, sign };
+    }
 }

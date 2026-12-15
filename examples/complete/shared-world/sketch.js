@@ -2,7 +2,7 @@
 // sketch draws the same balls through its own camera, in lockstep and with the same alpha.
 // Each panel is its own canvas, with its own camera and input: click a panel to drop balls
 // where you click (its camera turns the click into world coordinates).
-import { createSketch, createTicker, Random, Rect } from '@noxfly/canvas';
+import { createSketch, createTicker, Random, Rect } from "@noxfly/canvas";
 
 const WORLD = new Rect(-1000, -600, 2000, 1200);
 const GRAVITY = -900;
@@ -10,99 +10,99 @@ const rng = new Random(3);
 const balls = [];
 
 const spawn = (x, y, r = rng.float(8, 22), color = `hsl(${rng.int(180, 260)}, 70%, 60%)`) => {
-	const ball = { x, y, px: x, py: y, vx: rng.float(-300, 300), vy: rng.float(0, 300), r, color };
-	balls.push(ball);
-	return ball;
+    const ball = { x, y, px: x, py: y, vx: rng.float(-300, 300), vy: rng.float(0, 300), r, color };
+    balls.push(ball);
+    return ball;
 };
 
 for (let i = 0; i < 160; i++) spawn(rng.float(WORLD.x + 50, WORLD.maxX - 50), rng.float(WORLD.y + 50, WORLD.maxY - 50));
-const hero = spawn(0, 0, 40, '#e57373');
+const hero = spawn(0, 0, 40, "#e57373");
 
 const ticker = createTicker({
-	update(dt, t) {
-		// kick the hero every 2 seconds
-		if (Math.floor(t.time / 2) !== Math.floor((t.time - dt) / 2)) {
-			hero.vx = rng.float(-1200, 1200);
-			hero.vy = rng.float(600, 1200);
-		}
-		for (const b of balls) {
-			b.px = b.x;
-			b.py = b.y;
-			b.vy += GRAVITY * dt;
-			b.x += b.vx * dt;
-			b.y += b.vy * dt;
-			if (b.x - b.r < WORLD.x || b.x + b.r > WORLD.maxX) {
-				b.x = Math.min(Math.max(b.x, WORLD.x + b.r), WORLD.maxX - b.r);
-				b.vx *= -0.9;
-			}
-			if (b.y - b.r < WORLD.y) {
-				b.y = WORLD.y + b.r;
-				b.vy = Math.abs(b.vy) * 0.85;
-				b.vx *= 0.99;
-			} else if (b.y + b.r > WORLD.maxY) {
-				b.y = WORLD.maxY - b.r;
-				b.vy = -Math.abs(b.vy);
-			}
-		}
-	},
+    update(dt, t) {
+        // kick the hero every 2 seconds
+        if (Math.floor(t.time / 2) !== Math.floor((t.time - dt) / 2)) {
+            hero.vx = rng.float(-1200, 1200);
+            hero.vy = rng.float(600, 1200);
+        }
+        for (const b of balls) {
+            b.px = b.x;
+            b.py = b.y;
+            b.vy += GRAVITY * dt;
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            if (b.x - b.r < WORLD.x || b.x + b.r > WORLD.maxX) {
+                b.x = Math.min(Math.max(b.x, WORLD.x + b.r), WORLD.maxX - b.r);
+                b.vx *= -0.9;
+            }
+            if (b.y - b.r < WORLD.y) {
+                b.y = WORLD.y + b.r;
+                b.vy = Math.abs(b.vy) * 0.85;
+                b.vx *= 0.99;
+            } else if (b.y + b.r > WORLD.maxY) {
+                b.y = WORLD.maxY - b.r;
+                b.vy = -Math.abs(b.vy);
+            }
+        }
+    },
 });
 
 /** The world, seen by any camera. */
 const drawWorld = (g, alpha, camera) => {
-	g.noFill()
-		.stroke('#555')
-		.strokeWeight(4 / camera.zoom)
-		.rect(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
-	g.noStroke();
-	for (const b of balls) g.fill(b.color).circle(b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha, b.r);
+    g.noFill()
+        .stroke("#555")
+        .strokeWeight(4 / camera.zoom)
+        .rect(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
+    g.noStroke();
+    for (const b of balls) g.fill(b.color).circle(b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha, b.r);
 };
 
 const panel = (container, label, background, options = {}) => {
-	const sketch = createSketch({
-		container,
-		ticker,
-		background,
-		draw: drawWorld,
-		drawHud(g, s) {
-			g.fill('#ddd').textSize(13).textFont('monospace').textAlign('left', 'top');
-			g.text(`${label}\n${balls.length} balls · ${s.fps.toFixed(0)} fps · t = ${s.time.toFixed(1)} s`, 10, 10);
-		},
-		...options,
-	});
-	sketch.input.on('click', (e) => {
-		for (let i = 0; i < 10; i++) spawn(e.world.x + rng.float(-20, 20), e.world.y + rng.float(-20, 20));
-	});
-	return sketch;
+    const sketch = createSketch({
+        container,
+        ticker,
+        background,
+        draw: drawWorld,
+        drawHud(g, s) {
+            g.fill("#ddd").textSize(13).textFont("monospace").textAlign("left", "top");
+            g.text(`${label}\n${balls.length} balls · ${s.fps.toFixed(0)} fps · t = ${s.time.toFixed(1)} s`, 10, 10);
+        },
+        ...options,
+    });
+    sketch.input.on("click", e => {
+        for (let i = 0; i < 10; i++) spawn(e.world.x + rng.float(-20, 20), e.world.y + rng.float(-20, 20));
+    });
+    return sketch;
 };
 
 // overview: the whole world fits in the panel
-const overview = panel('#a', 'overview (zoom to fit)', '#15202b', {
-	resize(w, h, s) {
-		s.camera.zoom = Math.min(w / WORLD.width, h / WORLD.height) * 0.95;
-	},
+const overview = panel("#a", "overview (zoom to fit)", "#15202b", {
+    resize(w, h, s) {
+        s.camera.zoom = Math.min(w / WORLD.width, h / WORLD.height) * 0.95;
+    },
 });
 overview.camera.zoom = Math.min(overview.width / WORLD.width, overview.height / WORLD.height) * 0.95;
 
 // follows the red ball
-const follow = panel('#b', 'following the red ball (zoom ×2)', '#1f1a24', { camera: { zoom: 2 } });
+const follow = panel("#b", "following the red ball (zoom ×2)", "#1f1a24", { camera: { zoom: 2 } });
 follow.camera.follow(hero, { smoothing: 0.15 });
 
 // slowly turning camera (its own update runs after the world's, at the same step)
-panel('#c', 'turning camera', '#1b2418', {
-	camera: { zoom: 0.8 },
-	update(dt, s) {
-		s.camera.rotation += dt * 0.3;
-	},
+panel("#c", "turning camera", "#1b2418", {
+    camera: { zoom: 0.8 },
+    update(dt, s) {
+        s.camera.rotation += dt * 0.3;
+    },
 });
 
 // tours a random ball every 3 seconds
 let next = 0;
-panel('#d', 'tour: eased moves to a random ball', '#2a2016', {
-	camera: { zoom: 1.5 },
-	update(_dt, s) {
-		if (s.time < next) return;
-		next = s.time + 3;
-		const b = balls[rng.int(balls.length)];
-		void s.camera.moveTo(b.x, b.y, { duration: 1.2 });
-	},
+panel("#d", "tour: eased moves to a random ball", "#2a2016", {
+    camera: { zoom: 1.5 },
+    update(_dt, s) {
+        if (s.time < next) return;
+        next = s.time + 3;
+        const b = balls[rng.int(balls.length)];
+        void s.camera.moveTo(b.x, b.y, { duration: 1.2 });
+    },
 });

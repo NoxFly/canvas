@@ -2,57 +2,57 @@
 // linearGradient() (also radialGradient(), conicGradient()) returns a paint for fill() or stroke(),
 // from [offset, color] stops, in world coordinates. shadow(), alpha() and blendMode() apply to
 // every next draw call, until pop() (or noShadow()).
-import '@noxfly/canvas/global';
+import "@noxfly/canvas/global";
 
 const CELL = 220;
 
 window.setup = () => {
-	createCanvas(null, null, { background: '#111' });
+    createCanvas(null, null, { background: "#111" });
 };
 
 const label = (name, x) => {
-	noStroke().fill('#888').textFont('monospace').textSize(14).textAlign('center');
-	text(name, x, -100);
+    noStroke().fill("#888").textFont("monospace").textSize(14).textAlign("center");
+    text(name, x, -100);
 };
 
 window.draw = () => {
-	// linear gradient: from (x1, y1) to (x2, y2), with [offset, color] stops
-	let x = -1.5 * CELL;
-	push().noStroke();
-	fill(
-		linearGradient(x - 70, 0, x + 70, 0, [
-			[0, '#4fc3f7'],
-			[0.5, Color.hsl(time * 60, 0.8, 0.6)],
-			[1, '#e57373'],
-		]),
-	);
-	rect(x - 70, -70, 140, 140, 12);
-	pop();
-	label('linearGradient', x);
+    // linear gradient: from (x1, y1) to (x2, y2), with [offset, color] stops
+    let x = -1.5 * CELL;
+    push().noStroke();
+    fill(
+        linearGradient(x - 70, 0, x + 70, 0, [
+            [0, "#4fc3f7"],
+            [0.5, Color.hsl(time * 60, 0.8, 0.6)],
+            [1, "#e57373"],
+        ]),
+    );
+    rect(x - 70, -70, 140, 140, 12);
+    pop();
+    label("linearGradient", x);
 
-	// shadow: color, blur, offset (CSS pixels, whatever the transform)
-	x = -0.5 * CELL;
-	push().noStroke();
-	shadow('#4fc3f7', 25 + 15 * sin(time * 2));
-	fill('#eee').circle(x, 0, 45);
-	pop();
-	label('shadow', x);
+    // shadow: color, blur, offset (CSS pixels, whatever the transform)
+    x = -0.5 * CELL;
+    push().noStroke();
+    shadow("#4fc3f7", 25 + 15 * sin(time * 2));
+    fill("#eee").circle(x, 0, 45);
+    pop();
+    label("shadow", x);
 
-	// alpha: every draw call after it is translucent
-	x = 0.5 * CELL;
-	push().noStroke().alpha(0.5);
-	fill('#e57373').circle(x - 20, 15, 45);
-	fill('#81c784').circle(x + 20, 15, 45);
-	fill('#4fc3f7').circle(x, -20, 45);
-	pop();
-	label('alpha(0.5)', x);
+    // alpha: every draw call after it is translucent
+    x = 0.5 * CELL;
+    push().noStroke().alpha(0.5);
+    fill("#e57373").circle(x - 20, 15, 45);
+    fill("#81c784").circle(x + 20, 15, 45);
+    fill("#4fc3f7").circle(x, -20, 45);
+    pop();
+    label("alpha(0.5)", x);
 
-	// blend mode: how new pixels mix with the existing ones
-	x = 1.5 * CELL;
-	push().noStroke().blendMode('lighter');
-	fill('#c62828').circle(x - 20 * cos(time), 15, 45);
-	fill('#2e7d32').circle(x + 20, 15 + 10 * sin(time), 45);
-	fill('#1565c0').circle(x, -20, 45);
-	pop();
-	label("blendMode('lighter')", x);
+    // blend mode: how new pixels mix with the existing ones
+    x = 1.5 * CELL;
+    push().noStroke().blendMode("lighter");
+    fill("#c62828").circle(x - 20 * cos(time), 15, 45);
+    fill("#2e7d32").circle(x + 20, 15 + 10 * sin(time), 45);
+    fill("#1565c0").circle(x, -20, 45);
+    pop();
+    label("blendMode('lighter')", x);
 };

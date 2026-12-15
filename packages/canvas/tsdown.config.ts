@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { defineConfig, type UserConfig } from 'tsdown';
+import { readFileSync } from "node:fs";
+import { defineConfig, type UserConfig } from "tsdown";
 
-const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 const banner = `/**
  * @noxfly/canvas v${version}
@@ -11,30 +11,30 @@ const banner = `/**
  */`;
 
 const common = {
-	platform: 'browser',
-	target: 'es2022',
-	sourcemap: true,
-	banner,
+    platform: "browser",
+    target: "es2022",
+    sourcemap: true,
+    banner,
 } satisfies UserConfig;
 
 /** IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global mode). */
 const globalBuild = (minify: boolean): UserConfig => ({
-	...common,
-	entry: { canvas: 'src/global.ts' },
-	format: 'iife',
-	dts: false,
-	clean: false,
-	minify,
-	outExtensions: () => ({ js: minify ? '.min.js' : '.js' }),
+    ...common,
+    entry: { canvas: "src/global.ts" },
+    format: "iife",
+    dts: false,
+    clean: false,
+    minify,
+    outExtensions: () => ({ js: minify ? ".min.js" : ".js" }),
 });
 
 export default defineConfig([
-	{
-		...common,
-		entry: { index: 'src/index.ts', world: 'src/world/index.ts' },
-		format: 'esm',
-		dts: true,
-	},
-	globalBuild(false),
-	globalBuild(true),
+    {
+        ...common,
+        entry: { index: "src/index.ts", world: "src/world/index.ts" },
+        format: "esm",
+        dts: true,
+    },
+    globalBuild(false),
+    globalBuild(true),
 ]);

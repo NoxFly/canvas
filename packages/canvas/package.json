@@ -1,55 +1,55 @@
 {
-	"name": "@noxfly/canvas",
-	"version": "2.0.0-alpha.0",
-	"description": "Lightweight 2D canvas library: p5-like global mode and ES module.",
-	"type": "module",
-	"license": "AGPL-3.0-or-later",
-	"author": "NoxFly",
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/NoxFly/canvas.git",
-		"directory": "packages/canvas"
-	},
-	"bugs": {
-		"url": "https://github.com/NoxFly/canvas/issues"
-	},
-	"homepage": "https://github.com/NoxFly/canvas#readme",
-	"keywords": [
-		"canvas",
-		"2d",
-		"drawing",
-		"animation"
-	],
-	"sideEffects": [
-		"./dist/canvas.iife.js",
-		"./dist/canvas.iife.min.js"
-	],
-	"files": [
-		"dist"
-	],
-	"main": "./dist/index.js",
-	"module": "./dist/index.js",
-	"types": "./dist/index.d.ts",
-	"unpkg": "./dist/canvas.iife.min.js",
-	"jsdelivr": "./dist/canvas.iife.min.js",
-	"exports": {
-		".": {
-			"types": "./dist/index.d.ts",
-			"import": "./dist/index.js"
-		},
-		"./world": {
-			"types": "./dist/world.d.ts",
-			"import": "./dist/world.js"
-		},
-		"./global": "./dist/canvas.iife.js",
-		"./global.min": "./dist/canvas.iife.min.js",
-		"./package.json": "./package.json"
-	},
-	"scripts": {
-		"build": "tsdown",
-		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
-	},
-	"devDependencies": {
-		"tsdown": "^0.23.10"
-	}
+    "name": "@noxfly/canvas",
+    "version": "2.0.0-alpha.0",
+    "description": "Lightweight 2D canvas library: p5-like global mode and ES module.",
+    "type": "module",
+    "license": "AGPL-3.0-or-later",
+    "author": "NoxFly",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/NoxFly/canvas.git",
+        "directory": "packages/canvas"
+    },
+    "bugs": {
+        "url": "https://github.com/NoxFly/canvas/issues"
+    },
+    "homepage": "https://github.com/NoxFly/canvas#readme",
+    "keywords": [
+        "canvas",
+        "2d",
+        "drawing",
+        "animation"
+    ],
+    "sideEffects": [
+        "./dist/canvas.iife.js",
+        "./dist/canvas.iife.min.js"
+    ],
+    "files": [
+        "dist"
+    ],
+    "main": "./dist/index.js",
+    "module": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "unpkg": "./dist/canvas.iife.min.js",
+    "jsdelivr": "./dist/canvas.iife.min.js",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        },
+        "./world": {
+            "types": "./dist/world.d.ts",
+            "import": "./dist/world.js"
+        },
+        "./global": "./dist/canvas.iife.js",
+        "./global.min": "./dist/canvas.iife.min.js",
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "build": "tsdown",
+        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+    },
+    "devDependencies": {
+        "tsdown": "^0.23.10"
+    }
 }

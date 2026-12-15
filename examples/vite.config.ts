@@ -1,35 +1,35 @@
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
-import { examples } from './manifest.js';
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vite";
+import { examples } from "./manifest.js";
 
 const src = (file: string) => fileURLToPath(new URL(`../packages/canvas/src/${file}`, import.meta.url));
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 // One page per example: global mode needs a fresh window for each sketch.
-const pages: Record<string, string> = { gallery: here('index.html') };
+const pages: Record<string, string> = { gallery: here("index.html") };
 
 for (const { category, slug } of examples) {
-	const page = here(`${category}/${slug}/index.html`);
+    const page = here(`${category}/${slug}/index.html`);
 
-	if (!existsSync(page)) {
-		throw new Error(`examples: ${category}/${slug} is in manifest.js but has no index.html`);
-	}
+    if (!existsSync(page)) {
+        throw new Error(`examples: ${category}/${slug} is in manifest.js but has no index.html`);
+    }
 
-	pages[`${category}/${slug}`] = page;
+    pages[`${category}/${slug}`] = page;
 }
 
 // Examples run against the library sources: no build needed, hot reload included.
 export default defineConfig({
-	base: './',
-	resolve: {
-		alias: [
-			{ find: /^@noxfly\/canvas\/global$/, replacement: src('global.ts') },
-			{ find: /^@noxfly\/canvas\/world$/, replacement: src('world/index.ts') },
-			{ find: /^@noxfly\/canvas$/, replacement: src('index.ts') },
-		],
-	},
-	build: {
-		rollupOptions: { input: pages },
-	},
+    base: "./",
+    resolve: {
+        alias: [
+            { find: /^@noxfly\/canvas\/global$/, replacement: src("global.ts") },
+            { find: /^@noxfly\/canvas\/world$/, replacement: src("world/index.ts") },
+            { find: /^@noxfly\/canvas$/, replacement: src("index.ts") },
+        ],
+    },
+    build: {
+        rollupOptions: { input: pages },
+    },
 });

@@ -5,25 +5,25 @@
 // - crates are dynamic: the player pushes them; coins and the flag are sensors, on their own
 //   collision layer, so that only the player picks them up (onCollisionStart).
 // The camera follows the player. Move with the keys shown on screen, R restarts, F3 shows the colliders.
-import { createSketch, debugPlugin, Rect } from '@noxfly/canvas';
-import { createPhysics, createWorld, Transform } from '@noxfly/canvas/world';
+import { createSketch, debugPlugin, Rect } from "@noxfly/canvas";
+import { createPhysics, createWorld, Transform } from "@noxfly/canvas/world";
 
 // # ground · = moving platform (horizontal) · | moving platform (vertical) · B crate · o coin · P start · F flag
 const LEVEL = [
-	'                                                                                    ',
-	'                                                                       o o o        ',
-	'                                                     o                              ',
-	'                                       o o          ###          |     #####     F  ',
-	'                                                                                 ## ',
-	'                        o             #####    o                                 ## ',
-	'                                                     =                     o     ## ',
-	'                ####         o                                                   ## ',
-	'        o o                ####                                       ###        ## ',
-	'                                          B                     o                ## ',
-	'  P            B        B             #######        ###      ####               ## ',
-	'#########   #########  ######   ###########################          ##############',
-	'#########   #########  ######   ###########################          ##############',
-	'#########   #########  ######   ###########################          ##############',
+    "                                                                                    ",
+    "                                                                       o o o        ",
+    "                                                     o                              ",
+    "                                       o o          ###          |     #####     F  ",
+    "                                                                                 ## ",
+    "                        o             #####    o                                 ## ",
+    "                                                     =                     o     ## ",
+    "                ####         o                                                   ## ",
+    "        o o                ####                                       ###        ## ",
+    "                                          B                     o                ## ",
+    "  P            B        B             #######        ###      ####               ## ",
+    "#########   #########  ######   ###########################          ##############",
+    "#########   #########  ######   ###########################          ##############",
+    "#########   #########  ######   ###########################          ##############",
 ];
 
 const T = 40; // tile size
@@ -45,198 +45,198 @@ let state;
 const at = (row, col) => ({ x: col * T + T / 2, y: (ROWS - 1 - row) * T + T / 2 });
 
 const build = () => {
-	world.clear();
-	state = { coins: 0, total: 0, time: 0, won: false };
+    world.clear();
+    state = { coins: 0, total: 0, time: 0, won: false };
 
-	LEVEL.forEach((line, row) => {
-		// ground: one box per run of '#' in a row
-		for (let col = 0; col < COLS; col++) {
-			if (line[col] !== '#') continue;
-			let end = col;
-			while (line[end + 1] === '#') end++;
-			const left = at(row, col);
-			const w = (end - col + 1) * T;
-			world.spawn({
-				x: left.x - T / 2 + w / 2,
-				y: left.y,
-				shape: { type: 'rect', width: w, height: T },
-				fill: row > 0 && LEVEL[row - 1][col] === '#' ? '#3b2f2a' : '#5a8f3c',
-				body: 'static',
-			});
-			col = end;
-		}
-		for (let col = 0; col < COLS; col++) {
-			const p = at(row, col);
-			switch (line[col]) {
-				case 'P':
-					start = p;
-					break;
-				case 'B':
-					world.spawn({
-						...p,
-						shape: { type: 'rect', width: 36, height: 36 },
-						fill: '#b07a3b',
-						stroke: '#6e4a22',
-						lineWidth: 3,
-						body: { friction: 0.5 },
-					});
-					break;
-				case 'o': {
-					state.total++;
-					const coin = world.spawn({
-						...p,
-						shape: { type: 'circle', radius: 9 },
-						fill: '#ffd166',
-						stroke: '#f4a261',
-						lineWidth: 2,
-						collider: { type: 'circle', radius: 9, sensor: true, layer: PICKUP, mask: PLAYER },
-					});
-					coin.onCollisionStart(() => {
-						state.coins++;
-						coin.destroy();
-					});
-					break;
-				}
-				case 'F':
-					world.spawn({
-						...p,
-						y: p.y + T / 2,
-						shape: { type: 'rect', width: 6, height: T * 2 },
-						fill: '#e6edf3',
-						collider: { type: 'box', width: 30, height: T * 2, sensor: true, layer: PICKUP, mask: PLAYER },
-						onCollisionStart: () => {
-							state.won = true;
-						},
-						onDraw: (g) =>
-							g
-								.noStroke()
-								.fill('#ff6b6b')
-								.triangle(3, T, 3, T - 22, 30, T - 11),
-					});
-					break;
-				case '=':
-				case '|': {
-					const vertical = line[col] === '|';
-					const phase = col * 0.7;
-					world.spawn({
-						...p,
-						shape: { type: 'rect', width: T * 3, height: 14 },
-						fill: '#4cc9f0',
-						body: 'kinematic',
-						onUpdate: (e) => {
-							const speed = Math.cos(world.time * 1.1 + phase) * 110;
-							if (vertical) e.vy = speed;
-							else e.vx = speed;
-						},
-					});
-					break;
-				}
-			}
-		}
-	});
+    LEVEL.forEach((line, row) => {
+        // ground: one box per run of '#' in a row
+        for (let col = 0; col < COLS; col++) {
+            if (line[col] !== "#") continue;
+            let end = col;
+            while (line[end + 1] === "#") end++;
+            const left = at(row, col);
+            const w = (end - col + 1) * T;
+            world.spawn({
+                x: left.x - T / 2 + w / 2,
+                y: left.y,
+                shape: { type: "rect", width: w, height: T },
+                fill: row > 0 && LEVEL[row - 1][col] === "#" ? "#3b2f2a" : "#5a8f3c",
+                body: "static",
+            });
+            col = end;
+        }
+        for (let col = 0; col < COLS; col++) {
+            const p = at(row, col);
+            switch (line[col]) {
+                case "P":
+                    start = p;
+                    break;
+                case "B":
+                    world.spawn({
+                        ...p,
+                        shape: { type: "rect", width: 36, height: 36 },
+                        fill: "#b07a3b",
+                        stroke: "#6e4a22",
+                        lineWidth: 3,
+                        body: { friction: 0.5 },
+                    });
+                    break;
+                case "o": {
+                    state.total++;
+                    const coin = world.spawn({
+                        ...p,
+                        shape: { type: "circle", radius: 9 },
+                        fill: "#ffd166",
+                        stroke: "#f4a261",
+                        lineWidth: 2,
+                        collider: { type: "circle", radius: 9, sensor: true, layer: PICKUP, mask: PLAYER },
+                    });
+                    coin.onCollisionStart(() => {
+                        state.coins++;
+                        coin.destroy();
+                    });
+                    break;
+                }
+                case "F":
+                    world.spawn({
+                        ...p,
+                        y: p.y + T / 2,
+                        shape: { type: "rect", width: 6, height: T * 2 },
+                        fill: "#e6edf3",
+                        collider: { type: "box", width: 30, height: T * 2, sensor: true, layer: PICKUP, mask: PLAYER },
+                        onCollisionStart: () => {
+                            state.won = true;
+                        },
+                        onDraw: g =>
+                            g
+                                .noStroke()
+                                .fill("#ff6b6b")
+                                .triangle(3, T, 3, T - 22, 30, T - 11),
+                    });
+                    break;
+                case "=":
+                case "|": {
+                    const vertical = line[col] === "|";
+                    const phase = col * 0.7;
+                    world.spawn({
+                        ...p,
+                        shape: { type: "rect", width: T * 3, height: 14 },
+                        fill: "#4cc9f0",
+                        body: "kinematic",
+                        onUpdate: e => {
+                            const speed = Math.cos(world.time * 1.1 + phase) * 110;
+                            if (vertical) e.vy = speed;
+                            else e.vx = speed;
+                        },
+                    });
+                    break;
+                }
+            }
+        }
+    });
 
-	player = world.spawn({
-		...start,
-		shape: { type: 'rect', width: 26, height: 36 },
-		fill: '#ff6b6b',
-		layer: 2,
-		body: { friction: 0, restitution: 0 },
-		collider: { type: 'box', width: 26, height: 36, layer: PLAYER },
-		onDraw: (g, e) => {
-			// eyes looking where it goes
-			const look = Math.sign(e.vx) * 3;
-			g.noStroke()
-				.fill('#fff')
-				.circle(-5 + look, 8, 4)
-				.circle(5 + look, 8, 4);
-			g.fill('#141a21')
-				.circle(-5 + look * 1.4, 8, 2)
-				.circle(5 + look * 1.4, 8, 2);
-		},
-	});
+    player = world.spawn({
+        ...start,
+        shape: { type: "rect", width: 26, height: 36 },
+        fill: "#ff6b6b",
+        layer: 2,
+        body: { friction: 0, restitution: 0 },
+        collider: { type: "box", width: 26, height: 36, layer: PLAYER },
+        onDraw: (g, e) => {
+            // eyes looking where it goes
+            const look = Math.sign(e.vx) * 3;
+            g.noStroke()
+                .fill("#fff")
+                .circle(-5 + look, 8, 4)
+                .circle(5 + look, 8, 4);
+            g.fill("#141a21")
+                .circle(-5 + look * 1.4, 8, 2)
+                .circle(5 + look * 1.4, 8, 2);
+        },
+    });
 };
 
 // the camera follows the drawn (interpolated) position, so that the player does not shake
 const view = {
-	get x() {
-		return player.alive ? lerpOf('x') : 0;
-	},
-	get y() {
-		return player.alive ? lerpOf('y') : 0;
-	},
+    get x() {
+        return player.alive ? lerpOf("x") : 0;
+    },
+    get y() {
+        return player.alive ? lerpOf("y") : 0;
+    },
 };
 let sketch;
-const lerpOf = (axis) => {
-	const t = world.get(player.index, Transform);
-	const prev = axis === 'x' ? t.prevX : t.prevY;
-	return prev + (t[axis] - prev) * sketch.ticker.alpha;
+const lerpOf = axis => {
+    const t = world.get(player.index, Transform);
+    const prev = axis === "x" ? t.prevX : t.prevY;
+    return prev + (t[axis] - prev) * sketch.ticker.alpha;
 };
 
 /** Standing on something: a contact whose normal (from the player to the other) points down. */
-const grounded = () => physics.contactsOf(player).some((c) => c.normalY < -0.5);
+const grounded = () => physics.contactsOf(player).some(c => c.normalY < -0.5);
 
 /** Velocity of the kinematic body the player stands on, to ride it. */
 const carrier = () => {
-	const c = physics.contactsOf(player).find((c) => c.normalY < -0.5 && c.other.bodyType === 'kinematic');
-	return c ? c.other.vx : 0;
+    const c = physics.contactsOf(player).find(c => c.normalY < -0.5 && c.other.bodyType === "kinematic");
+    return c ? c.other.vx : 0;
 };
 
 createSketch({
-	background: '#87b5d9',
-	plugins: [debugPlugin({ visible: false, stats: false, guides: false }), world],
+    background: "#87b5d9",
+    plugins: [debugPlugin({ visible: false, stats: false, guides: false }), world],
 
-	setup(s) {
-		sketch = s;
-		build();
-		s.camera.follow(view, { smoothing: 0.12 });
-		s.camera.bounds = new Rect(0, -T * 4, COLS * T, ROWS * T + T * 8);
-	},
+    setup(s) {
+        sketch = s;
+        build();
+        s.camera.follow(view, { smoothing: 0.12 });
+        s.camera.bounds = new Rect(0, -T * 4, COLS * T, ROWS * T + T * 8);
+    },
 
-	update(dt, s) {
-		const { input } = s;
-		if (input.justPressed('r')) build();
-		if (state.won) return;
-		state.time += dt;
+    update(dt, s) {
+        const { input } = s;
+        if (input.justPressed("r")) build();
+        if (state.won) return;
+        state.time += dt;
 
-		const dir =
-			(input.isDown('KeyD') || input.isDown('ArrowRight') ? 1 : 0) -
-			(input.isDown('KeyA') || input.isDown('ArrowLeft') ? 1 : 0);
-		const onGround = grounded();
-		const target = dir * RUN + (onGround ? carrier() : 0);
-		// quick on the ground, a bit floaty in the air
-		const accel = onGround ? 18 : 7;
-		player.vx += (target - player.vx) * Math.min(1, accel * dt);
+        const dir =
+            (input.isDown("KeyD") || input.isDown("ArrowRight") ? 1 : 0)
+            - (input.isDown("KeyA") || input.isDown("ArrowLeft") ? 1 : 0);
+        const onGround = grounded();
+        const target = dir * RUN + (onGround ? carrier() : 0);
+        // quick on the ground, a bit floaty in the air
+        const accel = onGround ? 18 : 7;
+        player.vx += (target - player.vx) * Math.min(1, accel * dt);
 
-		const jump = input.justPressed('Space') || input.justPressed('KeyW') || input.justPressed('ArrowUp');
-		if (jump && onGround) player.vy = JUMP;
-		// release early: a shorter jump
-		const holding = input.isDown('Space') || input.isDown('KeyW') || input.isDown('ArrowUp');
-		if (!holding && player.vy > 0) player.vy *= 1 - Math.min(1, 10 * dt);
+        const jump = input.justPressed("Space") || input.justPressed("KeyW") || input.justPressed("ArrowUp");
+        if (jump && onGround) player.vy = JUMP;
+        // release early: a shorter jump
+        const holding = input.isDown("Space") || input.isDown("KeyW") || input.isDown("ArrowUp");
+        if (!holding && player.vy > 0) player.vy *= 1 - Math.min(1, 10 * dt);
 
-		if (player.y < -T * 6) {
-			player.teleport(start.x, start.y);
-			player.vx = player.vy = 0;
-		}
-	},
+        if (player.y < -T * 6) {
+            player.teleport(start.x, start.y);
+            player.vx = player.vy = 0;
+        }
+    },
 
-	drawHud(g, s) {
-		const { input } = s;
-		g.noStroke().fill('#0d1b2a').textSize(16).textAlign('left', 'top');
-		g.text(`coins ${state.coins} / ${state.total} · ${state.time.toFixed(1)} s`, 12, 12);
-		g.fill('#1b263b').textSize(13);
-		g.text(
-			`${input.keyLabel('KeyA')} ${input.keyLabel('KeyD')} or ← →: run · ${input.keyLabel('KeyW')}, ↑ or space: jump · R: restart · F3: colliders`,
-			12,
-			34,
-		);
-		if (state.won) {
-			g.textAlign('center', 'middle').textSize(34).fill('#0d1b2a');
-			g.text(`Flag reached in ${state.time.toFixed(1)} s`, s.width / 2, s.height / 2 - 10);
-			g.textSize(16).text(
-				`${state.coins} / ${state.total} coins · R to play again`,
-				s.width / 2,
-				s.height / 2 + 26,
-			);
-		}
-	},
+    drawHud(g, s) {
+        const { input } = s;
+        g.noStroke().fill("#0d1b2a").textSize(16).textAlign("left", "top");
+        g.text(`coins ${state.coins} / ${state.total} · ${state.time.toFixed(1)} s`, 12, 12);
+        g.fill("#1b263b").textSize(13);
+        g.text(
+            `${input.keyLabel("KeyA")} ${input.keyLabel("KeyD")} or ← →: run · ${input.keyLabel("KeyW")}, ↑ or space: jump · R: restart · F3: colliders`,
+            12,
+            34,
+        );
+        if (state.won) {
+            g.textAlign("center", "middle").textSize(34).fill("#0d1b2a");
+            g.text(`Flag reached in ${state.time.toFixed(1)} s`, s.width / 2, s.height / 2 - 10);
+            g.textSize(16).text(
+                `${state.coins} / ${state.total} coins · R to play again`,
+                s.width / 2,
+                s.height / 2 + 26,
+            );
+        }
+    },
 });

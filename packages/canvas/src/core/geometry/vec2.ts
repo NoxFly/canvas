@@ -1,7 +1,7 @@
-import type { Mat3 } from './mat3';
-import type { Vec2Swizzles } from './swizzle';
-import type { Vec, Vec2Like } from './vec-like';
-import { VEC_EPSILON } from './vec-like';
+import type { Mat3 } from "./mat3";
+import type { Vec2Swizzles } from "./swizzle";
+import type { Vec, Vec2Like } from "./vec-like";
+import { VEC_EPSILON } from "./vec-like";
 
 /** Swizzle accessors: defined on the prototype by `./swizzle`. */
 export interface Vec2 extends Vec2Swizzles {}
@@ -12,360 +12,360 @@ export interface Vec2 extends Vec2Swizzles {}
  */
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface only declares the swizzles that ./swizzle defines on the prototype
 export class Vec2 implements Vec<Vec2, Vec2Like> {
-	x: number;
-	y: number;
+    x: number;
+    y: number;
 
-	/** `new Vec2()` → (0, 0), `new Vec2(s)` → (s, s), `new Vec2(x, y)`, `new Vec2(v)` copies `v`. */
-	constructor();
-	constructor(s: number);
-	constructor(x: number, y: number);
-	constructor(v: Vec2Like);
-	constructor(a: number | Vec2Like = 0, y?: number) {
-		if (typeof a === 'number') {
-			this.x = a;
-			this.y = y ?? a;
-		} else {
-			this.x = a.x;
-			this.y = a.y;
-		}
-	}
+    /** `new Vec2()` → (0, 0), `new Vec2(s)` → (s, s), `new Vec2(x, y)`, `new Vec2(v)` copies `v`. */
+    constructor();
+    constructor(s: number);
+    constructor(x: number, y: number);
+    constructor(v: Vec2Like);
+    constructor(a: number | Vec2Like = 0, y?: number) {
+        if (typeof a === "number") {
+            this.x = a;
+            this.y = y ?? a;
+        } else {
+            this.x = a.x;
+            this.y = a.y;
+        }
+    }
 
-	/** Unit vector at `angle` radians (anticlockwise from +X), scaled by `magnitude`. */
-	static fromAngle(angle: number, magnitude = 1): Vec2 {
-		return new Vec2(Math.cos(angle) * magnitude, Math.sin(angle) * magnitude);
-	}
+    /** Unit vector at `angle` radians (anticlockwise from +X), scaled by `magnitude`. */
+    static fromAngle(angle: number, magnitude = 1): Vec2 {
+        return new Vec2(Math.cos(angle) * magnitude, Math.sin(angle) * magnitude);
+    }
 
-	// --- no-allocation variants: write the result into `out` and return it ---
+    // --- no-allocation variants: write the result into `out` and return it ---
 
-	static add(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
-		out.x = a.x + b.x;
-		out.y = a.y + b.y;
-		return out;
-	}
+    static add(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
+        out.x = a.x + b.x;
+        out.y = a.y + b.y;
+        return out;
+    }
 
-	static sub(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
-		out.x = a.x - b.x;
-		out.y = a.y - b.y;
-		return out;
-	}
+    static sub(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
+        out.x = a.x - b.x;
+        out.y = a.y - b.y;
+        return out;
+    }
 
-	static mul(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
-		out.x = a.x * b.x;
-		out.y = a.y * b.y;
-		return out;
-	}
+    static mul(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
+        out.x = a.x * b.x;
+        out.y = a.y * b.y;
+        return out;
+    }
 
-	static div(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
-		out.x = a.x / b.x;
-		out.y = a.y / b.y;
-		return out;
-	}
+    static div(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
+        out.x = a.x / b.x;
+        out.y = a.y / b.y;
+        return out;
+    }
 
-	static scale(out: Vec2, a: Vec2Like, s: number): Vec2 {
-		out.x = a.x * s;
-		out.y = a.y * s;
-		return out;
-	}
+    static scale(out: Vec2, a: Vec2Like, s: number): Vec2 {
+        out.x = a.x * s;
+        out.y = a.y * s;
+        return out;
+    }
 
-	static negate(out: Vec2, a: Vec2Like): Vec2 {
-		out.x = -a.x;
-		out.y = -a.y;
-		return out;
-	}
+    static negate(out: Vec2, a: Vec2Like): Vec2 {
+        out.x = -a.x;
+        out.y = -a.y;
+        return out;
+    }
 
-	static normalize(out: Vec2, a: Vec2Like): Vec2 {
-		const m = Math.hypot(a.x, a.y);
-		return m === 0 ? out.set(0, 0) : out.set(a.x / m, a.y / m);
-	}
+    static normalize(out: Vec2, a: Vec2Like): Vec2 {
+        const m = Math.hypot(a.x, a.y);
+        return m === 0 ? out.set(0, 0) : out.set(a.x / m, a.y / m);
+    }
 
-	static lerp(out: Vec2, a: Vec2Like, b: Vec2Like, t: number): Vec2 {
-		out.x = a.x + (b.x - a.x) * t;
-		out.y = a.y + (b.y - a.y) * t;
-		return out;
-	}
+    static lerp(out: Vec2, a: Vec2Like, b: Vec2Like, t: number): Vec2 {
+        out.x = a.x + (b.x - a.x) * t;
+        out.y = a.y + (b.y - a.y) * t;
+        return out;
+    }
 
-	static rotate(out: Vec2, a: Vec2Like, angle: number): Vec2 {
-		const c = Math.cos(angle);
-		const s = Math.sin(angle);
-		return out.set(a.x * c - a.y * s, a.x * s + a.y * c);
-	}
+    static rotate(out: Vec2, a: Vec2Like, angle: number): Vec2 {
+        const c = Math.cos(angle);
+        const s = Math.sin(angle);
+        return out.set(a.x * c - a.y * s, a.x * s + a.y * c);
+    }
 
-	/** `out = m × (a, 1)`: a point, the translation applies. */
-	static transform(out: Vec2, a: Vec2Like, m: Mat3): Vec2 {
-		const e = m.elements;
-		const x = a.x;
-		const y = a.y;
-		const w = (e[2] as number) * x + (e[5] as number) * y + (e[8] as number);
-		const inv = w === 1 || w === 0 ? 1 : 1 / w; // affine matrices keep w = 1
-		return out.set(
-			((e[0] as number) * x + (e[3] as number) * y + (e[6] as number)) * inv,
-			((e[1] as number) * x + (e[4] as number) * y + (e[7] as number)) * inv,
-		);
-	}
+    /** `out = m × (a, 1)`: a point, the translation applies. */
+    static transform(out: Vec2, a: Vec2Like, m: Mat3): Vec2 {
+        const e = m.elements;
+        const x = a.x;
+        const y = a.y;
+        const w = (e[2] as number) * x + (e[5] as number) * y + (e[8] as number);
+        const inv = w === 1 || w === 0 ? 1 : 1 / w; // affine matrices keep w = 1
+        return out.set(
+            ((e[0] as number) * x + (e[3] as number) * y + (e[6] as number)) * inv,
+            ((e[1] as number) * x + (e[4] as number) * y + (e[7] as number)) * inv,
+        );
+    }
 
-	/** `out = m × (a, 0)`: a direction, the translation does not apply. */
-	static transformDirection(out: Vec2, a: Vec2Like, m: Mat3): Vec2 {
-		const e = m.elements;
-		const x = a.x;
-		const y = a.y;
-		return out.set((e[0] as number) * x + (e[3] as number) * y, (e[1] as number) * x + (e[4] as number) * y);
-	}
+    /** `out = m × (a, 0)`: a direction, the translation does not apply. */
+    static transformDirection(out: Vec2, a: Vec2Like, m: Mat3): Vec2 {
+        const e = m.elements;
+        const x = a.x;
+        const y = a.y;
+        return out.set((e[0] as number) * x + (e[3] as number) * y, (e[1] as number) * x + (e[4] as number) * y);
+    }
 
-	static min(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
-		return out.set(Math.min(a.x, b.x), Math.min(a.y, b.y));
-	}
+    static min(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
+        return out.set(Math.min(a.x, b.x), Math.min(a.y, b.y));
+    }
 
-	static max(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
-		return out.set(Math.max(a.x, b.x), Math.max(a.y, b.y));
-	}
+    static max(out: Vec2, a: Vec2Like, b: Vec2Like): Vec2 {
+        return out.set(Math.max(a.x, b.x), Math.max(a.y, b.y));
+    }
 
-	// --- scalar results on any Vec2Like (no allocation) ---
+    // --- scalar results on any Vec2Like (no allocation) ---
 
-	static dot(a: Vec2Like, b: Vec2Like): number {
-		return a.x * b.x + a.y * b.y;
-	}
+    static dot(a: Vec2Like, b: Vec2Like): number {
+        return a.x * b.x + a.y * b.y;
+    }
 
-	/** Z of the 3D cross product: > 0 when `b` is anticlockwise from `a`. */
-	static cross(a: Vec2Like, b: Vec2Like): number {
-		return a.x * b.y - a.y * b.x;
-	}
+    /** Z of the 3D cross product: > 0 when `b` is anticlockwise from `a`. */
+    static cross(a: Vec2Like, b: Vec2Like): number {
+        return a.x * b.y - a.y * b.x;
+    }
 
-	static distance(a: Vec2Like, b: Vec2Like): number {
-		return Math.hypot(b.x - a.x, b.y - a.y);
-	}
+    static distance(a: Vec2Like, b: Vec2Like): number {
+        return Math.hypot(b.x - a.x, b.y - a.y);
+    }
 
-	static distanceSq(a: Vec2Like, b: Vec2Like): number {
-		const dx = b.x - a.x;
-		const dy = b.y - a.y;
-		return dx * dx + dy * dy;
-	}
+    static distanceSq(a: Vec2Like, b: Vec2Like): number {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        return dx * dx + dy * dy;
+    }
 
-	get magnitude(): number {
-		return Math.hypot(this.x, this.y);
-	}
+    get magnitude(): number {
+        return Math.hypot(this.x, this.y);
+    }
 
-	get magnitudeSq(): number {
-		return this.x * this.x + this.y * this.y;
-	}
+    get magnitudeSq(): number {
+        return this.x * this.x + this.y * this.y;
+    }
 
-	get isZero(): boolean {
-		return this.x === 0 && this.y === 0;
-	}
+    get isZero(): boolean {
+        return this.x === 0 && this.y === 0;
+    }
 
-	set(s: number): this;
-	set(x: number, y: number): this;
-	set(v: Vec2Like): this;
-	set(a: number | Vec2Like, y?: number): this {
-		if (typeof a === 'number') {
-			this.x = a;
-			this.y = y ?? a;
-		} else {
-			this.x = a.x;
-			this.y = a.y;
-		}
-		return this;
-	}
+    set(s: number): this;
+    set(x: number, y: number): this;
+    set(v: Vec2Like): this;
+    set(a: number | Vec2Like, y?: number): this {
+        if (typeof a === "number") {
+            this.x = a;
+            this.y = y ?? a;
+        } else {
+            this.x = a.x;
+            this.y = a.y;
+        }
+        return this;
+    }
 
-	clone(): Vec2 {
-		return new Vec2(this.x, this.y);
-	}
+    clone(): Vec2 {
+        return new Vec2(this.x, this.y);
+    }
 
-	copy(v: Vec2Like): this {
-		this.x = v.x;
-		this.y = v.y;
-		return this;
-	}
+    copy(v: Vec2Like): this {
+        this.x = v.x;
+        this.y = v.y;
+        return this;
+    }
 
-	add(v: Vec2Like): this;
-	add(s: number): this;
-	add(x: number, y: number): this;
-	add(a: number | Vec2Like, y?: number): this {
-		if (typeof a === 'number') {
-			this.x += a;
-			this.y += y ?? a;
-		} else {
-			this.x += a.x;
-			this.y += a.y;
-		}
-		return this;
-	}
+    add(v: Vec2Like): this;
+    add(s: number): this;
+    add(x: number, y: number): this;
+    add(a: number | Vec2Like, y?: number): this {
+        if (typeof a === "number") {
+            this.x += a;
+            this.y += y ?? a;
+        } else {
+            this.x += a.x;
+            this.y += a.y;
+        }
+        return this;
+    }
 
-	sub(v: Vec2Like): this;
-	sub(s: number): this;
-	sub(x: number, y: number): this;
-	sub(a: number | Vec2Like, y?: number): this {
-		if (typeof a === 'number') {
-			this.x -= a;
-			this.y -= y ?? a;
-		} else {
-			this.x -= a.x;
-			this.y -= a.y;
-		}
-		return this;
-	}
+    sub(v: Vec2Like): this;
+    sub(s: number): this;
+    sub(x: number, y: number): this;
+    sub(a: number | Vec2Like, y?: number): this {
+        if (typeof a === "number") {
+            this.x -= a;
+            this.y -= y ?? a;
+        } else {
+            this.x -= a.x;
+            this.y -= a.y;
+        }
+        return this;
+    }
 
-	mul(v: Vec2Like): this;
-	mul(s: number): this;
-	mul(x: number, y: number): this;
-	mul(a: number | Vec2Like, y?: number): this {
-		if (typeof a === 'number') {
-			this.x *= a;
-			this.y *= y ?? a;
-		} else {
-			this.x *= a.x;
-			this.y *= a.y;
-		}
-		return this;
-	}
+    mul(v: Vec2Like): this;
+    mul(s: number): this;
+    mul(x: number, y: number): this;
+    mul(a: number | Vec2Like, y?: number): this {
+        if (typeof a === "number") {
+            this.x *= a;
+            this.y *= y ?? a;
+        } else {
+            this.x *= a.x;
+            this.y *= a.y;
+        }
+        return this;
+    }
 
-	div(v: Vec2Like): this;
-	div(s: number): this;
-	div(x: number, y: number): this;
-	div(a: number | Vec2Like, y?: number): this {
-		if (typeof a === 'number') {
-			this.x /= a;
-			this.y /= y ?? a;
-		} else {
-			this.x /= a.x;
-			this.y /= a.y;
-		}
-		return this;
-	}
+    div(v: Vec2Like): this;
+    div(s: number): this;
+    div(x: number, y: number): this;
+    div(a: number | Vec2Like, y?: number): this {
+        if (typeof a === "number") {
+            this.x /= a;
+            this.y /= y ?? a;
+        } else {
+            this.x /= a.x;
+            this.y /= a.y;
+        }
+        return this;
+    }
 
-	scale(s: number): this {
-		this.x *= s;
-		this.y *= s;
-		return this;
-	}
+    scale(s: number): this {
+        this.x *= s;
+        this.y *= s;
+        return this;
+    }
 
-	negate(): this {
-		this.x = -this.x;
-		this.y = -this.y;
-		return this;
-	}
+    negate(): this {
+        this.x = -this.x;
+        this.y = -this.y;
+        return this;
+    }
 
-	normalize(): this {
-		const m = this.magnitude;
-		if (m !== 0) {
-			this.x /= m;
-			this.y /= m;
-		}
-		return this;
-	}
+    normalize(): this {
+        const m = this.magnitude;
+        if (m !== 0) {
+            this.x /= m;
+            this.y /= m;
+        }
+        return this;
+    }
 
-	setMagnitude(magnitude: number): this {
-		return this.normalize().scale(magnitude);
-	}
+    setMagnitude(magnitude: number): this {
+        return this.normalize().scale(magnitude);
+    }
 
-	limit(max: number): this {
-		const sq = this.magnitudeSq;
-		return sq > max * max ? this.scale(max / Math.sqrt(sq)) : this;
-	}
+    limit(max: number): this {
+        const sq = this.magnitudeSq;
+        return sq > max * max ? this.scale(max / Math.sqrt(sq)) : this;
+    }
 
-	/** Perpendicular, turned a quarter anticlockwise: (x, y) → (-y, x). */
-	perp(): this {
-		const x = this.x;
-		this.x = -this.y;
-		this.y = x;
-		return this;
-	}
+    /** Perpendicular, turned a quarter anticlockwise: (x, y) → (-y, x). */
+    perp(): this {
+        const x = this.x;
+        this.x = -this.y;
+        this.y = x;
+        return this;
+    }
 
-	/** Rotates by `angle` radians, anticlockwise (Y-up). */
-	rotate(angle: number): this {
-		Vec2.rotate(this, this, angle);
-		return this;
-	}
+    /** Rotates by `angle` radians, anticlockwise (Y-up). */
+    rotate(angle: number): this {
+        Vec2.rotate(this, this, angle);
+        return this;
+    }
 
-	/** Direction in radians, in (-π, π], anticlockwise from +X. */
-	angle(): number {
-		return Math.atan2(this.y, this.x);
-	}
+    /** Direction in radians, in (-π, π], anticlockwise from +X. */
+    angle(): number {
+        return Math.atan2(this.y, this.x);
+    }
 
-	angleTo(v: Vec2Like): number {
-		const m = this.magnitude * Math.hypot(v.x, v.y);
-		return m === 0 ? 0 : Math.acos(Math.min(1, Math.max(-1, this.dot(v) / m)));
-	}
+    angleTo(v: Vec2Like): number {
+        const m = this.magnitude * Math.hypot(v.x, v.y);
+        return m === 0 ? 0 : Math.acos(Math.min(1, Math.max(-1, this.dot(v) / m)));
+    }
 
-	dot(v: Vec2Like): number {
-		return this.x * v.x + this.y * v.y;
-	}
+    dot(v: Vec2Like): number {
+        return this.x * v.x + this.y * v.y;
+    }
 
-	/** Z of the 3D cross product: > 0 when `v` is anticlockwise from `this`. */
-	cross(v: Vec2Like): number {
-		return this.x * v.y - this.y * v.x;
-	}
+    /** Z of the 3D cross product: > 0 when `v` is anticlockwise from `this`. */
+    cross(v: Vec2Like): number {
+        return this.x * v.y - this.y * v.x;
+    }
 
-	distance(v: Vec2Like): number {
-		return Vec2.distance(this, v);
-	}
+    distance(v: Vec2Like): number {
+        return Vec2.distance(this, v);
+    }
 
-	distanceSq(v: Vec2Like): number {
-		return Vec2.distanceSq(this, v);
-	}
+    distanceSq(v: Vec2Like): number {
+        return Vec2.distanceSq(this, v);
+    }
 
-	lerp(v: Vec2Like, t: number): this {
-		Vec2.lerp(this, this, v, t);
-		return this;
-	}
+    lerp(v: Vec2Like, t: number): this {
+        Vec2.lerp(this, this, v, t);
+        return this;
+    }
 
-	/** Applies `m` to this point (with the translation). */
-	transform(m: Mat3): this {
-		Vec2.transform(this, this, m);
-		return this;
-	}
+    /** Applies `m` to this point (with the translation). */
+    transform(m: Mat3): this {
+        Vec2.transform(this, this, m);
+        return this;
+    }
 
-	/** Applies `m` to this direction (without the translation). */
-	transformDirection(m: Mat3): this {
-		Vec2.transformDirection(this, this, m);
-		return this;
-	}
+    /** Applies `m` to this direction (without the translation). */
+    transformDirection(m: Mat3): this {
+        Vec2.transformDirection(this, this, m);
+        return this;
+    }
 
-	min(v: Vec2Like): this {
-		Vec2.min(this, this, v);
-		return this;
-	}
+    min(v: Vec2Like): this {
+        Vec2.min(this, this, v);
+        return this;
+    }
 
-	max(v: Vec2Like): this {
-		Vec2.max(this, this, v);
-		return this;
-	}
+    max(v: Vec2Like): this {
+        Vec2.max(this, this, v);
+        return this;
+    }
 
-	floor(): this {
-		this.x = Math.floor(this.x);
-		this.y = Math.floor(this.y);
-		return this;
-	}
+    floor(): this {
+        this.x = Math.floor(this.x);
+        this.y = Math.floor(this.y);
+        return this;
+    }
 
-	ceil(): this {
-		this.x = Math.ceil(this.x);
-		this.y = Math.ceil(this.y);
-		return this;
-	}
+    ceil(): this {
+        this.x = Math.ceil(this.x);
+        this.y = Math.ceil(this.y);
+        return this;
+    }
 
-	round(): this {
-		this.x = Math.round(this.x);
-		this.y = Math.round(this.y);
-		return this;
-	}
+    round(): this {
+        this.x = Math.round(this.x);
+        this.y = Math.round(this.y);
+        return this;
+    }
 
-	equals(v: Vec2Like): boolean {
-		return this.x === v.x && this.y === v.y;
-	}
+    equals(v: Vec2Like): boolean {
+        return this.x === v.x && this.y === v.y;
+    }
 
-	approxEquals(v: Vec2Like, epsilon = VEC_EPSILON): boolean {
-		return Math.abs(this.x - v.x) <= epsilon && Math.abs(this.y - v.y) <= epsilon;
-	}
+    approxEquals(v: Vec2Like, epsilon = VEC_EPSILON): boolean {
+        return Math.abs(this.x - v.x) <= epsilon && Math.abs(this.y - v.y) <= epsilon;
+    }
 
-	toArray(): [number, number] {
-		return [this.x, this.y];
-	}
+    toArray(): [number, number] {
+        return [this.x, this.y];
+    }
 
-	toString(): string {
-		return `Vec2(${this.x}, ${this.y})`;
-	}
+    toString(): string {
+        return `Vec2(${this.x}, ${this.y})`;
+    }
 
-	*[Symbol.iterator](): IterableIterator<number> {
-		yield this.x;
-		yield this.y;
-	}
+    *[Symbol.iterator](): IterableIterator<number> {
+        yield this.x;
+        yield this.y;
+    }
 }

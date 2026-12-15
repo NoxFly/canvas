@@ -1,4 +1,4 @@
-import type { ComponentType } from './component';
+import type { ComponentType } from "./component";
 
 /**
  * The entities that have every component of `all` and none of `none`, kept up to date by the world
@@ -15,89 +15,89 @@ import type { ComponentType } from './component';
  * skip them.
  */
 export class Query {
-	readonly all: readonly ComponentType[];
-	readonly none: readonly ComponentType[];
-	readonly #isAlive: (index: number) => boolean;
-	#dense: Uint32Array;
-	#sparse: Int32Array;
-	#count = 0;
+    readonly all: readonly ComponentType[];
+    readonly none: readonly ComponentType[];
+    readonly #isAlive: (index: number) => boolean;
+    #dense: Uint32Array;
+    #sparse: Int32Array;
+    #count = 0;
 
-	/** @internal */
-	constructor(
-		all: readonly ComponentType[],
-		none: readonly ComponentType[],
-		capacity: number,
-		isAlive: (index: number) => boolean,
-	) {
-		this.all = all;
-		this.none = none;
-		this.#isAlive = isAlive;
-		this.#dense = new Uint32Array(capacity);
-		this.#sparse = new Int32Array(capacity).fill(-1);
-	}
+    /** @internal */
+    constructor(
+        all: readonly ComponentType[],
+        none: readonly ComponentType[],
+        capacity: number,
+        isAlive: (index: number) => boolean,
+    ) {
+        this.all = all;
+        this.none = none;
+        this.#isAlive = isAlive;
+        this.#dense = new Uint32Array(capacity);
+        this.#sparse = new Int32Array(capacity).fill(-1);
+    }
 
-	/** Number of matching entities. */
-	get count(): number {
-		return this.#count;
-	}
+    /** Number of matching entities. */
+    get count(): number {
+        return this.#count;
+    }
 
-	/** Matching entity indices, valid up to `count` (replaced when the world grows). */
-	get entities(): Uint32Array {
-		return this.#dense;
-	}
+    /** Matching entity indices, valid up to `count` (replaced when the world grows). */
+    get entities(): Uint32Array {
+        return this.#dense;
+    }
 
-	/** Whether `index` matches. */
-	has(index: number): boolean {
-		return (this.#sparse[index] ?? -1) >= 0;
-	}
+    /** Whether `index` matches. */
+    has(index: number): boolean {
+        return (this.#sparse[index] ?? -1) >= 0;
+    }
 
-	/** Calls `fn` for each matching entity that is alive, in order. */
-	forEach(fn: (index: number) => void): void {
-		const dense = this.#dense;
-		for (let i = 0; i < this.#count; i++) {
-			const e = dense[i] as number;
-			if (this.#isAlive(e)) fn(e);
-		}
-	}
+    /** Calls `fn` for each matching entity that is alive, in order. */
+    forEach(fn: (index: number) => void): void {
+        const dense = this.#dense;
+        for (let i = 0; i < this.#count; i++) {
+            const e = dense[i] as number;
+            if (this.#isAlive(e)) fn(e);
+        }
+    }
 
-	/** The matching entities that are alive, in order (`for (const e of query)`). */
-	*[Symbol.iterator](): IterableIterator<number> {
-		for (let i = 0; i < this.#count; i++) {
-			const e = this.#dense[i] as number;
-			if (this.#isAlive(e)) yield e;
-		}
-	}
+    /** The matching entities that are alive, in order (`for (const e of query)`). */
+    *[Symbol.iterator](): IterableIterator<number> {
+        for (let i = 0; i < this.#count; i++) {
+            const e = this.#dense[i] as number;
+            if (this.#isAlive(e)) yield e;
+        }
+    }
 
-	/** @internal */
-	add(index: number): void {
-		if ((this.#sparse[index] ?? -1) >= 0) return;
-		this.#sparse[index] = this.#count;
-		this.#dense[this.#count++] = index;
-	}
+    /** @internal */
+    add(index: number): void {
+        if ((this.#sparse[index] ?? -1) >= 0) return;
+        this.#sparse[index] = this.#count;
+        this.#dense[this.#count++] = index;
+    }
 
-	/** @internal Swaps the last entity into the hole. */
-	delete(index: number): void {
-		const at = this.#sparse[index] ?? -1;
-		if (at < 0) return;
-		const last = this.#dense[--this.#count] as number;
-		this.#dense[at] = last;
-		this.#sparse[last] = at;
-		this.#sparse[index] = -1;
-	}
+    /** @internal Swaps the last entity into the hole. */
+    delete(index: number): void {
+        const at = this.#sparse[index] ?? -1;
+        if (at < 0) return;
+        const last = this.#dense[--this.#count] as number;
+        this.#dense[at] = last;
+        this.#sparse[last] = at;
+        this.#sparse[index] = -1;
+    }
 
-	/** @internal */
-	clear(): void {
-		this.#count = 0;
-		this.#sparse.fill(-1);
-	}
+    /** @internal */
+    clear(): void {
+        this.#count = 0;
+        this.#sparse.fill(-1);
+    }
 
-	/** @internal */
-	grow(capacity: number): void {
-		const dense = new Uint32Array(capacity);
-		dense.set(this.#dense);
-		this.#dense = dense;
-		const sparse = new Int32Array(capacity).fill(-1);
-		sparse.set(this.#sparse);
-		this.#sparse = sparse;
-	}
+    /** @internal */
+    grow(capacity: number): void {
+        const dense = new Uint32Array(capacity);
+        dense.set(this.#dense);
+        this.#dense = dense;
+        const sparse = new Int32Array(capacity).fill(-1);
+        sparse.set(this.#sparse);
+        this.#sparse = sparse;
+    }
 }

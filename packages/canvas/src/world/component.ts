@@ -1,13 +1,13 @@
 /** Storage of a numeric field: one typed array per field, indexed by entity. */
 export interface NumericArrays {
-	f32: Float32Array;
-	f64: Float64Array;
-	i8: Int8Array;
-	u8: Uint8Array;
-	i16: Int16Array;
-	u16: Uint16Array;
-	i32: Int32Array;
-	u32: Uint32Array;
+    f32: Float32Array;
+    f64: Float64Array;
+    i8: Int8Array;
+    u8: Uint8Array;
+    i16: Int16Array;
+    u16: Uint16Array;
+    i32: Int32Array;
+    u32: Uint32Array;
 }
 
 export type NumericField = keyof NumericArrays;
@@ -18,25 +18,25 @@ declare const refType: unique symbol;
  * A field holding any JS value (a callback, an array, another entity…), stored in a plain array.
  * `'ref'` is enough in JS; in TS, `'ref' as Ref<Entity>` gives the field its type.
  */
-export type Ref<T = unknown> = 'ref' & { readonly [refType]?: T };
+export type Ref<T = unknown> = "ref" & { readonly [refType]?: T };
 
-export type FieldType = NumericField | 'ref';
+export type FieldType = NumericField | "ref";
 
 /** Field names and types of a component: `{ x: 'f64', y: 'f64', target: 'ref' }`. */
 export type Schema = Readonly<Record<string, FieldType>>;
 
 /** The JS type of a field: `number`, or the type given to a `Ref`. */
-export type FieldValue<F> = F extends 'ref' ? (F extends Ref<infer T> ? T : unknown) : number;
+export type FieldValue<F> = F extends "ref" ? (F extends Ref<infer T> ? T : unknown) : number;
 
 /** The values of a component's fields. */
 export type Values<S extends Schema> = { -readonly [K in keyof S]: FieldValue<S[K]> };
 
 /** The storage of a field: a typed array, or a plain array for `'ref'` (`undefined` when unset). */
-export type Column<F> = F extends 'ref'
-	? (FieldValue<F> | undefined)[]
-	: F extends NumericField
-		? NumericArrays[F]
-		: never;
+export type Column<F> = F extends "ref"
+    ? (FieldValue<F> | undefined)[]
+    : F extends NumericField
+      ? NumericArrays[F]
+      : never;
 
 /**
  * The storage of a component: one array per field, indexed by entity. The object stays the same,
@@ -49,27 +49,27 @@ let nextId = 0;
 
 /** A kind of data an entity can have; see {@link defineComponent}. */
 export class ComponentType<out S extends Schema = Schema> {
-	/** Unique among the components of the page. */
-	readonly id = nextId++;
-	readonly name: string;
-	readonly schema: S;
-	readonly fields: readonly string[];
-	/** Values given to a new instance (zero, or `undefined` for refs, otherwise). */
-	readonly defaults: Readonly<Partial<Values<S>>>;
+    /** Unique among the components of the page. */
+    readonly id = nextId++;
+    readonly name: string;
+    readonly schema: S;
+    readonly fields: readonly string[];
+    /** Values given to a new instance (zero, or `undefined` for refs, otherwise). */
+    readonly defaults: Readonly<Partial<Values<S>>>;
 
-	constructor(name: string, schema: S, defaults: Partial<Values<S>> = {}) {
-		this.name = name;
-		this.schema = schema;
-		this.fields = Object.keys(schema);
-		this.defaults = defaults;
-		for (const key of Object.keys(defaults)) {
-			if (!(key in schema)) throw new Error(`defineComponent: "${name}" has no field "${key}"`);
-		}
-	}
+    constructor(name: string, schema: S, defaults: Partial<Values<S>> = {}) {
+        this.name = name;
+        this.schema = schema;
+        this.fields = Object.keys(schema);
+        this.defaults = defaults;
+        for (const key of Object.keys(defaults)) {
+            if (!(key in schema)) throw new Error(`defineComponent: "${name}" has no field "${key}"`);
+        }
+    }
 
-	toString(): string {
-		return this.name;
-	}
+    toString(): string {
+        return this.name;
+    }
 }
 
 /**
@@ -81,7 +81,7 @@ export class ComponentType<out S extends Schema = Schema> {
  * ```
  */
 export const defineComponent = <const S extends Schema = Record<never, never>>(
-	name: string,
-	schema: S = {} as S,
-	defaults: Partial<Values<S>> = {},
+    name: string,
+    schema: S = {} as S,
+    defaults: Partial<Values<S>> = {},
 ): ComponentType<S> => new ComponentType(name, schema, defaults);

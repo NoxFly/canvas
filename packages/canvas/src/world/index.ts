@@ -3,38 +3,38 @@
  * facade; a sketch plugin that steps and draws them. Without side effects.
  */
 export type {
-	BodyOptions,
-	ColliderSpec,
-	CollisionCallback,
-	Contact,
-	EntityDraw,
-	EntityUpdate,
-	ShapeSpec,
-} from './builtins';
-export { Behavior, Body, BodyType, Collider, ColliderKind, Shape, ShapeKind, Transform, Velocity } from './builtins';
+    BodyOptions,
+    ColliderSpec,
+    CollisionCallback,
+    Contact,
+    EntityDraw,
+    EntityUpdate,
+    ShapeSpec,
+} from "./builtins";
+export { Behavior, Body, BodyType, Collider, ColliderKind, Shape, ShapeKind, Transform, Velocity } from "./builtins";
 export type {
-	Column,
-	Columns,
-	FieldType,
-	FieldValue,
-	NumericField,
-	Ref,
-	Schema,
-	Values,
-} from './component';
-export { ComponentType, defineComponent } from './component';
-export { Entity } from './entity';
-export type { CollisionListener, EntityContact, PhysicsDebug, PhysicsOptions, PhysicsStats } from './physics';
-export { createPhysics, Physics } from './physics';
-export { Query } from './query';
+    Column,
+    Columns,
+    FieldType,
+    FieldValue,
+    NumericField,
+    Ref,
+    Schema,
+    Values,
+} from "./component";
+export { ComponentType, defineComponent } from "./component";
+export { Entity } from "./entity";
+export type { CollisionListener, EntityContact, PhysicsDebug, PhysicsOptions, PhysicsStats } from "./physics";
+export { createPhysics, Physics } from "./physics";
+export { Query } from "./query";
 export type {
-	DebugOverlay,
-	DrawSystem,
-	QueryOptions,
-	SpawnOptions,
-	System,
-	SystemOptions,
-	SystemPhase,
-	WorldOptions,
-} from './world';
-export { createWorld, World } from './world';
+    DebugOverlay,
+    DrawSystem,
+    QueryOptions,
+    SpawnOptions,
+    System,
+    SystemOptions,
+    SystemPhase,
+    WorldOptions,
+} from "./world";
+export { createWorld, World } from "./world";

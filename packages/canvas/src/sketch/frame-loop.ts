@@ -1,23 +1,23 @@
 /** Settings of a {@link FrameLoop}. */
 export interface FrameLoopOptions {
-	/** Simulation step, in seconds; `null` runs one variable step per frame. Default 1/60. */
-	fixedStep?: number | null;
-	/** Longest frame time taken into account, in seconds: avoids the spiral of death after a stall. Default 0.25. */
-	maxFrameTime?: number;
-	/** Render cap, in frames per second; `null` renders on every animation frame. Default `null`. */
-	frameRate?: number | null;
+    /** Simulation step, in seconds; `null` runs one variable step per frame. Default 1/60. */
+    fixedStep?: number | null;
+    /** Longest frame time taken into account, in seconds: avoids the spiral of death after a stall. Default 0.25. */
+    maxFrameTime?: number;
+    /** Render cap, in frames per second; `null` renders on every animation frame. Default `null`. */
+    frameRate?: number | null;
 }
 
 /** What a frame has to do: `steps` updates of `dt` seconds, then a render at `alpha`. */
 export interface FrameTick {
-	/** Number of update steps to run before rendering. */
-	steps: number;
-	/** Duration of each step, in seconds. */
-	dt: number;
-	/** Position between the last two steps, in [0, 1]: 1 in variable-step mode. */
-	alpha: number;
-	/** Real time since the previous frame, in seconds, capped at `maxFrameTime`. */
-	frameTime: number;
+    /** Number of update steps to run before rendering. */
+    steps: number;
+    /** Duration of each step, in seconds. */
+    dt: number;
+    /** Position between the last two steps, in [0, 1]: 1 in variable-step mode. */
+    alpha: number;
+    /** Real time since the previous frame, in seconds, capped at `maxFrameTime`. */
+    frameTime: number;
 }
 
 /**
@@ -29,17 +29,17 @@ const STEP_TOLERANCE = 0.02;
 const CAP_TOLERANCE = 1;
 
 const checkStep = (step: number | null): number | null => {
-	if (step !== null && !(step > 0 && Number.isFinite(step))) {
-		throw new RangeError(`FrameLoop: fixedStep must be a positive number or null, got ${step}`);
-	}
-	return step;
+    if (step !== null && !(step > 0 && Number.isFinite(step))) {
+        throw new RangeError(`FrameLoop: fixedStep must be a positive number or null, got ${step}`);
+    }
+    return step;
 };
 
 const checkRate = (rate: number | null): number | null => {
-	if (rate !== null && !(rate > 0)) {
-		throw new RangeError(`FrameLoop: frameRate must be a positive number or null, got ${rate}`);
-	}
-	return rate;
+    if (rate !== null && !(rate > 0)) {
+        throw new RangeError(`FrameLoop: frameRate must be a positive number or null, got ${rate}`);
+    }
+    return rate;
 };
 
 /**
@@ -56,108 +56,108 @@ const checkRate = (rate: number | null): number | null => {
  * Motion integrated with `dt` follows the real clock whatever the display rate or the cap.
  */
 export class FrameLoop {
-	#fixedStep: number | null;
-	#maxFrameTime: number;
-	#frameRate: number | null;
-	/** Timestamp of the previous frame (ms), NaN before the first one. */
-	#last = Number.NaN;
-	/** Earliest timestamp of the next frame under the cap (ms). */
-	#next = Number.NaN;
-	/** Simulation time not yet consumed by a step (s). */
-	#accumulator = 0;
-	readonly #tick: FrameTick = { steps: 0, dt: 0, alpha: 0, frameTime: 0 };
+    #fixedStep: number | null;
+    #maxFrameTime: number;
+    #frameRate: number | null;
+    /** Timestamp of the previous frame (ms), NaN before the first one. */
+    #last = Number.NaN;
+    /** Earliest timestamp of the next frame under the cap (ms). */
+    #next = Number.NaN;
+    /** Simulation time not yet consumed by a step (s). */
+    #accumulator = 0;
+    readonly #tick: FrameTick = { steps: 0, dt: 0, alpha: 0, frameTime: 0 };
 
-	constructor({ fixedStep = 1 / 60, maxFrameTime = 0.25, frameRate = null }: FrameLoopOptions = {}) {
-		this.#fixedStep = checkStep(fixedStep);
-		this.#maxFrameTime = maxFrameTime;
-		this.#frameRate = checkRate(frameRate);
-	}
+    constructor({ fixedStep = 1 / 60, maxFrameTime = 0.25, frameRate = null }: FrameLoopOptions = {}) {
+        this.#fixedStep = checkStep(fixedStep);
+        this.#maxFrameTime = maxFrameTime;
+        this.#frameRate = checkRate(frameRate);
+    }
 
-	get fixedStep(): number | null {
-		return this.#fixedStep;
-	}
+    get fixedStep(): number | null {
+        return this.#fixedStep;
+    }
 
-	set fixedStep(step: number | null) {
-		this.#fixedStep = checkStep(step);
-		this.#accumulator = 0;
-	}
+    set fixedStep(step: number | null) {
+        this.#fixedStep = checkStep(step);
+        this.#accumulator = 0;
+    }
 
-	get frameRate(): number | null {
-		return this.#frameRate;
-	}
+    get frameRate(): number | null {
+        return this.#frameRate;
+    }
 
-	set frameRate(rate: number | null) {
-		this.#frameRate = checkRate(rate);
-		this.#next = Number.NaN;
-	}
+    set frameRate(rate: number | null) {
+        this.#frameRate = checkRate(rate);
+        this.#next = Number.NaN;
+    }
 
-	get maxFrameTime(): number {
-		return this.#maxFrameTime;
-	}
+    get maxFrameTime(): number {
+        return this.#maxFrameTime;
+    }
 
-	set maxFrameTime(seconds: number) {
-		this.#maxFrameTime = seconds;
-	}
+    set maxFrameTime(seconds: number) {
+        this.#maxFrameTime = seconds;
+    }
 
-	/** Interpolation factor of the last frame. */
-	get alpha(): number {
-		return this.#tick.alpha;
-	}
+    /** Interpolation factor of the last frame. */
+    get alpha(): number {
+        return this.#tick.alpha;
+    }
 
-	/** Forgets the previous frame: the next `advance` starts afresh, without a time jump (after a pause). */
-	reset(): void {
-		this.#last = Number.NaN;
-		this.#next = Number.NaN;
-		this.#accumulator = 0;
-	}
+    /** Forgets the previous frame: the next `advance` starts afresh, without a time jump (after a pause). */
+    reset(): void {
+        this.#last = Number.NaN;
+        this.#next = Number.NaN;
+        this.#accumulator = 0;
+    }
 
-	/**
-	 * Advances to the timestamp `now` (ms, as `requestAnimationFrame` gives it).
-	 * Returns `null` when the frame-rate cap skips this frame. The returned object is reused.
-	 */
-	advance(now: number): FrameTick | null {
-		const tick = this.#tick;
-		const step = this.#fixedStep;
+    /**
+     * Advances to the timestamp `now` (ms, as `requestAnimationFrame` gives it).
+     * Returns `null` when the frame-rate cap skips this frame. The returned object is reused.
+     */
+    advance(now: number): FrameTick | null {
+        const tick = this.#tick;
+        const step = this.#fixedStep;
 
-		if (this.#frameRate !== null) {
-			const interval = 1000 / this.#frameRate;
-			if (now < this.#next - CAP_TOLERANCE) return null;
-			// keep the phase so the average rate matches the cap, unless far behind
-			this.#next =
-				Number.isNaN(this.#next) || this.#next + interval < now ? now + interval : this.#next + interval;
-		}
+        if (this.#frameRate !== null) {
+            const interval = 1000 / this.#frameRate;
+            if (now < this.#next - CAP_TOLERANCE) return null;
+            // keep the phase so the average rate matches the cap, unless far behind
+            this.#next =
+                Number.isNaN(this.#next) || this.#next + interval < now ? now + interval : this.#next + interval;
+        }
 
-		if (Number.isNaN(this.#last)) {
-			this.#last = now;
-			tick.steps = 0;
-			tick.dt = step ?? 0;
-			tick.alpha = step === null ? 1 : 0;
-			tick.frameTime = 0;
-			return tick;
-		}
+        if (Number.isNaN(this.#last)) {
+            this.#last = now;
+            tick.steps = 0;
+            tick.dt = step ?? 0;
+            tick.alpha = step === null ? 1 : 0;
+            tick.frameTime = 0;
+            return tick;
+        }
 
-		const frameTime = Math.min(Math.max((now - this.#last) / 1000, 0), this.#maxFrameTime);
-		this.#last = now;
-		tick.frameTime = frameTime;
+        const frameTime = Math.min(Math.max((now - this.#last) / 1000, 0), this.#maxFrameTime);
+        this.#last = now;
+        tick.frameTime = frameTime;
 
-		if (step === null) {
-			tick.steps = frameTime > 0 ? 1 : 0;
-			tick.dt = frameTime;
-			tick.alpha = 1;
-			return tick;
-		}
+        if (step === null) {
+            tick.steps = frameTime > 0 ? 1 : 0;
+            tick.dt = frameTime;
+            tick.alpha = 1;
+            return tick;
+        }
 
-		let acc = this.#accumulator + frameTime;
-		let steps = 0;
-		const threshold = step * (1 - STEP_TOLERANCE);
-		while (acc >= threshold) {
-			acc -= step;
-			steps++;
-		}
-		this.#accumulator = acc;
-		tick.steps = steps;
-		tick.dt = step;
-		tick.alpha = Math.min(Math.max(acc / step, 0), 1);
-		return tick;
-	}
+        let acc = this.#accumulator + frameTime;
+        let steps = 0;
+        const threshold = step * (1 - STEP_TOLERANCE);
+        while (acc >= threshold) {
+            acc -= step;
+            steps++;
+        }
+        this.#accumulator = acc;
+        tick.steps = steps;
+        tick.dt = step;
+        tick.alpha = Math.min(Math.max(acc / step, 0), 1);
+        return tick;
+    }
 }

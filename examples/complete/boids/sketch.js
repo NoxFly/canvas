@@ -2,7 +2,7 @@
 // separation (avoid crowding), alignment (match the heading), cohesion (move to the center).
 // A Quadtree, rebuilt every step, finds the neighbours (queryRadius) without testing every pair.
 // The mouse scares the boids. Press Q to show the Quadtree (forEachNode).
-import { Color, createSketch, Quadtree, Rect, random, TAU, Vec2, wrap } from '@noxfly/canvas';
+import { Color, createSketch, Quadtree, Rect, random, TAU, Vec2, wrap } from "@noxfly/canvas";
 
 const COUNT = 350;
 const VIEW = 50; // neighbour radius, px
@@ -24,108 +24,108 @@ const neighbours = [];
 
 // a steering force towards `desired`: (desired at max speed) - velocity, limited
 const steerTo = (out, desired, vel) => {
-	if (desired.isZero) return out.set(0, 0);
-	return out.copy(desired).setMagnitude(MAX_SPEED).sub(vel).limit(MAX_FORCE);
+    if (desired.isZero) return out.set(0, 0);
+    return out.copy(desired).setMagnitude(MAX_SPEED).sub(vel).limit(MAX_FORCE);
 };
 
 const flock = (boid, mouse) => {
-	separation.set(0, 0);
-	alignment.set(0, 0);
-	cohesion.set(0, 0);
-	let n = 0;
+    separation.set(0, 0);
+    alignment.set(0, 0);
+    cohesion.set(0, 0);
+    let n = 0;
 
-	neighbours.length = 0;
-	tree.queryRadius(boid.pos.x, boid.pos.y, VIEW, neighbours);
+    neighbours.length = 0;
+    tree.queryRadius(boid.pos.x, boid.pos.y, VIEW, neighbours);
 
-	for (const other of neighbours) {
-		const dSq = boid.pos.distanceSq(other.pos);
-		if (other === boid || dSq === 0) continue;
+    for (const other of neighbours) {
+        const dSq = boid.pos.distanceSq(other.pos);
+        if (other === boid || dSq === 0) continue;
 
-		// separation: away from the neighbour, stronger when closer
-		separation.add((boid.pos.x - other.pos.x) / dSq, (boid.pos.y - other.pos.y) / dSq);
-		alignment.add(other.vel);
-		cohesion.add(other.pos);
-		n++;
-	}
+        // separation: away from the neighbour, stronger when closer
+        separation.add((boid.pos.x - other.pos.x) / dSq, (boid.pos.y - other.pos.y) / dSq);
+        alignment.add(other.vel);
+        cohesion.add(other.pos);
+        n++;
+    }
 
-	boid.acc.set(0, 0);
+    boid.acc.set(0, 0);
 
-	if (n > 0) {
-		boid.acc.add(steerTo(steer, separation, boid.vel).scale(WEIGHTS.separation));
-		boid.acc.add(steerTo(steer, alignment, boid.vel).scale(WEIGHTS.alignment));
-		boid.acc.add(steerTo(steer, cohesion.scale(1 / n).sub(boid.pos), boid.vel).scale(WEIGHTS.cohesion));
-	}
+    if (n > 0) {
+        boid.acc.add(steerTo(steer, separation, boid.vel).scale(WEIGHTS.separation));
+        boid.acc.add(steerTo(steer, alignment, boid.vel).scale(WEIGHTS.alignment));
+        boid.acc.add(steerTo(steer, cohesion.scale(1 / n).sub(boid.pos), boid.vel).scale(WEIGHTS.cohesion));
+    }
 
-	// fear of the mouse
-	if (!mouse) return;
-	Vec2.sub(away, boid.pos, mouse);
-	if (away.magnitudeSq < 100 * 100) boid.acc.add(steerTo(steer, away, boid.vel).scale(WEIGHTS.fear));
+    // fear of the mouse
+    if (!mouse) return;
+    Vec2.sub(away, boid.pos, mouse);
+    if (away.magnitudeSq < 100 * 100) boid.acc.add(steerTo(steer, away, boid.vel).scale(WEIGHTS.fear));
 };
 
 createSketch({
-	background: '#0e141b',
+    background: "#0e141b",
 
-	setup(s) {
-		for (let i = 0; i < COUNT; i++) {
-			boids.push({
-				pos: new Vec2(random(-s.width / 2, s.width / 2), random(-s.height / 2, s.height / 2)),
-				vel: Vec2.fromAngle(random(TAU), random(60, MAX_SPEED)),
-				acc: new Vec2(),
-				color: Color.hsl(random(170, 230), 0.7, 0.65),
-			});
-		}
-	},
+    setup(s) {
+        for (let i = 0; i < COUNT; i++) {
+            boids.push({
+                pos: new Vec2(random(-s.width / 2, s.width / 2), random(-s.height / 2, s.height / 2)),
+                vel: Vec2.fromAngle(random(TAU), random(60, MAX_SPEED)),
+                acc: new Vec2(),
+                color: Color.hsl(random(170, 230), 0.7, 0.65),
+            });
+        }
+    },
 
-	update(dt, s) {
-		if (s.input.justPressed('q')) showTree = !showTree;
+    update(dt, s) {
+        if (s.input.justPressed("q")) showTree = !showTree;
 
-		const halfW = s.width / 2;
-		const halfH = s.height / 2;
-		const mouse = s.input.pointer.over ? s.input.pointer.world : null;
+        const halfW = s.width / 2;
+        const halfH = s.height / 2;
+        const mouse = s.input.pointer.over ? s.input.pointer.world : null;
 
-		// bounds are half-open: a margin keeps the boids on the right and top edges
-		tree = new Quadtree(new Rect(-halfW, -halfH, s.width, s.height).expand(1), { capacity: 8 });
-		for (const b of boids) tree.insert(b.pos.x, b.pos.y, b);
+        // bounds are half-open: a margin keeps the boids on the right and top edges
+        tree = new Quadtree(new Rect(-halfW, -halfH, s.width, s.height).expand(1), { capacity: 8 });
+        for (const b of boids) tree.insert(b.pos.x, b.pos.y, b);
 
-		for (const b of boids) flock(b, mouse);
+        for (const b of boids) flock(b, mouse);
 
-		for (const b of boids) {
-			b.vel.add(b.acc.scale(dt)).limit(MAX_SPEED);
-			if (b.vel.magnitude < MAX_SPEED / 3) b.vel.setMagnitude(MAX_SPEED / 3);
-			b.pos.add(b.vel.x * dt, b.vel.y * dt);
-			b.pos.x = wrap(b.pos.x, -halfW, halfW);
-			b.pos.y = wrap(b.pos.y, -halfH, halfH);
-		}
-	},
+        for (const b of boids) {
+            b.vel.add(b.acc.scale(dt)).limit(MAX_SPEED);
+            if (b.vel.magnitude < MAX_SPEED / 3) b.vel.setMagnitude(MAX_SPEED / 3);
+            b.pos.add(b.vel.x * dt, b.vel.y * dt);
+            b.pos.x = wrap(b.pos.x, -halfW, halfW);
+            b.pos.y = wrap(b.pos.y, -halfH, halfH);
+        }
+    },
 
-	draw(g) {
-		if (showTree && tree) {
-			g.noFill().stroke('#1f2a36').strokeWeight(1);
-			tree.forEachNode((n) => {
-				if (n.leaf) g.rect(n.x, n.y, n.width, n.height);
-			});
-		}
+    draw(g) {
+        if (showTree && tree) {
+            g.noFill().stroke("#1f2a36").strokeWeight(1);
+            tree.forEachNode(n => {
+                if (n.leaf) g.rect(n.x, n.y, n.width, n.height);
+            });
+        }
 
-		g.noStroke();
-		for (const b of boids) {
-			// a triangle pointing along the velocity
-			const a = b.vel.angle();
-			const c = Math.cos(a);
-			const s = Math.sin(a);
-			const { x, y } = b.pos;
-			g.fill(b.color).triangle(
-				x + c * 8,
-				y + s * 8,
-				x - c * 5 - s * 4,
-				y - s * 5 + c * 4,
-				x - c * 5 + s * 4,
-				y - s * 5 - c * 4,
-			);
-		}
-	},
+        g.noStroke();
+        for (const b of boids) {
+            // a triangle pointing along the velocity
+            const a = b.vel.angle();
+            const c = Math.cos(a);
+            const s = Math.sin(a);
+            const { x, y } = b.pos;
+            g.fill(b.color).triangle(
+                x + c * 8,
+                y + s * 8,
+                x - c * 5 - s * 4,
+                y - s * 5 + c * 4,
+                x - c * 5 + s * 4,
+                y - s * 5 - c * 4,
+            );
+        }
+    },
 
-	drawHud(g) {
-		g.fill('#888').textSize(14).textFont('monospace').textAlign('left', 'top');
-		g.text(`${COUNT} boids · the mouse scares them · Q: quadtree`, 16, 16);
-	},
+    drawHud(g) {
+        g.fill("#888").textSize(14).textFont("monospace").textAlign("left", "top");
+        g.text(`${COUNT} boids · the mouse scares them · Q: quadtree`, 16, 16);
+    },
 });

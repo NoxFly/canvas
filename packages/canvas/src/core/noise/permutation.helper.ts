@@ -1,4 +1,4 @@
-import { Random } from '../math/random.helper';
+import { Random } from "../math/random.helper";
 
 /** A seed for the noise generators: an integer, a string, or nothing for a fresh random seed. */
 export type NoiseSeed = number | string;
@@ -8,10 +8,10 @@ export type NoiseSeed = number | string;
  * to 512 entries so that `p[p[x] + y + 1]` never needs a modulo.
  */
 export const permutation = (seed?: NoiseSeed): Uint8Array => {
-	const rng = seed === undefined ? new Random() : new Random(seed);
-	const p = rng.shuffle(Array.from({ length: 256 }, (_, i) => i));
-	const table = new Uint8Array(512);
-	table.set(p);
-	table.set(p, 256);
-	return table;
+    const rng = seed === undefined ? new Random() : new Random(seed);
+    const p = rng.shuffle(Array.from({ length: 256 }, (_, i) => i));
+    const table = new Uint8Array(512);
+    table.set(p);
+    table.set(p, 256);
+    return table;
 };
