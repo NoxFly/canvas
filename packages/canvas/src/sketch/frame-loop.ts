@@ -28,21 +28,21 @@ const STEP_TOLERANCE = 0.02;
 /** Early arrival tolerated by the frame-rate cap, in milliseconds. */
 const CAP_TOLERANCE = 1;
 
-const checkStep = (step: number | null): number | null => {
+function checkStep(step: number | null): number | null {
     if (step !== null && !(step > 0 && Number.isFinite(step))) {
         throw new RangeError(`FrameLoop: fixedStep must be a positive number or null, got ${step}`);
     }
 
     return step;
-};
+}
 
-const checkRate = (rate: number | null): number | null => {
+function checkRate(rate: number | null): number | null {
     if (rate !== null && !(rate > 0)) {
         throw new RangeError(`FrameLoop: frameRate must be a positive number or null, got ${rate}`);
     }
 
     return rate;
-};
+}
 
 /**
  * Fixed-timestep accumulator, independent of the DOM: feed it the timestamps of
@@ -129,8 +129,8 @@ export class FrameLoop {
             }
 
             // keep the phase so the average rate matches the cap, unless far behind
-            this.#next =
-                Number.isNaN(this.#next) || this.#next + interval < now ? now + interval : this.#next + interval;
+            const restartsPhase = Number.isNaN(this.#next) || this.#next + interval < now;
+            this.#next = restartsPhase ? now + interval : this.#next + interval;
         }
 
         if (Number.isNaN(this.#last)) {
@@ -142,7 +142,8 @@ export class FrameLoop {
             return tick;
         }
 
-        const frameTime = Math.min(Math.max((now - this.#last) / 1000, 0), this.#maxFrameTime);
+        const elapsed = (now - this.#last) / 1000;
+        const frameTime = Math.min(Math.max(elapsed, 0), this.#maxFrameTime);
         this.#last = now;
         tick.frameTime = frameTime;
 

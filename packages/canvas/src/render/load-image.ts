@@ -5,8 +5,8 @@
  * ```
  * `crossOrigin` (`'anonymous'`) is needed to read the pixels of an image from another origin.
  */
-export const loadImage = (src: string, crossOrigin?: "anonymous" | "use-credentials"): Promise<HTMLImageElement> =>
-    new Promise((resolve, reject) => {
+export function loadImage(src: string, crossOrigin?: "anonymous" | "use-credentials"): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
         const image = new Image();
 
         if (crossOrigin) {
@@ -17,3 +17,4 @@ export const loadImage = (src: string, crossOrigin?: "anonymous" | "use-credenti
         image.onerror = (): void => reject(new Error(`loadImage: cannot load "${src}"`));
         image.src = src;
     });
+}

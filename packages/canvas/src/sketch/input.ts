@@ -222,7 +222,10 @@ const CODE_LABELS: Record<string, string> = {
 };
 
 /** Single characters are tracked in lower case: Shift or Caps Lock do not change the key. */
-const normalizeKey = (key: string): string => (key.length === 1 ? key.toLowerCase() : key);
+function normalizeKey(key: string): string {
+    const normalized = key.length === 1 ? key.toLowerCase() : key;
+    return normalized;
+}
 
 /** Keyboard Layout Map API (Chromium): code → character of the user's layout. */
 type LayoutNavigator = Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } };
@@ -311,7 +314,9 @@ export class Input {
 
     /** -1, 0 or 1 from two keys: `axis('KeyA', 'KeyD')`. */
     public axis(negative: string, positive: string): number {
-        return (this.#down.has(positive) ? 1 : 0) - (this.#down.has(negative) ? 1 : 0);
+        const positiveValue = this.#down.has(positive) ? 1 : 0;
+        const negativeValue = this.#down.has(negative) ? 1 : 0;
+        return positiveValue - negativeValue;
     }
 
     /**
@@ -328,7 +333,8 @@ export class Input {
         const key = this.#layout.get(code);
 
         if (key) {
-            return key.length === 1 ? key.toUpperCase() : key;
+            const label = key.length === 1 ? key.toUpperCase() : key;
+            return label;
         }
 
         if (code in CODE_LABELS) {
@@ -359,7 +365,8 @@ export class Input {
     /** Gamepad `index`, or `null` when none is plugged there. */
     public gamepad(index = 0): GamepadState | null {
         const state = this.#gamepads[index];
-        return state?.connected ? state : null;
+        const connectedPad = state?.connected ? state : null;
+        return connectedPad;
     }
 
     // ── events ───────────────────────────────────────────────────────────
@@ -549,21 +556,22 @@ export class Input {
         }
 
         if (!current.dragging) {
-            const distance = Math.hypot(current.x - current.startX, current.y - current.startY);
+            const fromStartX = current.x - current.startX;
+            const fromStartY = current.y - current.startY;
+            const distance = Math.hypot(fromStartX, fromStartY);
 
             if (distance < this.#options.dragThreshold) {
                 return;
             }
 
             current.dragging = true;
-            this.#emit(
-                "dragstart",
-                this.#dragEvent(current, e, current.x - current.startX, current.y - current.startY),
-            );
+            this.#emit("dragstart", this.#dragEvent(current, e, fromStartX, fromStartY));
             return;
         }
 
-        this.#emit("drag", this.#dragEvent(current, e, current.x - px, current.y - py));
+        const dx = current.x - px;
+        const dy = current.y - py;
+        this.#emit("drag", this.#dragEvent(current, e, dx, dy));
     };
 
     readonly #onPointerUp = (e: PointerEvent): void => {

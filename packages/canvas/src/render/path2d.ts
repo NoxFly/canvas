@@ -1,7 +1,7 @@
 import { arcToCenter, type PathCommand, parseSvgPath } from "../core/geometry/svg-path";
 
 /** Builds a native `Path2D` from normalized path commands. */
-export const commandsToPath2D = (commands: readonly PathCommand[]): Path2D => {
+export function commandsToPath2D(commands: readonly PathCommand[]): Path2D {
     const p = new Path2D();
     let x = 0;
     let y = 0;
@@ -26,7 +26,9 @@ export const commandsToPath2D = (commands: readonly PathCommand[]): Path2D => {
                 break;
             case "A": {
                 const a = arcToCenter(x, y, c);
-                p.ellipse(a.cx, a.cy, a.rx, a.ry, a.phi, a.startAngle, a.startAngle + a.deltaAngle, a.deltaAngle < 0);
+                const endAngle = a.startAngle + a.deltaAngle;
+                const anticlockwise = a.deltaAngle < 0;
+                p.ellipse(a.cx, a.cy, a.rx, a.ry, a.phi, a.startAngle, endAngle, anticlockwise);
                 break;
             }
             case "Z":
@@ -41,13 +43,13 @@ export const commandsToPath2D = (commands: readonly PathCommand[]): Path2D => {
     }
 
     return p;
-};
+}
 
 const PATH_CACHE_LIMIT = 256;
 const pathCache = new Map<string, Path2D>();
 
 /** The `Path2D` of an SVG `d` string, parsed once then cached (the least recently used go first). */
-export const svgPath2D = (d: string): Path2D => {
+export function svgPath2D(d: string): Path2D {
     let p = pathCache.get(d);
 
     if (p) {
@@ -56,10 +58,11 @@ export const svgPath2D = (d: string): Path2D => {
         p = commandsToPath2D(parseSvgPath(d));
 
         if (pathCache.size >= PATH_CACHE_LIMIT) {
-            pathCache.delete(pathCache.keys().next().value as string);
+            const leastRecent = pathCache.keys().next().value as string;
+            pathCache.delete(leastRecent);
         }
     }
 
     pathCache.set(d, p);
     return p;
-};
+}

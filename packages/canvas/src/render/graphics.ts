@@ -27,7 +27,7 @@ interface SizedSource {
     height: number | { baseVal: { value: number } };
 }
 
-const sourceSize = (image: CanvasImageSource): [number, number] => {
+function sourceSize(image: CanvasImageSource): [number, number] {
     if ("naturalWidth" in image) {
         return [image.naturalWidth, image.naturalHeight];
     }
@@ -41,11 +41,10 @@ const sourceSize = (image: CanvasImageSource): [number, number] => {
     }
 
     const { width, height } = image as SizedSource;
-    return [
-        typeof width === "number" ? width : width.baseVal.value,
-        typeof height === "number" ? height : height.baseVal.value,
-    ];
-};
+    const sourceWidth = typeof width === "number" ? width : width.baseVal.value;
+    const sourceHeight = typeof height === "number" ? height : height.baseVal.value;
+    return [sourceWidth, sourceHeight];
+}
 
 /**
  * Chainable drawing API over a 2D context: `g.fill('tomato').noStroke().circle(0, 0, 20)`.
@@ -267,7 +266,8 @@ export class Graphics {
     }
 
     public linearGradient(x1: number, y1: number, x2: number, y2: number, stops: readonly ColorStop[]): CanvasGradient {
-        return this.#stops(this.context.createLinearGradient(x1, y1, x2, y2), stops);
+        const gradient = this.context.createLinearGradient(x1, y1, x2, y2);
+        return this.#stops(gradient, stops);
     }
 
     /** Gradient between the circles (x0, y0, r0) and (x1, y1, r1). */
@@ -280,11 +280,13 @@ export class Graphics {
         r1: number,
         stops: readonly ColorStop[],
     ): CanvasGradient {
-        return this.#stops(this.context.createRadialGradient(x0, y0, r0, x1, y1, r1), stops);
+        const gradient = this.context.createRadialGradient(x0, y0, r0, x1, y1, r1);
+        return this.#stops(gradient, stops);
     }
 
     public conicGradient(startAngle: number, x: number, y: number, stops: readonly ColorStop[]): CanvasGradient {
-        return this.#stops(this.context.createConicGradient(startAngle, x, y), stops);
+        const gradient = this.context.createConicGradient(startAngle, x, y);
+        return this.#stops(gradient, stops);
     }
 
     // ── transforms ───────────────────────────────────────────────────────
@@ -406,7 +408,13 @@ export class Graphics {
 
     /** Closed shape through `points`: filled and stroked. */
     public polygon(points: Points): this {
-        return this.#trace(points, true) ? this.#paint() : this;
+        const traced = this.#trace(points, true);
+
+        if (traced) {
+            this.#paint();
+        }
+
+        return this;
     }
 
     /** Open line through `points`: stroked only. */
@@ -520,7 +528,8 @@ export class Graphics {
         let width = 0;
 
         for (const line of String(value).split("\n")) {
-            width = Math.max(width, this.context.measureText(line).width);
+            const lineWidth = this.context.measureText(line).width;
+            width = Math.max(width, lineWidth);
         }
 
         return width;
@@ -572,7 +581,9 @@ export class Graphics {
 
     /** Blank (transparent) pixels, to fill and then draw with `updatePixels` or `image`. */
     public createImageData(width: number, height: number): ImageData {
-        return this.context.createImageData(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
+        const pixelWidth = Math.max(1, Math.round(width));
+        const pixelHeight = Math.max(1, Math.round(height));
+        return this.context.createImageData(pixelWidth, pixelHeight);
     }
 
     // ── internals ────────────────────────────────────────────────────────

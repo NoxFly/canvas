@@ -37,32 +37,35 @@ type Hook = (...args: any[]) => unknown;
 
 const scope = globalThis as unknown as Record<string, unknown>;
 
-const hook = (name: string): Hook | undefined => {
+function hook(name: string): Hook | undefined {
     const fn = scope[name];
-    return typeof fn === "function" ? (fn as Hook) : undefined;
-};
+    const found = typeof fn === "function" ? (fn as Hook) : undefined;
+    return found;
+}
 
-const call = (name: string, ...args: unknown[]): unknown => hook(name)?.(...args);
+function call(name: string, ...args: unknown[]): unknown {
+    return hook(name)?.(...args);
+}
 
 let sketch: Sketch | null = null;
 let pending: (() => void)[] = [];
 
-const current = (): Sketch => {
+function current(): Sketch {
     if (!sketch) {
         throw new Error("[canvas] no global sketch yet: define setup(), update() or draw(), and draw from them");
     }
 
     return sketch;
-};
+}
 
 /** Runs `fn` on the default sketch now, or as soon as it exists. */
-const withSketch = (fn: (s: Sketch) => void): void => {
+function withSketch(fn: (s: Sketch) => void): void {
     if (sketch) {
         fn(sketch);
     } else {
         pending.push(() => fn(sketch as Sketch));
     }
-};
+}
 
 // ── library ──────────────────────────────────────────────────────────────
 
@@ -129,7 +132,8 @@ const controls = {
      */
     createCanvas(width?: number | null, height?: number | null, options: GlobalCanvasOptions = {}): void {
         withSketch(s => {
-            s.setSize(width && height ? { width, height } : "fill");
+            const size = width && height ? { width, height } : "fill";
+            s.setSize(size);
 
             if (options.background !== undefined) {
                 s.background = options.background;
@@ -200,7 +204,7 @@ const EVENTS: [string, keyof InputEventMap][] = [
     ["swipe", "swipe"],
 ];
 
-const start = (): void => {
+function start(): void {
     if (sketch || !(hook("setup") || hook("update") || hook("draw"))) {
         return;
     }
@@ -263,7 +267,7 @@ const start = (): void => {
     }
 
     void sketch.start();
-};
+}
 
 if (typeof document !== "undefined") {
     if (document.readyState === "loading") {

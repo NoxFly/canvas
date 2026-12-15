@@ -39,7 +39,10 @@ const KEPT_PROPS = [
     "imageSmoothingQuality",
 ] as const;
 
-const devicePixelRatio = (): number => (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+function devicePixelRatio(): number {
+    const ratio = typeof window !== "undefined" && window.devicePixelRatio;
+    return ratio || 1;
+}
 
 /**
  * A canvas, its 2D context and its size: CSS size, device pixel ratio, backing store.
@@ -171,7 +174,8 @@ export class Surface {
 
         this.#pixelRatioOption = pixelRatio;
         this.#trackRatio();
-        this.#apply(this.#width, this.#height, pixelRatio === "auto" ? devicePixelRatio() : pixelRatio);
+        const ratio = pixelRatio === "auto" ? devicePixelRatio() : pixelRatio;
+        this.#apply(this.#width, this.#height, ratio);
         return this;
     }
 

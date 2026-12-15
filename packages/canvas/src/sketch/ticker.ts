@@ -279,4 +279,6 @@ export class Ticker {
  * createSketch({ ticker, container: '#right', draw(g) { drawWorld(g); } });
  * ```
  */
-export const createTicker = (options: TickerOptions = {}): Ticker => new Ticker(options);
+export function createTicker(options: TickerOptions = {}): Ticker {
+    return new Ticker(options);
+}

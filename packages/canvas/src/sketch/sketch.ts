@@ -74,7 +74,7 @@ export interface SketchOptions {
     resizeEndDelay?: number;
 }
 
-const resolveContainer = (container: HTMLElement | string | undefined): HTMLElement | undefined => {
+function resolveContainer(container: HTMLElement | string | undefined): HTMLElement | undefined {
     if (typeof container !== "string") {
         return container;
     }
@@ -86,7 +86,7 @@ const resolveContainer = (container: HTMLElement | string | undefined): HTMLElem
     }
 
     return element;
-};
+}
 
 /**
  * A canvas with its own surface, drawing state, cameras and input: several sketches can live
@@ -153,10 +153,11 @@ export class Sketch {
         this.#cleanup.push(this.#surface.onResize(this.#onResize));
 
         this.#ownsTicker = !options.ticker;
+        const fixedStep = options.fixedStep === undefined ? 1 / 60 : options.fixedStep;
         this.ticker =
             options.ticker
             ?? new Ticker({
-                fixedStep: options.fixedStep === undefined ? 1 / 60 : options.fixedStep,
+                fixedStep,
                 maxFrameTime: options.maxFrameTime ?? 0.25,
                 frameRate: options.frameRate ?? null,
                 autoPause: options.autoPause ?? true,
@@ -345,7 +346,8 @@ export class Sketch {
 
     /** Canvas CSS pixels → world, through the camera under the point (or the main one). */
     public screenToWorld(x: number, y: number, out?: Vec2): Vec2 {
-        return (this.cameraAt(x, y) ?? this.camera).screenToWorld(x, y, out);
+        const camera = this.cameraAt(x, y) ?? this.camera;
+        return camera.screenToWorld(x, y, out);
     }
 
     // ── plugins ──────────────────────────────────────────────────────────
@@ -359,7 +361,8 @@ export class Sketch {
         const missing = (plugin.dependsOn ?? []).filter(name => !this.plugin(name));
 
         if (missing.length > 0) {
-            throw new Error(`Sketch: the plugin "${plugin.name}" needs ${missing.map(n => `"${n}"`).join(", ")} first`);
+            const missingNames = missing.map(n => `"${n}"`).join(", ");
+            throw new Error(`Sketch: the plugin "${plugin.name}" needs ${missingNames} first`);
         }
 
         const uninstall = plugin.install?.(this) ?? undefined;
@@ -389,7 +392,8 @@ export class Sketch {
 
     /** The plugin named `name`, if used. */
     public plugin<T extends Plugin = Plugin>(name: string): T | undefined {
-        return this.#plugins.find(entry => entry.plugin.name === name)?.plugin as T | undefined;
+        const found = this.#plugins.find(entry => entry.plugin.name === name);
+        return found?.plugin as T | undefined;
     }
 
     /** Plugins in hook order. */
@@ -418,7 +422,8 @@ export class Sketch {
         };
 
         let result: void | Promise<void>;
-        this.graphics.setBaseTransform(this.#matrix.identity().scale(this.pixelRatio), false);
+        const screenTransform = this.#matrix.identity().scale(this.pixelRatio);
+        this.graphics.setBaseTransform(screenTransform, false);
 
         try {
             result = this.#options.setup?.(this);
@@ -520,11 +525,15 @@ export class Sketch {
         const update = this.#options.update;
 
         try {
-            return (
-                this.#updateHooks("beforeUpdate", dt)
-                && (!update || this.#guard("update", () => update(dt, this)))
-                && this.#updateHooks("afterUpdate", dt)
-            );
+            if (!this.#updateHooks("beforeUpdate", dt)) {
+                return false;
+            }
+
+            if (update && !this.#guard("update", () => update(dt, this))) {
+                return false;
+            }
+
+            return this.#updateHooks("afterUpdate", dt);
         } finally {
             if (update) {
                 this.input.consume();
@@ -594,7 +603,8 @@ export class Sketch {
             const vp = camera.screenViewport(this.#viewport);
             const full = vp.x <= 0 && vp.y <= 0 && vp.width >= this.width && vp.height >= this.height;
 
-            g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
+            const screenTransform = this.#matrix.identity().scale(ratio);
+            g.push().setBaseTransform(screenTransform, false);
 
             if (!full) {
                 ctx.beginPath();
@@ -606,10 +616,8 @@ export class Sketch {
                 g.push().noStroke().fill(camera.background).rect(vp.x, vp.y, vp.width, vp.height).pop();
             }
 
-            g.push().setBaseTransform(
-                this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view)),
-                this.#yUp,
-            );
+            const worldTransform = this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view));
+            g.push().setBaseTransform(worldTransform, this.#yUp);
             let ok =
                 this.#drawHooks(p => p.beforeDraw && ((): void => p.beforeDraw?.(g, camera, this)))
                 && (!draw
@@ -623,7 +631,8 @@ export class Sketch {
             g.popTo(1);
 
             if (ok && drawCameraHud) {
-                g.push().setBaseTransform(this.#matrix.identity().scale(ratio).translate(vp.x, vp.y), false);
+                const viewportTransform = this.#matrix.identity().scale(ratio).translate(vp.x, vp.y);
+                g.push().setBaseTransform(viewportTransform, false);
                 ok = this.#guard("drawCameraHud", () => drawCameraHud(g, camera, this));
             }
 
@@ -635,7 +644,8 @@ export class Sketch {
             }
         }
 
-        g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
+        const hudTransform = this.#matrix.identity().scale(ratio);
+        g.push().setBaseTransform(hudTransform, false);
 
         if (!drawHud || this.#guard("drawHud", () => drawHud(g, this))) {
             this.#drawHooks(p => p.drawHud && ((): void => p.drawHud?.(g, this)));
@@ -747,4 +757,6 @@ export class Sketch {
  * });
  * ```
  */
-export const createSketch = (options: SketchOptions = {}): Sketch => new Sketch(options);
+export function createSketch(options: SketchOptions = {}): Sketch {
+    return new Sketch(options);
+}

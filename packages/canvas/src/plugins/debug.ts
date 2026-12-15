@@ -31,15 +31,16 @@ const GRAPH_HEIGHT = 40;
 /** Graph scale: the top of the graph is two 60 Hz frames. */
 const GRAPH_MAX_MS = 33.3;
 
-const average = (values: Float64Array, count: number): number => {
+function average(values: Float64Array, count: number): number {
     let sum = 0;
 
     for (let i = 0; i < count; i++) {
         sum += values[i] as number;
     }
 
-    return count > 0 ? sum / count : 0;
-};
+    const mean = count > 0 ? sum / count : 0;
+    return mean;
+}
 
 /**
  * Overlay for development: fps, update / draw times and their graph, steps per frame, cameras,
@@ -50,13 +51,13 @@ const average = (values: Float64Array, count: number): number => {
  * createSketch({ plugins: [debugPlugin()], … });
  * ```
  */
-export const debugPlugin = ({
+export function debugPlugin({
     stats = true,
     guides = true,
     toggleKey = "F3",
     visible = true,
     history = 120,
-}: DebugPluginOptions = {}): DebugPlugin => {
+}: DebugPluginOptions = {}): DebugPlugin {
     const updates = new Float64Array(history);
     const draws = new Float64Array(history);
     let index = 0;
@@ -149,16 +150,22 @@ export const debugPlugin = ({
                 g.stroke("#46eaea").alpha(0.6).line(0, y, sketch.width, y).line(x, 0, x, sketch.height).alpha(1);
                 const label = `screen ${x.toFixed(0)}, ${y.toFixed(0)}\nworld  ${world.x.toFixed(1)}, ${world.y.toFixed(1)}`;
                 const right = x > sketch.width - 180;
-                g.noStroke()
-                    .fill("#46eaea")
-                    .textAlign(right ? "right" : "left", y < 40 ? "top" : "bottom");
-                g.text(label, x + (right ? -8 : 8), y < 40 ? y + 8 : y - 22);
+                const nearTop = y < 40;
+                const horizontalAlign = right ? "right" : "left";
+                const verticalAlign = nearTop ? "top" : "bottom";
+                const labelOffsetX = right ? -8 : 8;
+                const labelX = x + labelOffsetX;
+                const labelY = nearTop ? y + 8 : y - 22;
+                g.noStroke().fill("#46eaea").textAlign(horizontalAlign, verticalAlign);
+                g.text(label, labelX, labelY);
             }
 
             if (stats) {
+                const frameMs = (sketch.deltaTime * 1000).toFixed(1);
+                const stepsPlural = lastSteps === 1 ? "" : "s";
                 const lines = [
-                    `${sketch.fps.toFixed(0)} fps · ${(sketch.deltaTime * 1000).toFixed(1)} ms/frame`,
-                    `update ${plugin.updateTime.toFixed(2)} ms · ${lastSteps} step${lastSteps === 1 ? "" : "s"}`,
+                    `${sketch.fps.toFixed(0)} fps · ${frameMs} ms/frame`,
+                    `update ${plugin.updateTime.toFixed(2)} ms · ${lastSteps} step${stepsPlural}`,
                     `draw   ${plugin.drawTime.toFixed(2)} ms`,
                     `${sketch.width.toFixed(0)}×${sketch.height.toFixed(0)} @${sketch.pixelRatio} · ${sketch.cameras.length} cam`,
                 ];
@@ -188,16 +195,18 @@ export const debugPlugin = ({
                     const u = Math.min((updates[j] as number) * scale, GRAPH_HEIGHT);
                     const d = Math.min((draws[j] as number) * scale, GRAPH_HEIGHT - u);
                     const x = left + 8 + (history - count + i) * bar;
-                    g.fill("#4fc3f7").rect(x, top + GRAPH_HEIGHT - u, bar, u);
-                    g.fill("#ffb74d").rect(x, top + GRAPH_HEIGHT - u - d, bar, d);
+                    const updateBarY = top + GRAPH_HEIGHT - u;
+                    const drawBarY = updateBarY - d;
+                    g.fill("#4fc3f7").rect(x, updateBarY, bar, u);
+                    g.fill("#ffb74d").rect(x, drawBarY, bar, d);
                 }
 
                 const frame60 = top + GRAPH_HEIGHT - (1000 / 60) * scale;
-                g.stroke("#888")
-                    .alpha(0.6)
-                    .line(left + 8, frame60, left + PANEL_WIDTH - 8, frame60);
+                const graphLeft = left + 8;
+                const graphRight = left + PANEL_WIDTH - 8;
+                g.stroke("#888").alpha(0.6).line(graphLeft, frame60, graphRight, frame60);
             }
         },
     };
     return plugin;
-};
+}

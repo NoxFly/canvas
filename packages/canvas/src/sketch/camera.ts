@@ -161,7 +161,8 @@ export class Camera {
         for (const [key, tween] of this.#tweens) {
             tween.elapsed += dt;
             const t = tween.duration > 0 ? Math.min(tween.elapsed / tween.duration, 1) : 1;
-            this.#set(key, tween.from + (tween.to - tween.from) * tween.easing(t));
+            const value = tween.from + (tween.to - tween.from) * tween.easing(t);
+            this.#set(key, value);
 
             if (t >= 1) {
                 this.#tweens.delete(key);
@@ -278,7 +279,8 @@ export class Camera {
     /** Canvas CSS pixels → world. */
     public screenToWorld(x: number, y: number, out = new Vec2()): Vec2 {
         const inverse = Mat3.invert(this.#inverse, this.viewMatrix(this.#matrix));
-        return inverse ? out.set(x, y).transform(inverse) : out.set(Number.NaN, Number.NaN);
+        const world = inverse ? out.set(x, y).transform(inverse) : out.set(Number.NaN, Number.NaN);
+        return world;
     }
 
     /** World → canvas CSS pixels. */
@@ -291,7 +293,9 @@ export class Camera {
         const v = this.viewport;
         const sx = x / this.#screenWidth;
         const sy = y / this.#screenHeight;
-        return sx >= v.x && sx < v.x + v.width && sy >= v.y && sy < v.y + v.height;
+        const insideX = sx >= v.x && sx < v.x + v.width;
+        const insideY = sy >= v.y && sy < v.y + v.height;
+        return insideX && insideY;
     }
 
     /** World area visible in the viewport (its bounding box when rotated): handy for culling. */
