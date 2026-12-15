@@ -1,0 +1,101 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+import { type BlendFunc, SOURCE_OVER } from "./blend";
+
+/** A rectangle in device pixels, from the top-left: x0 y0 (included) to x1 y1 (excluded). */
+export interface ClipBox {
+    readonly x0: number;
+    readonly y0: number;
+    readonly x1: number;
+    readonly y1: number;
+}
+
+/** What `save()` and `restore()` keep: everything a drawing call reads. @internal */
+export class DrawState {
+    /** Shape space to device pixels: `a b c d e f`, as `setTransform` takes them. */
+    public readonly matrix = new Float64Array([1, 0, 0, 1, 0, 0]);
+    /** Colors as `packRgba` makes them, or `null` for no fill / no stroke. */
+    public fill: number | null = 0xffffffff;
+    public stroke: number | null = 0xff000000;
+    public lineWidth = 1;
+    public lineCap: CanvasLineCap = "butt";
+    public alpha = 1;
+    public blendMode: GlobalCompositeOperation = "source-over";
+    public blend: BlendFunc = SOURCE_OVER;
+    public clip: ClipBox | null = null;
+    public smoothing = true;
+    public fontSize = 14;
+    public fontFamily = "sans-serif";
+    public fontStyle = "normal";
+
+    public copyFrom(other: DrawState): this {
+        this.matrix.set(other.matrix);
+        this.fill = other.fill;
+        this.stroke = other.stroke;
+        this.lineWidth = other.lineWidth;
+        this.lineCap = other.lineCap;
+        this.alpha = other.alpha;
+        this.blendMode = other.blendMode;
+        this.blend = other.blend;
+        this.clip = other.clip;
+        this.smoothing = other.smoothing;
+        this.fontSize = other.fontSize;
+        this.fontFamily = other.fontFamily;
+        this.fontStyle = other.fontStyle;
+        return this;
+    }
+
+    /** Multiplies the transform by a translation, as `ctx.translate` does. */
+    public translate(x: number, y: number): void {
+        const m = this.matrix;
+        m[4] = (m[0] as number) * x + (m[2] as number) * y + (m[4] as number);
+        m[5] = (m[1] as number) * x + (m[3] as number) * y + (m[5] as number);
+    }
+
+    public rotate(angle: number): void {
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const m = this.matrix;
+        const a = m[0] as number;
+        const b = m[1] as number;
+        const c = m[2] as number;
+        const d = m[3] as number;
+        m[0] = a * cos + c * sin;
+        m[1] = b * cos + d * sin;
+        m[2] = c * cos - a * sin;
+        m[3] = d * cos - b * sin;
+    }
+
+    public scale(x: number, y: number): void {
+        const m = this.matrix;
+        m[0] = (m[0] as number) * x;
+        m[1] = (m[1] as number) * x;
+        m[2] = (m[2] as number) * y;
+        m[3] = (m[3] as number) * y;
+    }
+
+    /** Multiplies the transform by the matrix `a b c d e f`, as `ctx.transform` does. */
+    public transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        const m = this.matrix;
+        const ma = m[0] as number;
+        const mb = m[1] as number;
+        const mc = m[2] as number;
+        const md = m[3] as number;
+        m[0] = ma * a + mc * b;
+        m[1] = mb * a + md * b;
+        m[2] = ma * c + mc * d;
+        m[3] = mb * c + md * d;
+        m[4] = ma * e + mc * f + (m[4] as number);
+        m[5] = mb * e + md * f + (m[5] as number);
+    }
+
+    public setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        this.matrix.set([a, b, c, d, e, f]);
+    }
+}

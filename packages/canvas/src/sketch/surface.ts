@@ -6,7 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-import { canvas2d } from "../render/canvas2d-renderer";
+import { defaultRenderer } from "../render/default-renderer";
 import type { Renderer, RendererFactory } from "../render/renderer";
 
 /** `'fill'`: the canvas follows its container (the window for `document.body`); or a fixed size in CSS pixels. */
@@ -22,7 +22,7 @@ export interface SurfaceOptions {
     size?: SurfaceSize;
     /** Device pixels per CSS pixel: `'auto'` follows `devicePixelRatio`, 1 is cheaper on mobile. Default `'auto'`. */
     pixelRatio?: number | "auto";
-    /** What draws on the canvas. Default `canvas2d()`. */
+    /** What draws on the canvas. Default: the one of `setDefaultRenderer()`, else `canvas2d()`. */
     renderer?: RendererFactory;
 }
 
@@ -62,7 +62,7 @@ export class Surface {
         this.canvas = canvas ?? document.createElement("canvas");
         this.#container = container ?? this.canvas.parentElement ?? document.body;
 
-        this.renderer = (renderer ?? canvas2d())(this.canvas);
+        this.renderer = (renderer ?? defaultRenderer())(this.canvas);
 
         this.canvas.style.display = "block";
 

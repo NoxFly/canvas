@@ -1,0 +1,126 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/** Floats of one instance: see {@link InstanceBatch.add}. */
+export const INSTANCE_FLOATS = 16;
+export const INSTANCE_BYTES: number = INSTANCE_FLOATS * 4;
+
+/** The instances a batch holds at most: past this, the renderer sends it. */
+export const MAX_INSTANCES = 1 << 16;
+
+const INITIAL_INSTANCES = 256;
+
+/** What an instance draws; the value is read by the fragment shader. */
+export const InstanceKind = {
+    /** Rectangle with rounded corners. */
+    Rect: 0,
+    Circle: 1,
+    Ellipse: 2,
+    /** Segment with round ends. */
+    Capsule: 3,
+    /** A texture over the rectangle. */
+    Image: 4,
+} as const;
+
+export type InstanceKind = (typeof InstanceKind)[keyof typeof InstanceKind];
+
+/** Texture units a batch can use. */
+export const TEXTURE_UNITS = 8;
+
+function byte(value: number): number {
+    return Math.min(255, Math.max(0, Math.round(value)));
+}
+
+/** A color as the four bytes of an instance (red in the lowest one): channels 0–255, alpha 0–255. */
+export function packRgba(r: number, g: number, b: number, a: number): number {
+    return (byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24)) >>> 0;
+}
+
+/** `packed` with its alpha multiplied by `opacity`, in [0, 1]. */
+export function fadePacked(packed: number, opacity: number): number {
+    const alpha = byte((packed >>> 24) * opacity);
+    return ((packed & 0xffffff) | (alpha << 24)) >>> 0;
+}
+
+/**
+ * The instances waiting to be sent, one per shape, in drawing order. Each is {@link INSTANCE_FLOATS}
+ * floats: the matrix from the shape's space to device pixels (`a b c d e f`, computed in double
+ * precision before it is rounded to float), the half size, four parameters that depend on the
+ * kind (corner radii, the half length of a segment, the texture rectangle), the stroke width, the
+ * kind with its texture unit, then the fill and stroke colors as bytes. No WebGL here, so it can
+ * be tested alone. @internal
+ */
+export class InstanceBatch {
+    #floats = new Float32Array(INITIAL_INSTANCES * INSTANCE_FLOATS);
+    #words = new Uint32Array(this.#floats.buffer);
+    #count = 0;
+
+    public get count(): number {
+        return this.#count;
+    }
+
+    /** True when the batch holds as many instances as it should: send it before adding more. */
+    public get full(): boolean {
+        return this.#count >= MAX_INSTANCES;
+    }
+
+    /** The floats of the instances added so far, as the GPU takes them. */
+    public get data(): Float32Array {
+        return this.#floats.subarray(0, this.#count * INSTANCE_FLOATS);
+    }
+
+    public clear(): void {
+        this.#count = 0;
+    }
+
+    public add(
+        kind: InstanceKind,
+        unit: number,
+        matrix: ArrayLike<number>,
+        halfWidth: number,
+        halfHeight: number,
+        p0: number,
+        p1: number,
+        p2: number,
+        p3: number,
+        strokeWidth: number,
+        fill: number,
+        stroke: number,
+    ): void {
+        if ((this.#count + 1) * INSTANCE_FLOATS > this.#floats.length) {
+            this.#grow();
+        }
+
+        const f = this.#floats;
+        const o = this.#count * INSTANCE_FLOATS;
+        f[o] = matrix[0] as number;
+        f[o + 1] = matrix[1] as number;
+        f[o + 2] = matrix[2] as number;
+        f[o + 3] = matrix[3] as number;
+        f[o + 4] = matrix[4] as number;
+        f[o + 5] = matrix[5] as number;
+        f[o + 6] = halfWidth;
+        f[o + 7] = halfHeight;
+        f[o + 8] = p0;
+        f[o + 9] = p1;
+        f[o + 10] = p2;
+        f[o + 11] = p3;
+        f[o + 12] = strokeWidth;
+        f[o + 13] = kind + unit * 8;
+        this.#words[o + 14] = fill;
+        this.#words[o + 15] = stroke;
+        this.#count++;
+    }
+
+    #grow(): void {
+        const floats = new Float32Array(this.#floats.length * 2);
+        floats.set(this.#floats);
+        this.#floats = floats;
+        this.#words = new Uint32Array(floats.buffer);
+    }
+}

@@ -22,10 +22,13 @@
     ],
     "sideEffects": [
         "./src/global.ts",
+        "./src/global-webgl.ts",
         "./src/core/geometry/swizzle.ts",
         "./src/core/geometry/vec.ts",
         "./dist/canvas.iife.js",
-        "./dist/canvas.iife.min.js"
+        "./dist/canvas.iife.min.js",
+        "./dist/canvas.webgl.iife.js",
+        "./dist/canvas.webgl.iife.min.js"
     ],
     "files": [
         "dist"
@@ -44,8 +47,14 @@
             "types": "./dist/world.d.ts",
             "import": "./dist/world.js"
         },
+        "./webgl": {
+            "types": "./dist/webgl.d.ts",
+            "import": "./dist/webgl.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
+        "./global.webgl": "./dist/canvas.webgl.iife.js",
+        "./global.webgl.min": "./dist/canvas.webgl.iife.min.js",
         "./package.json": "./package.json"
     },
     "scripts": {

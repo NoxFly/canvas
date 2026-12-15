@@ -8,7 +8,7 @@
 
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type HtmlTagDescriptor, type IndexHtmlTransformContext, type Plugin } from "vite";
 import { examples } from "./manifest.js";
 
 function src(file: string): string {
@@ -34,13 +34,37 @@ for (const { category, slug } of examples) {
     pages[`${category}/${slug}`] = page;
 }
 
+/** Loads `renderer.js` before the sketch of each example page, so that `?renderer=webgl` reaches it. */
+function rendererSwitch(): Plugin {
+    return {
+        name: "example-renderer-switch",
+        transformIndexHtml: {
+            order: "pre",
+            handler(_html: string, context: IndexHtmlTransformContext): HtmlTagDescriptor[] {
+                const isExample = examples.some(({ category, slug }) => context.path.includes(`/${category}/${slug}/`));
+
+                if (!isExample) {
+                    return [];
+                }
+
+                return [
+                    { tag: "script", attrs: { type: "module", src: "../../renderer.js" }, injectTo: "head-prepend" },
+                ];
+            },
+        },
+    };
+}
+
 // Examples run against the library sources: no build needed, hot reload included.
 export default defineConfig({
     base: "./",
+    plugins: [rendererSwitch()],
     resolve: {
         alias: [
             { find: /^@noxfly\/canvas\/global$/, replacement: src("global.ts") },
             { find: /^@noxfly\/canvas\/world$/, replacement: src("world/index.ts") },
+            { find: /^@noxfly\/canvas\/webgl$/, replacement: src("webgl/index.ts") },
+            { find: /^@noxfly\/canvas\/global\.webgl$/, replacement: src("global-webgl.ts") },
             { find: /^@noxfly\/canvas$/, replacement: src("index.ts") },
         ],
     },

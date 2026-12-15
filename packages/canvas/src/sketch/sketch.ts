@@ -35,7 +35,7 @@ export interface SketchOptions {
     size?: SurfaceSize;
     /** Default `'auto'` (`devicePixelRatio`, followed when it changes). */
     pixelRatio?: number | "auto";
-    /** What draws on the canvas: `canvas2d()` (default), or `webgl()` from `@noxfly/canvas/webgl`. */
+    /** What draws on the canvas: `canvas2d()`, or `webgl()` from `@noxfly/canvas/webgl`. Default: see `setDefaultRenderer()`. */
     renderer?: RendererFactory;
     /** World Y axis pointing up. Default `true`. */
     yUp?: boolean;
@@ -168,6 +168,10 @@ export class Sketch {
         this.canvas = this.#surface.canvas;
         this.renderer = this.#surface.renderer;
         this.graphics = new Graphics(this.renderer);
+        // a WebGL2 canvas is empty after a lost context: a paused sketch has to draw once more
+        this.renderer.onRestore = (): void => {
+            this.redraw();
+        };
         this.graphics.setViewport(this.#surface.width, this.#surface.height, this.#surface.pixelRatio);
 
         this.#cameras = [this.#screen(new Camera(options.camera))];
@@ -658,8 +662,11 @@ export class Sketch {
     }
 
     #render(alpha: number, frameTime: number): void {
+        if (!this.renderer.beginFrame()) {
+            return;
+        }
+
         const start = performance.now();
-        this.renderer.beginFrame();
 
         try {
             this.#drawFrame(alpha, frameTime);
