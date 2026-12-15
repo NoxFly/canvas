@@ -1,0 +1,61 @@
+name: Release
+
+# Pushing a tag vX.Y.Z publishes packages/canvas to npm. A prerelease (2.0.0-alpha.1) goes to the
+# "next" dist-tag, so `npm install @noxfly/canvas` keeps the latest stable version.
+# Authentication: npm Trusted Publishing (OIDC), no token; npm signs the provenance.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # pnpm version comes from the "packageManager" field of package.json
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      # Trusted Publishing needs npm 11.5.1 or later
+      - run: npm install --global npm@^11.5.1
+
+      - name: Check the tag against the package version
+        id: version
+        run: |
+          version=$(node -p "require('./packages/canvas/package.json').version")
+
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the package version $version"
+            exit 1
+          fi
+
+          if [[ "$version" == *-* ]]; then
+            echo "dist-tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "dist-tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+      - name: Publish
+        working-directory: packages/canvas
+        run: npm publish --access public --tag "${{ steps.version.outputs.dist-tag }}"
