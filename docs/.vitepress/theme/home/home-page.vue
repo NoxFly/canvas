@@ -30,7 +30,7 @@ const tiles: { demo: DemoName; bg: string; title: string; desc: string; alt: str
         bg: "#F05A3E",
         title: "Sketch",
         desc: "Start drawing right away, with sensible defaults.",
-        alt: "Animated radial line sketch",
+        alt: "A tree growing, blooming and bending in the wind in front of a yellow sun",
         slug: "hello-canvas",
     },
     {
@@ -38,7 +38,7 @@ const tiles: { demo: DemoName; bg: string; title: string; desc: string; alt: str
         bg: "#C8B8F5",
         title: "Many instances",
         desc: "Several canvases on one page, each its own instance.",
-        alt: "Three independent sketches, each with its own bouncing ball",
+        alt: "Six independent sketches: a cube, the game of life, waves, pendulums, arcs and a Lissajous curve",
         slug: "multi-sketch",
     },
     {
@@ -46,7 +46,7 @@ const tiles: { demo: DemoName; bg: string; title: string; desc: string; alt: str
         bg: "#F3C64A",
         title: "Spatial & collisions",
         desc: "Quadtrees, spatial hashes, collisions and rigid bodies.",
-        alt: "Balls bouncing and colliding in a box, with a live quadtree over their positions",
+        alt: "Balls bouncing and colliding, with a live quadtree over their positions",
         slug: "collisions",
     },
     {
@@ -54,7 +54,7 @@ const tiles: { demo: DemoName; bg: string; title: string; desc: string; alt: str
         bg: "#2E55E6",
         title: "Split cameras",
         desc: "Several cameras on the same scene, in one view.",
-        alt: "One orbit scene seen by a wide camera and a zoomed camera",
+        alt: "A colorful planetary system seen whole by one camera, and followed up close by two others",
         slug: "split-screen",
     },
     {
@@ -62,15 +62,15 @@ const tiles: { demo: DemoName; bg: string; title: string; desc: string; alt: str
         bg: "#FBF9F4",
         title: "Math, noise & geometry",
         desc: "Vectors, noise, statistics and geometry helpers, built in.",
-        alt: "Noise vector field moving points, with their live mean and standard deviation",
-        slug: "noise",
+        alt: "Voronoi cells moved and colored by noise, with the Delaunay triangles that link them",
+        slug: "voronoi",
     },
     {
         demo: "perf",
         bg: "#1C1B19",
         title: "Optimized",
         desc: "A performance-first core for heavy scenes.",
-        alt: "Dense animated particle field",
+        alt: "Ten thousand colored particles swirling in a box, with their count and the time per frame",
         slug: "particles-bench",
     },
 ];
@@ -147,39 +147,51 @@ createSketch({
     },
 ];
 
-const worldCode = highlight(`import { createSketch, debugPlugin } from "@noxfly/canvas";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
-
-const world = createWorld();
-const physics = createPhysics(world, {
-    gravity: { x: 0, y: -980 },
+const worldCode = highlight(`// static: never moves
+world.spawn({
+    y: -200,
+    shape: { type: "rect", width: 400, height: 40 },
+    fill: "#1c1b19",
+    body: "static",
 });
 
-createSketch({
-    background: "#141a21",
-    plugins: [debugPlugin({ guides: false }), world],
-
-    setup() {
-        world.spawn({
-            y: -200,
-            shape: { type: "rect", width: 600, height: 20 },
-            fill: "#2b3542",
-            body: "static",
-        });
-        world.spawn({
-            y: 100,
-            shape: { type: "circle", radius: 15 },
-            fill: "#ffd166",
-            body: { restitution: 0.6 },
-        });
+// kinematic: moved by your code, carries the others
+world.spawn({
+    x: 280,
+    shape: { type: "rect", width: 160, height: 40 },
+    fill: "#2e55e6",
+    body: "kinematic",
+    onUpdate(lift) {
+        lift.vy = Math.sin(world.time) * 150;
     },
+});
+
+// dynamic: moved by gravity and collisions
+const walker = world.spawn({
+    shape: { type: "circle", radius: 20 },
+    fill: "#f3c64a",
+    body: "dynamic",
+});
+
+// your own component, run by your own system
+const Walk = defineComponent("Walk", { speed: "f32" });
+const walkers = world.query([Walk, Velocity]);
+walker.add(Walk, { speed: 95 });
+
+world.addSystem(() => {
+    const { speed } = world.fields(Walk);
+    const { x } = world.fields(Velocity);
+
+    for (const e of walkers) {
+        x[e] = speed[e];
+    }
 });`);
 
 const layerCode = highlight(`// higher layers are drawn on top
 world.spawn({
-    shape: { type: "polygon", points: star },
-    fill: "#ffd166",
-    layer: 1,
+    shape: tree,
+    fill: "#f05a3e",
+    layer: 3,
 });`);
 
 const mapCode = highlight(`const generator = new SimplexNoise("island");
@@ -189,6 +201,30 @@ function height(x, y) {
     return fbm(noise, x * 0.005, y * 0.005,
         { octaves: 6 });
 }`);
+
+/** Halftone of the shaded sphere (roadmap, "Shaders"): dots on a slanted grid, bigger away from the light. */
+function shadeDots(): { x: number; y: number; r: number }[] {
+    const STEP = 4.6;
+    const dots: { x: number; y: number; r: number }[] = [];
+
+    for (let row = -12; row <= 12; row++) {
+        for (let column = -12; column <= 12; column++) {
+            const dx = (column - row) * STEP;
+            const dy = (column + row) * STEP;
+            // how far on the side away from the light, which comes from the top left
+            const depth = dx * 0.88 + dy * 0.47;
+            const r = Math.min(3.1, (depth - 6) * 0.085);
+
+            if (r > 0.4 && Math.hypot(dx, dy) < 52) {
+                dots.push({ x: 116 + dx, y: 62 + dy, r });
+            }
+        }
+    }
+
+    return dots;
+}
+
+const SHADE_DOTS = shadeDots();
 
 const roadmap = [
     { title: "Graphical editor", art: "editor", bg: "#C8B8F5" },
@@ -202,7 +238,7 @@ const roadmap = [
 const containers = new Map<ContainerName, HTMLElement>();
 const sketches: Sketch[] = [];
 const copied = ref(false);
-/** On phones the world block shows its code or its result, one at a time. */
+/** When the world block is too narrow for both, it shows its code or its result, one at a time. */
 const worldTab = ref<"result" | "code">("result");
 let observer: IntersectionObserver | null = null;
 let stillTimer = 0;
@@ -277,7 +313,7 @@ onMounted(async () => {
             for (const sketch of sketches) {
                 sketch.pause();
             }
-        }, 1500);
+        }, 3000);
         return;
     }
 
@@ -416,7 +452,7 @@ onBeforeUnmount(() => {
                     :ref="element => setContainer('layers', element)"
                     class="home-layers-view"
                     role="img"
-                    aria-label="Exploded view of five stacked layers seen from the side: sky, mountains, hills, trees and HUD, each scrolling at its own depth"
+                    aria-label="Exploded view of five layers seen from the side: a sunset sky, mountains, hills, a road with a car, and a HUD. They scroll at their own speed, close into one picture, then open again"
                 />
             </figure>
             <div class="home-layers-side">
@@ -479,7 +515,7 @@ onBeforeUnmount(() => {
                         :ref="element => setContainer('world', element)"
                         class="home-world-view"
                         role="img"
-                        aria-label="Live demo: balls falling through pegs onto shelves, colliding and stacking"
+                        aria-label="Live demo: little characters (dynamic bodies) walk down stairs (static bodies) and ride a lift (a kinematic body) back to the top"
                     />
                     <figcaption class="home-world-links">
                         <a :href="EXAMPLES + '#physics'" target="_self">Physics example</a>
@@ -525,7 +561,7 @@ onBeforeUnmount(() => {
                     <div class="home-roadmap-art" :style="{ background: item.bg }">
                         <svg v-if="item.art === 'editor'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round"><rect x="20" y="12" width="160" height="96" rx="8" fill="#FBF9F4" /><path d="M20 28h160M60 28v80" /><circle cx="31" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><circle cx="40" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><circle cx="49" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><rect x="27" y="36" width="26" height="6" rx="2" fill="#1C1B19" stroke="none" /><rect x="27" y="48" width="20" height="6" rx="2" fill="#F05A3E" stroke="none" /><rect x="27" y="60" width="24" height="6" rx="2" fill="#1C1B19" stroke="none" opacity="0.35" /><rect x="86" y="46" width="58" height="38" rx="4" fill="#F05A3E" /><circle cx="160" cy="48" r="11" fill="#F3C64A" /><rect x="81" y="41" width="68" height="48" stroke="#2E55E6" stroke-dasharray="4 3" /><rect x="78" y="38" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="146" y="38" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="78" y="86" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="146" y="86" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><path d="M156 80l14 6-6 2-2 6z" fill="#1C1B19" /></svg>
                         <svg v-else-if="item.art === 'webgl'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round"><path d="M100 14l40 22-40 22-40-22z" fill="#F3C64A" /><path d="M60 36l40 22v48L60 84z" fill="#7FA0FF" /><path d="M140 36l-40 22v48l40-22z" fill="#FBF9F4" /><path d="M60 36h80M60 36l40 70M140 36l-40 70" fill="none" stroke-opacity="0.45" /><circle cx="100" cy="14" r="3.5" fill="#FBF9F4" /><circle cx="60" cy="36" r="3.5" fill="#FBF9F4" /><circle cx="140" cy="36" r="3.5" fill="#FBF9F4" /><circle cx="100" cy="58" r="3.5" fill="#FBF9F4" /><circle cx="60" cy="84" r="3.5" fill="#FBF9F4" /><circle cx="140" cy="84" r="3.5" fill="#FBF9F4" /><circle cx="100" cy="106" r="3.5" fill="#FBF9F4" /></svg>
-                        <svg v-else-if="item.art === 'shaders'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2"><circle cx="100" cy="60" r="54" fill="#F3C64A" /><circle cx="96" cy="58" r="42" fill="#FBF9F4" /><circle cx="92" cy="56" r="31" fill="#2E55E6" /><circle cx="89" cy="54" r="20" fill="#C8B8F5" /><circle cx="86" cy="52" r="10" fill="#1C1B19" /><path d="M10 96c20-14 34 14 54 0s34 14 54 0 34 14 54 0 18 8 18 8" fill="none" /><path d="M10 22c20-14 34 14 54 0s34 14 54 0 34 14 54 0 18 8 18 8" fill="none" stroke-opacity="0.5" /></svg>
+                        <svg v-else-if="item.art === 'shaders'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><defs><clipPath id="rm-sphere"><circle cx="116" cy="62" r="47" /></clipPath></defs><g clip-path="url(#rm-sphere)" stroke="none"><rect x="66" y="12" width="100" height="100" fill="#2E55E6" /><circle cx="103" cy="55" r="46" fill="#7FA0FF" /><circle cx="95" cy="51" r="31" fill="#C8B8F5" /><circle v-for="(dot, k) in SHADE_DOTS" :key="k" :cx="dot.x" :cy="dot.y" :r="dot.r" fill="#1C1B19" /></g><ellipse cx="90" cy="44" rx="10" ry="6.5" transform="rotate(-38 90 44)" fill="#FBF9F4" stroke="none" /><circle cx="116" cy="62" r="47" fill="none" /><circle cx="36" cy="28" r="10" fill="#F3C64A" /><path d="M36 11V6M36 50v-5M19 28h-5M58 28h-5M24 16l-3.5-3.5M51.5 43.5L48 40M24 40l-3.5 3.5M51.5 12.5L48 16" fill="none" /></svg>
                         <svg v-else width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2"><defs><pattern id="rm-check" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#FBF9F4" stroke="none" /><rect width="8" height="8" fill="#1C1B19" stroke="none" /><rect x="8" y="8" width="8" height="8" fill="#1C1B19" stroke="none" /></pattern><pattern id="rm-stripe" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#F05A3E" stroke="none" /><rect width="5" height="10" fill="#FBF9F4" stroke="none" /></pattern><pattern id="rm-dots" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#2E55E6" stroke="none" /><circle cx="6" cy="6" r="2.5" fill="#FBF9F4" stroke="none" /></pattern></defs><rect x="28" y="30" width="64" height="64" rx="6" fill="url(#rm-check)" transform="rotate(-8 60 62)" /><rect x="68" y="20" width="64" height="64" rx="6" fill="url(#rm-stripe)" /><rect x="108" y="36" width="64" height="64" rx="6" fill="url(#rm-dots)" transform="rotate(7 140 68)" /></svg>
                     </div>
                     <h3 class="home-roadmap-title">{{ item.title }}</h3>

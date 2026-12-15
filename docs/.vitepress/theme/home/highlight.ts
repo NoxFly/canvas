@@ -24,7 +24,7 @@ const PALETTE = {
 
 // comment | string | keyword | number | name followed by "(" | any other character
 const TOKEN_PATTERN =
-    /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(import|from|const|let|window|function|return)\b|\b(\d+(?:\.\d+)?)\b|([A-Za-z_$][\w$]*)(?=\s*\()|([\s\S])/g;
+    /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(import|from|const|let|window|function|return|for|of)\b|\b(\d+(?:\.\d+)?)\b|([A-Za-z_$][\w$]*)(?=\s*\()|([\s\S])/g;
 
 function colorOf(match: RegExpExecArray): string {
     if (match[1]) {
