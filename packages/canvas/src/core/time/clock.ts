@@ -1,47 +1,59 @@
 /** Monotonic stopwatch on `performance.now()`: unaffected by changes of the system clock. */
 export class Clock {
-	#start: number;
-	#pausedAt: number | null = null;
+    #start: number;
+    #pausedAt: number | null = null;
 
-	/** Starts running at once, unless `autoStart` is false (then it waits for `resume()`). */
-	constructor(autoStart = true) {
-		this.#start = performance.now();
-		if (!autoStart) this.#pausedAt = this.#start;
-	}
+    /** Starts running at once, unless `autoStart` is false (then it waits for `resume()`). */
+    public constructor(autoStart = true) {
+        this.#start = performance.now();
 
-	/** Milliseconds counted, pauses excluded. */
-	get elapsed(): number {
-		return (this.#pausedAt ?? performance.now()) - this.#start;
-	}
+        if (!autoStart) {
+            this.#pausedAt = this.#start;
+        }
+    }
 
-	get elapsedSeconds(): number {
-		return this.elapsed / 1000;
-	}
+    /** Milliseconds counted, pauses excluded. */
+    public get elapsed(): number {
+        const now = this.#pausedAt ?? performance.now();
+        return now - this.#start;
+    }
 
-	get running(): boolean {
-		return this.#pausedAt === null;
-	}
+    public get elapsedSeconds(): number {
+        return this.elapsed / 1000;
+    }
 
-	/** Returns the milliseconds counted, then starts again from 0 (a paused clock stays paused). */
-	restart(): number {
-		const now = performance.now();
-		const elapsed = (this.#pausedAt ?? now) - this.#start;
-		this.#start = now;
-		if (this.#pausedAt !== null) this.#pausedAt = now;
-		return elapsed;
-	}
+    public get running(): boolean {
+        return this.#pausedAt === null;
+    }
 
-	/** Stops counting; `elapsed` is frozen until `resume()`. */
-	pause(): this {
-		if (this.#pausedAt === null) this.#pausedAt = performance.now();
-		return this;
-	}
+    /** Returns the milliseconds counted, then starts again from 0 (a paused clock stays paused). */
+    public restart(): number {
+        const now = performance.now();
+        const elapsed = (this.#pausedAt ?? now) - this.#start;
+        this.#start = now;
 
-	resume(): this {
-		if (this.#pausedAt !== null) {
-			this.#start += performance.now() - this.#pausedAt;
-			this.#pausedAt = null;
-		}
-		return this;
-	}
+        if (this.#pausedAt !== null) {
+            this.#pausedAt = now;
+        }
+
+        return elapsed;
+    }
+
+    /** Stops counting; `elapsed` is frozen until `resume()`. */
+    public pause(): this {
+        if (this.#pausedAt === null) {
+            this.#pausedAt = performance.now();
+        }
+
+        return this;
+    }
+
+    public resume(): this {
+        if (this.#pausedAt !== null) {
+            this.#start += performance.now() - this.#pausedAt;
+            this.#pausedAt = null;
+        }
+
+        return this;
+    }
 }

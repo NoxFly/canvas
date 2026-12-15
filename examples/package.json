@@ -1,15 +1,15 @@
 {
-	"name": "examples",
-	"private": true,
-	"type": "module",
-	"scripts": {
-		"dev": "vite",
-		"build": "vite build"
-	},
-	"dependencies": {
-		"@noxfly/canvas": "workspace:*"
-	},
-	"devDependencies": {
-		"vite": "^8.4.2"
-	}
+    "name": "examples",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build"
+    },
+    "dependencies": {
+        "@noxfly/canvas": "workspace:*"
+    },
+    "devDependencies": {
+        "vite": "^8.4.2"
+    }
 }

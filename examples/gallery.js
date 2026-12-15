@@ -1,151 +1,192 @@
 // Gallery shell: a menu of every example (manifest.js), the selected one in an iframe.
 // The selection lives in the URL hash (#slug), so a link opens a given example.
-import { categories, examples } from './manifest.js';
+import { categories, examples } from "./manifest.js";
 
-const SOURCE_URL = 'https://github.com/NoxFly/canvas/blob/v2/examples';
+const SOURCE_URL = "https://github.com/NoxFly/canvas/blob/v2/examples";
 
-const menu = document.getElementById('menu');
-const filter = document.getElementById('filter');
-const viewer = document.getElementById('viewer');
-const title = document.getElementById('title');
-const description = document.getElementById('description');
-const source = document.getElementById('source');
-const codeToggle = document.getElementById('code-toggle');
-const codePanel = document.getElementById('code');
-const codeFile = document.getElementById('code-file');
-const codeContent = document.getElementById('code-content');
-const codeCopy = document.getElementById('code-copy');
+const menu = document.getElementById("menu");
+const filter = document.getElementById("filter");
+const viewer = document.getElementById("viewer");
+const title = document.getElementById("title");
+const description = document.getElementById("description");
+const source = document.getElementById("source");
+const codeToggle = document.getElementById("code-toggle");
+const codePanel = document.getElementById("code");
+const codeFile = document.getElementById("code-file");
+const codeContent = document.getElementById("code-content");
+const codeCopy = document.getElementById("code-copy");
 
 /** Raw sources of the examples, loaded on demand (Vite `?raw`: works in dev and in the build). */
-const sources = import.meta.glob('./*/*/sketch.js', { query: '?raw', import: 'default' });
-const CODE_KEY = 'noxfly-canvas-gallery-code';
+const sources = import.meta.glob("./*/*/sketch.js", { query: "?raw", import: "default" });
+const CODE_KEY = "noxfly-canvas-gallery-code";
 
 const KEYWORDS = new Set(
-	(
-		'await async break case catch class const continue default delete do else export extends finally for from ' +
-		'function if import in instanceof let new null of return static super switch this throw true false try ' +
-		'typeof undefined var void while yield'
-	).split(' '),
+    (
+        "await async break case catch class const continue default delete do else export extends finally for from "
+        + "function if import in instanceof let new null of return static super switch this throw true false try "
+        + "typeof undefined var void while yield"
+    ).split(" "),
 );
 
-const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function escapeHtml(text) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 /** Minimal JavaScript highlighter: comments, strings, numbers, keywords, calls and CONSTANTS. */
 const TOKEN =
-	/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?\b)|([A-Za-z_$][\w$]*)(?=\s*(\())?/g;
+    /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?\b)|([A-Za-z_$][\w$]*)(?=\s*(\())?/g;
 
-const highlight = (code) => {
-	let html = '';
-	let last = 0;
-	for (const m of code.matchAll(TOKEN)) {
-		html += escapeHtml(code.slice(last, m.index));
-		const [text, comment, string, number, word, call] = m;
-		const kind = comment
-			? 'comment'
-			: string
-				? 'string'
-				: number
-					? 'number'
-					: KEYWORDS.has(word)
-						? 'keyword'
-						: call
-							? 'call'
-							: /^[A-Z][A-Z0-9_]+$/.test(word)
-								? 'const'
-								: null;
-		html += kind ? `<span class="tok-${kind}">${escapeHtml(text)}</span>` : escapeHtml(text);
-		last = m.index + text.length;
-	}
-	return html + escapeHtml(code.slice(last));
-};
+/** Highlight class of a TOKEN match (null: plain text), checked in the regex group order. */
+function tokenKind([, comment, string, number, word, call]) {
+    if (comment) {
+        return "comment";
+    }
+
+    if (string) {
+        return "string";
+    }
+
+    if (number) {
+        return "number";
+    }
+
+    if (KEYWORDS.has(word)) {
+        return "keyword";
+    }
+
+    if (call) {
+        return "call";
+    }
+
+    if (/^[A-Z][A-Z0-9_]+$/.test(word)) {
+        return "const";
+    }
+
+    return null;
+}
+
+function highlight(code) {
+    let html = "";
+    let last = 0;
+
+    for (const m of code.matchAll(TOKEN)) {
+        html += escapeHtml(code.slice(last, m.index));
+        const text = m[0];
+        const kind = tokenKind(m);
+        html += kind ? `<span class="tok-${kind}">${escapeHtml(text)}</span>` : escapeHtml(text);
+        last = m.index + text.length;
+    }
+
+    return html + escapeHtml(code.slice(last));
+}
 
 let shownPath = null;
 
-const showCode = async (path) => {
-	if (codePanel.hidden || shownPath === path) return;
-	shownPath = path;
-	codeFile.textContent = `${path}/sketch.js`;
-	const load = sources[`./${path}/sketch.js`];
-	const code = load ? await load() : '// source not found';
-	if (shownPath === path) {
-		codeContent.innerHTML = highlight(code);
-		codeContent.dataset.raw = code;
-		codePanel.querySelector('pre').scrollTop = 0;
-	}
-};
+async function showCode(path) {
+    if (codePanel.hidden || shownPath === path) {
+        return;
+    }
 
-const setCodeOpen = (open) => {
-	codePanel.hidden = !open;
-	codeToggle.setAttribute('aria-pressed', String(open));
-	localStorage.setItem(CODE_KEY, open ? '1' : '0');
-	if (open) void showCode(currentPath());
-};
+    shownPath = path;
+    codeFile.textContent = `${path}/sketch.js`;
+    const load = sources[`./${path}/sketch.js`];
+    const code = load ? await load() : "// source not found";
 
-codeToggle.addEventListener('click', () => setCodeOpen(codePanel.hidden));
-codeCopy.addEventListener('click', async () => {
-	await navigator.clipboard.writeText(codeContent.dataset.raw ?? '');
-	codeCopy.textContent = 'Copied';
-	setTimeout(() => {
-		codeCopy.textContent = 'Copy';
-	}, 1200);
+    if (shownPath === path) {
+        codeContent.innerHTML = highlight(code);
+        codeContent.dataset.raw = code;
+        codePanel.querySelector("pre").scrollTop = 0;
+    }
+}
+
+function setCodeOpen(open) {
+    codePanel.hidden = !open;
+    codeToggle.setAttribute("aria-pressed", String(open));
+    localStorage.setItem(CODE_KEY, open ? "1" : "0");
+
+    if (open) {
+        void showCode(currentPath());
+    }
+}
+
+codeToggle.addEventListener("click", () => setCodeOpen(codePanel.hidden));
+
+codeCopy.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(codeContent.dataset.raw ?? "");
+    codeCopy.textContent = "Copied";
+
+    setTimeout(() => {
+        codeCopy.textContent = "Copy";
+    }, 1200);
 });
 
 /** slug → menu link */
 const links = new Map();
 
 for (const category of categories) {
-	const heading = document.createElement('h3');
-	heading.textContent = category.title;
-	heading.dataset.category = category.id;
-	menu.append(heading);
+    const heading = document.createElement("h3");
+    heading.textContent = category.title;
+    heading.dataset.category = category.id;
+    menu.append(heading);
 
-	for (const example of examples.filter((e) => e.category === category.id)) {
-		const link = document.createElement('a');
-		link.href = `#${example.slug}`;
-		link.textContent = example.title;
-		link.title = example.description;
-		link.dataset.category = category.id;
-		menu.append(link);
-		links.set(example.slug, link);
-	}
+    for (const example of examples.filter(e => e.category === category.id)) {
+        const link = document.createElement("a");
+        link.href = `#${example.slug}`;
+        link.textContent = example.title;
+        link.title = example.description;
+        link.dataset.category = category.id;
+        menu.append(link);
+        links.set(example.slug, link);
+    }
 }
 
-const pathOf = (example) => `${example.category}/${example.slug}`;
-const selected = () => examples.find((e) => e.slug === location.hash.slice(1)) ?? examples[0];
-const currentPath = () => pathOf(selected());
+function pathOf(example) {
+    return `${example.category}/${example.slug}`;
+}
 
-const show = () => {
-	const slug = location.hash.slice(1);
-	const example = examples.find((e) => e.slug === slug) ?? examples[0];
+function selected() {
+    return examples.find(e => e.slug === location.hash.slice(1)) ?? examples[0];
+}
 
-	for (const [s, link] of links) link.classList.toggle('selected', s === example.slug);
+function currentPath() {
+    return pathOf(selected());
+}
 
-	const path = pathOf(example);
-	viewer.src = `./${path}/`;
-	title.textContent = example.title;
-	description.textContent = example.description;
-	source.href = `${SOURCE_URL}/${path}/sketch.js`;
-	document.title = `${example.title} — @noxfly/canvas`;
-	void showCode(path);
-};
+function show() {
+    const slug = location.hash.slice(1);
+    const example = examples.find(e => e.slug === slug) ?? examples[0];
+
+    for (const [s, link] of links) {
+        link.classList.toggle("selected", s === example.slug);
+    }
+
+    const path = pathOf(example);
+    viewer.src = `./${path}/`;
+    title.textContent = example.title;
+    description.textContent = example.description;
+    source.href = `${SOURCE_URL}/${path}/sketch.js`;
+    document.title = `${example.title} — @noxfly/canvas`;
+    void showCode(path);
+}
 
 // keyboard examples need the focus inside the iframe
-viewer.addEventListener('load', () => viewer.contentWindow?.focus());
+viewer.addEventListener("load", () => viewer.contentWindow?.focus());
 
-filter.addEventListener('input', () => {
-	const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+filter.addEventListener("input", () => {
+    const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
 
-	for (const example of examples) {
-		const text = `${example.title} ${example.description}`.toLowerCase();
-		links.get(example.slug).classList.toggle('hidden', !words.every((w) => text.includes(w)));
-	}
+    for (const example of examples) {
+        const text = `${example.title} ${example.description}`.toLowerCase();
+        const matches = words.every(w => text.includes(w));
+        links.get(example.slug).classList.toggle("hidden", !matches);
+    }
 
-	for (const heading of menu.querySelectorAll('h3')) {
-		const visible = menu.querySelector(`a[data-category="${heading.dataset.category}"]:not(.hidden)`);
-		heading.classList.toggle('hidden', !visible);
-	}
+    for (const heading of menu.querySelectorAll("h3")) {
+        const visible = menu.querySelector(`a[data-category="${heading.dataset.category}"]:not(.hidden)`);
+        heading.classList.toggle("hidden", !visible);
+    }
 });
 
-window.addEventListener('hashchange', show);
+window.addEventListener("hashchange", show);
 show();
-setCodeOpen(localStorage.getItem(CODE_KEY) === '1');
+setCodeOpen(localStorage.getItem(CODE_KEY) === "1");

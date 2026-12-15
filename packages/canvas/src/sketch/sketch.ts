@@ -1,605 +1,750 @@
-import { Mat3 } from '../core/geometry/mat3';
-import { Rect } from '../core/geometry/rect';
-import type { Vec2 } from '../core/geometry/vec2';
-import { Graphics } from '../render/graphics';
-import type { Paint } from '../render/paint';
-import { Camera, type CameraAnchor, type CameraOptions } from './camera';
-import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from './error-policy';
-import { Input, type InputOptions } from './input';
-import type { Plugin } from './plugin';
-import { Surface, type SurfaceSize } from './surface';
-import { Ticker, type TickerClient } from './ticker';
+import { Mat3 } from "../core/geometry/mat3";
+import { Rect } from "../core/geometry/rect";
+import type { Vec2 } from "../core/geometry/vec2";
+import { Graphics } from "../render/graphics";
+import type { Paint } from "../render/paint";
+import { Camera, type CameraAnchor, type CameraOptions } from "./camera";
+import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from "./error-policy";
+import { Input, type InputOptions } from "./input";
+import type { Plugin } from "./plugin";
+import { Surface, type SurfaceSize } from "./surface";
+import { Ticker, type TickerClient } from "./ticker";
 
 /** The user callback that threw. */
-export type SketchPhase = 'setup' | 'update' | 'draw' | 'drawCameraHud' | 'drawHud' | 'resize' | 'input' | 'plugin';
+export type SketchPhase = "setup" | "update" | "draw" | "drawCameraHud" | "drawHud" | "resize" | "input" | "plugin";
 
 /** Where the world origin (the camera position) sits in each viewport. */
 export type WorldOrigin = CameraAnchor;
 
 /** Settings and callbacks of {@link createSketch}. */
 export interface SketchOptions {
-	/** Element (or CSS selector) the canvas is appended to. Default `document.body`. */
-	container?: HTMLElement | string;
-	/** Existing canvas to draw on, instead of creating one. */
-	canvas?: HTMLCanvasElement;
-	/** `'fill'` (default) follows the container; or a fixed size in CSS pixels. */
-	size?: SurfaceSize;
-	/** Default `'auto'` (`devicePixelRatio`, followed when it changes). */
-	pixelRatio?: number | 'auto';
-	/** World Y axis pointing up. Default `true`. */
-	yUp?: boolean;
-	/** Default `'center'`. */
-	origin?: WorldOrigin;
-	/** Painted before each frame; `null` (default) clears to transparent. */
-	background?: Paint | null;
-	/** Settings of the main camera. */
-	camera?: CameraOptions;
-	/** Settings of `sketch.input`. */
-	input?: InputOptions;
-	/** Plugins added right away, in order (see `use`). */
-	plugins?: readonly Plugin[];
-	/**
-	 * Loop shared with other sketches (see `createTicker`). Without it the sketch gets its own,
-	 * set by `fixedStep`, `maxFrameTime`, `frameRate` and `autoPause`.
-	 */
-	ticker?: Ticker;
-	/** Simulation step in seconds, `null` for one variable step per frame. Default 1/60. */
-	fixedStep?: number | null;
-	/** Longest frame time taken into account, in seconds. Default 0.25. */
-	maxFrameTime?: number;
-	/** Render cap in frames per second, `null` for the display rate. Default `null`. */
-	frameRate?: number | null;
-	/** Pauses while the page is hidden, then resumes without a time jump. Default `true`. */
-	autoPause?: boolean;
-	/** Runs `setup` then the loop right away. Default `true`; otherwise call `start()`. */
-	autoStart?: boolean;
-	/** Default `'stop'`. */
-	onError?: ErrorPolicy<SketchPhase>;
+    /** Element (or CSS selector) the canvas is appended to. Default `document.body`. */
+    container?: HTMLElement | string;
+    /** Existing canvas to draw on, instead of creating one. */
+    canvas?: HTMLCanvasElement;
+    /** `'fill'` (default) follows the container; or a fixed size in CSS pixels. */
+    size?: SurfaceSize;
+    /** Default `'auto'` (`devicePixelRatio`, followed when it changes). */
+    pixelRatio?: number | "auto";
+    /** World Y axis pointing up. Default `true`. */
+    yUp?: boolean;
+    /** Default `'center'`. */
+    origin?: WorldOrigin;
+    /** Painted before each frame; `null` (default) clears to transparent. */
+    background?: Paint | null;
+    /** Settings of the main camera. */
+    camera?: CameraOptions;
+    /** Settings of `sketch.input`. */
+    input?: InputOptions;
+    /** Plugins added right away, in order (see `use`). */
+    plugins?: readonly Plugin[];
+    /**
+     * Loop shared with other sketches (see `createTicker`). Without it the sketch gets its own,
+     * set by `fixedStep`, `maxFrameTime`, `frameRate` and `autoPause`.
+     */
+    ticker?: Ticker;
+    /** Simulation step in seconds, `null` for one variable step per frame. Default 1/60. */
+    fixedStep?: number | null;
+    /** Longest frame time taken into account, in seconds. Default 0.25. */
+    maxFrameTime?: number;
+    /** Render cap in frames per second, `null` for the display rate. Default `null`. */
+    frameRate?: number | null;
+    /** Pauses while the page is hidden, then resumes without a time jump. Default `true`. */
+    autoPause?: boolean;
+    /** Runs `setup` then the loop right away. Default `true`; otherwise call `start()`. */
+    autoStart?: boolean;
+    /** Default `'stop'`. */
+    onError?: ErrorPolicy<SketchPhase>;
 
-	/** Once, before the first frame; the loop waits for a returned promise (assets loading). */
-	setup?(sketch: Sketch): void | Promise<void>;
-	/** Simulation step: `dt` is `fixedStep` (seconds), or the frame time in variable-step mode. */
-	update?(dt: number, sketch: Sketch): void;
-	/** World drawing, once per camera, clipped to its viewport; `alpha` in [0, 1] interpolates between steps. */
-	draw?(g: Graphics, alpha: number, camera: Camera, sketch: Sketch): void;
-	/** Screen drawing of each camera: CSS pixels from the top-left of its viewport, clipped to it. */
-	drawCameraHud?(g: Graphics, camera: Camera, sketch: Sketch): void;
-	/** Screen drawing over everything (CSS pixels, Y down). */
-	drawHud?(g: Graphics, sketch: Sketch): void;
-	/** After the canvas size changed (CSS pixels): on every change, while the window is dragged. */
-	resize?(width: number, height: number, sketch: Sketch): void;
-	/** Once the size has stopped changing for `resizeEndDelay`: the place for heavy work (regenerating a map). */
-	resizeEnd?(width: number, height: number, sketch: Sketch): void;
-	/** Quiet time before `resizeEnd`, in ms. Default 150. */
-	resizeEndDelay?: number;
+    /** Once, before the first frame; the loop waits for a returned promise (assets loading). */
+    setup?(sketch: Sketch): void | Promise<void>;
+    /** Simulation step: `dt` is `fixedStep` (seconds), or the frame time in variable-step mode. */
+    update?(dt: number, sketch: Sketch): void;
+    /** World drawing, once per camera, clipped to its viewport; `alpha` in [0, 1] interpolates between steps. */
+    draw?(g: Graphics, alpha: number, camera: Camera, sketch: Sketch): void;
+    /** Screen drawing of each camera: CSS pixels from the top-left of its viewport, clipped to it. */
+    drawCameraHud?(g: Graphics, camera: Camera, sketch: Sketch): void;
+    /** Screen drawing over everything (CSS pixels, Y down). */
+    drawHud?(g: Graphics, sketch: Sketch): void;
+    /** After the canvas size changed (CSS pixels): on every change, while the window is dragged. */
+    resize?(width: number, height: number, sketch: Sketch): void;
+    /** Once the size has stopped changing for `resizeEndDelay`: the place for heavy work (regenerating a map). */
+    resizeEnd?(width: number, height: number, sketch: Sketch): void;
+    /** Quiet time before `resizeEnd`, in ms. Default 150. */
+    resizeEndDelay?: number;
 }
 
-const resolveContainer = (container: HTMLElement | string | undefined): HTMLElement | undefined => {
-	if (typeof container !== 'string') return container;
-	const element = document.querySelector<HTMLElement>(container);
-	if (!element) throw new Error(`createSketch: no element matches the container selector "${container}"`);
-	return element;
-};
+function resolveContainer(container: HTMLElement | string | undefined): HTMLElement | undefined {
+    if (typeof container !== "string") {
+        return container;
+    }
+
+    const element = document.querySelector<HTMLElement>(container);
+
+    if (!element) {
+        throw new Error(`createSketch: no element matches the container selector "${container}"`);
+    }
+
+    return element;
+}
 
 /**
  * A canvas with its own surface, drawing state, cameras and input: several sketches can live
  * on the same page, each with its own loop or sharing one (`ticker`). Created by {@link createSketch}.
  */
 export class Sketch {
-	readonly canvas: HTMLCanvasElement;
-	readonly graphics: Graphics;
-	readonly input: Input;
-	readonly ticker: Ticker;
-	/** Resolves once `setup` has finished (or failed): the sketch then runs. */
-	readonly ready: Promise<void>;
-
-	readonly #options: SketchOptions;
-	readonly #surface: Surface;
-	readonly #ownsTicker: boolean;
-	readonly #cameras: Camera[];
-	readonly #matrix = new Mat3();
-	readonly #view = new Mat3();
-	readonly #viewport = new Rect();
-	readonly #cleanup: (() => void)[] = [];
-	readonly #logged = new Set<string>();
-	readonly #client: TickerClient;
-	readonly #plugins: { plugin: Plugin; uninstall: (() => void) | undefined }[] = [];
-	#resolveReady!: () => void;
-
-	#yUp: boolean;
-	#origin: WorldOrigin;
-	#background: Paint | null;
-	#onError: ErrorPolicy<SketchPhase>;
-
-	#started = false;
-	#setupDone = false;
-	#active = false;
-	#destroyed = false;
-	#error: unknown = null;
-	#frameCount = 0;
-	#resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
-
-	constructor(options: SketchOptions = {}) {
-		this.#options = options;
-		this.#yUp = options.yUp ?? true;
-		this.#origin = options.origin ?? 'center';
-		this.#background = options.background ?? null;
-		this.#onError = options.onError ?? 'stop';
-
-		const container = resolveContainer(options.container);
-		this.#surface = new Surface({
-			...(container ? { container } : {}),
-			...(options.canvas ? { canvas: options.canvas } : {}),
-			size: options.size ?? 'fill',
-			pixelRatio: options.pixelRatio ?? 'auto',
-		});
-		this.canvas = this.#surface.canvas;
-		this.graphics = new Graphics(this.#surface.context);
-		this.graphics.setViewport(this.#surface.width, this.#surface.height, this.#surface.pixelRatio);
-
-		this.#cameras = [this.#screen(new Camera(options.camera))];
-		this.input = new Input(this, {
-			...options.input,
-			onError: options.input?.onError ?? ((error) => this.#fail(error, 'input')),
-		});
-		this.#cleanup.push(() => this.input.destroy());
-		this.#cleanup.push(this.#surface.onResize(this.#onResize));
-
-		this.#ownsTicker = !options.ticker;
-		this.ticker =
-			options.ticker ??
-			new Ticker({
-				fixedStep: options.fixedStep === undefined ? 1 / 60 : options.fixedStep,
-				maxFrameTime: options.maxFrameTime ?? 0.25,
-				frameRate: options.frameRate ?? null,
-				autoPause: options.autoPause ?? true,
-				autoStart: false,
-			});
-		this.#client = {
-			beginFrame: () => this.#beginFrame(),
-			step: (dt) => this.#step(dt),
-			render: (alpha) => this.#renderFrame(alpha),
-		};
-		this.ticker.add(this.#client);
-		for (const plugin of options.plugins ?? []) this.use(plugin);
-
-		this.ready = new Promise((resolve) => {
-			this.#resolveReady = resolve;
-		});
-
-		if (options.autoStart ?? true) void this.start();
-	}
-
-	// ── state ────────────────────────────────────────────────────────────
-
-	/** Width in CSS pixels. */
-	get width(): number {
-		return this.#surface.width;
-	}
-
-	/** Height in CSS pixels. */
-	get height(): number {
-		return this.#surface.height;
-	}
-
-	get pixelRatio(): number {
-		return this.#surface.pixelRatio;
-	}
-
-	/** Simulated time in seconds (of the ticker, shared or not). */
-	get time(): number {
-		return this.ticker.time;
-	}
-
-	/** Number of frames this sketch rendered. */
-	get frameCount(): number {
-		return this.#frameCount;
-	}
-
-	/** Number of update steps of the ticker. */
-	get stepCount(): number {
-		return this.ticker.stepCount;
-	}
-
-	/** Real duration of the last frame, in seconds (capped at `maxFrameTime`). */
-	get deltaTime(): number {
-		return this.ticker.deltaTime;
-	}
-
-	/** Frames per second of the ticker. */
-	get fps(): number {
-		return this.ticker.fps;
-	}
-
-	/** False when paused, stopped by an error, destroyed, or before `setup` has finished. */
-	get running(): boolean {
-		return this.#active && this.ticker.running;
-	}
-
-	/** The error that stopped the sketch, if any. */
-	get error(): unknown {
-		return this.#error;
-	}
-
-	get destroyed(): boolean {
-		return this.#destroyed;
-	}
-
-	/** The main camera (the first one). */
-	get camera(): Camera {
-		return this.#cameras[0] as Camera;
-	}
-
-	/** Cameras in drawing order. */
-	get cameras(): readonly Camera[] {
-		return this.#cameras;
-	}
-
-	// ── settings ─────────────────────────────────────────────────────────
-
-	/** Render cap of the ticker: shared by every sketch of a shared ticker. */
-	get frameRate(): number | null {
-		return this.ticker.frameRate;
-	}
-
-	set frameRate(rate: number | null) {
-		this.ticker.frameRate = rate;
-	}
-
-	/** Simulation step of the ticker: shared by every sketch of a shared ticker. */
-	get fixedStep(): number | null {
-		return this.ticker.fixedStep;
-	}
-
-	set fixedStep(step: number | null) {
-		this.ticker.fixedStep = step;
-	}
-
-	get yUp(): boolean {
-		return this.#yUp;
-	}
-
-	set yUp(yUp: boolean) {
-		this.#yUp = yUp;
-		for (const camera of this.#cameras) this.#screen(camera);
-	}
-
-	get origin(): WorldOrigin {
-		return this.#origin;
-	}
-
-	set origin(origin: WorldOrigin) {
-		this.#origin = origin;
-		for (const camera of this.#cameras) this.#screen(camera);
-	}
-
-	get background(): Paint | null {
-		return this.#background;
-	}
-
-	set background(background: Paint | null) {
-		this.#background = background;
-	}
-
-	/** `'fill'` or a fixed size in CSS pixels. */
-	setSize(size: SurfaceSize): this {
-		this.#surface.setSize(size);
-		return this;
-	}
-
-	setPixelRatio(pixelRatio: number | 'auto'): this {
-		this.#surface.setPixelRatio(pixelRatio);
-		return this;
-	}
-
-	// ── cameras ──────────────────────────────────────────────────────────
-
-	/** Adds a camera, drawn after the others: split screen, minimap, zoom… */
-	addCamera(camera: Camera | CameraOptions = {}): Camera {
-		const added = camera instanceof Camera ? camera : new Camera(camera);
-		this.#cameras.push(this.#screen(added));
-		return added;
-	}
-
-	/** Removes a camera; the last one left stays. */
-	removeCamera(camera: Camera): this {
-		const i = this.#cameras.indexOf(camera);
-		if (i >= 0 && this.#cameras.length > 1) this.#cameras.splice(i, 1);
-		return this;
-	}
-
-	/** Topmost camera whose viewport holds the canvas point (CSS pixels), or `null`. */
-	cameraAt(x: number, y: number): Camera | null {
-		for (let i = this.#cameras.length - 1; i >= 0; i--) {
-			const camera = this.#cameras[i] as Camera;
-			if (camera.containsScreen(x, y)) return camera;
-		}
-		return null;
-	}
-
-	/** Canvas CSS pixels → world, through the camera under the point (or the main one). */
-	screenToWorld(x: number, y: number, out?: Vec2): Vec2 {
-		return (this.cameraAt(x, y) ?? this.camera).screenToWorld(x, y, out);
-	}
-
-	// ── plugins ──────────────────────────────────────────────────────────
-
-	/** Adds a plugin; throws if its name is taken or a dependency is missing. */
-	use(plugin: Plugin): this {
-		if (this.plugin(plugin.name)) throw new Error(`Sketch: the plugin "${plugin.name}" is already used`);
-		const missing = (plugin.dependsOn ?? []).filter((name) => !this.plugin(name));
-		if (missing.length > 0) {
-			throw new Error(
-				`Sketch: the plugin "${plugin.name}" needs ${missing.map((n) => `"${n}"`).join(', ')} first`,
-			);
-		}
-		const uninstall = plugin.install?.(this) ?? undefined;
-		this.#plugins.push({ plugin, uninstall });
-		return this;
-	}
-
-	/** Removes a plugin; throws if another plugin depends on it. */
-	unuse(name: string): this {
-		const i = this.#plugins.findIndex((entry) => entry.plugin.name === name);
-		if (i < 0) return this;
-		const dependent = this.#plugins.find((entry) => entry.plugin.dependsOn?.includes(name));
-		if (dependent) throw new Error(`Sketch: the plugin "${dependent.plugin.name}" depends on "${name}"`);
-		const [entry] = this.#plugins.splice(i, 1);
-		entry?.uninstall?.();
-		entry?.plugin.dispose?.(this);
-		return this;
-	}
-
-	/** The plugin named `name`, if used. */
-	plugin<T extends Plugin = Plugin>(name: string): T | undefined {
-		return this.#plugins.find((entry) => entry.plugin.name === name)?.plugin as T | undefined;
-	}
-
-	/** Plugins in hook order. */
-	get plugins(): readonly Plugin[] {
-		return this.#plugins.map((entry) => entry.plugin);
-	}
-
-	// ── lifecycle ────────────────────────────────────────────────────────
-
-	/** Runs `setup`, then starts the sketch. Called by the constructor unless `autoStart` is false. */
-	start(): Promise<void> {
-		if (this.#started || this.#destroyed) return this.ready;
-		this.#started = true;
-
-		const finish = () => {
-			this.#setupDone = true;
-			if (this.#error === null) this.resume();
-			this.#resolveReady();
-		};
-
-		let result: void | Promise<void>;
-		this.graphics.setBaseTransform(this.#matrix.identity().scale(this.pixelRatio), false);
-		try {
-			result = this.#options.setup?.(this);
-		} catch (error) {
-			this.#fail(error, 'setup');
-			finish();
-			return this.ready;
-		}
-
-		if (result instanceof Promise) {
-			result.then(finish, (error: unknown) => {
-				this.#fail(error, 'setup');
-				finish();
-			});
-		} else {
-			finish();
-		}
-		return this.ready;
-	}
-
-	/** Stops this sketch (and its own ticker); `resume()` continues without a time jump. */
-	pause(): this {
-		this.#active = false;
-		if (this.#ownsTicker) this.ticker.pause();
-		return this;
-	}
-
-	/** Restarts after `pause()` (or after an error, once fixed). */
-	resume(): this {
-		if (this.#destroyed || !this.#setupDone) return this;
-		this.#error = null;
-		this.#active = true;
-		if (this.#ownsTicker) this.ticker.resume();
-		return this;
-	}
-
-	/** Renders one frame without stepping the simulation (useful while paused). */
-	redraw(): this {
-		if (!this.#destroyed && this.#setupDone) this.#render(this.ticker.alpha, 0);
-		return this;
-	}
-
-	/** Stops, removes the listeners and the canvas the sketch created. */
-	destroy(): void {
-		if (this.#destroyed) return;
-		this.#active = false;
-		this.#destroyed = true;
-		this.ticker.remove(this.#client);
-		if (this.#ownsTicker) this.ticker.destroy();
-		for (const { plugin, uninstall } of this.#plugins.splice(0).reverse()) {
-			uninstall?.();
-			plugin.dispose?.(this);
-		}
-		clearTimeout(this.#resizeEndTimer);
-		for (const undo of this.#cleanup) undo();
-		this.#cleanup.length = 0;
-		this.#surface.destroy();
-	}
-
-	// ── frame ────────────────────────────────────────────────────────────
-
-	#beginFrame(): boolean {
-		if (!this.#active || !this.#setupDone || this.#error !== null) return false;
-		this.input.poll();
-		return true;
-	}
-
-	#step(dt: number): boolean {
-		const update = this.#options.update;
-		try {
-			return (
-				this.#updateHooks('beforeUpdate', dt) &&
-				(!update || this.#guard('update', () => update(dt, this))) &&
-				this.#updateHooks('afterUpdate', dt)
-			);
-		} finally {
-			if (update) this.input.consume();
-		}
-	}
-
-	#updateHooks(hook: 'beforeUpdate' | 'afterUpdate', dt: number): boolean {
-		for (const { plugin } of this.#plugins) {
-			const fn = plugin[hook];
-			if (fn && !this.#guard('plugin', () => fn.call(plugin, dt, this))) return false;
-		}
-		return true;
-	}
-
-	/** Runs a drawing hook of every plugin, each in its own push / pop. */
-	#drawHooks(run: (plugin: Plugin) => (() => void) | undefined): boolean {
-		const g = this.graphics;
-		for (const { plugin } of this.#plugins) {
-			const call = run(plugin);
-			if (!call) continue;
-			const depth = g.stackDepth;
-			g.push();
-			const ok = this.#guard('plugin', call);
-			g.popTo(depth);
-			if (!ok) return false;
-		}
-		return true;
-	}
-
-	#renderFrame(alpha: number): void {
-		this.#render(alpha, this.ticker.deltaTime);
-		// without update, the edges are for draw: forget them once drawn
-		if (!this.#options.update) this.input.consume();
-	}
-
-	#render(alpha: number, frameTime: number): void {
-		const g = this.graphics;
-		const ctx = g.context;
-		const { draw, drawCameraHud, drawHud } = this.#options;
-		const ratio = this.pixelRatio;
-
-		if (this.#background === null) g.clear();
-		else g.background(this.#background);
-
-		for (const camera of this.#cameras) {
-			this.#screen(camera).update(frameTime);
-			const vp = camera.screenViewport(this.#viewport);
-			const full = vp.x <= 0 && vp.y <= 0 && vp.width >= this.width && vp.height >= this.height;
-
-			g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
-			if (!full) {
-				ctx.beginPath();
-				ctx.rect(vp.x, vp.y, vp.width, vp.height);
-				ctx.clip();
-			}
-			if (camera.background !== null) {
-				g.push().noStroke().fill(camera.background).rect(vp.x, vp.y, vp.width, vp.height).pop();
-			}
-
-			g.push().setBaseTransform(
-				this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view)),
-				this.#yUp,
-			);
-			let ok =
-				this.#drawHooks((p) => p.beforeDraw && (() => p.beforeDraw?.(g, camera, this))) &&
-				(!draw ||
-					this.#guard('draw', () => {
-						const depth = g.stackDepth;
-						g.push();
-						draw(g, alpha, camera, this);
-						g.popTo(depth);
-					})) &&
-				this.#drawHooks((p) => p.afterDraw && (() => p.afterDraw?.(g, camera, this)));
-			g.popTo(1);
-
-			if (ok && drawCameraHud) {
-				g.push().setBaseTransform(this.#matrix.identity().scale(ratio).translate(vp.x, vp.y), false);
-				ok = this.#guard('drawCameraHud', () => drawCameraHud(g, camera, this));
-			}
-			g.popTo(0);
-			if (!ok) {
-				this.#frameCount++;
-				return;
-			}
-		}
-
-		g.push().setBaseTransform(this.#matrix.identity().scale(ratio), false);
-		if (!drawHud || this.#guard('drawHud', () => drawHud(g, this))) {
-			this.#drawHooks((p) => p.drawHud && (() => p.drawHud?.(g, this)));
-		}
-		g.popTo(0);
-		this.#frameCount++;
-	}
-
-	/** Runs a drawing callback; returns whether the frame may go on. */
-	#guard(phase: SketchPhase, fn: () => void): boolean {
-		try {
-			fn();
-			return true;
-		} catch (error) {
-			return this.#fail(error, phase) === 'continue';
-		}
-	}
-
-	/** Gives the camera the canvas size, axis and anchor. */
-	#screen(camera: Camera): Camera {
-		return camera.setScreen(this.#surface.width, this.#surface.height, this.#yUp, this.#origin);
-	}
-
-	// ── events ───────────────────────────────────────────────────────────
-
-	readonly #onResizeEnd = (): void => {
-		if (this.#destroyed) return;
-		const { width, height } = this;
-		const resizeEnd = this.#options.resizeEnd;
-		if (resizeEnd) this.#guard('resize', () => resizeEnd(width, height, this));
-		for (const { plugin } of this.#plugins) {
-			const fn = plugin.resizeEnd;
-			if (fn) this.#guard('plugin', () => fn.call(plugin, width, height, this));
-		}
-		this.redraw();
-	};
-
-	readonly #onResize = (width: number, height: number, pixelRatio: number): void => {
-		this.graphics.setViewport(width, height, pixelRatio);
-		for (const camera of this.#cameras) this.#screen(camera);
-		if (!this.#setupDone) return;
-		const resize = this.#options.resize;
-		if (resize) this.#guard('resize', () => resize(width, height, this));
-		for (const { plugin } of this.#plugins) {
-			const fn = plugin.resize;
-			if (fn) this.#guard('plugin', () => fn.call(plugin, width, height, this));
-		}
-		if (this.#options.resizeEnd || this.#plugins.some(({ plugin }) => plugin.resizeEnd)) {
-			clearTimeout(this.#resizeEndTimer);
-			this.#resizeEndTimer = setTimeout(this.#onResizeEnd, this.#options.resizeEndDelay ?? 150);
-		}
-		// a resize erases the canvas: repaint now (ResizeObserver runs before the paint, so no empty frame
-		// shows up), whether the next frame is far away (frame-rate cap) or never comes (paused)
-		this.redraw();
-	};
-
-	/** Applies the error policy. */
-	#fail(error: unknown, phase: SketchPhase): ErrorOutcome {
-		const outcome = applyErrorPolicy(this.#onError, error, phase, this.#logged);
-		if (outcome === 'stop') {
-			this.#error = error;
-			this.#active = false;
-			if (this.#ownsTicker) this.ticker.pause();
-		}
-		return outcome;
-	}
+    public readonly canvas: HTMLCanvasElement;
+    public readonly graphics: Graphics;
+    public readonly input: Input;
+    public readonly ticker: Ticker;
+    /** Resolves once `setup` has finished (or failed): the sketch then runs. */
+    public readonly ready: Promise<void>;
+
+    readonly #options: SketchOptions;
+    readonly #surface: Surface;
+    readonly #ownsTicker: boolean;
+    readonly #cameras: Camera[];
+    readonly #matrix = new Mat3();
+    readonly #view = new Mat3();
+    readonly #viewport = new Rect();
+    readonly #cleanup: (() => void)[] = [];
+    readonly #logged = new Set<string>();
+    readonly #client: TickerClient;
+    readonly #plugins: { plugin: Plugin; uninstall: (() => void) | undefined }[] = [];
+    #resolveReady!: () => void;
+
+    #yUp: boolean;
+    #origin: WorldOrigin;
+    #background: Paint | null;
+    #onError: ErrorPolicy<SketchPhase>;
+
+    #started = false;
+    #setupDone = false;
+    #active = false;
+    #destroyed = false;
+    #error: unknown = null;
+    #frameCount = 0;
+    #resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
+
+    public constructor(options: SketchOptions = {}) {
+        this.#options = options;
+        this.#yUp = options.yUp ?? true;
+        this.#origin = options.origin ?? "center";
+        this.#background = options.background ?? null;
+        this.#onError = options.onError ?? "stop";
+
+        const container = resolveContainer(options.container);
+        this.#surface = new Surface({
+            ...(container ? { container } : {}),
+            ...(options.canvas ? { canvas: options.canvas } : {}),
+            size: options.size ?? "fill",
+            pixelRatio: options.pixelRatio ?? "auto",
+        });
+        this.canvas = this.#surface.canvas;
+        this.graphics = new Graphics(this.#surface.context);
+        this.graphics.setViewport(this.#surface.width, this.#surface.height, this.#surface.pixelRatio);
+
+        this.#cameras = [this.#screen(new Camera(options.camera))];
+        this.input = new Input(this, {
+            ...options.input,
+            onError: options.input?.onError ?? ((error: unknown): ErrorOutcome => this.#fail(error, "input")),
+        });
+        this.#cleanup.push(() => this.input.destroy());
+        this.#cleanup.push(this.#surface.onResize(this.#onResize));
+
+        this.#ownsTicker = !options.ticker;
+        const fixedStep = options.fixedStep === undefined ? 1 / 60 : options.fixedStep;
+        this.ticker =
+            options.ticker
+            ?? new Ticker({
+                fixedStep,
+                maxFrameTime: options.maxFrameTime ?? 0.25,
+                frameRate: options.frameRate ?? null,
+                autoPause: options.autoPause ?? true,
+                autoStart: false,
+            });
+        this.#client = {
+            beginFrame: (): boolean => this.#beginFrame(),
+            step: (dt: number): boolean => this.#step(dt),
+            render: (alpha: number): void => this.#renderFrame(alpha),
+        };
+        this.ticker.add(this.#client);
+
+        for (const plugin of options.plugins ?? []) {
+            this.use(plugin);
+        }
+
+        this.ready = new Promise(resolve => {
+            this.#resolveReady = resolve;
+        });
+
+        if (options.autoStart ?? true) {
+            void this.start();
+        }
+    }
+
+    // ── state ────────────────────────────────────────────────────────────
+
+    /** Width in CSS pixels. */
+    public get width(): number {
+        return this.#surface.width;
+    }
+
+    /** Height in CSS pixels. */
+    public get height(): number {
+        return this.#surface.height;
+    }
+
+    public get pixelRatio(): number {
+        return this.#surface.pixelRatio;
+    }
+
+    /** Simulated time in seconds (of the ticker, shared or not). */
+    public get time(): number {
+        return this.ticker.time;
+    }
+
+    /** Number of frames this sketch rendered. */
+    public get frameCount(): number {
+        return this.#frameCount;
+    }
+
+    /** Number of update steps of the ticker. */
+    public get stepCount(): number {
+        return this.ticker.stepCount;
+    }
+
+    /** Real duration of the last frame, in seconds (capped at `maxFrameTime`). */
+    public get deltaTime(): number {
+        return this.ticker.deltaTime;
+    }
+
+    /** Frames per second of the ticker. */
+    public get fps(): number {
+        return this.ticker.fps;
+    }
+
+    /** False when paused, stopped by an error, destroyed, or before `setup` has finished. */
+    public get running(): boolean {
+        return this.#active && this.ticker.running;
+    }
+
+    /** The error that stopped the sketch, if any. */
+    public get error(): unknown {
+        return this.#error;
+    }
+
+    public get destroyed(): boolean {
+        return this.#destroyed;
+    }
+
+    /** The main camera (the first one). */
+    public get camera(): Camera {
+        return this.#cameras[0] as Camera;
+    }
+
+    /** Cameras in drawing order. */
+    public get cameras(): readonly Camera[] {
+        return this.#cameras;
+    }
+
+    // ── settings ─────────────────────────────────────────────────────────
+
+    /** Render cap of the ticker: shared by every sketch of a shared ticker. */
+    public get frameRate(): number | null {
+        return this.ticker.frameRate;
+    }
+
+    public set frameRate(rate: number | null) {
+        this.ticker.frameRate = rate;
+    }
+
+    /** Simulation step of the ticker: shared by every sketch of a shared ticker. */
+    public get fixedStep(): number | null {
+        return this.ticker.fixedStep;
+    }
+
+    public set fixedStep(step: number | null) {
+        this.ticker.fixedStep = step;
+    }
+
+    public get yUp(): boolean {
+        return this.#yUp;
+    }
+
+    public set yUp(yUp: boolean) {
+        this.#yUp = yUp;
+
+        for (const camera of this.#cameras) {
+            this.#screen(camera);
+        }
+    }
+
+    public get origin(): WorldOrigin {
+        return this.#origin;
+    }
+
+    public set origin(origin: WorldOrigin) {
+        this.#origin = origin;
+
+        for (const camera of this.#cameras) {
+            this.#screen(camera);
+        }
+    }
+
+    public get background(): Paint | null {
+        return this.#background;
+    }
+
+    public set background(background: Paint | null) {
+        this.#background = background;
+    }
+
+    /** `'fill'` or a fixed size in CSS pixels. */
+    public setSize(size: SurfaceSize): this {
+        this.#surface.setSize(size);
+        return this;
+    }
+
+    public setPixelRatio(pixelRatio: number | "auto"): this {
+        this.#surface.setPixelRatio(pixelRatio);
+        return this;
+    }
+
+    // ── cameras ──────────────────────────────────────────────────────────
+
+    /** Adds a camera, drawn after the others: split screen, minimap, zoom… */
+    public addCamera(camera: Camera | CameraOptions = {}): Camera {
+        const added = camera instanceof Camera ? camera : new Camera(camera);
+        this.#cameras.push(this.#screen(added));
+        return added;
+    }
+
+    /** Removes a camera; the last one left stays. */
+    public removeCamera(camera: Camera): this {
+        const i = this.#cameras.indexOf(camera);
+
+        if (i >= 0 && this.#cameras.length > 1) {
+            this.#cameras.splice(i, 1);
+        }
+
+        return this;
+    }
+
+    /** Topmost camera whose viewport holds the canvas point (CSS pixels), or `null`. */
+    public cameraAt(x: number, y: number): Camera | null {
+        for (let i = this.#cameras.length - 1; i >= 0; i--) {
+            const camera = this.#cameras[i] as Camera;
+
+            if (camera.containsScreen(x, y)) {
+                return camera;
+            }
+        }
+
+        return null;
+    }
+
+    /** Canvas CSS pixels → world, through the camera under the point (or the main one). */
+    public screenToWorld(x: number, y: number, out?: Vec2): Vec2 {
+        const camera = this.cameraAt(x, y) ?? this.camera;
+        return camera.screenToWorld(x, y, out);
+    }
+
+    // ── plugins ──────────────────────────────────────────────────────────
+
+    /** Adds a plugin; throws if its name is taken or a dependency is missing. */
+    public use(plugin: Plugin): this {
+        if (this.plugin(plugin.name)) {
+            throw new Error(`Sketch: the plugin "${plugin.name}" is already used`);
+        }
+
+        const missing = (plugin.dependsOn ?? []).filter(name => !this.plugin(name));
+
+        if (missing.length > 0) {
+            const missingNames = missing.map(n => `"${n}"`).join(", ");
+            throw new Error(`Sketch: the plugin "${plugin.name}" needs ${missingNames} first`);
+        }
+
+        const uninstall = plugin.install?.(this) ?? undefined;
+        this.#plugins.push({ plugin, uninstall });
+        return this;
+    }
+
+    /** Removes a plugin; throws if another plugin depends on it. */
+    public unuse(name: string): this {
+        const i = this.#plugins.findIndex(entry => entry.plugin.name === name);
+
+        if (i < 0) {
+            return this;
+        }
+
+        const dependent = this.#plugins.find(entry => entry.plugin.dependsOn?.includes(name));
+
+        if (dependent) {
+            throw new Error(`Sketch: the plugin "${dependent.plugin.name}" depends on "${name}"`);
+        }
+
+        const [entry] = this.#plugins.splice(i, 1);
+        entry?.uninstall?.();
+        entry?.plugin.dispose?.(this);
+        return this;
+    }
+
+    /** The plugin named `name`, if used. */
+    public plugin<T extends Plugin = Plugin>(name: string): T | undefined {
+        const found = this.#plugins.find(entry => entry.plugin.name === name);
+        return found?.plugin as T | undefined;
+    }
+
+    /** Plugins in hook order. */
+    public get plugins(): readonly Plugin[] {
+        return this.#plugins.map(entry => entry.plugin);
+    }
+
+    // ── lifecycle ────────────────────────────────────────────────────────
+
+    /** Runs `setup`, then starts the sketch. Called by the constructor unless `autoStart` is false. */
+    public start(): Promise<void> {
+        if (this.#started || this.#destroyed) {
+            return this.ready;
+        }
+
+        this.#started = true;
+
+        const finish = (): void => {
+            this.#setupDone = true;
+
+            if (this.#error === null) {
+                this.resume();
+            }
+
+            this.#resolveReady();
+        };
+
+        let result: void | Promise<void>;
+        const screenTransform = this.#matrix.identity().scale(this.pixelRatio);
+        this.graphics.setBaseTransform(screenTransform, false);
+
+        try {
+            result = this.#options.setup?.(this);
+        } catch (error) {
+            this.#fail(error, "setup");
+            finish();
+            return this.ready;
+        }
+
+        if (result instanceof Promise) {
+            result.then(finish, (error: unknown) => {
+                this.#fail(error, "setup");
+                finish();
+            });
+        } else {
+            finish();
+        }
+
+        return this.ready;
+    }
+
+    /** Stops this sketch (and its own ticker); `resume()` continues without a time jump. */
+    public pause(): this {
+        this.#active = false;
+
+        if (this.#ownsTicker) {
+            this.ticker.pause();
+        }
+
+        return this;
+    }
+
+    /** Restarts after `pause()` (or after an error, once fixed). */
+    public resume(): this {
+        if (this.#destroyed || !this.#setupDone) {
+            return this;
+        }
+
+        this.#error = null;
+        this.#active = true;
+
+        if (this.#ownsTicker) {
+            this.ticker.resume();
+        }
+
+        return this;
+    }
+
+    /** Renders one frame without stepping the simulation (useful while paused). */
+    public redraw(): this {
+        if (!this.#destroyed && this.#setupDone) {
+            this.#render(this.ticker.alpha, 0);
+        }
+
+        return this;
+    }
+
+    /** Stops, removes the listeners and the canvas the sketch created. */
+    public destroy(): void {
+        if (this.#destroyed) {
+            return;
+        }
+
+        this.#active = false;
+        this.#destroyed = true;
+        this.ticker.remove(this.#client);
+
+        if (this.#ownsTicker) {
+            this.ticker.destroy();
+        }
+
+        for (const { plugin, uninstall } of this.#plugins.splice(0).reverse()) {
+            uninstall?.();
+            plugin.dispose?.(this);
+        }
+
+        clearTimeout(this.#resizeEndTimer);
+
+        for (const undo of this.#cleanup) {
+            undo();
+        }
+
+        this.#cleanup.length = 0;
+        this.#surface.destroy();
+    }
+
+    // ── frame ────────────────────────────────────────────────────────────
+
+    #beginFrame(): boolean {
+        if (!this.#active || !this.#setupDone || this.#error !== null) {
+            return false;
+        }
+
+        this.input.poll();
+        return true;
+    }
+
+    #step(dt: number): boolean {
+        const update = this.#options.update;
+
+        try {
+            if (!this.#updateHooks("beforeUpdate", dt)) {
+                return false;
+            }
+
+            if (update && !this.#guard("update", () => update(dt, this))) {
+                return false;
+            }
+
+            return this.#updateHooks("afterUpdate", dt);
+        } finally {
+            if (update) {
+                this.input.consume();
+            }
+        }
+    }
+
+    #updateHooks(hook: "beforeUpdate" | "afterUpdate", dt: number): boolean {
+        for (const { plugin } of this.#plugins) {
+            const fn = plugin[hook];
+
+            if (fn && !this.#guard("plugin", () => fn.call(plugin, dt, this))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Runs a drawing hook of every plugin, each in its own push / pop. */
+    #drawHooks(run: (plugin: Plugin) => (() => void) | undefined): boolean {
+        const g = this.graphics;
+
+        for (const { plugin } of this.#plugins) {
+            const call = run(plugin);
+
+            if (!call) {
+                continue;
+            }
+
+            const depth = g.stackDepth;
+            g.push();
+            const ok = this.#guard("plugin", call);
+            g.popTo(depth);
+
+            if (!ok) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    #renderFrame(alpha: number): void {
+        this.#render(alpha, this.ticker.deltaTime);
+
+        // without update, the edges are for draw: forget them once drawn
+        if (!this.#options.update) {
+            this.input.consume();
+        }
+    }
+
+    #render(alpha: number, frameTime: number): void {
+        const g = this.graphics;
+        const ctx = g.context;
+        const { draw, drawCameraHud, drawHud } = this.#options;
+        const ratio = this.pixelRatio;
+
+        if (this.#background === null) {
+            g.clear();
+        } else {
+            g.background(this.#background);
+        }
+
+        for (const camera of this.#cameras) {
+            this.#screen(camera).update(frameTime);
+            const vp = camera.screenViewport(this.#viewport);
+            const full = vp.x <= 0 && vp.y <= 0 && vp.width >= this.width && vp.height >= this.height;
+
+            const screenTransform = this.#matrix.identity().scale(ratio);
+            g.push().setBaseTransform(screenTransform, false);
+
+            if (!full) {
+                ctx.beginPath();
+                ctx.rect(vp.x, vp.y, vp.width, vp.height);
+                ctx.clip();
+            }
+
+            if (camera.background !== null) {
+                g.push().noStroke().fill(camera.background).rect(vp.x, vp.y, vp.width, vp.height).pop();
+            }
+
+            const worldTransform = this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view));
+            g.push().setBaseTransform(worldTransform, this.#yUp);
+            let ok =
+                this.#drawHooks(p => p.beforeDraw && ((): void => p.beforeDraw?.(g, camera, this)))
+                && (!draw
+                    || this.#guard("draw", () => {
+                        const depth = g.stackDepth;
+                        g.push();
+                        draw(g, alpha, camera, this);
+                        g.popTo(depth);
+                    }))
+                && this.#drawHooks(p => p.afterDraw && ((): void => p.afterDraw?.(g, camera, this)));
+            g.popTo(1);
+
+            if (ok && drawCameraHud) {
+                const viewportTransform = this.#matrix.identity().scale(ratio).translate(vp.x, vp.y);
+                g.push().setBaseTransform(viewportTransform, false);
+                ok = this.#guard("drawCameraHud", () => drawCameraHud(g, camera, this));
+            }
+
+            g.popTo(0);
+
+            if (!ok) {
+                this.#frameCount++;
+                return;
+            }
+        }
+
+        const hudTransform = this.#matrix.identity().scale(ratio);
+        g.push().setBaseTransform(hudTransform, false);
+
+        if (!drawHud || this.#guard("drawHud", () => drawHud(g, this))) {
+            this.#drawHooks(p => p.drawHud && ((): void => p.drawHud?.(g, this)));
+        }
+
+        g.popTo(0);
+        this.#frameCount++;
+    }
+
+    /** Runs a drawing callback; returns whether the frame may go on. */
+    #guard(phase: SketchPhase, fn: () => void): boolean {
+        try {
+            fn();
+            return true;
+        } catch (error) {
+            return this.#fail(error, phase) === "continue";
+        }
+    }
+
+    /** Gives the camera the canvas size, axis and anchor. */
+    #screen(camera: Camera): Camera {
+        return camera.setScreen(this.#surface.width, this.#surface.height, this.#yUp, this.#origin);
+    }
+
+    // ── events ───────────────────────────────────────────────────────────
+
+    readonly #onResizeEnd = (): void => {
+        if (this.#destroyed) {
+            return;
+        }
+
+        const { width, height } = this;
+        const resizeEnd = this.#options.resizeEnd;
+
+        if (resizeEnd) {
+            this.#guard("resize", () => resizeEnd(width, height, this));
+        }
+
+        for (const { plugin } of this.#plugins) {
+            const fn = plugin.resizeEnd;
+
+            if (fn) {
+                this.#guard("plugin", () => fn.call(plugin, width, height, this));
+            }
+        }
+
+        this.redraw();
+    };
+
+    readonly #onResize = (width: number, height: number, pixelRatio: number): void => {
+        this.graphics.setViewport(width, height, pixelRatio);
+
+        for (const camera of this.#cameras) {
+            this.#screen(camera);
+        }
+
+        if (!this.#setupDone) {
+            return;
+        }
+
+        const resize = this.#options.resize;
+
+        if (resize) {
+            this.#guard("resize", () => resize(width, height, this));
+        }
+
+        for (const { plugin } of this.#plugins) {
+            const fn = plugin.resize;
+
+            if (fn) {
+                this.#guard("plugin", () => fn.call(plugin, width, height, this));
+            }
+        }
+
+        if (this.#options.resizeEnd || this.#plugins.some(({ plugin }) => plugin.resizeEnd)) {
+            clearTimeout(this.#resizeEndTimer);
+            this.#resizeEndTimer = setTimeout(this.#onResizeEnd, this.#options.resizeEndDelay ?? 150);
+        }
+
+        // a resize erases the canvas: repaint now (ResizeObserver runs before the paint, so no empty frame
+        // shows up), whether the next frame is far away (frame-rate cap) or never comes (paused)
+        this.redraw();
+    };
+
+    /** Applies the error policy. */
+    #fail(error: unknown, phase: SketchPhase): ErrorOutcome {
+        const outcome = applyErrorPolicy(this.#onError, error, phase, this.#logged);
+
+        if (outcome === "stop") {
+            this.#error = error;
+            this.#active = false;
+
+            if (this.#ownsTicker) {
+                this.ticker.pause();
+            }
+        }
+
+        return outcome;
+    }
 }
 
 /**
@@ -612,4 +757,6 @@ export class Sketch {
  * });
  * ```
  */
-export const createSketch = (options: SketchOptions = {}): Sketch => new Sketch(options);
+export function createSketch(options: SketchOptions = {}): Sketch {
+    return new Sketch(options);
+}

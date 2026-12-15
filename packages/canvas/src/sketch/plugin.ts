@@ -1,6 +1,6 @@
-import type { Graphics } from '../render/graphics';
-import type { Camera } from './camera';
-import type { Sketch } from './sketch';
+import type { Graphics } from "../render/graphics";
+import type { Camera } from "./camera";
+import type { Sketch } from "./sketch";
 
 /**
  * Extends a sketch: `sketch.use(plugin)`. Every hook is optional; hooks run in the order the
@@ -13,24 +13,24 @@ import type { Sketch } from './sketch';
  * Errors follow the sketch's `onError` policy, with the phase `'plugin'`.
  */
 export interface Plugin {
-	/** Unique within a sketch. */
-	readonly name: string;
-	/** Plugins that must be added before this one. */
-	readonly dependsOn?: readonly string[];
-	/** When added; the returned function runs when it is removed. */
-	install?(sketch: Sketch): (() => void) | undefined;
-	beforeUpdate?(dt: number, sketch: Sketch): void;
-	afterUpdate?(dt: number, sketch: Sketch): void;
-	beforeDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
-	afterDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
-	drawHud?(g: Graphics, sketch: Sketch): void;
-	resize?(width: number, height: number, sketch: Sketch): void;
-	/** Once the size has stopped changing (see `SketchOptions.resizeEndDelay`). */
-	resizeEnd?(width: number, height: number, sketch: Sketch): void;
-	/** When removed, or when the sketch is destroyed. */
-	dispose?(sketch: Sketch): void;
-	/** Lines added to the panel of the debug plugin, while it is shown. */
-	debugInfo?(sketch: Sketch): readonly string[];
-	/** World-space drawing over the frame, per camera, while the debug plugin is shown. */
-	debugDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
+    /** Unique within a sketch. */
+    readonly name: string;
+    /** Plugins that must be added before this one. */
+    readonly dependsOn?: readonly string[];
+    /** When added; the returned function runs when it is removed. */
+    install?(sketch: Sketch): (() => void) | undefined;
+    beforeUpdate?(dt: number, sketch: Sketch): void;
+    afterUpdate?(dt: number, sketch: Sketch): void;
+    beforeDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
+    afterDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
+    drawHud?(g: Graphics, sketch: Sketch): void;
+    resize?(width: number, height: number, sketch: Sketch): void;
+    /** Once the size has stopped changing (see `SketchOptions.resizeEndDelay`). */
+    resizeEnd?(width: number, height: number, sketch: Sketch): void;
+    /** When removed, or when the sketch is destroyed. */
+    dispose?(sketch: Sketch): void;
+    /** Lines added to the panel of the debug plugin, while it is shown. */
+    debugInfo?(sketch: Sketch): readonly string[];
+    /** World-space drawing over the frame, per camera, while the debug plugin is shown. */
+    debugDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
 }

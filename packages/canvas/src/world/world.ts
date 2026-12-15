@@ -1,36 +1,36 @@
-import { Rect } from '../core/geometry/rect';
-import type { Vec2Like } from '../core/geometry/vec-like';
-import type { Graphics } from '../render/graphics';
-import type { Paint } from '../render/paint';
-import type { Camera } from '../sketch/camera';
-import type { Plugin } from '../sketch/plugin';
-import type { Sketch } from '../sketch/sketch';
-import type { Ticker } from '../sketch/ticker';
+import { Rect } from "../core/geometry/rect";
+import type { Vec2Like } from "../core/geometry/vec-like";
+import type { Graphics } from "../render/graphics";
+import type { Paint } from "../render/paint";
+import type { Camera } from "../sketch/camera";
+import type { Plugin } from "../sketch/plugin";
+import type { Sketch } from "../sketch/sketch";
+import type { Ticker } from "../sketch/ticker";
 import {
-	Behavior,
-	Body,
-	type BodyOptions,
-	BodyType,
-	Collider,
-	ColliderKind,
-	type ColliderSpec,
-	type CollisionCallback,
-	type EntityDraw,
-	type EntityUpdate,
-	Shape,
-	ShapeKind,
-	type ShapeSpec,
-	Transform,
-	Velocity,
-} from './builtins';
-import type { Columns, ComponentType, Schema, Values } from './component';
-import { Entity } from './entity';
-import { Query } from './query';
-import { ShapeRenderer } from './render';
-import { Store } from './store';
+    Behavior,
+    Body,
+    type BodyOptions,
+    BodyType,
+    Collider,
+    ColliderKind,
+    type ColliderSpec,
+    type CollisionCallback,
+    type EntityDraw,
+    type EntityUpdate,
+    Shape,
+    ShapeKind,
+    type ShapeSpec,
+    Transform,
+    Velocity,
+} from "./builtins";
+import type { Columns, ComponentType, Schema, Values } from "./component";
+import { Entity } from "./entity";
+import { Query } from "./query";
+import { ShapeRenderer } from "./render";
+import { Store } from "./store";
 
 /** When a system runs within a step, in this order. */
-export type SystemPhase = 'preUpdate' | 'update' | 'physics' | 'postUpdate';
+export type SystemPhase = "preUpdate" | "update" | "physics" | "postUpdate";
 
 /** Logic run at each step over the world's arrays. */
 export type System = (dt: number, world: World) => void;
@@ -39,74 +39,74 @@ export type System = (dt: number, world: World) => void;
 export type DrawSystem = (g: Graphics, alpha: number, camera: Camera | null, world: World) => void;
 
 export interface QueryOptions {
-	/** Components the entities must not have. */
-	none?: readonly ComponentType[];
+    /** Components the entities must not have. */
+    none?: readonly ComponentType[];
 }
 
 export interface SystemOptions {
-	/** Default `'update'`. */
-	phase?: SystemPhase;
+    /** Default `'update'`. */
+    phase?: SystemPhase;
 }
 
 export interface WorldOptions {
-	/** Plugin name, unique within a sketch. Default `'world'`. */
-	name?: string;
-	/** Entities allocated up front; the world doubles it when full. Default 1024. */
-	capacity?: number;
-	/** Draws the shapes before the sketch's `draw` (as a plugin). Default `true`. */
-	render?: boolean;
-	/** Draws positions interpolated between the last two steps. Default `true`. */
-	interpolate?: boolean;
+    /** Plugin name, unique within a sketch. Default `'world'`. */
+    name?: string;
+    /** Entities allocated up front; the world doubles it when full. Default 1024. */
+    capacity?: number;
+    /** Draws the shapes before the sketch's `draw` (as a plugin). Default `true`. */
+    render?: boolean;
+    /** Draws positions interpolated between the last two steps. Default `true`. */
+    interpolate?: boolean;
 }
 
 /** Settings of {@link World.spawn}: every field is optional. */
 export interface SpawnOptions {
-	x?: number;
-	y?: number;
-	/** Radians. */
-	rotation?: number;
-	/** Units per second: adds `Velocity`. */
-	velocity?: Vec2Like;
-	/** Radians per second: adds `Velocity`. */
-	angularVelocity?: number;
-	/** Adds `Shape`; filled in white unless `fill` or `stroke` is given. */
-	shape?: ShapeSpec;
-	fill?: Paint | null;
-	stroke?: Paint | null;
-	lineWidth?: number;
-	/** 0–1. */
-	alpha?: number;
-	/** Drawing order: higher layers on top. Default 0. */
-	layer?: number;
-	visible?: boolean;
-	/** Per-entity logic, at each step (adds `Behavior`). */
-	onUpdate?: EntityUpdate;
-	/** Custom drawing in the entity's space, after its shape (adds `Shape`). */
-	onDraw?: EntityDraw;
-	/** A physical body (see `createPhysics`): a type, or settings. Adds `Body` and `Velocity`. */
-	body?: 'static' | 'dynamic' | 'kinematic' | BodyOptions;
-	/**
-	 * Collision shape; by default the shape's (a polygon gets its bounding circle). A collider
-	 * without `body` makes a static body. `false`: a body that does not collide (a particle).
-	 */
-	collider?: ColliderSpec | false;
-	/** When the collider starts touching another one. */
-	onCollisionStart?: CollisionCallback;
-	/** When it stops touching it. */
-	onCollisionEnd?: CollisionCallback;
+    x?: number;
+    y?: number;
+    /** Radians. */
+    rotation?: number;
+    /** Units per second: adds `Velocity`. */
+    velocity?: Vec2Like;
+    /** Radians per second: adds `Velocity`. */
+    angularVelocity?: number;
+    /** Adds `Shape`; filled in white unless `fill` or `stroke` is given. */
+    shape?: ShapeSpec;
+    fill?: Paint | null;
+    stroke?: Paint | null;
+    lineWidth?: number;
+    /** 0–1. */
+    alpha?: number;
+    /** Drawing order: higher layers on top. Default 0. */
+    layer?: number;
+    visible?: boolean;
+    /** Per-entity logic, at each step (adds `Behavior`). */
+    onUpdate?: EntityUpdate;
+    /** Custom drawing in the entity's space, after its shape (adds `Shape`). */
+    onDraw?: EntityDraw;
+    /** A physical body (see `createPhysics`): a type, or settings. Adds `Body` and `Velocity`. */
+    body?: "static" | "dynamic" | "kinematic" | BodyOptions;
+    /**
+     * Collision shape; by default the shape's (a polygon gets its bounding circle). A collider
+     * without `body` makes a static body. `false`: a body that does not collide (a particle).
+     */
+    collider?: ColliderSpec | false;
+    /** When the collider starts touching another one. */
+    onCollisionStart?: CollisionCallback;
+    /** When it stops touching it. */
+    onCollisionEnd?: CollisionCallback;
 }
 
 /** Extra lines and drawing for the debug plugin (see `world.addDebugOverlay`). */
 export interface DebugOverlay {
-	info?(): readonly string[];
-	draw?(g: Graphics, camera: Camera): void;
+    info?(): readonly string[];
+    draw?(g: Graphics, camera: Camera): void;
 }
 
 const DEAD = 0;
 const ALIVE = 1;
 const DYING = 2;
 
-const PHASES: readonly SystemPhase[] = ['preUpdate', 'update', 'physics', 'postUpdate'];
+const PHASES: readonly SystemPhase[] = ["preUpdate", "update", "physics", "postUpdate"];
 
 /**
  * Entities and their components, stored as one typed array per field (SoA), and the systems that
@@ -122,577 +122,804 @@ const PHASES: readonly SystemPhase[] = ['preUpdate', 'update', 'physics', 'postU
  * Several sketches may use the same world if they share a ticker: it steps once per step.
  */
 export class World implements Plugin {
-	readonly name: string;
-	/** Draws the shapes before the sketch's `draw`. */
-	render: boolean;
-	/** Draws positions interpolated between the last two steps. */
-	interpolate: boolean;
-
-	#capacity: number;
-	#state: Uint8Array;
-	#generation: Uint32Array;
-	readonly #free: number[] = [];
-	#next = 0;
-	#count = 0;
-
-	readonly #stores: (Store | undefined)[] = [];
-	readonly #queries = new Map<string, Query>();
-	readonly #byComponent: Query[][] = [];
-	readonly #everything: Query[] = [];
-	readonly #systems: Record<SystemPhase, System[]> = { preUpdate: [], update: [], physics: [], postUpdate: [] };
-	readonly #drawSystems: DrawSystem[] = [];
-	readonly #overlays: DebugOverlay[] = [];
-	readonly #facades: (Entity | undefined)[] = [];
-
-	#locked = 0;
-	readonly #pendingDestroy: number[] = [];
-	readonly #pendingRemove: [number, ComponentType][] = [];
-
-	#time = 0;
-	#stepCount = 0;
-	#lastTicker: Ticker | null = null;
-	#lastStep = -1;
-
-	readonly #transforms: Query;
-	readonly #movers: Query;
-	readonly #behaviors: Query;
-	readonly #drawables: Query;
-	readonly #renderer = new ShapeRenderer();
-	readonly #bounds = new Rect();
-
-	readonly #isAlive = (index: number): boolean => this.#state[index] === ALIVE;
-
-	constructor(options: WorldOptions = {}) {
-		this.name = options.name ?? 'world';
-		this.render = options.render ?? true;
-		this.interpolate = options.interpolate ?? true;
-		this.#capacity = Math.max(1, Math.ceil(options.capacity ?? 1024));
-		this.#state = new Uint8Array(this.#capacity);
-		this.#generation = new Uint32Array(this.#capacity);
-
-		this.#transforms = this.query([Transform]);
-		this.#movers = this.query([Transform, Velocity], { none: [Body] });
-		this.#behaviors = this.query([Behavior]);
-		this.#drawables = this.query([Transform, Shape]);
-		this.addSystem(this.#runBehaviors, { phase: 'update' });
-		this.addSystem(this.#move, { phase: 'physics' });
-	}
-
-	// ── state ────────────────────────────────────────────────────────────
-
-	/** Number of living entities. */
-	get count(): number {
-		return this.#count;
-	}
-
-	/** Entity slots allocated (grows by doubling). */
-	get capacity(): number {
-		return this.#capacity;
-	}
-
-	/** Simulated time in seconds (sum of the steps). */
-	get time(): number {
-		return this.#time;
-	}
-
-	/** Number of steps run. */
-	get stepCount(): number {
-		return this.#stepCount;
-	}
-
-	// ── entities ─────────────────────────────────────────────────────────
-
-	/** Creates an entity with the given components (default values); returns its index. */
-	create(...types: ComponentType[]): number {
-		let index = this.#free.pop();
-		if (index === undefined) {
-			if (this.#next === this.#capacity) this.#grow(this.#capacity * 2);
-			index = this.#next++;
-		}
-		this.#state[index] = ALIVE;
-		this.#count++;
-		for (const query of this.#everything) query.add(index);
-		for (const type of types) this.add(index, type);
-		return index;
-	}
-
-	/**
-	 * Destroys an entity. Inside a system (or a draw), it leaves the queries when the system returns,
-	 * but `isAlive()` is false right away.
-	 */
-	destroy(index: number): this {
-		if (this.#state[index] !== ALIVE) return this;
-		this.#state[index] = DYING;
-		this.#count--;
-		if (this.#locked > 0) this.#pendingDestroy.push(index);
-		else this.#release(index);
-		return this;
-	}
-
-	/** Destroys every entity. */
-	clear(): this {
-		for (let i = 0; i < this.#next; i++) this.destroy(i);
-		return this;
-	}
-
-	isAlive(index: number): boolean {
-		return this.#state[index] === ALIVE;
-	}
-
-	/** Bumped each time the slot `index` is freed: tells a stored index from a reused one. */
-	generation(index: number): number {
-		return this.#generation[index] ?? 0;
-	}
-
-	/** The object facade of a living entity (always the same object for it). */
-	entity(index: number): Entity {
-		this.#assertAlive(index, 'entity');
-		let facade = this.#facades[index];
-		if (!facade) {
-			facade = new Entity(this, index, this.#generation[index] as number);
-			this.#facades[index] = facade;
-		}
-		return facade;
-	}
-
-	/**
-	 * Creates an entity from object settings and returns its facade.
-	 * ```
-	 * const ball = world.spawn({ x: 0, y: 100, velocity: { x: 50, y: 0 }, shape: { type: 'circle', radius: 8 }, fill: 'tomato' });
-	 * ```
-	 */
-	spawn(options: SpawnOptions = {}): Entity {
-		const index = this.create();
-		const x = options.x ?? 0;
-		const y = options.y ?? 0;
-		const rotation = options.rotation ?? 0;
-		this.add(index, Transform, { x, y, rotation });
-
-		if (options.velocity || options.angularVelocity !== undefined) {
-			this.add(index, Velocity, {
-				x: options.velocity?.x ?? 0,
-				y: options.velocity?.y ?? 0,
-				angular: options.angularVelocity ?? 0,
-			});
-		}
-
-		const { shape, onDraw } = options;
-		if (shape || onDraw || options.fill || options.stroke) {
-			const plain = options.fill === undefined && options.stroke === undefined;
-			const values: Partial<Values<typeof Shape.schema>> = {};
-			const fill = plain && shape && shape.type !== 'none' ? '#ffffff' : options.fill;
-			if (fill) values.fill = fill;
-			if (options.stroke) values.stroke = options.stroke;
-			if (options.lineWidth !== undefined) values.lineWidth = options.lineWidth;
-			if (options.alpha !== undefined) values.alpha = options.alpha;
-			if (options.layer !== undefined) values.layer = options.layer;
-			if (options.visible !== undefined) values.visible = options.visible ? 1 : 0;
-			if (onDraw) values.draw = onDraw;
-			this.add(index, Shape, values);
-			this.setShape(index, shape ?? { type: 'none' });
-		}
-
-		if (options.onUpdate) this.add(index, Behavior, { update: options.onUpdate });
-		if (options.body || options.collider || options.onCollisionStart || options.onCollisionEnd) {
-			this.#spawnBody(index, options);
-		}
-		return this.entity(index);
-	}
-
-	#spawnBody(index: number, options: SpawnOptions): void {
-		const settings: BodyOptions =
-			typeof options.body === 'string' ? { type: options.body } : (options.body ?? { type: 'static' });
-		const type =
-			settings.type === 'static'
-				? BodyType.Static
-				: settings.type === 'kinematic'
-					? BodyType.Kinematic
-					: BodyType.Dynamic;
-
-		let spec: ColliderSpec | null = null;
-		if (options.collider) spec = options.collider;
-		else if (options.collider === undefined && options.shape) {
-			const shape = options.shape;
-			if (shape.type === 'circle') spec = { type: 'circle', radius: shape.radius };
-			else if (shape.type === 'rect') spec = { type: 'box', width: shape.width, height: shape.height };
-			else if (shape.type === 'polygon')
-				spec = { type: 'circle', radius: this.fields(Shape).radius[index] as number };
-		}
-
-		if (!this.has(index, Velocity)) this.add(index, Velocity);
-		const area = !spec ? 1 : spec.type === 'circle' ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
-		const mass = Math.max(settings.mass ?? area * (settings.density ?? 0.001), 1e-9);
-		const values: Partial<Values<typeof Body.schema>> = {
-			type,
-			mass,
-			invMass: type === BodyType.Dynamic ? 1 / mass : 0,
-		};
-		if (settings.restitution !== undefined) values.restitution = settings.restitution;
-		if (settings.friction !== undefined) values.friction = settings.friction;
-		if (settings.gravityScale !== undefined) values.gravityScale = settings.gravityScale;
-		if (settings.damping !== undefined) values.damping = settings.damping;
-		this.add(index, Body, values);
-
-		if (spec) {
-			this.setCollider(index, spec);
-			if (options.onCollisionStart) this.set(index, Collider, { onStart: options.onCollisionStart });
-			if (options.onCollisionEnd) this.set(index, Collider, { onEnd: options.onCollisionEnd });
-		}
-	}
-
-	/** Sets the collision shape of an entity (`Collider` added if missing). */
-	setCollider(index: number, spec: ColliderSpec): this {
-		const values: Partial<Values<typeof Collider.schema>> = {
-			offsetX: spec.offset?.x ?? 0,
-			offsetY: spec.offset?.y ?? 0,
-			sensor: spec.sensor ? 1 : 0,
-		};
-		if (spec.type === 'circle') {
-			values.kind = ColliderKind.Circle;
-			values.radius = spec.radius;
-			values.width = values.height = spec.radius * 2;
-		} else {
-			values.kind = ColliderKind.Box;
-			values.width = spec.width;
-			values.height = spec.height;
-			values.radius = Math.hypot(spec.width, spec.height) / 2;
-		}
-		if (spec.layer !== undefined) values.layer = spec.layer;
-		if (spec.mask !== undefined) values.mask = spec.mask;
-		return this.add(index, Collider, values);
-	}
-
-	/** Sets the geometry of an entity's `Shape` (added if missing). */
-	setShape(index: number, spec: ShapeSpec): this {
-		if (!this.has(index, Shape)) this.add(index, Shape);
-		const s = this.fields(Shape);
-		s.points[index] = undefined;
-		switch (spec.type) {
-			case 'circle':
-				s.kind[index] = ShapeKind.Circle;
-				s.width[index] = s.height[index] = spec.radius * 2;
-				s.radius[index] = spec.radius;
-				break;
-			case 'rect':
-				s.kind[index] = ShapeKind.Rect;
-				s.width[index] = spec.width;
-				s.height[index] = spec.height;
-				s.radius[index] = Math.hypot(spec.width, spec.height) / 2;
-				break;
-			case 'polygon': {
-				const points = new Float64Array(spec.points.length * 2);
-				let radius = 0;
-				spec.points.forEach((p, i) => {
-					points[i * 2] = p.x;
-					points[i * 2 + 1] = p.y;
-					radius = Math.max(radius, Math.hypot(p.x, p.y));
-				});
-				s.kind[index] = ShapeKind.Polygon;
-				s.points[index] = points;
-				s.width[index] = s.height[index] = radius * 2;
-				s.radius[index] = radius;
-				break;
-			}
-			default:
-				s.kind[index] = ShapeKind.None;
-				s.width[index] = s.height[index] = s.radius[index] = 0;
-		}
-		return this;
-	}
-
-	// ── components ───────────────────────────────────────────────────────
-
-	/** Adds a component (default values, then `values`); on an entity that has it, sets `values`. */
-	add<S extends Schema>(index: number, type: ComponentType<S>, values?: Partial<Values<S>>): this {
-		this.#assertAlive(index, 'add');
-		const store = this.#store(type);
-		if (store.has[index]) {
-			if (values) store.assign(index, values);
-			return this;
-		}
-		store.init(index, values);
-		store.has[index] = 1;
-		if ((type as ComponentType) === Transform) {
-			const t = (store as unknown as Store<typeof Transform.schema>).columns;
-			t.prevX[index] = t.x[index] as number;
-			t.prevY[index] = t.y[index] as number;
-			t.prevRotation[index] = t.rotation[index] as number;
-		}
-		this.#refresh(index, type);
-		return this;
-	}
-
-	/** Sets some fields of a component the entity has. */
-	set<S extends Schema>(index: number, type: ComponentType<S>, values: Partial<Values<S>>): this {
-		if (!this.has(index, type)) throw new Error(`World: entity ${index} has no ${type.name}`);
-		this.#store(type).assign(index, values);
-		return this;
-	}
-
-	/** A copy of the values of a component the entity has. */
-	get<S extends Schema>(index: number, type: ComponentType<S>): Values<S> {
-		if (!this.has(index, type)) throw new Error(`World: entity ${index} has no ${type.name}`);
-		const columns = this.fields(type) as unknown as Record<string, ArrayLike<unknown>>;
-		const values: Record<string, unknown> = {};
-		for (const field of type.fields) values[field] = columns[field]?.[index];
-		return values as Values<S>;
-	}
-
-	/** Removes a component; inside a system, when it returns. */
-	remove(index: number, type: ComponentType): this {
-		if (!this.has(index, type)) return this;
-		if (this.#locked > 0) this.#pendingRemove.push([index, type]);
-		else this.#detach(index, type);
-		return this;
-	}
-
-	has(index: number, type: ComponentType): boolean {
-		return this.#stores[type.id]?.has[index] === 1;
-	}
-
-	/**
-	 * The arrays of a component, one per field, indexed by entity. The returned object stays valid,
-	 * its arrays are replaced when the world grows: write `t.x[e]`, not `const { x } = t`.
-	 */
-	fields<S extends Schema>(type: ComponentType<S>): Columns<S> {
-		return this.#store(type).columns;
-	}
-
-	// ── queries and systems ──────────────────────────────────────────────
-
-	/**
-	 * The entities that have every component of `all` (every entity when empty) and none of
-	 * `options.none`. Queries are cached: the same arguments give the same `Query`.
-	 */
-	query(all: readonly ComponentType[], options: QueryOptions = {}): Query {
-		const none = options.none ?? [];
-		const key = `${all.map((c) => c.id).sort((a, b) => a - b)}|${none.map((c) => c.id).sort((a, b) => a - b)}`;
-		let query = this.#queries.get(key);
-		if (query) return query;
-
-		query = new Query(all, none, this.#capacity, this.#isAlive);
-		this.#queries.set(key, query);
-		if (all.length === 0) this.#everything.push(query);
-		for (const type of [...all, ...none]) {
-			const list = this.#byComponent[type.id] ?? [];
-			list.push(query);
-			this.#byComponent[type.id] = list;
-		}
-		for (let i = 0; i < this.#next; i++) {
-			if (this.#state[i] !== DEAD && this.#matches(i, query)) query.add(i);
-		}
-		return query;
-	}
-
-	/** Adds a system to a phase (after the others of that phase); returns a function that removes it. */
-	addSystem(system: System, options: SystemOptions = {}): () => void {
-		const list = this.#systems[options.phase ?? 'update'];
-		if (!list) throw new Error(`World: unknown phase "${options.phase}"`);
-		list.push(system);
-		return () => {
-			const i = list.indexOf(system);
-			if (i >= 0) list.splice(i, 1);
-		};
-	}
-
-	/** Adds drawing after the shapes; returns a function that removes it. */
-	addDrawSystem(system: DrawSystem): () => void {
-		this.#drawSystems.push(system);
-		return () => {
-			const i = this.#drawSystems.indexOf(system);
-			if (i >= 0) this.#drawSystems.splice(i, 1);
-		};
-	}
-
-	// ── step and draw ────────────────────────────────────────────────────
-
-	/** Runs one step: keeps the previous transforms, then the systems phase by phase. */
-	step(dt: number): this {
-		this.#time += dt;
-		this.#stepCount++;
-		const t = this.fields(Transform);
-		const list = this.#transforms.entities;
-		for (let i = 0; i < this.#transforms.count; i++) {
-			const e = list[i] as number;
-			t.prevX[e] = t.x[e] as number;
-			t.prevY[e] = t.y[e] as number;
-			t.prevRotation[e] = t.rotation[e] as number;
-		}
-		for (const phase of PHASES) {
-			for (const system of this.#systems[phase].slice()) this.#run(() => system(dt, this));
-		}
-		return this;
-	}
-
-	/**
-	 * Draws the shapes (by layer), then the draw systems, in the current space of `g`. With a camera,
-	 * entities out of its view are skipped. Called by the plugin unless `render` is false.
-	 */
-	draw(g: Graphics, alpha = 1, camera: Camera | null = null): this {
-		const bounds = camera ? camera.visibleBounds(this.#bounds) : null;
-		const depth = g.stackDepth;
-		g.push();
-		this.#run(() => {
-			this.#renderer.render(
-				g,
-				this.#drawables,
-				this.fields(Transform),
-				this.fields(Shape),
-				this.interpolate ? alpha : 1,
-				bounds,
-				this.#isAlive,
-				(index) => this.entity(index),
-			);
-			for (const system of this.#drawSystems.slice()) {
-				g.push();
-				system(g, alpha, camera, this);
-				g.pop();
-			}
-		});
-		g.popTo(depth);
-		return this;
-	}
-
-	// ── debug ────────────────────────────────────────────────────────────
-
-	/** Adds lines and drawing to the debug plugin's overlay; returns a function that removes them. */
-	addDebugOverlay(overlay: DebugOverlay): () => void {
-		this.#overlays.push(overlay);
-		return () => {
-			const i = this.#overlays.indexOf(overlay);
-			if (i >= 0) this.#overlays.splice(i, 1);
-		};
-	}
-
-	/** @internal */
-	debugInfo(): readonly string[] {
-		const lines = [`${this.name}: ${this.#count} entities`];
-		for (const overlay of this.#overlays) if (overlay.info) lines.push(...overlay.info());
-		return lines;
-	}
-
-	/** @internal */
-	debugDraw(g: Graphics, camera: Camera): void {
-		for (const overlay of this.#overlays) {
-			if (!overlay.draw) continue;
-			const depth = g.stackDepth;
-			g.push();
-			overlay.draw(g, camera);
-			g.popTo(depth);
-		}
-	}
-
-	// ── plugin ───────────────────────────────────────────────────────────
-
-	/** @internal Steps once per step of the ticker, even when several sketches share the world. */
-	beforeUpdate(dt: number, sketch: Sketch): void {
-		const ticker = sketch.ticker;
-		if (ticker === this.#lastTicker && ticker.stepCount === this.#lastStep) return;
-		this.#lastTicker = ticker;
-		this.#lastStep = ticker.stepCount;
-		this.step(dt);
-	}
-
-	/** @internal */
-	beforeDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
-		if (this.render) this.draw(g, sketch.ticker.alpha, camera);
-	}
-
-	// ── internals ────────────────────────────────────────────────────────
-
-	readonly #runBehaviors = (dt: number): void => {
-		const update = this.fields(Behavior).update;
-		const list = this.#behaviors.entities;
-		for (let i = 0; i < this.#behaviors.count; i++) {
-			const e = list[i] as number;
-			const fn = update[e];
-			if (fn && this.#state[e] === ALIVE) fn(this.entity(e), dt, this);
-		}
-	};
-
-	readonly #move = (dt: number): void => {
-		const t = this.fields(Transform);
-		const v = this.fields(Velocity);
-		const list = this.#movers.entities;
-		for (let i = 0; i < this.#movers.count; i++) {
-			const e = list[i] as number;
-			t.x[e] = (t.x[e] as number) + (v.x[e] as number) * dt;
-			t.y[e] = (t.y[e] as number) + (v.y[e] as number) * dt;
-			t.rotation[e] = (t.rotation[e] as number) + (v.angular[e] as number) * dt;
-		}
-	};
-
-	#store<S extends Schema>(type: ComponentType<S>): Store<S> {
-		let store = this.#stores[type.id];
-		if (!store) {
-			store = new Store(type, this.#capacity) as unknown as Store;
-			this.#stores[type.id] = store;
-		}
-		return store as unknown as Store<S>;
-	}
-
-	#assertAlive(index: number, action: string): void {
-		if (this.#state[index] !== ALIVE) throw new Error(`World.${action}: entity ${index} is not alive`);
-	}
-
-	#matches(index: number, query: Query): boolean {
-		for (const type of query.all) if (this.#stores[type.id]?.has[index] !== 1) return false;
-		for (const type of query.none) if (this.#stores[type.id]?.has[index] === 1) return false;
-		return true;
-	}
-
-	#refresh(index: number, type: ComponentType): void {
-		for (const query of this.#byComponent[type.id] ?? []) {
-			if (this.#matches(index, query)) query.add(index);
-			else query.delete(index);
-		}
-	}
-
-	#detach(index: number, type: ComponentType): void {
-		this.#stores[type.id]?.clear(index);
-		this.#refresh(index, type);
-	}
-
-	#release(index: number): void {
-		for (const store of this.#stores) if (store?.has[index]) store.clear(index);
-		for (const query of this.#queries.values()) query.delete(index);
-		this.#state[index] = DEAD;
-		this.#generation[index] = ((this.#generation[index] as number) + 1) >>> 0;
-		this.#facades[index] = undefined;
-		this.#free.push(index);
-	}
-
-	/** Runs `fn` with structural removals deferred until it returns. */
-	#run(fn: () => void): void {
-		this.#locked++;
-		try {
-			fn();
-		} finally {
-			if (--this.#locked === 0) this.#flush();
-		}
-	}
-
-	#flush(): void {
-		while (this.#pendingRemove.length > 0 || this.#pendingDestroy.length > 0) {
-			for (const [index, type] of this.#pendingRemove.splice(0)) {
-				if (this.#state[index] !== DEAD && this.has(index, type)) this.#detach(index, type);
-			}
-			for (const index of this.#pendingDestroy.splice(0)) this.#release(index);
-		}
-	}
-
-	#grow(capacity: number): void {
-		const state = new Uint8Array(capacity);
-		state.set(this.#state);
-		this.#state = state;
-		const generation = new Uint32Array(capacity);
-		generation.set(this.#generation);
-		this.#generation = generation;
-		for (const store of this.#stores) store?.grow(capacity);
-		for (const query of this.#queries.values()) query.grow(capacity);
-		this.#capacity = capacity;
-	}
+    public readonly name: string;
+    /** Draws the shapes before the sketch's `draw`. */
+    public render: boolean;
+    /** Draws positions interpolated between the last two steps. */
+    public interpolate: boolean;
+
+    #capacity: number;
+    #state: Uint8Array;
+    #generation: Uint32Array;
+    readonly #free: number[] = [];
+    #next = 0;
+    #count = 0;
+
+    readonly #stores: (Store | undefined)[] = [];
+    readonly #queries = new Map<string, Query>();
+    readonly #byComponent: Query[][] = [];
+    readonly #everything: Query[] = [];
+    readonly #systems: Record<SystemPhase, System[]> = { preUpdate: [], update: [], physics: [], postUpdate: [] };
+    readonly #drawSystems: DrawSystem[] = [];
+    readonly #overlays: DebugOverlay[] = [];
+    readonly #facades: (Entity | undefined)[] = [];
+
+    #locked = 0;
+    readonly #pendingDestroy: number[] = [];
+    readonly #pendingRemove: [number, ComponentType][] = [];
+
+    #time = 0;
+    #stepCount = 0;
+    #lastTicker: Ticker | null = null;
+    #lastStep = -1;
+
+    readonly #transforms: Query;
+    readonly #movers: Query;
+    readonly #behaviors: Query;
+    readonly #drawables: Query;
+    readonly #renderer = new ShapeRenderer();
+    readonly #bounds = new Rect();
+
+    readonly #isAlive = (index: number): boolean => this.#state[index] === ALIVE;
+
+    public constructor(options: WorldOptions = {}) {
+        this.name = options.name ?? "world";
+        this.render = options.render ?? true;
+        this.interpolate = options.interpolate ?? true;
+        this.#capacity = Math.max(1, Math.ceil(options.capacity ?? 1024));
+        this.#state = new Uint8Array(this.#capacity);
+        this.#generation = new Uint32Array(this.#capacity);
+
+        this.#transforms = this.query([Transform]);
+        this.#movers = this.query([Transform, Velocity], { none: [Body] });
+        this.#behaviors = this.query([Behavior]);
+        this.#drawables = this.query([Transform, Shape]);
+        this.addSystem(this.#runBehaviors, { phase: "update" });
+        this.addSystem(this.#move, { phase: "physics" });
+    }
+
+    // ── state ────────────────────────────────────────────────────────────
+
+    /** Number of living entities. */
+    public get count(): number {
+        return this.#count;
+    }
+
+    /** Entity slots allocated (grows by doubling). */
+    public get capacity(): number {
+        return this.#capacity;
+    }
+
+    /** Simulated time in seconds (sum of the steps). */
+    public get time(): number {
+        return this.#time;
+    }
+
+    /** Number of steps run. */
+    public get stepCount(): number {
+        return this.#stepCount;
+    }
+
+    // ── entities ─────────────────────────────────────────────────────────
+
+    /** Creates an entity with the given components (default values); returns its index. */
+    public create(...types: ComponentType[]): number {
+        let index = this.#free.pop();
+
+        if (index === undefined) {
+            if (this.#next === this.#capacity) {
+                this.#grow(this.#capacity * 2);
+            }
+
+            index = this.#next++;
+        }
+
+        this.#state[index] = ALIVE;
+        this.#count++;
+
+        for (const query of this.#everything) {
+            query.add(index);
+        }
+
+        for (const type of types) {
+            this.add(index, type);
+        }
+
+        return index;
+    }
+
+    /**
+     * Destroys an entity. Inside a system (or a draw), it leaves the queries when the system returns,
+     * but `isAlive()` is false right away.
+     */
+    public destroy(index: number): this {
+        if (this.#state[index] !== ALIVE) {
+            return this;
+        }
+
+        this.#state[index] = DYING;
+        this.#count--;
+
+        if (this.#locked > 0) {
+            this.#pendingDestroy.push(index);
+        } else {
+            this.#release(index);
+        }
+
+        return this;
+    }
+
+    /** Destroys every entity. */
+    public clear(): this {
+        for (let i = 0; i < this.#next; i++) {
+            this.destroy(i);
+        }
+
+        return this;
+    }
+
+    public isAlive(index: number): boolean {
+        return this.#state[index] === ALIVE;
+    }
+
+    /** Bumped each time the slot `index` is freed: tells a stored index from a reused one. */
+    public generation(index: number): number {
+        return this.#generation[index] ?? 0;
+    }
+
+    /** The object facade of a living entity (always the same object for it). */
+    public entity(index: number): Entity {
+        this.#assertAlive(index, "entity");
+        let facade = this.#facades[index];
+
+        if (!facade) {
+            facade = new Entity(this, index, this.#generation[index] as number);
+            this.#facades[index] = facade;
+        }
+
+        return facade;
+    }
+
+    /**
+     * Creates an entity from object settings and returns its facade.
+     * ```
+     * const ball = world.spawn({ x: 0, y: 100, velocity: { x: 50, y: 0 }, shape: { type: 'circle', radius: 8 }, fill: 'tomato' });
+     * ```
+     */
+    public spawn(options: SpawnOptions = {}): Entity {
+        const index = this.create();
+        const x = options.x ?? 0;
+        const y = options.y ?? 0;
+        const rotation = options.rotation ?? 0;
+        this.add(index, Transform, { x, y, rotation });
+
+        if (options.velocity || options.angularVelocity !== undefined) {
+            this.add(index, Velocity, {
+                x: options.velocity?.x ?? 0,
+                y: options.velocity?.y ?? 0,
+                angular: options.angularVelocity ?? 0,
+            });
+        }
+
+        const { shape, onDraw } = options;
+
+        if (shape || onDraw || options.fill || options.stroke) {
+            const plain = options.fill === undefined && options.stroke === undefined;
+            const values: Partial<Values<typeof Shape.schema>> = {};
+            const fill = plain && shape && shape.type !== "none" ? "#ffffff" : options.fill;
+
+            if (fill) {
+                values.fill = fill;
+            }
+
+            if (options.stroke) {
+                values.stroke = options.stroke;
+            }
+
+            if (options.lineWidth !== undefined) {
+                values.lineWidth = options.lineWidth;
+            }
+
+            if (options.alpha !== undefined) {
+                values.alpha = options.alpha;
+            }
+
+            if (options.layer !== undefined) {
+                values.layer = options.layer;
+            }
+
+            if (options.visible !== undefined) {
+                values.visible = options.visible ? 1 : 0;
+            }
+
+            if (onDraw) {
+                values.draw = onDraw;
+            }
+
+            this.add(index, Shape, values);
+            this.setShape(index, shape ?? { type: "none" });
+        }
+
+        if (options.onUpdate) {
+            this.add(index, Behavior, { update: options.onUpdate });
+        }
+
+        if (options.body || options.collider || options.onCollisionStart || options.onCollisionEnd) {
+            this.#spawnBody(index, options);
+        }
+
+        return this.entity(index);
+    }
+
+    #spawnBody(index: number, options: SpawnOptions): void {
+        const settings: BodyOptions =
+            typeof options.body === "string" ? { type: options.body } : (options.body ?? { type: "static" });
+        let type: BodyType = BodyType.Dynamic;
+
+        if (settings.type === "static") {
+            type = BodyType.Static;
+        } else if (settings.type === "kinematic") {
+            type = BodyType.Kinematic;
+        }
+
+        let spec: ColliderSpec | null = null;
+
+        if (options.collider) {
+            spec = options.collider;
+        } else if (options.collider === undefined && options.shape) {
+            const shape = options.shape;
+
+            if (shape.type === "circle") {
+                spec = { type: "circle", radius: shape.radius };
+            } else if (shape.type === "rect") {
+                spec = { type: "box", width: shape.width, height: shape.height };
+            } else if (shape.type === "polygon") {
+                spec = { type: "circle", radius: this.fields(Shape).radius[index] as number };
+            }
+        }
+
+        if (!this.has(index, Velocity)) {
+            this.add(index, Velocity);
+        }
+
+        // without a collider, the density gives the mass of a unit area
+        let area = 1;
+
+        if (spec) {
+            area = spec.type === "circle" ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
+        }
+
+        const density = settings.density ?? 0.001;
+        const requestedMass = settings.mass ?? area * density;
+        const mass = Math.max(requestedMass, 1e-9);
+        const values: Partial<Values<typeof Body.schema>> = {
+            type,
+            mass,
+            invMass: type === BodyType.Dynamic ? 1 / mass : 0,
+        };
+
+        if (settings.restitution !== undefined) {
+            values.restitution = settings.restitution;
+        }
+
+        if (settings.friction !== undefined) {
+            values.friction = settings.friction;
+        }
+
+        if (settings.gravityScale !== undefined) {
+            values.gravityScale = settings.gravityScale;
+        }
+
+        if (settings.damping !== undefined) {
+            values.damping = settings.damping;
+        }
+
+        this.add(index, Body, values);
+
+        if (spec) {
+            this.setCollider(index, spec);
+
+            if (options.onCollisionStart) {
+                this.set(index, Collider, { onStart: options.onCollisionStart });
+            }
+
+            if (options.onCollisionEnd) {
+                this.set(index, Collider, { onEnd: options.onCollisionEnd });
+            }
+        }
+    }
+
+    /** Sets the collision shape of an entity (`Collider` added if missing). */
+    public setCollider(index: number, spec: ColliderSpec): this {
+        const values: Partial<Values<typeof Collider.schema>> = {
+            offsetX: spec.offset?.x ?? 0,
+            offsetY: spec.offset?.y ?? 0,
+            sensor: spec.sensor ? 1 : 0,
+        };
+
+        if (spec.type === "circle") {
+            values.kind = ColliderKind.Circle;
+            values.radius = spec.radius;
+            values.width = values.height = spec.radius * 2;
+        } else {
+            values.kind = ColliderKind.Box;
+            values.width = spec.width;
+            values.height = spec.height;
+            values.radius = Math.hypot(spec.width, spec.height) / 2;
+        }
+
+        if (spec.layer !== undefined) {
+            values.layer = spec.layer;
+        }
+
+        if (spec.mask !== undefined) {
+            values.mask = spec.mask;
+        }
+
+        return this.add(index, Collider, values);
+    }
+
+    /** Sets the geometry of an entity's `Shape` (added if missing). */
+    public setShape(index: number, spec: ShapeSpec): this {
+        if (!this.has(index, Shape)) {
+            this.add(index, Shape);
+        }
+
+        const s = this.fields(Shape);
+        s.points[index] = undefined;
+
+        switch (spec.type) {
+            case "circle":
+                s.kind[index] = ShapeKind.Circle;
+                s.width[index] = s.height[index] = spec.radius * 2;
+                s.radius[index] = spec.radius;
+                break;
+            case "rect":
+                s.kind[index] = ShapeKind.Rect;
+                s.width[index] = spec.width;
+                s.height[index] = spec.height;
+                s.radius[index] = Math.hypot(spec.width, spec.height) / 2;
+                break;
+            case "polygon": {
+                const points = new Float64Array(spec.points.length * 2);
+                let radius = 0;
+
+                spec.points.forEach((p, i) => {
+                    points[i * 2] = p.x;
+                    points[i * 2 + 1] = p.y;
+                    radius = Math.max(radius, Math.hypot(p.x, p.y));
+                });
+
+                s.kind[index] = ShapeKind.Polygon;
+                s.points[index] = points;
+                s.width[index] = s.height[index] = radius * 2;
+                s.radius[index] = radius;
+                break;
+            }
+            default:
+                s.kind[index] = ShapeKind.None;
+                s.width[index] = s.height[index] = s.radius[index] = 0;
+        }
+
+        return this;
+    }
+
+    // ── components ───────────────────────────────────────────────────────
+
+    /** Adds a component (default values, then `values`); on an entity that has it, sets `values`. */
+    public add<S extends Schema>(index: number, type: ComponentType<S>, values?: Partial<Values<S>>): this {
+        this.#assertAlive(index, "add");
+        const store = this.#store(type);
+
+        if (store.has[index]) {
+            if (values) {
+                store.assign(index, values);
+            }
+
+            return this;
+        }
+
+        store.init(index, values);
+        store.has[index] = 1;
+
+        if ((type as ComponentType) === Transform) {
+            const t = (store as unknown as Store<typeof Transform.schema>).columns;
+            t.prevX[index] = t.x[index] as number;
+            t.prevY[index] = t.y[index] as number;
+            t.prevRotation[index] = t.rotation[index] as number;
+        }
+
+        this.#refresh(index, type);
+        return this;
+    }
+
+    /** Sets some fields of a component the entity has. */
+    public set<S extends Schema>(index: number, type: ComponentType<S>, values: Partial<Values<S>>): this {
+        if (!this.has(index, type)) {
+            throw new Error(`World: entity ${index} has no ${type.name}`);
+        }
+
+        this.#store(type).assign(index, values);
+        return this;
+    }
+
+    /** A copy of the values of a component the entity has. */
+    public get<S extends Schema>(index: number, type: ComponentType<S>): Values<S> {
+        if (!this.has(index, type)) {
+            throw new Error(`World: entity ${index} has no ${type.name}`);
+        }
+
+        const columns = this.fields(type) as unknown as Record<string, ArrayLike<unknown>>;
+        const values: Record<string, unknown> = {};
+
+        for (const field of type.fields) {
+            values[field] = columns[field]?.[index];
+        }
+
+        return values as Values<S>;
+    }
+
+    /** Removes a component; inside a system, when it returns. */
+    public remove(index: number, type: ComponentType): this {
+        if (!this.has(index, type)) {
+            return this;
+        }
+
+        if (this.#locked > 0) {
+            this.#pendingRemove.push([index, type]);
+        } else {
+            this.#detach(index, type);
+        }
+
+        return this;
+    }
+
+    public has(index: number, type: ComponentType): boolean {
+        return this.#stores[type.id]?.has[index] === 1;
+    }
+
+    /**
+     * The arrays of a component, one per field, indexed by entity. The returned object stays valid,
+     * its arrays are replaced when the world grows: write `t.x[e]`, not `const { x } = t`.
+     */
+    public fields<S extends Schema>(type: ComponentType<S>): Columns<S> {
+        return this.#store(type).columns;
+    }
+
+    // ── queries and systems ──────────────────────────────────────────────
+
+    /**
+     * The entities that have every component of `all` (every entity when empty) and none of
+     * `options.none`. Queries are cached: the same arguments give the same `Query`.
+     */
+    public query(all: readonly ComponentType[], options: QueryOptions = {}): Query {
+        const none = options.none ?? [];
+        const allIds = all.map(c => c.id).sort((a, b) => a - b);
+        const noneIds = none.map(c => c.id).sort((a, b) => a - b);
+        const key = `${allIds}|${noneIds}`;
+        let query = this.#queries.get(key);
+
+        if (query) {
+            return query;
+        }
+
+        query = new Query(all, none, this.#capacity, this.#isAlive);
+        this.#queries.set(key, query);
+
+        if (all.length === 0) {
+            this.#everything.push(query);
+        }
+
+        for (const type of [...all, ...none]) {
+            const list = this.#byComponent[type.id] ?? [];
+            list.push(query);
+            this.#byComponent[type.id] = list;
+        }
+
+        for (let i = 0; i < this.#next; i++) {
+            if (this.#state[i] !== DEAD && this.#matches(i, query)) {
+                query.add(i);
+            }
+        }
+
+        return query;
+    }
+
+    /** Adds a system to a phase (after the others of that phase); returns a function that removes it. */
+    public addSystem(system: System, options: SystemOptions = {}): () => void {
+        const list = this.#systems[options.phase ?? "update"];
+
+        if (!list) {
+            throw new Error(`World: unknown phase "${options.phase}"`);
+        }
+
+        list.push(system);
+        return (): void => {
+            const i = list.indexOf(system);
+
+            if (i >= 0) {
+                list.splice(i, 1);
+            }
+        };
+    }
+
+    /** Adds drawing after the shapes; returns a function that removes it. */
+    public addDrawSystem(system: DrawSystem): () => void {
+        this.#drawSystems.push(system);
+        return (): void => {
+            const i = this.#drawSystems.indexOf(system);
+
+            if (i >= 0) {
+                this.#drawSystems.splice(i, 1);
+            }
+        };
+    }
+
+    // ── step and draw ────────────────────────────────────────────────────
+
+    /** Runs one step: keeps the previous transforms, then the systems phase by phase. */
+    public step(dt: number): this {
+        this.#time += dt;
+        this.#stepCount++;
+        const t = this.fields(Transform);
+        const list = this.#transforms.entities;
+
+        for (let i = 0; i < this.#transforms.count; i++) {
+            const e = list[i] as number;
+            t.prevX[e] = t.x[e] as number;
+            t.prevY[e] = t.y[e] as number;
+            t.prevRotation[e] = t.rotation[e] as number;
+        }
+
+        for (const phase of PHASES) {
+            for (const system of this.#systems[phase].slice()) {
+                this.#run(() => system(dt, this));
+            }
+        }
+
+        return this;
+    }
+
+    /**
+     * Draws the shapes (by layer), then the draw systems, in the current space of `g`. With a camera,
+     * entities out of its view are skipped. Called by the plugin unless `render` is false.
+     */
+    public draw(g: Graphics, alpha = 1, camera: Camera | null = null): this {
+        const bounds = camera ? camera.visibleBounds(this.#bounds) : null;
+        const interpolation = this.interpolate ? alpha : 1;
+        const depth = g.stackDepth;
+        g.push();
+
+        this.#run(() => {
+            this.#renderer.render(
+                g,
+                this.#drawables,
+                this.fields(Transform),
+                this.fields(Shape),
+                interpolation,
+                bounds,
+                this.#isAlive,
+                index => this.entity(index),
+            );
+
+            for (const system of this.#drawSystems.slice()) {
+                g.push();
+                system(g, alpha, camera, this);
+                g.pop();
+            }
+        });
+
+        g.popTo(depth);
+        return this;
+    }
+
+    // ── debug ────────────────────────────────────────────────────────────
+
+    /** Adds lines and drawing to the debug plugin's overlay; returns a function that removes them. */
+    public addDebugOverlay(overlay: DebugOverlay): () => void {
+        this.#overlays.push(overlay);
+        return (): void => {
+            const i = this.#overlays.indexOf(overlay);
+
+            if (i >= 0) {
+                this.#overlays.splice(i, 1);
+            }
+        };
+    }
+
+    /** @internal */
+    public debugInfo(): readonly string[] {
+        const lines = [`${this.name}: ${this.#count} entities`];
+
+        for (const overlay of this.#overlays) {
+            if (overlay.info) {
+                lines.push(...overlay.info());
+            }
+        }
+
+        return lines;
+    }
+
+    /** @internal */
+    public debugDraw(g: Graphics, camera: Camera): void {
+        for (const overlay of this.#overlays) {
+            if (!overlay.draw) {
+                continue;
+            }
+
+            const depth = g.stackDepth;
+            g.push();
+            overlay.draw(g, camera);
+            g.popTo(depth);
+        }
+    }
+
+    // ── plugin ───────────────────────────────────────────────────────────
+
+    /** @internal Steps once per step of the ticker, even when several sketches share the world. */
+    public beforeUpdate(dt: number, sketch: Sketch): void {
+        const ticker = sketch.ticker;
+
+        if (ticker === this.#lastTicker && ticker.stepCount === this.#lastStep) {
+            return;
+        }
+
+        this.#lastTicker = ticker;
+        this.#lastStep = ticker.stepCount;
+        this.step(dt);
+    }
+
+    /** @internal */
+    public beforeDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
+        if (this.render) {
+            this.draw(g, sketch.ticker.alpha, camera);
+        }
+    }
+
+    // ── internals ────────────────────────────────────────────────────────
+
+    readonly #runBehaviors = (dt: number): void => {
+        const update = this.fields(Behavior).update;
+        const list = this.#behaviors.entities;
+
+        for (let i = 0; i < this.#behaviors.count; i++) {
+            const e = list[i] as number;
+            const fn = update[e];
+
+            if (fn && this.#state[e] === ALIVE) {
+                fn(this.entity(e), dt, this);
+            }
+        }
+    };
+
+    readonly #move = (dt: number): void => {
+        const t = this.fields(Transform);
+        const v = this.fields(Velocity);
+        const list = this.#movers.entities;
+
+        for (let i = 0; i < this.#movers.count; i++) {
+            const e = list[i] as number;
+            t.x[e] = (t.x[e] as number) + (v.x[e] as number) * dt;
+            t.y[e] = (t.y[e] as number) + (v.y[e] as number) * dt;
+            t.rotation[e] = (t.rotation[e] as number) + (v.angular[e] as number) * dt;
+        }
+    };
+
+    #store<S extends Schema>(type: ComponentType<S>): Store<S> {
+        let store = this.#stores[type.id];
+
+        if (!store) {
+            store = new Store(type, this.#capacity) as unknown as Store;
+            this.#stores[type.id] = store;
+        }
+
+        return store as unknown as Store<S>;
+    }
+
+    #assertAlive(index: number, action: string): void {
+        if (this.#state[index] !== ALIVE) {
+            throw new Error(`World.${action}: entity ${index} is not alive`);
+        }
+    }
+
+    #matches(index: number, query: Query): boolean {
+        for (const type of query.all) {
+            if (this.#stores[type.id]?.has[index] !== 1) {
+                return false;
+            }
+        }
+
+        for (const type of query.none) {
+            if (this.#stores[type.id]?.has[index] === 1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    #refresh(index: number, type: ComponentType): void {
+        for (const query of this.#byComponent[type.id] ?? []) {
+            if (this.#matches(index, query)) {
+                query.add(index);
+            } else {
+                query.delete(index);
+            }
+        }
+    }
+
+    #detach(index: number, type: ComponentType): void {
+        this.#stores[type.id]?.clear(index);
+        this.#refresh(index, type);
+    }
+
+    #release(index: number): void {
+        for (const store of this.#stores) {
+            if (store?.has[index]) {
+                store.clear(index);
+            }
+        }
+
+        for (const query of this.#queries.values()) {
+            query.delete(index);
+        }
+
+        this.#state[index] = DEAD;
+        const nextGeneration = (this.#generation[index] as number) + 1;
+        // >>> 0 wraps around past the largest Uint32
+        this.#generation[index] = nextGeneration >>> 0;
+        this.#facades[index] = undefined;
+        this.#free.push(index);
+    }
+
+    /** Runs `fn` with structural removals deferred until it returns. */
+    #run(fn: () => void): void {
+        this.#locked++;
+
+        try {
+            fn();
+        } finally {
+            if (--this.#locked === 0) {
+                this.#flush();
+            }
+        }
+    }
+
+    #flush(): void {
+        while (this.#pendingRemove.length > 0 || this.#pendingDestroy.length > 0) {
+            for (const [index, type] of this.#pendingRemove.splice(0)) {
+                if (this.#state[index] !== DEAD && this.has(index, type)) {
+                    this.#detach(index, type);
+                }
+            }
+
+            for (const index of this.#pendingDestroy.splice(0)) {
+                this.#release(index);
+            }
+        }
+    }
+
+    #grow(capacity: number): void {
+        const state = new Uint8Array(capacity);
+        state.set(this.#state);
+        this.#state = state;
+        const generation = new Uint32Array(capacity);
+        generation.set(this.#generation);
+        this.#generation = generation;
+
+        for (const store of this.#stores) {
+            store?.grow(capacity);
+        }
+
+        for (const query of this.#queries.values()) {
+            query.grow(capacity);
+        }
+
+        this.#capacity = capacity;
+    }
 }
 
 /** Creates a {@link World}; add it to a sketch with `sketch.use(world)` (or `plugins: [world]`). */
-export const createWorld = (options: WorldOptions = {}): World => new World(options);
+export function createWorld(options: WorldOptions = {}): World {
+    return new World(options);
+}

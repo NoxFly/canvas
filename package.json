@@ -1,25 +1,26 @@
 {
-	"name": "canvas-monorepo",
-	"private": true,
-	"type": "module",
-	"license": "AGPL-3.0-or-later",
-	"packageManager": "pnpm@12.29.0",
-	"engines": {
-		"node": ">=22"
-	},
-	"scripts": {
-		"build": "pnpm -r --filter ./packages/* build",
-		"typecheck": "pnpm -r typecheck",
-		"test": "vitest run",
-		"lint": "biome check",
-		"format": "biome check --write",
-		"dev": "pnpm --filter examples dev"
-	},
-	"devDependencies": {
-		"@biomejs/biome": "^2.6.11",
-		"@types/node": "^26.6.12",
-		"happy-dom": "^21.0.4",
-		"typescript": "^7.0.2",
-		"vitest": "^5.1.2"
-	}
+    "name": "canvas-monorepo",
+    "private": true,
+    "type": "module",
+    "license": "AGPL-3.0-or-later",
+    "packageManager": "pnpm@12.29.0",
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "build": "pnpm -r --filter ./packages/* build",
+        "typecheck": "pnpm -r typecheck",
+        "test": "vitest run",
+        "lint": "biome check && node scripts/check-blank-lines.mjs",
+        "format": "node scripts/check-blank-lines.mjs --fix && biome check --write",
+        "dev": "pnpm --filter examples dev"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "^2.6.11",
+        "@types/node": "^26.6.12",
+        "happy-dom": "^21.0.4",
+        "oxc-parser": "^0.162.0",
+        "typescript": "^7.0.2",
+        "vitest": "^5.1.2"
+    }
 }

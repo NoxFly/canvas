@@ -1,25 +1,25 @@
-import { applyErrorPolicy, type ErrorPolicy } from './error-policy';
-import { FrameLoop, type FrameLoopOptions } from './frame-loop';
+import { applyErrorPolicy, type ErrorPolicy } from "./error-policy";
+import { FrameLoop, type FrameLoopOptions } from "./frame-loop";
 
 /** What a ticker drives (a sketch): runtime contract. */
 export interface TickerClient {
-	/** Before the steps of a frame; `false` sits this frame out (paused, not ready…). */
-	beginFrame(): boolean;
-	/** One update step; `false` skips the rest of this frame for this client. */
-	step(dt: number): boolean;
-	render(alpha: number): void;
+    /** Before the steps of a frame; `false` sits this frame out (paused, not ready…). */
+    beginFrame(): boolean;
+    /** One update step; `false` skips the rest of this frame for this client. */
+    step(dt: number): boolean;
+    render(alpha: number): void;
 }
 
 /** Settings of {@link createTicker}. */
 export interface TickerOptions extends FrameLoopOptions {
-	/** Pauses while the page is hidden, then resumes without a time jump. Default `true`. */
-	autoPause?: boolean;
-	/** Starts the loop right away. Default `true`. */
-	autoStart?: boolean;
-	/** Default `'stop'`. */
-	onError?: ErrorPolicy<'update'>;
-	/** Shared simulation step: once per step, before the `update` of each sketch. */
-	update?(dt: number, ticker: Ticker): void;
+    /** Pauses while the page is hidden, then resumes without a time jump. Default `true`. */
+    autoPause?: boolean;
+    /** Starts the loop right away. Default `true`. */
+    autoStart?: boolean;
+    /** Default `'stop'`. */
+    onError?: ErrorPolicy<"update">;
+    /** Shared simulation step: once per step, before the `update` of each sketch. */
+    update?(dt: number, ticker: Ticker): void;
 }
 
 /** Frames per second are measured over windows of this duration (ms). */
@@ -33,200 +33,242 @@ const FPS_WINDOW = 500;
  * A sketch created without a ticker gets its own.
  */
 export class Ticker {
-	readonly #loop: FrameLoop;
-	readonly #clients: TickerClient[] = [];
-	readonly #active: TickerClient[] = [];
-	readonly #skipped = new Set<TickerClient>();
-	readonly #logged = new Set<string>();
-	readonly #update: ((dt: number, ticker: Ticker) => void) | undefined;
-	readonly #onError: ErrorPolicy<'update'>;
-	#running = false;
-	#autoPaused = false;
-	#destroyed = false;
-	#raf = 0;
-	#cleanup: (() => void) | null = null;
+    readonly #loop: FrameLoop;
+    readonly #clients: TickerClient[] = [];
+    readonly #active: TickerClient[] = [];
+    readonly #skipped = new Set<TickerClient>();
+    readonly #logged = new Set<string>();
+    readonly #update: ((dt: number, ticker: Ticker) => void) | undefined;
+    readonly #onError: ErrorPolicy<"update">;
+    #running = false;
+    #autoPaused = false;
+    #destroyed = false;
+    #raf = 0;
+    #cleanup: (() => void) | null = null;
 
-	#time = 0;
-	#stepCount = 0;
-	#frameCount = 0;
-	#deltaTime = 0;
-	#fps = 0;
-	#fpsFrames = 0;
-	#fpsStart = Number.NaN;
+    #time = 0;
+    #stepCount = 0;
+    #frameCount = 0;
+    #deltaTime = 0;
+    #fps = 0;
+    #fpsFrames = 0;
+    #fpsStart = Number.NaN;
 
-	constructor({ autoPause = true, autoStart = true, onError = 'stop', update, ...loop }: TickerOptions = {}) {
-		this.#loop = new FrameLoop(loop);
-		this.#update = update;
-		this.#onError = onError;
+    public constructor({ autoPause = true, autoStart = true, onError = "stop", update, ...loop }: TickerOptions = {}) {
+        this.#loop = new FrameLoop(loop);
+        this.#update = update;
+        this.#onError = onError;
 
-		if (autoPause && typeof document !== 'undefined') {
-			document.addEventListener('visibilitychange', this.#onVisibility);
-			this.#cleanup = () => document.removeEventListener('visibilitychange', this.#onVisibility);
-		}
-		if (autoStart) this.resume();
-	}
+        if (autoPause && typeof document !== "undefined") {
+            document.addEventListener("visibilitychange", this.#onVisibility);
+            this.#cleanup = (): void => document.removeEventListener("visibilitychange", this.#onVisibility);
+        }
 
-	/** Simulated time in seconds: the sum of the steps. */
-	get time(): number {
-		return this.#time;
-	}
+        if (autoStart) {
+            this.resume();
+        }
+    }
 
-	get stepCount(): number {
-		return this.#stepCount;
-	}
+    /** Simulated time in seconds: the sum of the steps. */
+    public get time(): number {
+        return this.#time;
+    }
 
-	/** Number of frames rendered by the ticker. */
-	get frameCount(): number {
-		return this.#frameCount;
-	}
+    public get stepCount(): number {
+        return this.#stepCount;
+    }
 
-	/** Real duration of the last frame, in seconds (capped at `maxFrameTime`). */
-	get deltaTime(): number {
-		return this.#deltaTime;
-	}
+    /** Number of frames rendered by the ticker. */
+    public get frameCount(): number {
+        return this.#frameCount;
+    }
 
-	/** Rendered frames per second, measured every half second. */
-	get fps(): number {
-		return this.#fps;
-	}
+    /** Real duration of the last frame, in seconds (capped at `maxFrameTime`). */
+    public get deltaTime(): number {
+        return this.#deltaTime;
+    }
 
-	/** Interpolation factor of the last frame. */
-	get alpha(): number {
-		return this.#loop.alpha;
-	}
+    /** Rendered frames per second, measured every half second. */
+    public get fps(): number {
+        return this.#fps;
+    }
 
-	get running(): boolean {
-		return this.#running;
-	}
+    /** Interpolation factor of the last frame. */
+    public get alpha(): number {
+        return this.#loop.alpha;
+    }
 
-	get destroyed(): boolean {
-		return this.#destroyed;
-	}
+    public get running(): boolean {
+        return this.#running;
+    }
 
-	get fixedStep(): number | null {
-		return this.#loop.fixedStep;
-	}
+    public get destroyed(): boolean {
+        return this.#destroyed;
+    }
 
-	set fixedStep(step: number | null) {
-		this.#loop.fixedStep = step;
-	}
+    public get fixedStep(): number | null {
+        return this.#loop.fixedStep;
+    }
 
-	get frameRate(): number | null {
-		return this.#loop.frameRate;
-	}
+    public set fixedStep(step: number | null) {
+        this.#loop.fixedStep = step;
+    }
 
-	set frameRate(rate: number | null) {
-		this.#loop.frameRate = rate;
-	}
+    public get frameRate(): number | null {
+        return this.#loop.frameRate;
+    }
 
-	get maxFrameTime(): number {
-		return this.#loop.maxFrameTime;
-	}
+    public set frameRate(rate: number | null) {
+        this.#loop.frameRate = rate;
+    }
 
-	set maxFrameTime(seconds: number) {
-		this.#loop.maxFrameTime = seconds;
-	}
+    public get maxFrameTime(): number {
+        return this.#loop.maxFrameTime;
+    }
 
-	add(client: TickerClient): this {
-		if (!this.#clients.includes(client)) this.#clients.push(client);
-		return this;
-	}
+    public set maxFrameTime(seconds: number) {
+        this.#loop.maxFrameTime = seconds;
+    }
 
-	remove(client: TickerClient): this {
-		const i = this.#clients.indexOf(client);
-		if (i >= 0) this.#clients.splice(i, 1);
-		return this;
-	}
+    public add(client: TickerClient): this {
+        if (!this.#clients.includes(client)) {
+            this.#clients.push(client);
+        }
 
-	pause(): this {
-		this.#autoPaused = false;
-		this.#stop();
-		return this;
-	}
+        return this;
+    }
 
-	/** Starts or restarts the loop, without a time jump. */
-	resume(): this {
-		if (this.#running || this.#destroyed) return this;
-		this.#running = true;
-		this.#loop.reset();
-		this.#fpsStart = Number.NaN;
-		this.#raf = requestAnimationFrame(this.#frame);
-		return this;
-	}
+    public remove(client: TickerClient): this {
+        const i = this.#clients.indexOf(client);
 
-	destroy(): void {
-		if (this.#destroyed) return;
-		this.#stop();
-		this.#destroyed = true;
-		this.#cleanup?.();
-		this.#clients.length = 0;
-	}
+        if (i >= 0) {
+            this.#clients.splice(i, 1);
+        }
 
-	#stop(): void {
-		this.#running = false;
-		cancelAnimationFrame(this.#raf);
-	}
+        return this;
+    }
 
-	readonly #frame = (now: number): void => {
-		this.#raf = requestAnimationFrame(this.#frame);
-		const tick = this.#loop.advance(now);
-		if (!tick) return;
-		this.#deltaTime = tick.frameTime;
+    public pause(): this {
+        this.#autoPaused = false;
+        this.#stop();
+        return this;
+    }
 
-		const active = this.#active;
-		const skipped = this.#skipped;
-		active.length = 0;
-		skipped.clear();
-		for (const client of this.#clients) if (client.beginFrame()) active.push(client);
+    /** Starts or restarts the loop, without a time jump. */
+    public resume(): this {
+        if (this.#running || this.#destroyed) {
+            return this;
+        }
 
-		for (let i = 0; i < tick.steps; i++) {
-			if (this.#update) {
-				try {
-					this.#update(tick.dt, this);
-				} catch (error) {
-					const outcome = applyErrorPolicy(this.#onError, error, 'update', this.#logged);
-					if (outcome === 'stop') this.#stop();
-					if (outcome !== 'continue') return;
-				}
-			}
-			this.#time += tick.dt;
-			this.#stepCount++;
-			for (const client of active) {
-				if (!skipped.has(client) && !client.step(tick.dt)) skipped.add(client);
-			}
-		}
+        this.#running = true;
+        this.#loop.reset();
+        this.#fpsStart = Number.NaN;
+        this.#raf = requestAnimationFrame(this.#frame);
+        return this;
+    }
 
-		for (const client of active) if (!skipped.has(client)) client.render(tick.alpha);
-		this.#frameCount++;
-		this.#countFps(now);
-	};
+    public destroy(): void {
+        if (this.#destroyed) {
+            return;
+        }
 
-	#countFps(now: number): void {
-		if (Number.isNaN(this.#fpsStart)) {
-			this.#fpsStart = now;
-			this.#fpsFrames = 0;
-			return;
-		}
-		this.#fpsFrames++;
-		const elapsed = now - this.#fpsStart;
-		if (elapsed >= FPS_WINDOW) {
-			this.#fps = (this.#fpsFrames * 1000) / elapsed;
-			this.#fpsStart = now;
-			this.#fpsFrames = 0;
-		}
-	}
+        this.#stop();
+        this.#destroyed = true;
+        this.#cleanup?.();
+        this.#clients.length = 0;
+    }
 
-	readonly #onVisibility = (): void => {
-		if (document.hidden) {
-			if (this.#running) {
-				this.#stop();
-				this.#autoPaused = true;
-			}
-		} else if (this.#autoPaused) {
-			this.#autoPaused = false;
-			this.resume();
-		}
-	};
+    #stop(): void {
+        this.#running = false;
+        cancelAnimationFrame(this.#raf);
+    }
+
+    readonly #frame = (now: number): void => {
+        this.#raf = requestAnimationFrame(this.#frame);
+        const tick = this.#loop.advance(now);
+
+        if (!tick) {
+            return;
+        }
+
+        this.#deltaTime = tick.frameTime;
+
+        const active = this.#active;
+        const skipped = this.#skipped;
+        active.length = 0;
+        skipped.clear();
+
+        for (const client of this.#clients) {
+            if (client.beginFrame()) {
+                active.push(client);
+            }
+        }
+
+        for (let i = 0; i < tick.steps; i++) {
+            if (this.#update) {
+                try {
+                    this.#update(tick.dt, this);
+                } catch (error) {
+                    const outcome = applyErrorPolicy(this.#onError, error, "update", this.#logged);
+
+                    if (outcome === "stop") {
+                        this.#stop();
+                    }
+
+                    if (outcome !== "continue") {
+                        return;
+                    }
+                }
+            }
+
+            this.#time += tick.dt;
+            this.#stepCount++;
+
+            for (const client of active) {
+                if (!skipped.has(client) && !client.step(tick.dt)) {
+                    skipped.add(client);
+                }
+            }
+        }
+
+        for (const client of active) {
+            if (!skipped.has(client)) {
+                client.render(tick.alpha);
+            }
+        }
+
+        this.#frameCount++;
+        this.#countFps(now);
+    };
+
+    #countFps(now: number): void {
+        if (Number.isNaN(this.#fpsStart)) {
+            this.#fpsStart = now;
+            this.#fpsFrames = 0;
+            return;
+        }
+
+        this.#fpsFrames++;
+        const elapsed = now - this.#fpsStart;
+
+        if (elapsed >= FPS_WINDOW) {
+            this.#fps = (this.#fpsFrames * 1000) / elapsed;
+            this.#fpsStart = now;
+            this.#fpsFrames = 0;
+        }
+    }
+
+    readonly #onVisibility = (): void => {
+        if (document.hidden) {
+            if (this.#running) {
+                this.#stop();
+                this.#autoPaused = true;
+            }
+        } else if (this.#autoPaused) {
+            this.#autoPaused = false;
+            this.resume();
+        }
+    };
 }
 
 /**
@@ -237,4 +279,6 @@ export class Ticker {
  * createSketch({ ticker, container: '#right', draw(g) { drawWorld(g); } });
  * ```
  */
-export const createTicker = (options: TickerOptions = {}): Ticker => new Ticker(options);
+export function createTicker(options: TickerOptions = {}): Ticker {
+    return new Ticker(options);
+}
