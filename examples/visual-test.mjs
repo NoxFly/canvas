@@ -57,11 +57,13 @@ let failures = 0;
 try {
     const page = await browser.newPage();
     page.on("pageerror", error => console.error("page error:", error.message));
+
     page.on("console", message => {
         if (["error", "warning"].includes(message.type())) {
             console.log(`  [browser ${message.type()}] ${message.text()}`);
         }
     });
+
     await page.goto(url);
     await page.waitForFunction(() => window.pageReady === true);
     const names = await page.evaluate(() => window.sceneNames);
@@ -101,11 +103,13 @@ try {
         const smoke = await browser.newPage();
         const errors = [];
         smoke.on("pageerror", error => errors.push(error.message));
+
         smoke.on("console", message => {
             if (message.type() === "error" && !message.text().includes("404")) {
                 errors.push(message.text());
             }
         });
+
         await smoke.goto(`http://127.0.0.1:${address.port}/${category}/${slug}/index.html?renderer=webgl`);
         await smoke.waitForTimeout(SMOKE_MS);
         const webgl = await smoke.evaluate(() => {

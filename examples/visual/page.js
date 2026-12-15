@@ -119,12 +119,15 @@ window.contextLoss = async () => {
     await sketch.start();
     sketch.pause();
     sketch.redraw();
+
     const gl = sketch.renderer.gl;
+
     const center = () => {
         const pixel = new Uint8Array(4);
         gl.readPixels(50, 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
         return Array.from(pixel);
     };
+
     const before = center();
     const lose = gl.getExtension("WEBGL_lose_context");
     lose.loseContext();
