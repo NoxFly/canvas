@@ -64,7 +64,7 @@ export const Shape = defineComponent(
         stroke: "ref" as Ref<Paint>,
         lineWidth: "f32",
         alpha: "f32",
-        /** Drawing order: higher layers on top. */
+        /** Drawing order: higher layers on top; within a layer, in the order the entities got their `Shape`. */
         layer: "i16",
         visible: "u8",
         draw: "ref" as Ref<EntityDraw>,

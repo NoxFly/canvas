@@ -40,7 +40,9 @@ export class ShapeRenderer {
         isAlive: (index: number) => boolean,
         entityOf: (index: number) => Entity,
     ): void {
-        this.#reserve(query.count);
+        // entities added while drawing (by a custom draw) wait for the next frame
+        const count = query.count;
+        this.#reserve(count);
         const order = this.#order;
         const xs = this.#xs;
         const ys = this.#ys;
@@ -55,7 +57,7 @@ export class ShapeRenderer {
         let layered = false;
         let firstLayer = 0;
 
-        for (let i = 0; i < query.count; i++) {
+        for (let i = 0; i < count; i++) {
             const e = list[i] as number;
 
             if (!s.visible[e] || !isAlive(e)) {

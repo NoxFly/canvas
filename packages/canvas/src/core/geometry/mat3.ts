@@ -244,7 +244,7 @@ export class Mat3 {
         return this;
     }
 
-    public get determinant(): number {
+    public determinant(): number {
         const [e0, e1, e2, e3, e4, e5, e6, e7, e8] = el(this);
         const c0 = e4 * e8 - e5 * e7;
         const c1 = e5 * e6 - e3 * e8;

@@ -84,7 +84,7 @@ export interface SpawnOptions {
     lineWidth?: number;
     /** 0–1. */
     alpha?: number;
-    /** Drawing order: higher layers on top. Default 0. */
+    /** Drawing order: higher layers on top; within a layer, in the order the entities got their shape. Default 0. */
     layer?: number;
     visible?: boolean;
     /** Per-entity logic, at each step (adds `Behavior`). */
@@ -98,9 +98,9 @@ export interface SpawnOptions {
      * without `body` makes a static body. `false`: a body that does not collide (a particle).
      */
     collider?: ColliderSpec | false;
-    /** When the collider starts touching another one. */
+    /** When the collider starts touching another one (throws without a collider). */
     onCollisionStart?: CollisionCallback;
-    /** When it stops touching it. */
+    /** When it stops touching it (throws without a collider). */
     onCollisionEnd?: CollisionCallback;
 }
 
@@ -169,6 +169,7 @@ export class World implements Plugin {
     readonly #bounds = new Rect();
 
     readonly #isAlive = (index: number): boolean => this.#state[index] === ALIVE;
+    readonly #isLocked = (): boolean => this.#locked > 0;
 
     public constructor(options: WorldOptions = {}) {
         this.name = options.name ?? "world";
@@ -291,10 +292,18 @@ export class World implements Plugin {
     /**
      * Creates an entity from object settings and returns its facade.
      * ```
-     * const ball = world.spawn({ x: 0, y: 100, velocity: { x: 50, y: 0 }, shape: { type: 'circle', radius: 8 }, fill: 'tomato' });
+     * const ball = world.spawn({ x: 0, y: 100, velocity: { x: 50, y: 0 }, shape: { type: "circle", radius: 8 }, fill: "tomato" });
      * ```
      */
     public spawn(options: SpawnOptions = {}): Entity {
+        const listens = options.onCollisionStart !== undefined || options.onCollisionEnd !== undefined;
+
+        if (listens && !this.#getsCollider(options)) {
+            throw new Error(
+                "World.spawn: onCollisionStart / onCollisionEnd need a collider (or a circle, rect or polygon shape)",
+            );
+        }
+
         const index = this.create();
         const x = options.x ?? 0;
         const y = options.y ?? 0;
@@ -352,11 +361,22 @@ export class World implements Plugin {
             this.add(index, Behavior, { update: options.onUpdate });
         }
 
-        if (options.body || options.collider || options.onCollisionStart || options.onCollisionEnd) {
+        if (options.body || options.collider || listens) {
             this.#spawnBody(index, options);
         }
 
         return this.entity(index);
+    }
+
+    /** Whether `spawn(options)` gives the entity a collider: its own, or the one of its shape. */
+    #getsCollider(options: SpawnOptions): boolean {
+        if (options.collider !== undefined) {
+            return options.collider !== false;
+        }
+
+        const type = options.shape?.type;
+        const shaped = type === "circle" || type === "rect" || type === "polygon";
+        return shaped;
     }
 
     #spawnBody(index: number, options: SpawnOptions): void {
@@ -611,7 +631,7 @@ export class World implements Plugin {
             return query;
         }
 
-        query = new Query(all, none, this.#capacity, this.#isAlive);
+        query = new Query(all, none, this.#capacity, this.#isAlive, this.#isLocked);
         this.#queries.set(key, query);
 
         if (all.length === 0) {
@@ -671,8 +691,9 @@ export class World implements Plugin {
         this.#stepCount++;
         const t = this.fields(Transform);
         const list = this.#transforms.entities;
+        const n = this.#transforms.count;
 
-        for (let i = 0; i < this.#transforms.count; i++) {
+        for (let i = 0; i < n; i++) {
             const e = list[i] as number;
             t.prevX[e] = t.x[e] as number;
             t.prevY[e] = t.y[e] as number;
@@ -689,8 +710,9 @@ export class World implements Plugin {
     }
 
     /**
-     * Draws the shapes (by layer), then the draw systems, in the current space of `g`. With a camera,
-     * entities out of its view are skipped. Called by the plugin unless `render` is false.
+     * Draws the shapes (by layer, then in the order they got their shape), then the draw systems, in the
+     * current space of `g`. With a camera, entities out of its view are skipped. Called by the plugin
+     * unless `render` is false.
      */
     public draw(g: Graphics, alpha = 1, camera: Camera | null = null): this {
         const bounds = camera ? camera.visibleBounds(this.#bounds) : null;
@@ -804,8 +826,9 @@ export class World implements Plugin {
         const t = this.fields(Transform);
         const v = this.fields(Velocity);
         const list = this.#movers.entities;
+        const n = this.#movers.count;
 
-        for (let i = 0; i < this.#movers.count; i++) {
+        for (let i = 0; i < n; i++) {
             const e = list[i] as number;
             t.x[e] = (t.x[e] as number) + (v.x[e] as number) * dt;
             t.y[e] = (t.y[e] as number) + (v.y[e] as number) * dt;
@@ -882,6 +905,13 @@ export class World implements Plugin {
 
     /** Runs `fn` with structural removals deferred until it returns. */
     #run(fn: () => void): void {
+        if (this.#locked === 0) {
+            // the queries are read as they are during `fn`: remove their holes first
+            for (const query of this.#queries.values()) {
+                query.compact();
+            }
+        }
+
         this.#locked++;
 
         try {

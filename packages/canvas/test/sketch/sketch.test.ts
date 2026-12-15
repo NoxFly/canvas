@@ -335,6 +335,27 @@ describe("createSketch", () => {
         expect(() => make({ container: "#missing" })).toThrow("#missing");
         div.remove();
     });
+
+    it("moves its canvas into another container, and fills it", () => {
+        const div = document.createElement("div");
+        div.id = "box";
+        document.body.append(div);
+        const sketch = make({ size: "fill" });
+        expect(sketch.container).toBe(document.body);
+        expect(sketch.width).toBe(window.innerWidth);
+
+        Object.defineProperties(sketch.canvas, { clientWidth: { value: 120 }, clientHeight: { value: 80 } });
+        expect(sketch.setContainer("#box")).toBe(sketch);
+        expect([sketch.container, sketch.canvas.parentElement]).toEqual([div, div]);
+        expect([sketch.canvas.style.width, sketch.canvas.style.height]).toEqual(["100%", "100%"]);
+        expect([sketch.width, sketch.height]).toEqual([120, 80]);
+        expect(() => sketch.setContainer("#missing")).toThrow("Sketch.setContainer");
+
+        sketch.setContainer(document.body);
+        expect(sketch.canvas.parentElement).toBe(document.body);
+        expect(sketch.width).toBe(window.innerWidth);
+        div.remove();
+    });
 });
 
 describe("error policies", () => {
@@ -778,8 +799,31 @@ describe("debugPlugin", () => {
             },
         });
         await sketch.ready;
-        frames(3);
+        // the first frame has no step; each entry is recorded once its frame is drawn
+        frames(4);
         expect(debug.drawTime).toBe(5);
         expect(debug.updateTime).toBeCloseTo(4 / 3);
+    });
+
+    it("counts the plugins added after it", async () => {
+        let clock = 0;
+        vi.spyOn(performance, "now").mockImplementation(() => clock);
+        const debug = debugPlugin();
+        const slow: Plugin = {
+            name: "slow",
+            afterUpdate: () => {
+                clock += 3;
+            },
+            drawHud: () => {
+                clock += 7;
+            },
+        };
+        const sketch = make({ plugins: [debug, slow], update: () => {} });
+        await sketch.ready;
+        frames(3);
+        // entries of the first two frames: no step, then one
+        expect(debug.updateTime).toBe(1.5);
+        expect(debug.drawTime).toBe(7);
+        expect([sketch.updateTime, sketch.frameSteps, sketch.drawTime]).toEqual([3, 1, 7]);
     });
 });

@@ -219,6 +219,15 @@ describe("Graphics", () => {
         ]);
     });
 
+    it("moves the shadow along the Y axis of the current space", () => {
+        g.setBaseTransform(new Mat3().scale(3), true);
+        const yUp = record(() => g.shadow("#000", 0, 1, 2));
+        expect(yUp).toContainEqual(["shadowOffsetX=", 2]);
+        expect(yUp).toContainEqual(["shadowOffsetY=", -4]);
+        g.setBaseTransform(new Mat3(), false);
+        expect(record(() => g.shadow("#000", 0, 1, 2))).toContainEqual(["shadowOffsetY=", 4]);
+    });
+
     it("builds gradients with color stops", () => {
         const gradient = g.linearGradient(0, 0, 10, 0, [
             [0, "red"],

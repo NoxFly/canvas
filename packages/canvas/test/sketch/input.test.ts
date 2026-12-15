@@ -151,6 +151,33 @@ describe("Input: keyboard", () => {
         expect(input.isDown("KeyQ")).toBe(true);
     });
 
+    it("changes its settings after creation, the keyboard target included", () => {
+        make();
+        key("keydown", "KeyQ");
+        expect(input.configure({ keyboard: "focus", dragThreshold: 50 })).toBe(input);
+        // the keys held are released when the target changes
+        expect([input.isDown("KeyQ"), input.justReleased("KeyQ")]).toEqual([false, true]);
+        expect(canvas.tabIndex).toBe(0);
+        key("keydown", "KeyE");
+        expect(input.isDown("KeyE")).toBe(false);
+        canvas.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE", key: "e" }));
+        expect(input.isDown("KeyE")).toBe(true);
+
+        const dragstart = vi.fn();
+        input.on("dragstart", dragstart);
+        pointer("pointerdown", 100, 50);
+        pointer("pointermove", 120, 50);
+        pointer("pointerup", 120, 50);
+        expect(dragstart).not.toHaveBeenCalled();
+
+        input.configure({ keyboard: "window", contextMenu: false });
+        key("keydown", "KeyR");
+        expect(input.isDown("KeyR")).toBe(true);
+        const menu = new MouseEvent("contextmenu", { cancelable: true });
+        canvas.dispatchEvent(menu);
+        expect(menu.defaultPrevented).toBe(true);
+    });
+
     it("emits key events, and unsubscribes", () => {
         make();
         const listener = vi.fn();

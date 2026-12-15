@@ -104,6 +104,27 @@ describe("bodies", () => {
         expect(world.spawn().bodyType).toBeNull();
         expect(() => world.spawn().onCollisionStart(() => {})).toThrow("has no Collider");
     });
+
+    it("refuses collision callbacks on an entity without a collider", () => {
+        const { world } = setup();
+
+        const onCollisionStart = (): void => {};
+
+        const onCollisionEnd = (): void => {};
+
+        expect(() => world.spawn({ onCollisionStart })).toThrow("need a collider");
+        expect(() => world.spawn({ body: "dynamic", onCollisionEnd })).toThrow("need a collider");
+        expect(() => world.spawn({ shape: { type: "none" }, onCollisionStart })).toThrow("need a collider");
+        const circle = { type: "circle", radius: 2 } as const;
+        expect(() => world.spawn({ shape: circle, collider: false, onCollisionStart })).toThrow("need a collider");
+        // nothing was created by the calls that threw
+        expect(world.count).toBe(0);
+
+        const sensor = world.spawn({ collider: { type: "box", width: 2, height: 2, sensor: true }, onCollisionStart });
+        const ball = world.spawn({ shape: circle, onCollisionEnd });
+        expect(world.get(sensor.index, Collider).onStart).toBe(onCollisionStart);
+        expect(world.get(ball.index, Collider).onEnd).toBe(onCollisionEnd);
+    });
 });
 
 describe("collisions", () => {

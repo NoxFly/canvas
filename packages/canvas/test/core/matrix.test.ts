@@ -51,7 +51,7 @@ describe("Mat3", () => {
 
     it("invert and determinant", () => {
         const m = new Mat3().translate(7, -3).rotate(0.8).scale(2, 0.5);
-        expect(m.determinant).toBeCloseTo(1, 12);
+        expect(m.determinant()).toBeCloseTo(1, 12);
         const inv = m.clone().invert();
         expect(inv).not.toBeNull();
         expect(
@@ -69,7 +69,7 @@ describe("Mat3", () => {
 
         const singular = Mat3.fromScale(0, 1);
         const before = singular.toArray();
-        expect(singular.determinant).toBe(0);
+        expect(singular.determinant()).toBe(0);
         expect(singular.invert()).toBeNull();
         expect(singular.toArray()).toEqual(before);
     });

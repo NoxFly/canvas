@@ -25,6 +25,7 @@ const g = globalThis as unknown as Record<string, unknown> & {
     createCanvas: (w?: number | null, h?: number | null, options?: object) => void;
     frameRate: (rate?: number | null) => number | null;
     isKeyDown: (key: string) => boolean;
+    keyAxis: (negative: string, positive: string) => number;
 };
 
 /** requestAnimationFrame stepped by hand. */
@@ -56,6 +57,13 @@ beforeAll(async () => {
         setup: () => {
             calls.push("setup");
             g.createCanvas(300, 200, { background: "#111", frameRate: 30 });
+            // event hooks defined once the sketch exists are called too
+            g.click = (): void => {
+                calls.push("click");
+            };
+            g.wheel = (): void => {
+                calls.push("wheel");
+            };
         },
         update: (dt: number) => {
             calls.push(`update ${dt.toFixed(3)}`);
@@ -77,7 +85,7 @@ beforeAll(async () => {
 afterAll(() => {
     g.sketch?.destroy();
 
-    for (const name of ["setup", "update", "draw", "keyDown"]) {
+    for (const name of ["setup", "update", "draw", "keyDown", "click", "wheel", "pointerDown"]) {
         delete g[name];
     }
 });
@@ -124,5 +132,64 @@ describe("global mode", () => {
 
         g.createCanvas();
         expect(g.width).toBe(window.innerWidth);
+    });
+
+    it("calls the event hooks defined in setup or later, and blocks the scroll for a wheel hook", () => {
+        const canvas = g.sketch?.canvas as HTMLCanvasElement;
+        canvas.getBoundingClientRect = (): DOMRect => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+        canvas.setPointerCapture = (): void => {};
+        g.pointerDown = (): void => {
+            calls.push("pointerDown");
+        };
+        calls.length = 0;
+        const at = { clientX: 10, clientY: 10, pointerType: "mouse", isPrimary: true };
+        canvas.dispatchEvent(new PointerEvent("pointerdown", at));
+        canvas.dispatchEvent(new PointerEvent("pointerup", at));
+        const wheel = new WheelEvent("wheel", { deltaY: 3, cancelable: true });
+        canvas.dispatchEvent(wheel);
+        expect(calls).toEqual(["pointerDown", "click", "wheel"]);
+        expect(wheel.defaultPrevented).toBe(true);
+    });
+
+    it("reads an axis from two keys", () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyD", key: "d" }));
+        expect([g.keyAxis("KeyA", "KeyD"), g.keyAxis("KeyD", "KeyA")]).toEqual([1, -1]);
+        window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyD", key: "d" }));
+        expect(g.keyAxis("KeyA", "KeyD")).toBe(0);
+    });
+
+    it("validates the size given to createCanvas", () => {
+        expect(() => g.createCanvas(100)).toThrow(RangeError);
+        expect(() => g.createCanvas(null, 100)).toThrow("both the width and the height");
+        expect(() => g.createCanvas(0, 100)).toThrow("positive and finite");
+        expect(() => g.createCanvas(100, -1)).toThrow(RangeError);
+        expect(() => g.createCanvas(Number.NaN, 100)).toThrow(RangeError);
+        expect(() => g.createCanvas(100, Number.POSITIVE_INFINITY)).toThrow(RangeError);
+        expect(g.width).toBe(window.innerWidth);
+        g.createCanvas(null, null);
+        expect(g.width).toBe(window.innerWidth);
+    });
+
+    it("takes a background as background() does, a container and input settings", () => {
+        const sketch = g.sketch as Sketch;
+        const div = document.createElement("div");
+        div.id = "stage";
+        document.body.append(div);
+        Object.defineProperties(sketch.canvas, { clientWidth: { value: 150 }, clientHeight: { value: 90 } });
+        g.createCanvas(null, null, { container: "#stage", background: 30, input: { keyboard: "focus" } });
+        expect(sketch.canvas.parentElement).toBe(div);
+        expect([g.width, g.height]).toEqual([150, 90]);
+        expect(record(() => frame(1000 / 30))).toContainEqual(["fillStyle=", L.Color.rgb(30, 30, 30).toCss()]);
+
+        window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w" }));
+        expect(g.isKeyDown("KeyW")).toBe(false);
+        sketch.canvas.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w" }));
+        expect(g.isKeyDown("KeyW")).toBe(true);
+
+        g.createCanvas(300, 200, { container: document.body, background: [10, 20, 30], input: { keyboard: "window" } });
+        expect(sketch.canvas.parentElement).toBe(document.body);
+        expect([g.width, g.height]).toEqual([300, 200]);
+        expect(record(() => frame(1000 / 30))).toContainEqual(["fillStyle=", L.Color.rgb(10, 20, 30).toCss()]);
+        div.remove();
     });
 });

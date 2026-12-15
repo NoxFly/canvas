@@ -146,6 +146,76 @@ describe("queries", () => {
         expect([...world.query([Energy])]).toEqual([a]);
     });
 
+    it("keeps the order in which the entities started to match, through removals", () => {
+        const world = new World();
+        const query = world.query([Energy], { none: [Frozen] });
+        const [a, b, c, d, e] = [0, 1, 2, 3, 4].map(() => world.create(Energy)) as number[];
+        world.destroy(b as number);
+        world.add(d as number, Frozen);
+        expect([...query]).toEqual([a, c, e]);
+        expect(query.count).toBe(3);
+        expect(Array.from(query.entities.subarray(0, query.count))).toEqual([a, c, e]);
+        // the freed slot of b is reused: the new entity comes last
+        const f = world.create(Energy);
+        expect(f).toBe(b);
+        world.remove(d as number, Frozen);
+        expect([...query]).toEqual([a, c, e, f, d]);
+        expect(query.has(d as number)).toBe(true);
+    });
+
+    it("keeps the order like a list would, through random changes", () => {
+        const world = new World({ capacity: 8 });
+        const query = world.query([Energy]);
+        const expected: number[] = [];
+        let seed = 7;
+
+        const next = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed % n;
+        };
+
+        for (let round = 0; round < 2000; round++) {
+            const pick = expected[next(Math.max(1, expected.length))];
+
+            if (expected.length > 0 && pick !== undefined && next(3) === 0) {
+                world.destroy(pick);
+                expected.splice(expected.indexOf(pick), 1);
+            } else if (expected.length > 0 && pick !== undefined && next(4) === 0) {
+                world.remove(pick, Energy);
+                expected.splice(expected.indexOf(pick), 1);
+                world.add(pick, Energy);
+                expected.push(pick);
+            } else {
+                expected.push(world.create(Energy));
+            }
+
+            if (round % 7 === 0) {
+                expect([...query]).toEqual(expected);
+            }
+        }
+
+        expect(Array.from(query.entities.subarray(0, query.count))).toEqual(expected);
+    });
+
+    it("keeps the entities that leave it during a system until it returns", () => {
+        const world = new World();
+        const query = world.query([Energy], { none: [Frozen] });
+        const ids = [world.create(Energy), world.create(Energy), world.create(Energy)];
+        const seen: number[][] = [];
+
+        world.addSystem(() => {
+            world.add(ids[0] as number, Frozen);
+            seen.push(Array.from(query.entities.subarray(0, query.count)));
+            seen.push([...query]);
+            expect(query.has(ids[0] as number)).toBe(false);
+        });
+
+        world.step(1);
+        expect(seen).toEqual([ids, ids.slice(1)]);
+        expect([...query]).toEqual(ids.slice(1));
+        expect(query.count).toBe(2);
+    });
+
     it("with no component, lists every entity", () => {
         const world = new World();
         const all = world.query([]);
@@ -358,6 +428,20 @@ describe("drawing", () => {
         const log = record(() => world.draw(graphics()));
         const xs = log.filter(([n]) => n === "arc").map(([, x]) => x);
         expect(xs).toEqual([2, 1, 3]);
+    });
+
+    it("keeps drawing by layer, then in creation order, after removals", () => {
+        const world = new World();
+        const circle = { type: "circle", radius: 1 } as const;
+        const spawned = [1, 2, 3, 4, 5].map(x => world.spawn({ x, shape: circle, fill: `c${x}`, layer: x % 2 }));
+        spawned[0]?.destroy();
+        spawned[3]?.destroy();
+        // reuses a freed slot, yet is drawn after the older entities of its layer
+        world.spawn({ x: 6, shape: circle, fill: "c6", layer: 0 });
+        world.spawn({ x: 7, shape: circle, fill: "c7", layer: 1 });
+        const log = record(() => world.draw(graphics()));
+        const xs = log.filter(([n]) => n === "arc").map(([, x]) => x);
+        expect(xs).toEqual([2, 6, 3, 5, 7]);
     });
 
     it("interpolates between the last two steps", () => {

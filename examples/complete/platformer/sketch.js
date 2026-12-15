@@ -10,8 +10,9 @@
 // - the player is a dynamic box without friction: its velocity is set from the keys, and it may
 //   jump when one of its contacts (physics.contactsOf) has a normal pointing down, onto ground;
 // - moving platforms are kinematic: they move by their velocity and carry the player;
-// - crates are dynamic: the player pushes them; coins and the flag are sensors, on their own
-//   collision layer, so that only the player picks them up (onCollisionStart).
+// - crates are dynamic: the player pushes them; coins and the flag are sensors whose mask only
+//   holds the player's collision layer, so that only the player picks them up (onCollisionStart),
+//   not the crates or the platforms.
 // The camera follows the player. Move with the keys shown on screen, R restarts, F3 shows the colliders.
 import { createSketch, debugPlugin, Rect } from "@noxfly/canvas";
 import { createPhysics, createWorld, Transform } from "@noxfly/canvas/world";
@@ -37,8 +38,8 @@ const LEVEL = [
 const T = 40; // tile size
 const ROWS = LEVEL.length;
 const COLS = LEVEL[0].length;
-const PLAYER = 1;
-const PICKUP = 2;
+const PLAYER = 2; // its own layer bit: the other bodies stay on the default layer 1
+const PICKUP = 4;
 const GRAVITY = -1900;
 const RUN = 280;
 const JUMP = 720;

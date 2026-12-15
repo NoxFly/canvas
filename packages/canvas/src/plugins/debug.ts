@@ -28,9 +28,9 @@ export interface DebugPluginOptions {
 /** The debug plugin; `visible` can be switched by code too. */
 export interface DebugPlugin extends Plugin {
     visible: boolean;
-    /** Average update time per frame (ms) over the history. */
+    /** Average update time per frame (ms) over the history: `sketch.updateTime`, every plugin included. */
     readonly updateTime: number;
-    /** Average draw time per frame (ms) over the history. */
+    /** Average draw time per frame (ms) over the history: `sketch.drawTime`, every plugin included. */
     readonly drawTime: number;
 }
 
@@ -70,11 +70,8 @@ export function debugPlugin({
     const draws = new Float64Array(history);
     let index = 0;
     let count = 0;
-    let stepStart = 0;
-    let updateTime = 0;
-    let steps = 0;
-    let lastSteps = 0;
-    let drawStart = Number.NaN;
+    /** Update time of the frame being drawn: recorded with its draw time, known at the next frame. */
+    let frameUpdateTime = 0;
 
     const plugin: DebugPlugin = {
         name: "debug",
@@ -100,21 +97,6 @@ export function debugPlugin({
             });
         },
 
-        beforeUpdate(): void {
-            stepStart = performance.now();
-        },
-
-        afterUpdate(): void {
-            updateTime += performance.now() - stepStart;
-            steps++;
-        },
-
-        beforeDraw(_g: Graphics, camera: Camera, sketch: Sketch): void {
-            if (camera === sketch.cameras[0]) {
-                drawStart = performance.now();
-            }
-        },
-
         afterDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
             if (!plugin.visible) {
                 return;
@@ -133,16 +115,16 @@ export function debugPlugin({
         },
 
         drawHud(g: Graphics, sketch: Sketch): void {
-            // one entry per rendered frame
-            const drawTime = Number.isNaN(drawStart) ? 0 : performance.now() - drawStart;
-            updates[index] = updateTime;
-            draws[index] = drawTime;
-            index = (index + 1) % history;
-            count = Math.min(count + 1, history);
-            lastSteps = steps;
-            updateTime = 0;
-            steps = 0;
-            drawStart = Number.NaN;
+            // one entry per rendered frame, measured by the sketch (every plugin included, whatever their
+            // order); its render time is known once it is over: the entry is for the previous frame
+            if (sketch.frameCount > 0) {
+                updates[index] = frameUpdateTime;
+                draws[index] = sketch.drawTime;
+                index = (index + 1) % history;
+                count = Math.min(count + 1, history);
+            }
+
+            frameUpdateTime = sketch.updateTime;
 
             if (!plugin.visible) {
                 return;
@@ -170,6 +152,7 @@ export function debugPlugin({
 
             if (stats) {
                 const frameMs = (sketch.deltaTime * 1000).toFixed(1);
+                const lastSteps = sketch.frameSteps;
                 const stepsPlural = lastSteps === 1 ? "" : "s";
                 const lines = [
                     `${sketch.fps.toFixed(0)} fps · ${frameMs} ms/frame`,

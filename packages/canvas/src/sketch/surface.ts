@@ -61,7 +61,7 @@ function devicePixelRatio(): number {
 export class Surface {
     public readonly canvas: HTMLCanvasElement;
     public readonly context: CanvasRenderingContext2D;
-    readonly #container: HTMLElement;
+    #container: HTMLElement;
     readonly #ownsCanvas: boolean;
     #size: SurfaceSize = "fill";
     #pixelRatioOption: number | "auto" = "auto";
@@ -117,6 +117,27 @@ export class Surface {
 
     public get size(): SurfaceSize {
         return this.#size;
+    }
+
+    /** Element the canvas is in. */
+    public get container(): HTMLElement {
+        return this.#container;
+    }
+
+    /**
+     * Moves the canvas into `container`; with the `'fill'` size, it then follows the size of its new
+     * container (the window for `document.body`).
+     */
+    public setContainer(container: HTMLElement): this {
+        if (this.#destroyed || container === this.#container) {
+            return this;
+        }
+
+        this.#container = container;
+        container.append(this.canvas);
+        // the way 'fill' is tracked depends on the container
+        this.setSize(this.#size);
+        return this;
     }
 
     /** Switches between `'fill'` and a fixed size. */

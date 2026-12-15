@@ -161,7 +161,7 @@ window.drawHud = () => {
     text(`${f(e[0])} ${f(e[3])} ${f(e[6])}`, 16, 76);
     text(`${f(e[1])} ${f(e[4])} ${f(e[7])}`, 16, 94);
     text(`${f(e[2])} ${f(e[5])} ${f(e[8])}`, 16, 112);
-    text(`determinant ${hovered.world.determinant.toFixed(1)} (area scale)`, 16, 136);
+    text(`determinant ${hovered.world.determinant().toFixed(1)} (area scale)`, 16, 136);
     Vec2.transform(local, mouse, hovered.inverse);
     text(`mouse in local space (${local.x.toFixed(2)}, ${local.y.toFixed(2)})`, 16, 156);
 };

@@ -87,8 +87,8 @@ export class ComponentType<out S extends Schema = Schema> {
  * Declares a component: its name (for debugging and saving), its fields and their storage type,
  * and optional default values. A schema without fields makes a tag.
  * ```
- * const Energy = defineComponent('Energy', { value: 'f32', max: 'f32' }, { max: 100 });
- * const Frozen = defineComponent('Frozen');
+ * const Energy = defineComponent("Energy", { value: "f32", max: "f32" }, { max: 100 });
+ * const Frozen = defineComponent("Frozen");
  * ```
  */
 export function defineComponent<const S extends Schema = Record<never, never>>(

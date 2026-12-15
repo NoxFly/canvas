@@ -13,7 +13,7 @@
 // entity count and the time of the physics step.
 // ↑ / ↓: number of balls · hold the mouse: stir · G: gravity on / off
 import { createSketch, debugPlugin, Rect, random } from "@noxfly/canvas";
-import { createPhysics, createWorld, Transform, Velocity } from "@noxfly/canvas/world";
+import { createPhysics, createWorld, Shape, Transform, Velocity } from "@noxfly/canvas/world";
 
 const COUNTS = [1000, 2000, 5000, 10000, 20000, 30000, 50000];
 const GRAVITY = -400;
@@ -23,7 +23,8 @@ const physics = createPhysics(world, {
     gravity: { x: 0, y: GRAVITY },
     debug: { colliders: false, contacts: false },
 });
-const balls = world.query([Transform, Velocity]);
+// the balls are drawn: the walls of `physics.bounds` have no shape
+const balls = world.query([Transform, Velocity, Shape]);
 
 let level = 3;
 let radius = 4;
@@ -57,8 +58,8 @@ function fill(sketch) {
 
 createSketch({
     background: "#0e141b",
-    // the debug plugin first: its update and draw times then include the world's
-    plugins: [debugPlugin({ guides: false }), world],
+    // the debug panel shows the update and draw times of the whole frame, the world's included
+    plugins: [world, debugPlugin({ guides: false })],
 
     setup: s => fill(s),
     resizeEnd: (_w, _h, s) => fill(s),
@@ -107,7 +108,7 @@ createSketch({
         g.noStroke().fill("#e6edf3").textSize(15).textAlign("left", "top");
         const physicsTime = stats.time.toFixed(1);
         const cellSize = physics.lastCellSize.toFixed(1);
-        const status = `${stats.colliders} balls · physics ${physicsTime} ms · ${stats.contacts} contacts · grid ${cellSize}`;
+        const status = `${balls.count} balls · physics ${physicsTime} ms · ${stats.contacts} contacts · grid ${cellSize}`;
         g.text(status, 12, 12);
         g.fill("#8b98a8").textSize(13);
         g.text("↑ / ↓: number of balls · hold the mouse: stir · G: gravity · F3: debug panel", 12, 34);

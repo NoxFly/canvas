@@ -47,7 +47,7 @@ const notions = [
     [
         "keyboard",
         "Keyboard",
-        "isKeyDown() by key position or character, justPressed() and the keyDown / keyUp events. Arrows or WASD.",
+        "isKeyDown() and keyAxis() by key position or character, justPressed() and the keyDown / keyUp events. Arrows or WASD.",
     ],
     [
         "input",

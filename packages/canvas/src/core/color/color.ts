@@ -101,7 +101,11 @@ export class Color {
         return new Color(...rgba);
     }
 
-    /** Any CSS color: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()` (legacy and modern syntax), names, `transparent`. */
+    /**
+     * Any CSS color: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()` (legacy and modern syntax), names, `transparent`.
+     * It follows the CSS syntax, so a hexadecimal color needs its `#` (`'#f00'`); `Color.hex` also takes
+     * it without (`'f00'`). Throws when invalid.
+     */
     public static parse(css: string): Color {
         const color = Color.tryParse(css);
 

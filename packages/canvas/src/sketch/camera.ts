@@ -11,7 +11,7 @@ import { Rect, type RectLike } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import { type EaseFunction, easeInOutQuad } from "../core/math/easing.helper";
-import type { Paint } from "../render/paint";
+import type { PaintValue } from "../render/paint";
 
 /** Where the camera position sits in its viewport: the center, or a corner. */
 export type CameraAnchor = "center" | "top-left" | "bottom-left";
@@ -27,8 +27,11 @@ export interface CameraOptions {
     rotation?: number;
     /** Part of the canvas the camera draws to, normalized (0–1, from the top-left). Default the whole canvas. */
     viewport?: RectLike;
-    /** Painted over the viewport before drawing; `null` (default) keeps the sketch background. */
-    background?: Paint | null;
+    /**
+     * Painted over the viewport before drawing, as `fill(...)` takes it (`"#123"`, `30`, `[30, 30, 40]`);
+     * `null` (default) keeps the sketch background.
+     */
+    background?: PaintValue | null;
     /** World area the visible area stays in; `null` (default) for none. */
     bounds?: RectLike | null;
     /** Free label, handy to tell the cameras apart in `draw`. */
@@ -79,7 +82,7 @@ export class Camera {
     public rotation: number;
     /** Normalized part of the canvas (0–1, from the top-left). */
     public readonly viewport: Rect;
-    public background: Paint | null;
+    public background: PaintValue | null;
     public bounds: Rect | null;
     public name: string;
 

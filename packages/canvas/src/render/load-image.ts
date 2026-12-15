@@ -9,7 +9,7 @@
 /**
  * Loads an image; await it in an async `setup` before drawing it:
  * ```
- * async setup() { sprite = await loadImage('./sprite.png'); }
+ * async setup() { sprite = await loadImage("./sprite.png"); }
  * ```
  * `crossOrigin` (`'anonymous'`) is needed to read the pixels of an image from another origin.
  */

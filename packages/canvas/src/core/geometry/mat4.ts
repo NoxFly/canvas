@@ -395,7 +395,7 @@ export class Mat4 {
         const sy = Math.hypot(e[4], e[5], e[6]);
         const sz = Math.hypot(e[8], e[9], e[10]);
 
-        if (this.determinant < 0) {
+        if (this.determinant() < 0) {
             sx = -sx;
         }
 
@@ -513,7 +513,7 @@ export class Mat4 {
         return this;
     }
 
-    public get determinant(): number {
+    public determinant(): number {
         const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = el(this);
         const b00 = a00 * a11 - a01 * a10;
         const b01 = a00 * a12 - a02 * a10;

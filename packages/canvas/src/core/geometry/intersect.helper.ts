@@ -126,19 +126,19 @@ export function circleRect(
         return { point, normal: new Vec2(dx / d, dy / d), depth: radius - d };
     }
 
-    // the center is inside: push out through the nearest edge
-    const left = center.x - r.x;
-    const right = r.x + r.width - center.x;
-    const top = center.y - r.y;
-    const bottom = r.y + r.height - center.y;
-    const m = Math.min(left, right, top, bottom);
+    // the center is inside: push out through the nearest edge (distances to each edge, whatever the Y direction)
+    const toMinX = center.x - r.x;
+    const toMaxX = r.x + r.width - center.x;
+    const toMinY = center.y - r.y;
+    const toMaxY = r.y + r.height - center.y;
+    const m = Math.min(toMinX, toMaxX, toMinY, toMaxY);
     let normal: Vec2;
 
-    if (m === left) {
+    if (m === toMinX) {
         normal = new Vec2(-1, 0);
-    } else if (m === right) {
+    } else if (m === toMaxX) {
         normal = new Vec2(1, 0);
-    } else if (m === top) {
+    } else if (m === toMinY) {
         normal = new Vec2(0, -1);
     } else {
         normal = new Vec2(0, 1);
