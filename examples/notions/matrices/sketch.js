@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Mat3: 2D affine transforms as 3×3 matrices. A scene graph: each node has a local matrix
 // (translate × rotate × scale), and its world matrix is parentWorld × local.
 // The shapes are unit squares whose corners go through Vec2.transform(world).

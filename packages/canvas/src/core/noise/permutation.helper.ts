@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import { Random } from "../math/random.helper";
 
 /** A seed for the noise generators: an integer, a string, or nothing for a fresh random seed. */

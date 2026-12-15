@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // World: entities stored as typed arrays (an ECS), updated and drawn by the library.
 // - createWorld() is a plugin: it steps at each update step and draws the shapes before draw().
 // - world.spawn({...}) returns an Entity: its accessors (e.x, e.alpha…) read and write the arrays,

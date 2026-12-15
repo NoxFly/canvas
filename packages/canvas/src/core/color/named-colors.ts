@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 /** The 148 CSS named colors (CSS Color 4), as 0xRRGGBB. `transparent` is handled by the parser. */
 export const NAMED_COLORS: Readonly<Record<string, number>> = {
     aliceblue: 0xf0f8ff,

@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // A starfield: stars in 3D (x, y, z) projected on the screen by dividing by the depth z.
 // They fly towards the viewer; a streak joins the current and the previous projection.
 // The mouse distance from the center sets the speed.

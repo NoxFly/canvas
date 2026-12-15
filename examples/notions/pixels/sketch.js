@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Pixels. createImageData(w, h) gives RGBA bytes (4 per pixel, row by row from the top) to write directly.
 // The image goes to a small offscreen canvas, then image() scales it into the world, upright.
 // (updatePixels(img, x, y) would write it as is, in device pixels from the top left, without any scaling.)

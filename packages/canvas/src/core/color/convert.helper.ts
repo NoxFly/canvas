@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 /** Exact sRGB ↔ HSL conversions. Channels in [0, 1]; hue in degrees, in [0, 360). */
 
 /** [r, g, b] in [0, 1] from a hue in degrees and saturation, lightness in [0, 1]. */

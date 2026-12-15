@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Split screen in ONE sketch: one camera per player (each follows its player), plus a minimap
 // camera drawn over them. draw() runs once per camera, clipped to its viewport; drawCameraHud()
 // writes each player's score in its own viewport.

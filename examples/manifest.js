@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // The examples of the gallery, in reading order.
 // Each entry is a page: <category>/<slug>/index.html, which loads <category>/<slug>/sketch.js.
 // The gallery menu (gallery.js) and the multi-page build (vite.config.ts) both read this list.

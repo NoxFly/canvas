@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // SpatialHash: a uniform grid of cells. Each point goes in its cell; a radius query only reads the
 // cells it covers. For many moving objects of similar size, it is rebuilt every frame cheaply.
 // Every frame, the neighbours of each point are counted three ways: by testing every pair,

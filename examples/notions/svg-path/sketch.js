@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // SVG paths. path(d) draws a string of the SVG syntax (M L H V C S Q T A Z, lowercase relative),
 // parsed once then cached as a Path2D. parseSvgPath(d) gives the commands, flattenPath() the
 // polylines, pathLength() / pointAtLength() walk along it: the dot moves at constant speed.

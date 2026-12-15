@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // An endless flight over a wireframe terrain. The height at any world point (x, z) is fbm of
 // simplex noise: the grid is laid on world coordinates that follow the camera, so the terrain
 // never ends and never repeats. Each point is projected in perspective (screen = world / depth).

@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Paints beyond plain colors: gradients, shadows, global alpha and blend modes.
 // linearGradient() (also radialGradient(), conicGradient()) returns a paint for fill() or stroke(),
 // from [offset, color] stops, in world coordinates. shadow(), alpha() and blendMode() apply to

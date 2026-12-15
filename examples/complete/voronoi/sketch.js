@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Voronoi diagram: each cell holds the points nearer to its site than to any other site.
 // The sites drift; every step, Delaunay.from() triangulates them and voronoi(bounds) clips the cells.
 // Lloyd relaxation moves each site to the centroid of its cell: the cells grow regular.

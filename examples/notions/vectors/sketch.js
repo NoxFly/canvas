@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Vec2: mutable and chainable (a.add(b) changes a). clone() before a change to keep the original,
 // or use the static variants that write into an `out` vector, to allocate nothing per frame.
 // Swizzles as in GLSL: v.yx is a new Vec2 with the components swapped. Angles are radians;

@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // The camera of a sketch: position (the world point at the center), zoom and rotation.
 // screenToWorld() is exact whatever the zoom and rotation: the crosshair sits under the mouse.
 // Wheel: zoom around the mouse · drag: pan · click: eased move · Q / E: rotate

@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // A particle fountain: each particle has a velocity, gravity pulls it down,
 // and it fades from yellow to red as it ages. Hold the mouse button to emit from the pointer. F3: stats.
 import { Color, createSketch, debugPlugin, easeInQuad, random, randomGaussian, Vec2 } from "@noxfly/canvas";

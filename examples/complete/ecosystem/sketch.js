@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Ecosystem: plants, prey and predators, thousands of entities in a World (ECS).
 // Nothing here is an object per animal: components are typed arrays, and each rule is a system,
 // a plain loop over a query. Prey graze and flee, predators hunt; both spend energy as they move,

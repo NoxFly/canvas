@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Boids (Craig Reynolds' flocking). Each boid steers from its neighbours only:
 // separation (avoid crowding), alignment (match the heading), cohesion (move to the center).
 // A Quadtree, rebuilt every step, finds the neighbours (queryRadius) without testing every pair.

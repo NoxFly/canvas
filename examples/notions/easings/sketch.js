@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Easings map a progress t in [0, 1] to an eased progress (0 at t = 0, 1 at t = 1;
 // back and elastic overshoot in between). easings is the table of all of them by name.
 // Move the mouse across the page: its x sets t for every curve. Elsewhere, t runs by itself.

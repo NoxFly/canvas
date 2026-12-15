@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import type { Quat, QuatLike } from "./quat";
 import { Vec3 } from "./vec";
 import type { Vec3Like } from "./vec-like";

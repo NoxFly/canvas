@@ -1,14 +1,19 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Checks (and with --fix, inserts) a blank line before and after every block:
 // control-flow statements, bare blocks, function and class declarations, and class methods.
 // Biome keeps blank lines but never adds them, so this rule lives here.
 // Usage: node scripts/check-blank-lines.mjs [--fix] [files...] (defaults to the git-tracked sources)
 
-import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-const SOURCE_PATTERN = /^(packages|examples|scripts)\/.*\.(ts|js|mjs)$|^[^/]+\.(ts|mjs)$/;
-const IGNORED_PATTERN = /(^|\/)(dist|node_modules)\//;
+import { listSourceFiles } from "./source-files.mjs";
 
 const BLOCK_STATEMENTS = new Set([
     "IfStatement",
@@ -247,9 +252,7 @@ export function run(args, parse) {
     let files = args.filter(arg => !arg.startsWith("--"));
 
     if (files.length === 0) {
-        const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n");
-
-        files = tracked.filter(file => SOURCE_PATTERN.test(file) && !IGNORED_PATTERN.test(file));
+        files = listSourceFiles(["ts", "js", "mjs"]);
     }
 
     let missing = 0;

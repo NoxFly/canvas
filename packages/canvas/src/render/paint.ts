@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import { Color } from "../core/color/color";
 
 /** What `fill`, `stroke`, `background`… accept: a Color, a CSS string, a gradient or a pattern. */

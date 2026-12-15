@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // An island map. The height is fbm of simplex noise: large shapes plus fine details. Domain
 // warping bends the large shapes: they are read at a point first moved by another fbm.
 // A radial falloff sinks the borders into the sea. Colors come from altitude bands, and the

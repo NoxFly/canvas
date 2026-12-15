@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Gallery shell: a menu of every example (manifest.js), the selected one in an iframe.
 // The selection lives in the URL hash (#slug), so a link opens a given example.
 import { categories, examples } from "./manifest.js";

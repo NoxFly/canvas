@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import { type NoiseSeed, permutation } from "./permutation.helper";
 
 /** Quintic fade 6t⁵ − 15t⁴ + 10t³: its first and second derivatives are 0 at 0 and 1. */

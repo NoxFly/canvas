@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 /** Scalar helpers. The short `Math` aliases (`abs`, `floor`, `min`…) serve sketches written in the global mode. */
 
 export const abs: (x: number) => number = Math.abs;

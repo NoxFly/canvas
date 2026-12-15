@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Four independent sketches on one page: each has its own canvas, loop, size, pixel ratio,
 // axes and drawing state. Each one follows its container (ResizeObserver). Click one to pause it.
 import { createSketch } from "@noxfly/canvas";

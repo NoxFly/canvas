@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Four sketches, one world: a shared ticker runs the simulation once per step, then every
 // sketch draws the same balls through its own camera, in lockstep and with the same alpha.
 // Each panel is its own canvas, with its own camera and input: click a panel to drop balls

@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // 3D on the 2D canvas: Mat4 and Quat. Each vertex goes through projection × view × model:
 // model = the object's rotation (a quaternion), view = Mat4.lookAt (the camera at z = 4 looking at
 // the origin), projection = Mat4.perspective. The result is in [-1, 1] (normalized device

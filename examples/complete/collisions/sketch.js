@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Elastic collisions between 2000 balls under gravity. Testing every pair would take 2 million
 // tests a step: a SpatialHash, rebuilt every sub-step, only tests the balls of the nearby cells.
 // Each contact pushes the balls apart and exchanges momentum along the normal (circleCircle()).

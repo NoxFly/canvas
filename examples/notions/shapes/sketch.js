@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // The basic shapes, each one in its cell. fill() and stroke() set the paint and turn filling /
 // stroking on; noFill() and noStroke() turn them off. Every method returns the Graphics, so calls
 // chain: noStroke().fill('#4fc3f7').rect(…). The world is Y-up: rect(x, y, w, h) spans from its

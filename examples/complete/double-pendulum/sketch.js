@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // A double pendulum: two masses on rigid rods, integrated from the equations of motion
 // (Lagrangian mechanics) with small fixed sub-steps. Chaotic: a tiny change in the start
 // gives a completely different path. Two pendulums start 0.001 rad apart. Click to restart.

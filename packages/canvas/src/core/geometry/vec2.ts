@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import type { Mat3 } from "./mat3";
 import type { Vec2Swizzles } from "./swizzle";
 import type { Vec, Vec2Like } from "./vec-like";

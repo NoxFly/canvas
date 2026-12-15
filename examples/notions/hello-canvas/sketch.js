@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // The smallest sketch. Global mode exposes the library as globals; when the page defines setup(),
 // update() or draw(), it creates a sketch that fills the page, then calls draw() on every frame.
 import "@noxfly/canvas/global";

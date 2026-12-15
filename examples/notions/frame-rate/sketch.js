@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // The frame-rate cap only changes how often draw() runs: update(dt) runs at a fixed step,
 // so motion follows the real clock at any cap. The blue ball (update) must stay on the white
 // one (real time); the orange ball moves a fixed amount per drawn frame and slows down.

@@ -1,4 +1,12 @@
 /**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
  * Test environment for the characterization tests.
  * happy-dom has no 2D canvas: the context is a recording fake, so each test can
  * snapshot the exact sequence of calls and property writes the library makes.

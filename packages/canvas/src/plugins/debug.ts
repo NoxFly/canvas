@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";

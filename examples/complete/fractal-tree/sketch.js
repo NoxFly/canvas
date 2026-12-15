@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // A fractal tree: each branch draws two shorter branches at its tip, rotated left and right,
 // down to a given depth. The transform stack (push / pop) holds the position of every branch.
 // The mouse X sets the branch angle, the mouse Y the length ratio; the wind sways it.
