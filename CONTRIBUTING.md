@@ -4,10 +4,27 @@ Feel free to contribute to this project doing pull requests. But first, discuss 
 
 Please note we have a [code of conduct](https://github.com/NoxFly/canvas/blob/main/CODE_OF_CONDUCT.md), please follow it in all your interactions with the project.
 
+## Development
+
+The repository is a pnpm workspace: the library lives in [packages/canvas](packages/canvas), the examples gallery in [examples](examples), the documentation site in [docs](docs).
+
+```bash
+corepack enable pnpm   # once, or install pnpm globally
+pnpm install
+pnpm dev               # examples gallery, served by Vite against the library sources
+pnpm docs:dev          # documentation site (VitePress)
+pnpm build             # dist/: ESM + types, and the IIFE bundle for a classic <script> (global mode)
+pnpm docs:build        # documentation site, in docs/.vitepress/dist
+pnpm test              # Vitest
+pnpm typecheck
+pnpm lint              # Biome, blank lines around blocks, copyright headers
+pnpm format            # fixes what lint reports, when it can
+```
+
 ## Pull Request process
 
 1. Ensure you didn't removed any useful tool in your pull request that could create issues or similar things.
-1. Update the README.md to let people known which features you added / which issues you fixed.
+1. Update the guides in [docs/guide](docs/guide) and the [examples](examples) for the features you add or change.
 1. Make sure `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` pass (the CI runs them).
 1. Don't harass anyone for your pull request, wait until approved.
 

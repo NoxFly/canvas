@@ -4,3 +4,6 @@ dist/
 coverage/
 *.tsbuildinfo
 tmp/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/.vitepress/dist-api/

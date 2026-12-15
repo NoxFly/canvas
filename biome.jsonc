@@ -11,11 +11,13 @@
             "packages/**",
             "examples/**",
             "scripts/**",
+            "docs/**",
             "*.ts",
             "*.json",
             "*.jsonc",
             ".github/**",
             "!**/dist",
+            "!docs/.vitepress/cache",
             "!**/*.md"
         ]
     },
@@ -65,6 +67,15 @@
             // YAML: 2 spaces, as in the .editorconfig
             "includes": ["**/*.yml", "**/*.yaml"],
             "formatter": { "indentWidth": 2 }
+        },
+        {
+            // Vue: Biome reads the <script> only, so what the template uses looks unused
+            "includes": ["**/*.vue"],
+            "linter": {
+                "rules": {
+                    "correctness": { "noUnusedVariables": "off", "noUnusedImports": "off" }
+                }
+            }
         }
     ]
 }
