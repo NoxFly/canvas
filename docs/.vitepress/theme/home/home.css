@@ -291,13 +291,13 @@ html:has(.home) body {
     position: absolute;
     inset: 0;
     padding: 16px;
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
     gap: 12px;
 }
 
 .home-pane {
-    flex: 1;
-    min-width: 0;
     background: var(--paper);
     border: 2px solid var(--ink);
 }
@@ -461,6 +461,9 @@ html:has(.home) body {
 /* ── world + physics ── */
 
 .home-world {
+    /* the tabs below depend on the room of this block, not on the screen */
+    container: home-world / inline-size;
+    width: 100%;
     padding: 96px 32px;
     display: flex;
     flex-direction: column;
@@ -487,7 +490,7 @@ html:has(.home) body {
 
 .home-world-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 24px;
     align-items: stretch;
 }
@@ -784,7 +787,7 @@ html:has(.home) body {
     inset: 0;
 }
 
-/* the code / result tabs of the world block: phones only */
+/* the code / result tabs of the world block: only when they do not fit side by side */
 .home-world-tabs {
     display: none;
 }
@@ -1194,9 +1197,13 @@ html:has(.home) body {
     }
 }
 
-/* ── phones: the world block shows its result or its code ── */
+/* ── the world block, too narrow for two columns: its result or its code ── */
 
-@media (max-width: 600px) {
+@container home-world (max-width: 910px) {
+    .home-world-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .home-world-tabs {
         display: flex;
         gap: 4px;
