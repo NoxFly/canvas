@@ -22,6 +22,7 @@
  *   when it does.
  */
 import * as lib from "./index";
+import { Canvas2dRenderer } from "./render/canvas2d-renderer";
 import { Graphics } from "./render/graphics";
 import type { PaintValue } from "./render/paint";
 import type { Camera } from "./sketch/camera";
@@ -115,7 +116,8 @@ const live: Record<string, () => unknown> = {
     sketch: () => sketch,
     canvas: () => sketch?.canvas ?? null,
     graphics: () => sketch?.graphics ?? null,
-    context: () => sketch?.graphics.context ?? null,
+    context: () => (sketch?.renderer instanceof Canvas2dRenderer ? sketch.renderer.context : null),
+    renderer: () => sketch?.renderer ?? null,
     camera: () => sketch?.camera ?? null,
     input: () => sketch?.input ?? null,
     width: () => sketch?.width ?? 0,

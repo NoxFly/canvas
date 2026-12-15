@@ -29,16 +29,7 @@ export const Transform = defineComponent("Transform", {
 /** Units per second, and radians per second. Moves the entity at each step. */
 export const Velocity = defineComponent("Velocity", { x: "f64", y: "f64", angular: "f64" });
 
-/** Values of `Shape.kind`. */
-export const ShapeKind = {
-    /** Nothing drawn but the `draw` callback. */
-    None: 0,
-    Circle: 1,
-    Rect: 2,
-    Polygon: 3,
-} as const;
-
-export type ShapeKind = (typeof ShapeKind)[keyof typeof ShapeKind];
+export { ShapeKind } from "../render/renderer";
 
 /** Draws an entity, in its own space: origin on its position, rotated with it. */
 export type EntityDraw = (g: Graphics, entity: Entity, alpha: number) => void;

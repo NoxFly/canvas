@@ -12,6 +12,8 @@
  * snapshot the exact sequence of calls and property writes the library makes.
  */
 import { type MockInstance, vi } from "vitest";
+import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
+import { Graphics } from "../../src/render/graphics";
 
 export type CtxEntry = [string, ...unknown[]];
 
@@ -129,4 +131,13 @@ export function seedRandom(seed = 42): MockInstance<() => number> {
 /** Sets window.devicePixelRatio. */
 export function setPixelRatio(ratio: number): void {
     Object.defineProperty(window, "devicePixelRatio", { value: ratio, configurable: true });
+}
+
+/** A `Graphics` over a 2D renderer on the fake context, sized in CSS pixels at `pixelRatio`. */
+export function createGraphics(width = 0, height = 0, pixelRatio = 1): Graphics {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    const graphics = new Graphics(new Canvas2dRenderer(canvas), width, height);
+    return graphics.setViewport(width, height, pixelRatio);
 }

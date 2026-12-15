@@ -6,6 +6,9 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { canvas2d } from "../render/canvas2d-renderer";
+import type { Renderer, RendererFactory } from "../render/renderer";
+
 /** `'fill'`: the canvas follows its container (the window for `document.body`); or a fixed size in CSS pixels. */
 export type SurfaceSize = "fill" | { width: number; height: number };
 
@@ -19,33 +22,12 @@ export interface SurfaceOptions {
     size?: SurfaceSize;
     /** Device pixels per CSS pixel: `'auto'` follows `devicePixelRatio`, 1 is cheaper on mobile. Default `'auto'`. */
     pixelRatio?: number | "auto";
+    /** What draws on the canvas. Default `canvas2d()`. */
+    renderer?: RendererFactory;
 }
 
 /** Called after the size or the pixel ratio changed (CSS pixels). */
 export type SurfaceResizeListener = (width: number, height: number, pixelRatio: number) => void;
-
-/** Context properties that a backing store resize resets, restored right after it. */
-const KEPT_PROPS = [
-    "fillStyle",
-    "strokeStyle",
-    "lineWidth",
-    "lineCap",
-    "lineJoin",
-    "miterLimit",
-    "lineDashOffset",
-    "globalAlpha",
-    "globalCompositeOperation",
-    "font",
-    "textAlign",
-    "textBaseline",
-    "direction",
-    "shadowColor",
-    "shadowBlur",
-    "shadowOffsetX",
-    "shadowOffsetY",
-    "imageSmoothingEnabled",
-    "imageSmoothingQuality",
-] as const;
 
 function devicePixelRatio(): number {
     const ratio = typeof window !== "undefined" && window.devicePixelRatio;
@@ -53,14 +35,14 @@ function devicePixelRatio(): number {
 }
 
 /**
- * A canvas, its 2D context and its size: CSS size, device pixel ratio, backing store.
+ * A canvas, its renderer and its size: CSS size, device pixel ratio, backing store.
  * - `'fill'` observes the canvas (or the window for `document.body`) and resizes the backing store;
  * - `pixelRatio: 'auto'` also follows DPR changes (zoom, window moved to another screen);
- * - the context state (styles, font…) survives a resize.
+ * - the renderer keeps its state (styles, font…) through a resize.
  */
 export class Surface {
     public readonly canvas: HTMLCanvasElement;
-    public readonly context: CanvasRenderingContext2D;
+    public readonly renderer: Renderer;
     #container: HTMLElement;
     readonly #ownsCanvas: boolean;
     #size: SurfaceSize = "fill";
@@ -75,18 +57,12 @@ export class Surface {
     #untrackRatio: (() => void) | null = null;
     #destroyed = false;
 
-    public constructor({ container, canvas, size = "fill", pixelRatio = "auto" }: SurfaceOptions = {}) {
+    public constructor({ container, canvas, size = "fill", pixelRatio = "auto", renderer }: SurfaceOptions = {}) {
         this.#ownsCanvas = !canvas;
         this.canvas = canvas ?? document.createElement("canvas");
         this.#container = container ?? this.canvas.parentElement ?? document.body;
 
-        const context = this.canvas.getContext("2d");
-
-        if (!context) {
-            throw new Error("Surface: the 2D context is not available");
-        }
-
-        this.context = context;
+        this.renderer = (renderer ?? canvas2d())(this.canvas);
 
         this.canvas.style.display = "block";
 
@@ -224,6 +200,7 @@ export class Surface {
         this.#untrackSize?.();
         this.#untrackRatio?.();
         this.#listeners.clear();
+        this.renderer.destroy();
 
         if (this.#ownsCanvas) {
             this.canvas.remove();
@@ -255,22 +232,13 @@ export class Surface {
             return;
         }
 
-        const ctx = this.context as unknown as Record<string, unknown>;
-        const kept = KEPT_PROPS.map(key => ctx[key]);
-        const dash = this.context.getLineDash();
-
         this.#width = width;
         this.#height = height;
         this.#pixelRatio = pixelRatio;
-        // resizing the backing store resets the whole context state
-        this.canvas.width = Math.max(1, Math.round(width * pixelRatio));
-        this.canvas.height = Math.max(1, Math.round(height * pixelRatio));
 
-        KEPT_PROPS.forEach((key, i) => {
-            ctx[key] = kept[i];
-        });
-
-        this.context.setLineDash(dash);
+        const pixelWidth = Math.max(1, Math.round(width * pixelRatio));
+        const pixelHeight = Math.max(1, Math.round(height * pixelRatio));
+        this.renderer.resize(pixelWidth, pixelHeight);
 
         for (const listener of this.#listeners) {
             listener(width, height, pixelRatio);

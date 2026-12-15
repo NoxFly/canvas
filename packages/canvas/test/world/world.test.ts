@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Camera, createSketch, createTicker, Graphics, type Sketch, type Ticker } from "../../src/index";
+import { Camera, createSketch, createTicker, type Graphics, type Sketch, type Ticker } from "../../src/index";
 import {
     Behavior,
     createWorld,
@@ -20,7 +20,7 @@ import {
     Velocity,
     World,
 } from "../../src/world/index";
-import { ctxLog, fakeCtx, record } from "../helpers/env";
+import { createGraphics, ctxLog, fakeCtx, record } from "../helpers/env";
 
 const Energy = defineComponent("Energy", { value: "f32", max: "f32" }, { max: 100 });
 const Frozen = defineComponent("Frozen");
@@ -430,7 +430,7 @@ describe("Entity", () => {
 describe("drawing", () => {
     const graphics = (): Graphics => {
         (fakeCtx as Record<string, unknown>).globalAlpha = 1;
-        return new Graphics(fakeCtx as unknown as CanvasRenderingContext2D);
+        return createGraphics();
     };
 
     it("batches the entities that share a style", () => {

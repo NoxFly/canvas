@@ -135,12 +135,23 @@ export { Clock } from "./core/time/clock";
 export { generateUUID } from "./core/utils/uuid.helper";
 export type { DebugPlugin, DebugPluginOptions } from "./plugins/debug";
 export { debugPlugin } from "./plugins/debug";
-export type { ArcMode, ColorStop, Points } from "./render/graphics";
+export { canvas2d } from "./render/canvas2d-renderer";
+export type { ColorStop, GradientType, PatternRepetition } from "./render/gradient";
+export { Gradient, Pattern } from "./render/gradient";
 export { Graphics } from "./render/graphics";
 export { loadImage } from "./render/load-image";
 export type { Paint, PaintArgs, PaintValue } from "./render/paint";
 export { Path } from "./render/path";
 export { commandsToPath2D, svgPath2D } from "./render/path2d";
+export type {
+    ArcMode,
+    Points,
+    Renderer,
+    RendererFactory,
+    RendererKind,
+    ShapeColumns,
+    ShapeRun,
+} from "./render/renderer";
 export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from "./sketch/camera";
 export { Camera } from "./sketch/camera";
 export type { ErrorOutcome, ErrorPolicy } from "./sketch/error-policy";
