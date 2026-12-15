@@ -1,4 +1,12 @@
 /**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
  * ES module entry: every public binding of the library, without side effects.
  * The global mode (`@noxfly/canvas/global`) is a separate entry.
  */

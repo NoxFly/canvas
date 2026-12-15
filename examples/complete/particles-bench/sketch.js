@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Particles benchmark: thousands of colliding balls in a box, to measure the physics.
 // The broadphase sorts the colliders into a uniform grid, so each ball is tested against its
 // neighbours only; the solver then pushes the contacts apart over a few substeps. All of it works

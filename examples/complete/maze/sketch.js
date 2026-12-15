@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Maze generation by randomized depth-first search (recursive backtracker, with a stack):
 // from the current cell, carve into a random unvisited neighbour; at a dead end, backtrack.
 // A seeded Random makes each maze reproducible. Click for a new maze.

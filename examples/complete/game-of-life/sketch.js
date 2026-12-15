@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Conway's Game of Life. A live cell survives with 2 or 3 live neighbours,
 // a dead cell is born with exactly 3. The grid wraps around (a torus).
 // Click or drag to draw, space to pause, R to randomize, C to clear.

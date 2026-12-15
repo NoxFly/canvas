@@ -1,4 +1,12 @@
 /**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
  * GLSL-like swizzles on Vec2, Vec3 and Vec4, generated once on the prototypes.
  *
  * - `v.zyx` (getter) **allocates** a new vector: the one assumed exception to "getters never allocate".

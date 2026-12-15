@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // update(dt) runs at a fixed step with dt in seconds (1/60 by default): scale the motion by it
 // (velocity × dt). draw() only draws the current state, whatever the display rate.
 // time gives the seconds since the start, for motion that is a function of time. Y goes up.

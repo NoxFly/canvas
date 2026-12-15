@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Breakout. The ball bounces on the walls, the paddle and the bricks; where it hits
 // the paddle sets its new angle. Collisions are circle against rectangle: circleRect() gives the normal and the overlap.
 // Mouse or arrow keys move the paddle, click or space launches the ball.

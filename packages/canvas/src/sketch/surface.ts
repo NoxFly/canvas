@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 /** `'fill'`: the canvas follows its container (the window for `document.body`); or a fixed size in CSS pixels. */
 export type SurfaceSize = "fill" | { width: number; height: number };
 

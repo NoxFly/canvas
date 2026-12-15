@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Platformer: a level of static, kinematic and dynamic bodies, read from a text map.
 // - the player is a dynamic box without friction: its velocity is set from the keys, and it may
 //   jump when one of its contacts (physics.contactsOf) has a normal pointing down, onto ground;

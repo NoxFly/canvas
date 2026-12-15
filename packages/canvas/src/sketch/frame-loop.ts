@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 /** Settings of a {@link FrameLoop}. */
 export interface FrameLoopOptions {
     /** Simulation step, in seconds; `null` runs one variable step per frame. Default 1/60. */

@@ -1,4 +1,12 @@
 /**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
  * Descriptive statistics over an array (or any array-like) of numbers, in O(n) except `median`
  * (O(n log n)). Inputs are never modified. An empty input gives NaN, except `sum` which gives 0.
  */

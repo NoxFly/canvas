@@ -1,4 +1,12 @@
 /**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
  * `@noxfly/canvas/world`: entities stored as typed arrays (ECS, SoA), their systems, and an object
  * facade; a sketch plugin that steps and draws them. Without side effects.
  */

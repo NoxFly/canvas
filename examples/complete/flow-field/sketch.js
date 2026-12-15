@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // A flow field: 3D Perlin noise gives an angle at every point of the plane, the time being
 // the third input that slowly morphs it. Particles follow the angle under them and leave a short trail.
 // Click to reseed the noise.

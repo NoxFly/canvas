@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Physics: createPhysics(world) makes the spawned bodies fall, bounce, slide and stack.
 // - body: 'static' (never moves), 'dynamic' (gravity, forces, collisions) or 'kinematic'
 //   (moved by its velocity only, it pushes the others: the moving platform);

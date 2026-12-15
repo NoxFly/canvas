@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Text. textFont(), textSize() and textStyle() set the font; textAlign(horizontal, vertical) places
 // the text around (x, y); text() fills it with the current fill(). Text stays upright in the Y-up
 // world. measureText() gives the metrics, textWidth() the width; '\n' starts a new line below,

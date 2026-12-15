@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Snake. The snake moves one cell per tick; eating grows it and speeds it up.
 // update(dt) adds up the time and moves the snake once per tick, whatever the frame rate.
 // Arrow keys (or WASD by position: ZQSD on an AZERTY keyboard) turn, queued so that two quick

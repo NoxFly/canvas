@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import { Mat3 } from "../core/geometry/mat3";
 import { Rect } from "../core/geometry/rect";
 import type { Vec2 } from "../core/geometry/vec2";

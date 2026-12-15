@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 /** Six numbers of a 2D affine transform, as `CanvasRenderingContext2D.setTransform(a, b, c, d, e, f)` takes them. */
 export type CanvasTransform = [a: number, b: number, c: number, d: number, e: number, f: number];
 

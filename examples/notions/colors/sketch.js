@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Color: one class for every format. Channels are floats in [0, 1] inside,
 // the factories take the usual units. fill() / stroke() accept a Color or a CSS string.
 import "@noxfly/canvas/global";

@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // sketch.input: polling for the simulation, events for the rest.
 // - isDown / justPressed / justReleased / axis, read in update(dt): the ball moves with WASD (by key
 //   position: ZQSD on an AZERTY keyboard, keyLabel() tells) or the arrows, Space makes it jump

@@ -1,4 +1,12 @@
 /**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
  * Normalized easings: `t` in [0, 1] → progress, 0 at t = 0 and 1 at t = 1 (back and elastic
  * overshoot in between). To animate a value: `lerp(from, to, easeOutQuad(elapsed / duration))`.
  */

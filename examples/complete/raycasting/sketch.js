@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // 2D raycasting: rays leave the light (the mouse) in every direction; each one stops at the
 // nearest wall it crosses (raySegment). Joined, their ends make the lit area.
 // Click for new walls. F3: stats.

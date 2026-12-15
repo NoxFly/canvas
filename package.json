@@ -11,8 +11,8 @@
         "build": "pnpm -r --filter ./packages/* build",
         "typecheck": "pnpm -r typecheck",
         "test": "vitest run",
-        "lint": "biome check && node scripts/check-blank-lines.mjs",
-        "format": "node scripts/check-blank-lines.mjs --fix && biome check --write",
+        "lint": "biome check && node scripts/check-blank-lines.mjs && node scripts/check-headers.mjs",
+        "format": "node scripts/check-headers.mjs --fix && node scripts/check-blank-lines.mjs --fix && biome check --write",
         "dev": "pnpm --filter examples dev"
     },
     "devDependencies": {

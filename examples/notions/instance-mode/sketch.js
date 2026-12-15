@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Instance mode: createSketch() owns a canvas, its loop and its drawing state; nothing is global.
 // The world is Y-up with the origin at the center; drawHud() draws in screen pixels, Y down.
 // update(dt) runs at a fixed step (1/60 s); draw(g, alpha) renders. Click to pause / resume.

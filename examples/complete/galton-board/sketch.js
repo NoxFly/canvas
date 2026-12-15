@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Galton board: balls fall through rows of pegs, going left or right at each one, and pile up
 // in bins. Each bin gets a number of balls close to the binomial law (the curve): with many
 // rows it is a bell. Pegs, walls and floor are static bodies; each bin holds a sensor whose

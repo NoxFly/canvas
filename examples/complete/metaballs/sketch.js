@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Metaballs with marching squares. The field f(p) = Σ r² / |p - c|² is sampled on a grid;
 // each square of 4 samples becomes one of 16 cases, and the contour f = 1 crosses its edges
 // where linear interpolation puts it. Close balls merge. The mouse is a ball too. F3: stats.

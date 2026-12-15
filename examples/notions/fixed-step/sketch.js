@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // update(dt) runs at a fixed step, here a coarse one, while draw() runs at the display rate.
 // Drawing the state of the last step stutters (orange); interpolating between the previous
 // and the current state with alpha is smooth (blue). Grey dots: the state at each step.

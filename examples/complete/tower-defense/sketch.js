@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Tower defense: every enemy, tower and shell is an Entity of a World, with its own logic
 // (onUpdate) and drawing (onDraw): the object side of the World, right for a few hundred entities.
 // Data of our own goes in components (Enemy, Tower, Shell), read through entity.get(Component).

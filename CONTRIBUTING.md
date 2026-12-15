@@ -13,8 +13,9 @@ Please note we have a [code of conduct](https://github.com/NoxFly/canvas/blob/ma
 
 ## Code style
 
-`pnpm format` applies most of these rules (Biome, plus `scripts/check-blank-lines.mjs`); `pnpm lint` checks them.
+`pnpm format` applies most of these rules (Biome, plus `scripts/check-blank-lines.mjs` and `scripts/check-headers.mjs`); `pnpm lint` checks them.
 
+- Every source file (`.ts`, `.js`, `.mjs`, `.css`) starts with the copyright header (AGPL-3.0-or-later, NoxFly), followed by a blank line; `pnpm format` adds it to new files.
 - Double quotes, 4 spaces, semicolons, trailing commas in multiline literals, 120 columns.
 - Always use braces for `if`, `else`, `for`, `while` and `do`, with the body on a new line.
 - Leave a blank line before and after every block (control flow, functions, methods, `const f = () => { ... }`, calls taking a block callback), except at the start or end of the enclosing block.

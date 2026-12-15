@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import { readFileSync } from "node:fs";
 import { defineConfig, type OutExtensionObject, type UserConfig } from "tsdown";
 
@@ -5,16 +13,38 @@ const { version } = JSON.parse(readFileSync(new URL("./package.json", import.met
 
 const banner = `/**
  * @noxfly/canvas v${version}
- * @copyright Copyright (C) 2019 - ${new Date().getFullYear()} Dorian Thivolle
+ * @copyright Copyright (C) 2019 - ${new Date().getFullYear()} NoxFly
  * @license AGPL-3.0-or-later
  * @see https://github.com/NoxFly/canvas
  */`;
+
+const FILE_HEADER = /^\/\*\*[\s\S]*?@copyright[\s\S]*?\*\/\n/;
+
+/**
+ * Every source file starts with the copyright header: without this, dist would repeat it once per
+ * module, and the .d.ts would attach it to the first declaration of each file. Blank lines replace it,
+ * so the source maps keep their line numbers.
+ */
+function stripFileHeader(code: string): { code: string; map: null } | null {
+    const header = FILE_HEADER.exec(code);
+
+    if (!header) {
+        return null;
+    }
+
+    const lineCount = header[0].split("\n").length - 1;
+    const blankLines = "\n".repeat(lineCount);
+    const stripped = blankLines + code.slice(header[0].length);
+
+    return { code: stripped, map: null };
+}
 
 const common: UserConfig = {
     platform: "browser",
     target: "es2022",
     sourcemap: true,
     banner,
+    plugins: [{ name: "strip-file-header", transform: { order: "pre", handler: stripFileHeader } }],
 };
 
 /** IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global mode). */

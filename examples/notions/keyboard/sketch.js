@@ -1,3 +1,11 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 // Keyboard input. isKeyDown(key) polls the state of a key in update(dt): by position with a
 // KeyboardEvent.code ('KeyW' is Z on an AZERTY keyboard, keyLabel() tells), or by character ('c').
 // justPressed(key) sees a press in exactly one update step; the keyDown / keyUp globals receive the events.
