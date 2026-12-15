@@ -81,7 +81,7 @@ window.draw = () => {
 };
 ```
 
-`createCanvas(width, height, options)` sizes the canvas in CSS pixels (`null` or nothing: it fills the window) and changes the settings of the default sketch: `background`, `yUp`, `origin`, `pixelRatio`, `frameRate`, `fixedStep`, `plugins`. Call it in `setup`, or before.
+`createCanvas(width, height, options)` sizes the canvas in CSS pixels (both `null` or nothing: it fills the window, or its `container`; only one of them throws a `RangeError`) and changes the settings of the default sketch: `container`, `background`, `yUp`, `origin`, `pixelRatio`, `frameRate`, `fixedStep`, `input`, `plugins`. Call it in `setup`, or before.
 
 ::: warning
 Drawing outside the hooks, at the top level of the script, throws `no global sketch yet`: the default sketch only exists once the document is parsed, and only if the page defines `setup`, `update` or `draw`.

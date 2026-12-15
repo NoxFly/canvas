@@ -98,7 +98,7 @@ const p = new Vec2(10, 0).transform(m);
 - `invert()` and `Mat3.invert(out, m)` return `null` (and leave the matrix unchanged) when it is singular: check the result.
 - `Vec2.transform(out, p, m)` moves a point (with the translation), `Vec2.transformDirection(out, d, m)` a direction (without it).
 - `elements` is a column-major `Float64Array`, as in WebGL; `set()` takes the 9 numbers in reading order, row by row.
-- `determinant` and `isIdentity` are getters.
+- `determinant()` is a method, `isIdentity` a getter.
 
 To draw with a matrix, `transform(m)` (a `Graphics` method, global in global mode) multiplies the current transform by it. `Mat3.fromDOMMatrix()`, `fromCanvasTransform()` and `toCanvasTransform()` convert from and to the raw 2D context.
 
@@ -151,7 +151,7 @@ const inverse = a.inverse(); // null when singular
 const product = a.multiply(inverse); // a new matrix, about the identity
 ```
 
-Unlike `Mat3` and `Mat4`, `determinant()` is a method here. For 2D transforms, `Mat3` is faster.
+For 2D transforms, `Mat3` is faster.
 
 ## Angles
 

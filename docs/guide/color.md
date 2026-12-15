@@ -138,7 +138,7 @@ fill(128);
 fill(255, 0, 0, 0.25);
 ```
 
-Gradient stops and `shadow()` take a `Color` or a CSS string. The `background` option of the sketch and of a camera takes a `Color`, a CSS string, a gradient or a pattern (no numbers).
+Gradient stops and `shadow()` take a `Color` or a CSS string. The `background` option of the sketch and of a camera takes what `background()` takes: a `Color`, a CSS string, a gradient, a pattern, a gray level (`30`) or channels (`[30, 30, 40]`).
 
 ::: warning Unrecognized colors
 An argument the library does not understand (a typo, `color(display-p3 …)`, five numbers…) paints in black, with a single console warning per distinct value, instead of throwing.

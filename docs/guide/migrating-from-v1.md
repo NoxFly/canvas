@@ -49,7 +49,7 @@ See [Sketch and frame loop](./sketch.md), and the [Hello canvas](https://noxfly.
 
 | v1 | v2 | Note |
 |---|---|---|
-| `createCanvas(w, h, bg, pointerLock, container)` | `createCanvas(w, h, { background, yUp, origin, pixelRatio, frameRate, fixedStep, plugins })` | Default background: transparent (v1: `#000`). No size: the canvas fills the window. |
+| `createCanvas(w, h, bg, pointerLock, container)` | `createCanvas(w, h, { container, background, yUp, origin, pixelRatio, frameRate, fixedStep, input, plugins })` | Default background: transparent (v1: `#000`). No size: the canvas fills the window. |
 | `container` argument | `createSketch({ container: "#app" })` | ES module only: the global sketch lives in `document.body`. |
 | `setCanvasSize(w, h)` | `sketch.setSize({ width, height })` | `sketch` is a global in global mode. |
 | `setAutoResize(true)` | `size: "fill"` (default) | Follows its container with a `ResizeObserver`. |

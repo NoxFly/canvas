@@ -34,7 +34,7 @@ function setup() {
 }
 
 function update(dt) {
-    const dx = input.axis("KeyA", "KeyD");
+    const dx = keyAxis("KeyA", "KeyD");
     camera.x += dx * 300 * dt;
 }
 ```

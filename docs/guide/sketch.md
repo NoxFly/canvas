@@ -172,6 +172,7 @@ The order of a frame is: background, then for each camera `draw` and `drawCamera
 
 - `"fill"` with no `container` (or `document.body`): the canvas fills the window and follows its resizes.
 - `"fill"` with a `container` (an element or a CSS selector): the canvas takes 100% of the container and follows its size (`ResizeObserver`). The container must get its size from CSS.
+- `sketch.setContainer(element)` (or `container` in `createCanvas()` options) moves the canvas into another element later; in `"fill"` mode it then follows that element.
 - `canvas: existingCanvas` draws on a canvas of the page instead of creating one; in `"fill"` mode it follows the size CSS gives it.
 
 ```js

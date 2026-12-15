@@ -35,8 +35,8 @@ function update(dt) {
     }
 
     // -1, 0 or 1 from two keys; Y goes up, so KeyW moves up
-    const dx = input.axis("KeyA", "KeyD") + input.axis("ArrowLeft", "ArrowRight");
-    const dy = input.axis("KeyS", "KeyW") + input.axis("ArrowDown", "ArrowUp");
+    const dx = keyAxis("KeyA", "KeyD") + keyAxis("ArrowLeft", "ArrowRight");
+    const dy = keyAxis("KeyS", "KeyW") + keyAxis("ArrowDown", "ArrowUp");
     const step = speed * dt;
     player.x += dx * step;
     player.y += dy * step;
@@ -52,7 +52,7 @@ function draw() {
 }
 ```
 
-`axis(negative, positive)` has no global: call it on the `input` global. Mouse buttons are keys too: `"Mouse0"` (left), `"Mouse1"` (middle), `"Mouse2"` (right), for the mouse only.
+`input.axis(negative, positive)` is the global `keyAxis(negative, positive)` in global mode. Mouse buttons are keys too: `"Mouse0"` (left), `"Mouse1"` (middle), `"Mouse2"` (right), for the mouse only.
 
 ## Labels for other layouts
 
@@ -252,7 +252,7 @@ Browsers expose a gamepad only once one of its buttons has been pressed on the p
 
 ## Options
 
-In ES module, `createSketch({ input: { … } })` sets the input (global mode keeps the defaults):
+In ES module, `createSketch({ input: { … } })` sets the input; in global mode, `createCanvas(width, height, { input: { … } })`. `input.configure({ … })` changes some of them later, the others are kept (changing `keyboard` releases the keys held):
 
 | Option | Default | Meaning |
 | --- | --- | --- |
