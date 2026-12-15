@@ -9,7 +9,9 @@
 import { readFileSync } from "node:fs";
 import { defineConfig, type OutExtensionObject, type UserConfig } from "tsdown";
 
-const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+const packageUrl = new URL("./package.json", import.meta.url);
+const packageJson = readFileSync(packageUrl, "utf8");
+const { version } = JSON.parse(packageJson) as { version: string };
 
 const banner = `/**
  * @noxfly/canvas v${version}
@@ -48,15 +50,19 @@ const common: UserConfig = {
 };
 
 /** IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global mode). */
-const globalBuild = (minify: boolean): UserConfig => ({
-    ...common,
-    entry: { canvas: "src/global.ts" },
-    format: "iife",
-    dts: false,
-    clean: false,
-    minify,
-    outExtensions: (): OutExtensionObject => ({ js: minify ? ".min.js" : ".js" }),
-});
+function globalBuild(minify: boolean): UserConfig {
+    const extension = minify ? ".min.js" : ".js";
+
+    return {
+        ...common,
+        entry: { canvas: "src/global.ts" },
+        format: "iife",
+        dts: false,
+        clean: false,
+        minify,
+        outExtensions: (): OutExtensionObject => ({ js: extension }),
+    };
+}
 
 export default defineConfig([
     {
