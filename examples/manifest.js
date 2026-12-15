@@ -82,6 +82,11 @@ const notions = [
 		'World: entities and systems',
 		'createWorld(): spawned entities with onUpdate / onDraw, a component of our own and systems over queries.',
 	],
+	[
+		'physics',
+		'Physics',
+		'createPhysics(): static, dynamic and kinematic bodies, restitution, friction, stacking. Click, drag, R, F, B, G.',
+	],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -134,6 +139,21 @@ const complete = [
 		'tower-defense',
 		'Tower defense',
 		'Enemies, towers and shells as World entities with their own onUpdate / onDraw. 1 / 2, click, R.',
+	],
+	[
+		'particles-bench',
+		'Particles benchmark',
+		'1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays. Up / Down, mouse, G.',
+	],
+	[
+		'galton-board',
+		'Galton board',
+		'Balls through rows of pegs pile up along the binomial law; bin sensors count them. Space, R.',
+	],
+	[
+		'platformer',
+		'Platformer',
+		'A text-map level: moving kinematic platforms, pushable crates, coin and flag sensors, camera follow.',
 	],
 ];
 

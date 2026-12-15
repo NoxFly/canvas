@@ -1,0 +1,379 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Camera, Graphics, Random } from '../../src/index';
+import { Body, BodyType, Collider, createPhysics, createWorld, type Entity, Transform } from '../../src/world/index';
+import { fakeCtx, record } from '../helpers/env';
+
+const DT = 1 / 60;
+const run = (world: ReturnType<typeof createWorld>, seconds: number) => {
+	for (let i = 0; i < Math.round(seconds / DT); i++) world.step(DT);
+};
+const setup = (gravity = -1000, options = {}) => {
+	const world = createWorld();
+	const physics = createPhysics(world, { gravity: { x: 0, y: gravity }, ...options });
+	return { world, physics };
+};
+const ground = (world: ReturnType<typeof createWorld>, y = 0, width = 2000) =>
+	world.spawn({ y, shape: { type: 'rect', width, height: 20 }, body: 'static' });
+
+describe('bodies', () => {
+	it('integrates gravity semi-implicitly over the substeps; static bodies stay put', () => {
+		const { world } = setup(-100);
+		const ball = world.spawn({ y: 0, shape: { type: 'circle', radius: 1 }, body: 'dynamic' });
+		const wall = world.spawn({ x: 50, shape: { type: 'rect', width: 1, height: 1 }, body: 'static' });
+		world.step(0.5);
+		expect(ball.vy).toBeCloseTo(-50);
+		// 4 substeps of 0.125 s: -100 × 0.125² × (1 + 2 + 3 + 4)
+		expect(ball.y).toBeCloseTo(-15.625);
+		expect([wall.x, wall.y]).toEqual([50, 0]);
+	});
+
+	it('moves particles without colliders, and keeps the other entities on the plain motion', () => {
+		const { world } = setup(-100);
+		const particle = world.spawn({ body: 'dynamic' });
+		const plain = world.spawn({ velocity: { x: 10, y: 0 } });
+		world.step(1);
+		expect(particle.y).toBeCloseTo(-100);
+		expect(particle.has(Collider)).toBe(false);
+		expect(plain.x).toBeCloseTo(10);
+	});
+
+	it('derives the collider and the mass from the shape', () => {
+		const { world } = setup();
+		const ball = world.spawn({ shape: { type: 'circle', radius: 10 }, body: { density: 0.01 } });
+		expect(world.get(ball.index, Collider)).toMatchObject({ kind: 1, radius: 10 });
+		expect(ball.mass).toBeCloseTo(Math.PI);
+		const box = world.spawn({ shape: { type: 'rect', width: 4, height: 6 }, body: { mass: 3 } });
+		expect(world.get(box.index, Collider)).toMatchObject({ kind: 2, width: 4, height: 6 });
+		expect(world.get(box.index, Body).invMass).toBeCloseTo(1 / 3);
+		const wall = world.spawn({ collider: { type: 'box', width: 5, height: 5 } });
+		expect(wall.bodyType).toBe('static');
+		expect(world.get(wall.index, Body).invMass).toBe(0);
+		const particle = world.spawn({ shape: { type: 'circle', radius: 2 }, body: 'dynamic', collider: false });
+		expect(particle.has(Collider)).toBe(false);
+	});
+
+	it('applies forces for one step, and impulses at once', () => {
+		const { world } = setup(0);
+		const ball = world.spawn({ body: { mass: 2 } });
+		ball.applyForce(20, 0);
+		world.step(1);
+		expect(ball.vx).toBeCloseTo(10);
+		world.step(1);
+		expect(ball.vx).toBeCloseTo(10);
+		ball.applyImpulse(0, 4);
+		expect(ball.vy).toBeCloseTo(2);
+	});
+
+	it('changes type and mass through the facade', () => {
+		const { world } = setup();
+		const box = world.spawn({ shape: { type: 'rect', width: 1, height: 1 }, body: { mass: 2 } });
+		box.mass = 4;
+		expect(world.get(box.index, Body).invMass).toBeCloseTo(0.25);
+		box.bodyType = 'kinematic';
+		expect(world.get(box.index, Body)).toMatchObject({ type: BodyType.Kinematic, invMass: 0 });
+		expect(world.spawn().bodyType).toBeNull();
+		expect(() => world.spawn().onCollisionStart(() => {})).toThrow('has no Collider');
+	});
+});
+
+describe('collisions', () => {
+	it('rests a ball on the ground', () => {
+		const { world } = setup();
+		ground(world);
+		const ball = world.spawn({ y: 100, shape: { type: 'circle', radius: 10 }, body: { restitution: 0 } });
+		run(world, 2);
+		expect(ball.y).toBeGreaterThan(19);
+		expect(ball.y).toBeLessThan(20.5);
+		expect(Math.abs(ball.vy)).toBeLessThan(1);
+	});
+
+	it('bounces with restitution', () => {
+		const { world } = setup();
+		ground(world);
+		const ball = world.spawn({ y: 100, shape: { type: 'circle', radius: 10 }, body: { restitution: 0.9 } });
+		let rose = false;
+		for (let i = 0; i < 90; i++) {
+			world.step(DT);
+			if (ball.vy > 200) rose = true;
+		}
+		expect(rose).toBe(true);
+	});
+
+	it('keeps a tall stack of boxes straight and still', () => {
+		const { world } = setup();
+		ground(world);
+		const boxes: Entity[] = [];
+		for (let i = 0; i < 30; i++) {
+			boxes.push(
+				world.spawn({ y: 25 + i * 31, shape: { type: 'rect', width: 30, height: 30 }, body: 'dynamic' }),
+			);
+		}
+		run(world, 6);
+		boxes.forEach((box, i) => {
+			expect(box.x).toBeCloseTo(0, 3);
+			expect(Math.abs(box.vy)).toBeLessThan(0.01);
+			// soft contacts give way under the load, a little: 0.4 at most a contact under 29 boxes
+			expect(box.y).toBeGreaterThan(25 + i * 30 - (i + 1) * 0.4);
+			expect(box.y).toBeLessThan(25 + i * 30 + 0.01);
+		});
+	});
+
+	it('settles a pile of balls: no oscillation, no sinking', () => {
+		const { world } = setup(-400, { bounds: { x: -150, y: 0, width: 300, height: 400 } });
+		const rng = new Random(5);
+		const balls: Entity[] = [];
+		// a loose square lattice: it collapses into a denser packing, then must rest
+		for (let i = 0; i < 1500; i++) {
+			balls.push(
+				world.spawn({
+					x: -147 + (i % 70) * 4.2 + rng.float(-0.2, 0.2),
+					y: 3 + Math.floor(i / 70) * 4.2,
+					shape: { type: 'circle', radius: 2 },
+					body: { restitution: 0.2, friction: 0.1 },
+				}),
+			);
+		}
+		run(world, 5);
+		let energy = 0;
+		let top = 0;
+		for (const ball of balls) {
+			energy += ball.vx ** 2 + ball.vy ** 2;
+			top = Math.max(top, ball.y);
+		}
+		expect(energy / balls.length).toBeLessThan(1);
+		// 1500 discs of radius 2 over 300 units: a hexagonal packing is 75 high, a square one 87
+		expect(top).toBeGreaterThan(70);
+		expect(top).toBeLessThan(92);
+	});
+
+	it('stops a sliding box with friction, not without', () => {
+		const { world } = setup();
+		ground(world);
+		const rough = world.spawn({
+			y: 25,
+			velocity: { x: 200, y: 0 },
+			shape: { type: 'rect', width: 30, height: 30 },
+			body: { friction: 0.5 },
+		});
+		const ice = world.spawn({
+			x: 500,
+			y: 25,
+			velocity: { x: 200, y: 0 },
+			shape: { type: 'rect', width: 30, height: 30 },
+			body: { friction: 0 },
+		});
+		(world.entity(0) as Entity).friction = 0.5;
+		run(world, 1);
+		expect(Math.abs(rough.vx)).toBeLessThan(1);
+		expect(ice.vx).toBeCloseTo(200, 0);
+	});
+
+	it('pushes a circle out of a box side', () => {
+		const { world } = setup(0);
+		world.spawn({ shape: { type: 'rect', width: 20, height: 100 }, body: 'static' });
+		const ball = world.spawn({
+			x: 30,
+			velocity: { x: -300, y: 0 },
+			shape: { type: 'circle', radius: 10 },
+			body: { restitution: 0 },
+		});
+		run(world, 0.5);
+		expect(ball.x).toBeGreaterThan(19);
+		expect(Math.abs(ball.y)).toBeLessThan(1e-6);
+	});
+
+	it('filters pairs by layer and mask', () => {
+		const { world } = setup();
+		world.spawn({
+			shape: { type: 'rect', width: 200, height: 20 },
+			body: 'static',
+			collider: { type: 'box', width: 200, height: 20, layer: 2 },
+		});
+		const ghost = world.spawn({
+			y: 40,
+			shape: { type: 'circle', radius: 5 },
+			body: 'dynamic',
+			collider: { type: 'circle', radius: 5, mask: 1 },
+		});
+		run(world, 1);
+		expect(ghost.y).toBeLessThan(-100);
+	});
+
+	it('lets a kinematic body push a dynamic one', () => {
+		const { world } = setup(0);
+		const pusher = world.spawn({
+			velocity: { x: 100, y: 0 },
+			shape: { type: 'rect', width: 20, height: 20 },
+			body: 'kinematic',
+		});
+		const box = world.spawn({ x: 25, shape: { type: 'rect', width: 20, height: 20 }, body: 'dynamic' });
+		run(world, 1);
+		expect(pusher.x).toBeCloseTo(100);
+		expect(pusher.vx).toBe(100);
+		expect(box.x).toBeGreaterThan(pusher.x + 19);
+	});
+
+	it('keeps the bodies in the bounds, with walls that come back after a clear', () => {
+		const { world, physics } = setup(0, { bounds: { x: -100, y: -100, width: 200, height: 200 } });
+		const ball = world.spawn({
+			velocity: { x: 500, y: 0 },
+			shape: { type: 'circle', radius: 10 },
+			body: { restitution: 1 },
+		});
+		const point = world.spawn({ velocity: { x: 0, y: -500 }, body: { restitution: 0.5 } });
+		run(world, 0.3);
+		expect(ball.x).toBeLessThan(91);
+		expect(ball.vx).toBeCloseTo(-500, 0);
+		expect(point.y).toBeGreaterThanOrEqual(-100);
+		expect(point.vy).toBeCloseTo(250, 0);
+		expect(world.count).toBe(6); // the four walls
+		world.clear();
+		world.step(DT);
+		expect(world.count).toBe(4);
+		physics.bounds = null;
+		world.step(DT);
+		expect(world.count).toBe(0);
+	});
+
+	it('stops fast bodies on thin ones, without sub-steps (speculative contacts)', () => {
+		const { world, physics } = setup(0);
+		const wall = world.spawn({
+			shape: { type: 'rect', width: 4, height: 100 },
+			body: { type: 'static', restitution: 0 },
+		});
+		const ball = world.spawn({
+			x: -30,
+			velocity: { x: 3000, y: 0 },
+			shape: { type: 'circle', radius: 3 },
+			body: { restitution: 0 },
+		});
+		const boxes = world.spawn({
+			x: -60,
+			y: 30,
+			velocity: { x: 4000, y: 0 },
+			shape: { type: 'rect', width: 6, height: 6 },
+			body: { restitution: 0 },
+		});
+		const starts = vi.fn();
+		physics.on('collisionStart', starts);
+		run(world, 0.2);
+		expect(ball.x).toBeLessThan(-4.5);
+		expect(ball.x).toBeGreaterThan(-6);
+		expect(boxes.x).toBeLessThan(-4.5);
+		expect(starts).toHaveBeenCalledTimes(2);
+		expect(starts.mock.calls.map(([a, b]) => [a, b])).toContainEqual([wall, ball]);
+	});
+
+	it('finds the same contacts as a brute force search', () => {
+		const { world, physics } = setup(0, { substeps: 1 });
+		const rng = new Random(3);
+		const balls: [number, number, number][] = [];
+		for (let i = 0; i < 400; i++) {
+			const ball: [number, number, number] = [
+				rng.float(-300, 300),
+				rng.float(-300, 300),
+				rng.float(2, i % 50 === 0 ? 60 : 12),
+			];
+			balls.push(ball);
+			world.spawn({ x: ball[0], y: ball[1], shape: { type: 'circle', radius: ball[2] }, body: 'dynamic' });
+		}
+		ground(world, 0, 5000);
+		// touching: 0.01 apart at most
+		let expected = 0;
+		for (let i = 0; i < balls.length; i++) {
+			const [x, y, r] = balls[i] as [number, number, number];
+			if (Math.abs(y) <= r + 10.01) expected++; // against the ground
+			for (let j = i + 1; j < balls.length; j++) {
+				const [x2, y2, r2] = balls[j] as [number, number, number];
+				if (Math.hypot(x2 - x, y2 - y) <= r + r2 + 0.01) expected++;
+			}
+		}
+		world.step(DT);
+		expect(physics.stats.contacts).toBe(expected);
+		expect(physics.stats.colliders).toBe(401);
+	});
+});
+
+describe('events and queries', () => {
+	it('reports start and end, with the normal from each side', () => {
+		const { world, physics } = setup(0);
+		const coin = world.spawn({
+			shape: { type: 'circle', radius: 10 },
+			collider: { type: 'circle', radius: 10, sensor: true },
+		});
+		const starts: string[] = [];
+		const onStart = vi.fn();
+		const onEnd = vi.fn();
+		physics.on('collisionStart', (a, b, contact) => starts.push(`${a.index}-${b.index} ${contact.normal.x}`));
+		const player = world.spawn({
+			x: -30,
+			velocity: { x: 200, y: 0 },
+			shape: { type: 'circle', radius: 5 },
+			body: 'dynamic',
+			onCollisionStart: onStart,
+			onCollisionEnd: onEnd,
+		});
+		run(world, 0.5);
+		expect(starts).toEqual([`${coin.index}-${player.index} -1`]); // from a (the coin) to b
+		expect(onStart).toHaveBeenCalledTimes(1);
+		expect(onStart.mock.calls[0]?.[0]).toBe(coin);
+		expect(onStart.mock.calls[0]?.[1].normal).toEqual({ x: 1, y: 0 }); // from the player to the coin
+		expect(onEnd).toHaveBeenCalledTimes(1);
+		expect(player.vx).toBe(200); // a sensor does not block
+	});
+
+	it('lets a collision callback destroy an entity', () => {
+		const { world } = setup(0);
+		const coin = world.spawn({
+			shape: { type: 'circle', radius: 10 },
+			collider: { type: 'circle', radius: 10, sensor: true },
+		});
+		coin.onCollisionStart(() => coin.destroy());
+		world.spawn({ shape: { type: 'circle', radius: 5 }, body: 'dynamic' });
+		world.step(DT);
+		expect(coin.alive).toBe(false);
+	});
+
+	it('gives the contacts of an entity and the entities at a point', () => {
+		const { world, physics } = setup();
+		const floor = ground(world);
+		const ball = world.spawn({ y: 19, shape: { type: 'circle', radius: 10 }, body: 'dynamic' });
+		world.step(DT);
+		const [contact] = physics.contactsOf(ball);
+		expect(contact?.other).toBe(floor);
+		expect(contact?.normalY).toBe(-1);
+		expect(physics.contactsOf(floor)[0]?.normalY).toBe(1);
+		expect(physics.entitiesAt(0, 20)).toEqual([ball]);
+		expect(physics.entitiesAt(500, 0)).toEqual([floor]);
+		expect(physics.entitiesAt(0, 200)).toEqual([]);
+	});
+
+	it('stops when destroyed', () => {
+		const { world, physics } = setup(-100);
+		const ball = world.spawn({ body: 'dynamic' });
+		physics.destroy();
+		world.step(1);
+		expect(ball.y).toBe(0);
+	});
+});
+
+describe('debug', () => {
+	it('adds its lines and overlays to the world', () => {
+		const { world, physics } = setup();
+		ground(world);
+		world.spawn({ y: 19, shape: { type: 'circle', radius: 10 }, body: 'dynamic' });
+		world.step(DT);
+		expect(world.debugInfo()).toEqual([
+			'world: 2 entities',
+			`physics: 1 contacts · ${physics.stats.time.toFixed(2)} ms`,
+		]);
+		(fakeCtx as Record<string, unknown>).globalAlpha = 1;
+		const g = new Graphics(fakeCtx as unknown as CanvasRenderingContext2D);
+		physics.debug.velocities = true;
+		const log = record(() => world.debugDraw(g, new Camera()));
+		expect(log.filter(([n]) => n === 'arc').length).toBe(2); // ball + contact point
+		expect(log.filter(([n]) => n === 'rect').length).toBe(1);
+		expect(g.stackDepth).toBe(0);
+		expect(world.fields(Transform)).toBeDefined();
+	});
+});

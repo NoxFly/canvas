@@ -1,6 +1,10 @@
 import type { Paint } from '../render/paint';
 import {
 	Behavior,
+	Body,
+	BodyType,
+	Collider,
+	type CollisionCallback,
 	type EntityDraw,
 	type EntityUpdate,
 	Shape,
@@ -243,6 +247,87 @@ export class Entity {
 		if (this.alive) this.world.destroy(this.index);
 	}
 
+	// ── physics (see createPhysics) ──────────────────────────────────────
+
+	/** `null` without a `Body`. */
+	get bodyType(): 'static' | 'dynamic' | 'kinematic' | null {
+		if (!this.has(Body)) return null;
+		const type = this.world.fields(Body).type[this.index];
+		return type === BodyType.Static ? 'static' : type === BodyType.Kinematic ? 'kinematic' : 'dynamic';
+	}
+
+	set bodyType(type: 'static' | 'dynamic' | 'kinematic') {
+		const b = this.#body();
+		const i = this.index;
+		b.type[i] = type === 'static' ? BodyType.Static : type === 'kinematic' ? BodyType.Kinematic : BodyType.Dynamic;
+		b.invMass[i] = type === 'dynamic' ? 1 / (b.mass[i] as number) : 0;
+		if (type === 'static') this.vx = this.vy = 0;
+	}
+
+	get mass(): number {
+		return this.#read(Body, 'mass', 0);
+	}
+
+	set mass(value: number) {
+		const b = this.#body();
+		const i = this.index;
+		b.mass[i] = value;
+		b.invMass[i] = b.type[i] === BodyType.Dynamic ? 1 / value : 0;
+	}
+
+	/** Bounciness, 0–1. */
+	get restitution(): number {
+		return this.#read(Body, 'restitution', 0);
+	}
+
+	set restitution(value: number) {
+		this.#body().restitution[this.index] = value;
+	}
+
+	get friction(): number {
+		return this.#read(Body, 'friction', 0);
+	}
+
+	set friction(value: number) {
+		this.#body().friction[this.index] = value;
+	}
+
+	get gravityScale(): number {
+		return this.#read(Body, 'gravityScale', 0);
+	}
+
+	set gravityScale(value: number) {
+		this.#body().gravityScale[this.index] = value;
+	}
+
+	/** Adds a force (mass × units per second²) for the next step. */
+	applyForce(x: number, y: number): this {
+		const b = this.#body();
+		b.forceX[this.index] = (b.forceX[this.index] as number) + x;
+		b.forceY[this.index] = (b.forceY[this.index] as number) + y;
+		return this;
+	}
+
+	/** Changes the velocity at once by impulse / mass (dynamic bodies only). */
+	applyImpulse(x: number, y: number): this {
+		const inv = this.#body().invMass[this.index] as number;
+		this.vx += x * inv;
+		this.vy += y * inv;
+		return this;
+	}
+
+	/** Called when its collider starts touching another one (`null` removes it). */
+	onCollisionStart(fn: CollisionCallback | null): this {
+		this.#collider().onStart[this.index] = fn ?? undefined;
+		return this;
+	}
+
+	/** Called when its collider stops touching another one (`null` removes it). */
+	onCollisionEnd(fn: CollisionCallback | null): this {
+		this.#collider().onEnd[this.index] = fn ?? undefined;
+		return this;
+	}
+
 	// ── components ───────────────────────────────────────────────────────
 
 	has(type: ComponentType): boolean {
@@ -304,6 +389,18 @@ export class Entity {
 		this.#check();
 		if (!this.world.has(this.index, Velocity)) this.world.add(this.index, Velocity);
 		return this.world.fields(Velocity);
+	}
+
+	#body(): Columns<typeof Body.schema> {
+		this.#check();
+		if (!this.world.has(this.index, Body)) throw new Error(`Entity ${this.index} has no Body`);
+		return this.world.fields(Body);
+	}
+
+	#collider(): Columns<typeof Collider.schema> {
+		this.#check();
+		if (!this.world.has(this.index, Collider)) throw new Error(`Entity ${this.index} has no Collider`);
+		return this.world.fields(Collider);
 	}
 
 	#shape(): Columns<typeof Shape.schema> {

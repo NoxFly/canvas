@@ -2,8 +2,16 @@
  * `@noxfly/canvas/world`: entities stored as typed arrays (ECS, SoA), their systems, and an object
  * facade; a sketch plugin that steps and draws them. Without side effects.
  */
-export type { EntityDraw, EntityUpdate, ShapeSpec } from './builtins';
-export { Behavior, Shape, ShapeKind, Transform, Velocity } from './builtins';
+export type {
+	BodyOptions,
+	ColliderSpec,
+	CollisionCallback,
+	Contact,
+	EntityDraw,
+	EntityUpdate,
+	ShapeSpec,
+} from './builtins';
+export { Behavior, Body, BodyType, Collider, ColliderKind, Shape, ShapeKind, Transform, Velocity } from './builtins';
 export type {
 	Column,
 	Columns,
@@ -16,8 +24,11 @@ export type {
 } from './component';
 export { ComponentType, defineComponent } from './component';
 export { Entity } from './entity';
+export type { CollisionListener, EntityContact, PhysicsDebug, PhysicsOptions, PhysicsStats } from './physics';
+export { createPhysics, Physics } from './physics';
 export { Query } from './query';
 export type {
+	DebugOverlay,
 	DrawSystem,
 	QueryOptions,
 	SpawnOptions,

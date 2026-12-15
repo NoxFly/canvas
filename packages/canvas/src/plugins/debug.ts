@@ -23,7 +23,7 @@ export interface DebugPlugin extends Plugin {
 	readonly drawTime: number;
 }
 
-const PANEL_WIDTH = 230;
+const PANEL_WIDTH = 250;
 const GRAPH_HEIGHT = 40;
 /** Graph scale: the top of the graph is two 60 Hz frames. */
 const GRAPH_MAX_MS = 33.3;
@@ -37,6 +37,8 @@ const average = (values: Float64Array, count: number): number => {
 /**
  * Overlay for development: fps, update / draw times and their graph, steps per frame, cameras,
  * and a crosshair with the screen and world coordinates of the pointer. F3 shows or hides it.
+ * Other plugins add their lines (`debugInfo`) and world-space overlays (`debugDraw`), such as
+ * the world's entity count and the physics colliders.
  * ```
  * createSketch({ plugins: [debugPlugin()], … });
  * ```
@@ -90,6 +92,17 @@ export const debugPlugin = ({
 			if (camera === sketch.cameras[0]) drawStart = performance.now();
 		},
 
+		afterDraw(g, camera, sketch) {
+			if (!plugin.visible) return;
+			for (const other of sketch.plugins) {
+				if (other === plugin || !other.debugDraw) continue;
+				const depth = g.stackDepth;
+				g.push();
+				other.debugDraw(g, camera, sketch);
+				g.popTo(depth);
+			}
+		},
+
 		drawHud(g, sketch) {
 			// one entry per rendered frame
 			const drawTime = Number.isNaN(drawStart) ? 0 : performance.now() - drawStart;
@@ -125,6 +138,9 @@ export const debugPlugin = ({
 					`draw   ${plugin.drawTime.toFixed(2)} ms`,
 					`${sketch.width.toFixed(0)}×${sketch.height.toFixed(0)} @${sketch.pixelRatio} · ${sketch.cameras.length} cam`,
 				];
+				for (const other of sketch.plugins) {
+					if (other !== plugin && other.debugInfo) lines.push(...other.debugInfo(sketch));
+				}
 				const left = sketch.width - PANEL_WIDTH - 8;
 				const height = lines.length * 15 + GRAPH_HEIGHT + 18;
 				g.noStroke().fill(0, 0, 0, 0.72).rect(left, 8, PANEL_WIDTH, height, 6);
