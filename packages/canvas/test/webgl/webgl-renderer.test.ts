@@ -7,6 +7,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Color } from "../../src/core/color/color";
 import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
 import { Gradient, Pattern } from "../../src/render/gradient";
 import { Path } from "../../src/render/path";
@@ -308,6 +309,74 @@ describe("WebglRenderer world shapes", () => {
         // then entity 0, a circle without stroke
         expect(Array.from(data.subarray(INSTANCE_FLOATS + 4, INSTANCE_FLOATS + 8))).toEqual([20, 2, 5, 5]);
         expect(data[INSTANCE_FLOATS + 12]).toBe(0);
+    });
+
+    /** A run of circles with these fills, at x = 0, 1, 2…, drawn with an opacity of 1. */
+    function circles(fills: unknown[]): ShapeRun {
+        const n = fills.length;
+        return {
+            entities: Uint32Array.from({ length: n }, (_, i) => i),
+            xs: Float64Array.from({ length: n }, (_, i) => i),
+            ys: new Float64Array(n),
+            angles: new Float64Array(n),
+            start: 0,
+            end: n,
+            baseAlpha: 1,
+            shapes: {
+                kind: new Array<number>(n).fill(ShapeKind.Circle),
+                width: new Array<number>(n).fill(0),
+                height: new Array<number>(n).fill(0),
+                radius: new Array<number>(n).fill(2),
+                lineWidth: new Array<number>(n).fill(1),
+                alpha: new Array<number>(n).fill(1),
+                points: [],
+                fill: fills,
+                stroke: new Array<undefined>(n).fill(undefined),
+            },
+        } as unknown as ShapeRun;
+    }
+
+    it("keeps the order of the shapes when a gradient comes between colors, in one batch", () => {
+        const gradient = new Gradient(
+            "linear",
+            [0, 0, 10, 0],
+            [
+                [0, "#ff0000"],
+                [1, "#0000ff"],
+            ],
+        );
+        renderer.shapes(circles(["#ff0000", "#ff0000", gradient, gradient, "#00ff00"]));
+        renderer.endFrame();
+        expect(draws()).toEqual([5]);
+        const painted = instances().map(instance => field(instance, 13) >= FILL_PAINT);
+        expect(painted).toEqual([false, false, true, true, false]);
+        expect(instances().map(instance => field(instance, 4))).toEqual([0, 1, 2, 3, 4]);
+    });
+
+    it("sends the batch when it is full, and goes on in the next one", () => {
+        renderer.shapes(circles(new Array<string>(70000).fill("#ff0000")));
+        renderer.endFrame();
+        expect(draws()).toEqual([65536, 70000 - 65536]);
+    });
+
+    it("reads the color again for each run: a Color can change in between", () => {
+        const color = Color.parse("#ff0000");
+        renderer.shapes(circles([color]));
+        color.r = 0;
+        color.b = 1;
+        renderer.shapes(circles([color]));
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        expect(words[14]).toBe(packRgba(255, 0, 0, 255));
+        expect(words[INSTANCE_FLOATS + 14]).toBe(packRgba(0, 0, 255, 255));
+    });
+
+    it("draws the shadow of a shape of the world, which has to go the usual way", () => {
+        renderer.setShadow("#000", 0, 3, 3);
+        renderer.shapes(circles(["#ff0000"]));
+        renderer.endFrame();
+        expect(instances()).toHaveLength(2);
     });
 });
 

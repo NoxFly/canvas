@@ -154,6 +154,11 @@ const complete = [
         "1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays. Up / Down, mouse, G.",
     ],
     [
+        "webgl-bench",
+        "WebGL benchmark",
+        "The same world drawn by Canvas2D and by WebGL2 side by side, with the time each takes. Up / Down, S.",
+    ],
+    [
         "galton-board",
         "Galton board",
         "Balls through rows of pegs pile up along the binomial law; bin sensors count them. Space, R.",

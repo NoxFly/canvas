@@ -71,6 +71,10 @@ Styles, transforms, the Y axis, `clipRect`, images, `loadPixels()` / `updatePixe
 - **`clipRect`** is a scissor: it clips to the bounding box of the clip, with nested clips intersected.
 - **Context loss**: when the browser takes the GPU context away, the sketch skips its frames, then redraws by itself once the context is back.
 
+## Many shapes
+
+The [world](./world) hands its circles and rectangles to the renderer in runs, and the WebGL renderer writes them straight into its instance buffer: one instance of 68 bytes each, no path, no state change between two shapes painted with colors. A gradient, a pattern or a shadow sends the shape the usual way, which costs more. What it saves depends on the machine, so measure it: the *WebGL benchmark* example draws the same world with both renderers side by side and shows the time each one takes to issue a frame, from 1 000 to 100 000 shapes. On a laptop, Canvas2D needs about 150 ms of CPU per frame for 100 000 shapes and WebGL2 about 25 ms.
+
 ## What differs
 
 - The shadow of an **image** is its silhouette, not blurred (a warning tells it once): a `shadow()` with a blur around an `image()` is drawn as if the blur were 0.

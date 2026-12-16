@@ -141,6 +141,13 @@ function packColor(color: Color): number {
     return packRgba(color.r * 255, color.g * 255, color.b * 255, color.a * 255);
 }
 
+/** A paint, the opacity it was packed at, and the packed color. */
+interface ColorMemo {
+    paint: Paint | null;
+    opacity: number;
+    color: number;
+}
+
 /**
  * The scale at which a text is drawn into the atlas for a transform that scales by `scale`: exactly 1 when the text is
  * not scaled, otherwise a quarter of an octave steps, so that a zoom does not draw it again at each frame.
@@ -183,6 +190,9 @@ export class WebglRenderer implements Renderer {
     readonly #texts: TextAtlas;
     /** Where the shadow of an instance goes: a copy of its matrix, moved. */
     readonly #shadowScratch = new Float64Array(6);
+    /** The last colors of the shapes of a run, to find them again without parsing. */
+    readonly #fillMemo: ColorMemo = { paint: null, opacity: 0, color: 0 };
+    readonly #strokeMemo: ColorMemo = { paint: null, opacity: 0, color: 0 };
     /** Whether what is being drawn is the shadow of a shape: moved, in its color, and blurred. */
     #casting = false;
     /** Whether the shadow of what is being drawn has been cast already, by the caller. */
@@ -616,6 +626,14 @@ export class WebglRenderer implements Renderer {
 
     public shapes(run: ShapeRun): void {
         const { entities, xs, ys, angles, baseAlpha, shapes: s } = run;
+        const state = this.#state;
+        const batch = this.#batch;
+        // without a shadow, the circles and rectangles painted with colors go straight into the batch
+        const direct = !this.#hasShadow();
+        let ready = false;
+        // a color can be changed between two runs
+        this.#fillMemo.paint = null;
+        this.#strokeMemo.paint = null;
 
         for (let k = run.start; k < run.end; k++) {
             const e = entities[k] as number;
@@ -628,6 +646,25 @@ export class WebglRenderer implements Renderer {
             }
 
             const opacity = baseAlpha * (s.alpha[e] as number);
+
+            if (direct && (kind === ShapeKind.Circle || kind === ShapeKind.Rect)) {
+                const fill = fillPaint === undefined ? 0 : this.#remember(this.#fillMemo, fillPaint, opacity);
+                const stroke = strokePaint === undefined ? 0 : this.#remember(this.#strokeMemo, strokePaint, opacity);
+
+                if (fill >= 0 && stroke >= 0) {
+                    if (!ready || batch.full) {
+                        // the colors need no paint slot: the batch only has to be of the right kind, blend mode and clip
+                        this.#begin(state.blend, state.clip);
+                        ready = true;
+                    }
+
+                    this.#direct(run, k, kind, fill, stroke);
+                    continue;
+                }
+            }
+
+            // the shape goes through the usual way, which may send the batch
+            ready = false;
             const fill = fillPaint === undefined ? 0 : fadePacked(this.#colorOf(fillPaint) ?? 0, opacity);
             const stroke = strokePaint === undefined ? 0 : fadePacked(this.#colorOf(strokePaint) ?? 0, opacity);
             const strokeWidth = strokePaint === undefined ? 0 : (s.lineWidth[e] as number);
@@ -684,6 +721,42 @@ export class WebglRenderer implements Renderer {
                 );
             }
         }
+    }
+
+    /** One circle or rectangle of a run, as an instance, painted with colors. */
+    #direct(run: ShapeRun, k: number, kind: number, fill: number, stroke: number): void {
+        const s = run.shapes;
+        const e = run.entities[k] as number;
+        const strokeWidth = stroke === 0 ? 0 : (s.lineWidth[e] as number);
+        const matrix = this.#place(run.xs[k] as number, run.ys[k] as number, run.angles[k] as number);
+
+        if (kind === ShapeKind.Circle) {
+            const radius = s.radius[e] as number;
+            this.#batch.add(InstanceKind.Circle, 0, 0, matrix, radius, radius, 0, 0, 0, 0, strokeWidth, fill, stroke);
+            return;
+        }
+
+        const square = strokeWidth > 0 && this.#state.lineJoin === "miter";
+        const shape = square ? InstanceKind.SharpRect : InstanceKind.Rect;
+        const halfWidth = (s.width[e] as number) / 2;
+        const halfHeight = (s.height[e] as number) / 2;
+        this.#batch.add(shape, 0, 0, matrix, halfWidth, halfHeight, 0, 0, 0, 0, strokeWidth, fill, stroke);
+    }
+
+    /**
+     * The packed color of `paint` at `opacity`, or -1 for a gradient or a pattern. The last answer is kept: the
+     * shapes of a run mostly share their style.
+     */
+    #remember(memo: ColorMemo, paint: Paint, opacity: number): number {
+        if (memo.paint === paint && memo.opacity === opacity) {
+            return memo.color;
+        }
+
+        const color = PaintSlots.sourceOf(paint) === null ? fadePacked(this.#colorOf(paint) ?? 0, opacity) : -1;
+        memo.paint = paint;
+        memo.opacity = opacity;
+        memo.color = color;
+        return color;
     }
 
     // ── text, images, pixels ─────────────────────────────────────────────

@@ -24,6 +24,8 @@ import { examples } from "./manifest.js";
 /** Share of the pixels that may differ, per scene (edges only: 0.5% of a 400 × 300 image is 600 pixels). */
 const MAX_DIFFERENT_RATIO = 0.005;
 const MAX_MEAN_ERROR = 1;
+/** The examples that choose their own renderers: not all of their canvases follow `?renderer=webgl`. */
+const MIXED = new Set(["webgl-bench"]);
 /** Time an example runs for in the smoke test. */
 const SMOKE_MS = 1200;
 
@@ -125,10 +127,12 @@ try {
 
         await smoke.goto(`http://127.0.0.1:${address.port}/${category}/${slug}/index.html?renderer=webgl`);
         await smoke.waitForTimeout(SMOKE_MS);
-        const webgl = await smoke.evaluate(() => {
+        const webgl = await smoke.evaluate(mixed => {
             const canvases = [...document.querySelectorAll("canvas")];
-            return canvases.length > 0 && canvases.every(canvas => canvas.getContext("webgl2") !== null);
-        });
+            const onWebgl = canvases.filter(canvas => canvas.getContext("webgl2") !== null);
+            // an example that picks its renderers (the benchmark draws on both) has at least one canvas on WebGL2
+            return mixed ? onWebgl.length > 0 : canvases.length > 0 && onWebgl.length === canvases.length;
+        }, MIXED.has(slug));
         await smoke.close();
         // what the WebGL renderer does not draw is told, and fails the check (set `VISUAL_STRICT=0` to only tell it)
         const strict = process.env.VISUAL_STRICT !== "0";
