@@ -113,6 +113,8 @@ export interface Renderer {
     // ── transform ────────────────────────────────────────────────────────
 
     setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+    /** The current transform, as `setTransform` takes it: space to device pixels. */
+    getTransform(): readonly [number, number, number, number, number, number];
     transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
     translate(x: number, y: number): void;
     rotate(angle: number): void;

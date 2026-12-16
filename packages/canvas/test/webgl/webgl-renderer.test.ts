@@ -11,6 +11,7 @@ import { Color } from "../../src/core/color/color";
 import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
 import { Gradient, Pattern } from "../../src/render/gradient";
 import { Path } from "../../src/render/path";
+import { createRenderTexture } from "../../src/render/render-texture";
 import { ShapeKind, type ShapeRun } from "../../src/render/renderer";
 import { type Shader, shader } from "../../src/render/shader";
 import { webgl } from "../../src/webgl/index";
@@ -236,6 +237,37 @@ describe("WebglRenderer images", () => {
         renderer.endFrame();
         // a canvas can change between frames: sent again
         expect(images()).toHaveLength(2);
+    });
+
+    it("sends a render texture again only when it changed", () => {
+        const texture = createRenderTexture(4, 4);
+        renderer.beginFrame();
+        renderer.image(texture.canvas, 0, 0, 10, 10, false);
+        renderer.endFrame();
+        expect(images()).toHaveLength(1);
+
+        for (let i = 0; i < 3; i++) {
+            renderer.beginFrame();
+            renderer.image(texture.canvas, 0, 0, 10, 10, false);
+            renderer.endFrame();
+        }
+
+        expect(images()).toHaveLength(1);
+
+        texture.draw(g => {
+            g.fill("#f00").rect(0, 0, 2, 2);
+        });
+
+        renderer.beginFrame();
+        renderer.image(texture.canvas, 0, 0, 10, 10, false);
+        renderer.image(texture.canvas, 10, 0, 10, 10, false);
+        renderer.endFrame();
+        expect(images()).toHaveLength(2);
+        texture.invalidate();
+        renderer.beginFrame();
+        renderer.image(texture.canvas, 0, 0, 10, 10, false);
+        renderer.endFrame();
+        expect(images()).toHaveLength(3);
     });
 
     it("sets the texture rectangle, flipped when upright", () => {

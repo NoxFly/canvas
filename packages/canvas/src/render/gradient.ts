@@ -7,6 +7,7 @@
  */
 
 import type { Color } from "../core/color/color";
+import { type ImageSource, imageOf } from "./image-source";
 
 /** One stop of a gradient: offset in [0, 1] and color. */
 export type ColorStop = readonly [offset: number, color: Color | string];
@@ -37,8 +38,8 @@ export class Pattern {
     public readonly source: CanvasImageSource;
     public readonly repetition: PatternRepetition;
 
-    public constructor(source: CanvasImageSource, repetition: PatternRepetition = "repeat") {
-        this.source = source;
+    public constructor(source: ImageSource, repetition: PatternRepetition = "repeat") {
+        this.source = imageOf(source);
         this.repetition = repetition;
     }
 }

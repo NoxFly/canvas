@@ -88,6 +88,11 @@ const notions = [
         "loadAssets() inspector: image, JSON, text and a custom loader in parallel, one row each with its time, an error that skips or throws, the cache. R, C, E, L.",
     ],
     [
+        "render-texture",
+        "Render texture",
+        "A pixel-art island of 96 × 64 tiles: the tile set and the ground chunks are RenderTextures baked once, g.visibleBounds() picks what is drawn, an animated explorer walks among sorted trees. Arrows, E, T, R.",
+    ],
+    [
         "atlas",
         "Sprite atlas",
         "One picture, many images: a character sheet (one row per animation, tags) and an atlas of unrelated objects (named, packed, one rotated). Hover a frame, click a row. Arrows, B.",

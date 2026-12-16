@@ -212,6 +212,7 @@ export class TextAtlas {
             linear: true,
             frame: 0,
             dynamic: false,
+            version: undefined,
             width: ATLAS_SIZE,
             height: ATLAS_SIZE,
         };

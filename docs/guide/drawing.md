@@ -183,6 +183,7 @@ window.draw = () => {
 - `transform(matrix)` multiplies the current transform by a `Mat3` (see [Math](./math.md)).
 - `resetTransform()` goes back to the base transform of the current space (the world with its camera in `draw`, the screen in `drawHud`), not to the raw canvas.
 - `pop()` on an empty stack does nothing; `popTo(depth)` pops until `stackDepth` is `depth`.
+- `visibleBounds()` is the area of the current space that shows on the surface (a `Rect`; its bounding box when the transform turns): draw only what is in it. It follows every `translate()`, `scale()` and `rotate()`, so it works inside the drawing of a world entity, which does not receive the camera. `camera.visibleBounds()` is the same for the camera.
 
 ## Gradients
 
@@ -263,6 +264,25 @@ window.draw = () => {
 - Pass `"anonymous"` as `crossOrigin` to read the pixels of an image from another origin.
 - To draw a part of an image, with animation, flips and an anchor, see [Sprites](./sprites).
 - To paint with a fragment shader of your own (WebGL only), see [Shaders](./shaders).
+
+## Render textures
+
+A `RenderTexture` is an image you draw with the usual API, then use like any other: a background composed once, a minimap, a sprite made by code.
+
+```js
+const minimap = createRenderTexture(256, 256, { origin: "center", yUp: true });
+
+minimap.draw(g => {
+    g.background("#123").fill("white").circle(0, 0, 4);
+});
+
+window.drawHud = () => image(minimap, 20, 20);
+```
+
+- `draw(fn)` runs `fn` with a `Graphics` over the texture and keeps what it draws: the next `draw()` adds to it, `clear()` erases it. Options: `pixelRatio` (default 1), `origin` (`"top-left"`, default, or `"center"`) and `yUp`.
+- A texture goes wherever an image does: `image()`, `pattern()`, `SpriteSheet.grid()`, `NineSlice`. `texture.canvas` is the 2D canvas itself.
+- It is a 2D canvas, so it works with both renderers. The WebGL renderer sends it to the GPU again only when it changed: `draw()` and `clear()` tell it. If you draw on `texture.canvas` by hand, call `texture.invalidate()` after. (A plain canvas is sent again at every frame it is drawn in.)
+- It is not a GPU render target: effects, shaders and lights of the WebGL renderer do not apply while drawing into it.
 
 ## Pixels
 

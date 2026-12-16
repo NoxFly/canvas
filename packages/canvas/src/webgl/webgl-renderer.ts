@@ -428,6 +428,11 @@ export class WebglRenderer implements Renderer {
         this.#state.setTransform(a, b, c, d, e, f);
     }
 
+    public getTransform(): readonly [number, number, number, number, number, number] {
+        const m = this.#state.matrix;
+        return [m[0] as number, m[1] as number, m[2] as number, m[3] as number, m[4] as number, m[5] as number];
+    }
+
     public transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
         this.#state.transform(a, b, c, d, e, f);
     }
@@ -1088,6 +1093,7 @@ export class WebglRenderer implements Renderer {
             linear: false,
             frame: this.#frame,
             dynamic: false,
+            version: undefined,
             width: pixels.width,
             height: pixels.height,
         };

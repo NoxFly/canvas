@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { type ImageSource, imageOf } from "./image-source";
 import type { ImageCrop } from "./renderer";
 import { sourceSize } from "./source-size";
 import type { FrameRef, SpriteSheet } from "./sprite";
@@ -74,9 +75,9 @@ export class NineSlice {
     public readonly fillCenter: boolean;
     public readonly repeat: boolean;
 
-    public constructor(image: CanvasImageSource, borders: NineSliceBorders, options: NineSliceOptions = {}) {
-        const [width, height] = sourceSize(image);
-        this.image = image;
+    public constructor(image: ImageSource, borders: NineSliceBorders, options: NineSliceOptions = {}) {
+        this.image = imageOf(image);
+        const [width, height] = sourceSize(this.image);
         this.borders = borders;
         this.region = options.region ?? { x: 0, y: 0, width, height };
         this.fillCenter = options.fillCenter ?? true;

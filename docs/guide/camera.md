@@ -165,7 +165,7 @@ createSketch({
 
 ## Visible area
 
-`camera.visibleBounds()` gives the world rectangle on screen (its bounding box when rotated): draw only what is in it. To keep a line or a text the same size on screen whatever the zoom, divide by `camera.zoom`.
+`camera.visibleBounds()` gives the world rectangle on screen (its bounding box when rotated): draw only what is in it. `g.visibleBounds()` gives the same area from the transform being drawn with (see [Drawing](./drawing.md)): it needs no camera, so an entity's own drawing can use it. To keep a line or a text the same size on screen whatever the zoom, divide by `camera.zoom`.
 
 ```js
 // ES module: a grid of the visible part only

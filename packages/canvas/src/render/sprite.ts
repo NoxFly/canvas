@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { type ImageSource, imageOf } from "./image-source";
 import { sourceSize } from "./source-size";
 
 /**
@@ -142,11 +143,11 @@ export class SpriteSheet {
 
     /** `frames`: a list (numbered from 0), or an object of named frames (numbered in its order). */
     public constructor(
-        image: CanvasImageSource,
+        image: ImageSource,
         frames: readonly SpriteFrame[] | Readonly<Record<string, SpriteFrame>>,
         extras: SpriteSheetExtras = {},
     ) {
-        this.image = image;
+        this.image = imageOf(image);
         this.animations = extras.animations ?? {};
         this.slices = extras.slices ?? {};
 
@@ -163,9 +164,9 @@ export class SpriteSheet {
     }
 
     /** Cuts `image`, which must be loaded, into cells of `frameWidth` × `frameHeight`. */
-    public static grid(image: CanvasImageSource, options: GridOptions): SpriteSheet {
+    public static grid(image: ImageSource, options: GridOptions): SpriteSheet {
         const { frameWidth, frameHeight, margin = 0, spacing = 0 } = options;
-        const [width, height] = sourceSize(image);
+        const [width, height] = sourceSize(imageOf(image));
 
         if (!(frameWidth > 0) || !(frameHeight > 0)) {
             throw new RangeError("SpriteSheet.grid: frameWidth and frameHeight must be positive");
@@ -193,7 +194,7 @@ export class SpriteSheet {
      * Names the frames of an atlas file: the JSON exported by TexturePacker or Aseprite. Trimmed, rotated and
      * pivoted frames keep their picture, and the tags of an Aseprite file become `sheet.animations`.
      */
-    public static atlas(image: CanvasImageSource, data: AtlasData): SpriteSheet {
+    public static atlas(image: ImageSource, data: AtlasData): SpriteSheet {
         const entries: (readonly [string, AtlasFrameData])[] = Array.isArray(data.frames)
             ? (data.frames as readonly (AtlasFrameData & { filename: string })[]).map(
                   entry => [entry.filename, entry] as const,
