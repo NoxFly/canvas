@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { versionOf } from "../render/image-source";
 import { warnOnce } from "../render/paint";
 import { sourceSize } from "./paints";
 import { SCRATCH_UNIT } from "./shaders";
@@ -17,6 +18,8 @@ export interface TextureEntry {
     /** Frame of the last upload: a canvas or a video is sent again once per frame. */
     frame: number;
     readonly dynamic: boolean;
+    /** Version of a render texture at its last upload: it is sent again when it changes, and only then. */
+    version: number | undefined;
     /** Size of the image in texels, at its last upload. */
     width: number;
     height: number;
@@ -71,16 +74,21 @@ export class TextureCache {
                 return null;
             }
 
-            entry = { texture, linear, frame: -1, dynamic: isDynamic(source), width: 0, height: 0 };
+            entry = { texture, linear, frame: -1, dynamic: isDynamic(source), version: undefined, width: 0, height: 0 };
             this.#entries.set(source, entry);
         }
 
-        if (entry.frame < 0 || (entry.dynamic && entry.frame !== frame)) {
+        const version = versionOf(source);
+        // a render texture says itself when it changed: the others are sent again once per frame
+        const stale = version === undefined ? entry.dynamic && entry.frame !== frame : entry.version !== version;
+
+        if (entry.frame < 0 || stale) {
             if (!this.#upload(entry, source)) {
                 return null;
             }
 
             entry.frame = frame;
+            entry.version = version;
         }
 
         return entry;

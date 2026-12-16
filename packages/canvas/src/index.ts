@@ -143,12 +143,15 @@ export type { ColorStop, GradientType, PatternRepetition } from "./render/gradie
 export { Gradient, Pattern } from "./render/gradient";
 export type { SpriteOptions } from "./render/graphics";
 export { Graphics } from "./render/graphics";
+export type { ImageSource } from "./render/image-source";
 export { loadImage } from "./render/load-image";
 export type { NineSliceBorders, NineSliceOptions, NineSlicePiece } from "./render/nine-slice";
 export { NineSlice } from "./render/nine-slice";
 export type { Paint, PaintArgs, PaintValue } from "./render/paint";
 export { Path } from "./render/path";
 export { commandsToPath2D, svgPath2D } from "./render/path2d";
+export type { RenderTextureOptions } from "./render/render-texture";
+export { createRenderTexture, RenderTexture } from "./render/render-texture";
 export type {
     ArcMode,
     Points,

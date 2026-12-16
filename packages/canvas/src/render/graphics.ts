@@ -7,9 +7,11 @@
  */
 
 import { Color } from "../core/color/color";
-import type { Mat3 } from "../core/geometry/mat3";
+import { Mat3 } from "../core/geometry/mat3";
+import { Rect } from "../core/geometry/rect";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
 import { type ColorStop, Gradient, Pattern, type PatternRepetition } from "./gradient";
+import { type ImageSource, imageOf } from "./image-source";
 import type { NineSlice } from "./nine-slice";
 import { type PaintArgs, paintOf } from "./paint";
 import type { Path } from "./path";
@@ -257,11 +259,33 @@ export class Graphics {
     }
 
     /** `image` repeated over the shapes it fills: `fill(g.pattern(image))`. */
-    public pattern(image: CanvasImageSource, repetition: PatternRepetition = "repeat"): Pattern {
+    public pattern(image: ImageSource, repetition: PatternRepetition = "repeat"): Pattern {
         return new Pattern(image, repetition);
     }
 
     // ── transforms ───────────────────────────────────────────────────────
+
+    /**
+     * The area of the current space that shows on the surface (its bounding box when the transform turns):
+     * what is worth drawing, whatever the camera. Empty when the transform cannot be undone.
+     */
+    public visibleBounds(out: Rect = new Rect()): Rect {
+        const inverse = Mat3.fromCanvasTransform(...this.renderer.getTransform()).invert();
+
+        if (!inverse) {
+            return out.set(0, 0, 0, 0);
+        }
+
+        const w = this.#width * this.#pixelRatio;
+        const h = this.#height * this.#pixelRatio;
+        const e = inverse.elements;
+        const at = (x: number, y: number): { x: number; y: number } => ({
+            x: (e[0] as number) * x + (e[3] as number) * y + (e[6] as number),
+            y: (e[1] as number) * x + (e[4] as number) * y + (e[7] as number),
+        });
+        const box = Rect.fromPoints([at(0, 0), at(w, 0), at(0, h), at(w, h)]);
+        return out.set(box.x, box.y, box.width, box.height);
+    }
 
     public translate(x: number, y: number): this {
         this.renderer.translate(x, y);
@@ -412,7 +436,9 @@ export class Graphics {
      * Draws `image` over the rectangle from (x, y) to (x + width, y + height), upright in a Y-up
      * space. The size defaults to the image's own.
      */
-    public image(image: CanvasImageSource, x: number, y: number, width?: number, height?: number): this {
+    public image(source: ImageSource, x: number, y: number, width?: number, height?: number): this {
+        const image = imageOf(source);
+
         if (width === undefined || height === undefined) {
             const [w, h] = sourceSize(image);
             width ??= w;

@@ -205,6 +205,11 @@ export class Canvas2dRenderer implements Renderer {
         this.context.setTransform(a, b, c, d, e, f);
     }
 
+    public getTransform(): readonly [number, number, number, number, number, number] {
+        const m = this.context.getTransform();
+        return [m.a, m.b, m.c, m.d, m.e, m.f];
+    }
+
     public transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
         this.context.transform(a, b, c, d, e, f);
     }
