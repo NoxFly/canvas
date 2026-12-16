@@ -31,17 +31,39 @@ import {
     FILL_HALF_WIDTH,
     fillEdge,
     fillPolygon,
+    type PolygonKind,
     polygonKind,
     roundRectPoints,
     type StrokeStyle,
     strokePolyline,
 } from "./geometry";
-import { fadePacked, INSTANCE_BYTES, InstanceBatch, InstanceKind, packRgba, TEXTURE_UNITS } from "./instance-batch";
+import {
+    FILL_PAINT,
+    fadePacked,
+    INSTANCE_BYTES,
+    InstanceBatch,
+    InstanceKind,
+    packRgba,
+    STROKE_PAINT,
+    TEXTURE_UNITS,
+} from "./instance-batch";
 import { MeshBatch, VERTEX_BYTES } from "./mesh-batch";
-import { ATTRIBUTES, createMeshProgram, createShapeProgram, MESH_ATTRIBUTES } from "./shaders";
+import { FILL_SLOT, NOTHING, PaintSlots, type PaintSource, STROKE_SLOT } from "./paint-slots";
+import { RampAtlas } from "./ramps";
+import {
+    ATTRIBUTES,
+    createMeshProgram,
+    createShapeProgram,
+    type Locations,
+    locate,
+    MESH_ATTRIBUTES,
+    SCRATCH_UNIT,
+} from "./shaders";
 import { TextureCache, type TextureEntry } from "./textures";
 
 const NO_PARAMS: readonly number[] = [0, 0, 0, 0];
+const WHITE = 0xffffffff;
+const IDENTITY: readonly number[] = [1, 0, 0, 1, 0, 0];
 const TAU: number = Math.PI * 2;
 
 /** A run of points, flat `[x0, y0, x1, y1, …]`, and whether the last one joins the first. */
@@ -141,13 +163,15 @@ export class WebglRenderer implements Renderer {
     readonly #colors = new Map<string, number>();
     readonly #state = new DrawState();
     readonly #textures: TextureCache;
+    readonly #ramps: RampAtlas;
+    readonly #paints: PaintSlots;
     #depth = 0;
     #program: WebGLProgram | null = null;
-    #viewportLocation: WebGLUniformLocation | null = null;
+    #instanceLocations: Locations | null = null;
     #buffer: WebGLBuffer | null = null;
     #instanceVao: WebGLVertexArrayObject | null = null;
     #meshProgram: WebGLProgram | null = null;
-    #meshViewport: WebGLUniformLocation | null = null;
+    #meshLocations: Locations | null = null;
     #meshBuffer: WebGLBuffer | null = null;
     #indexBuffer: WebGLBuffer | null = null;
     #meshVao: WebGLVertexArrayObject | null = null;
@@ -166,6 +190,8 @@ export class WebglRenderer implements Renderer {
         this.canvas = canvas;
         this.#gl = gl;
         this.#textures = new TextureCache(gl);
+        this.#ramps = new RampAtlas(gl, SCRATCH_UNIT);
+        this.#paints = new PaintSlots(gl, this.#textures, this.#ramps);
         this.#setup();
         canvas.addEventListener("webglcontextlost", this.#onLost);
         canvas.addEventListener("webglcontextrestored", this.#onRestored);
@@ -213,8 +239,14 @@ export class WebglRenderer implements Renderer {
         const { width, height } = this.canvas;
         const matrix = this.#scratch;
         matrix.set([1, 0, 0, 1, width / 2, height / 2]);
-        this.#begin(SOURCE_OVER, this.#state.clip);
-        this.#batch.add(InstanceKind.Rect, 0, matrix, width / 2, height / 2, 0, 0, 0, 0, 0, color, 0);
+        // a gradient is placed in the space of the surface, whatever the transform
+        const source = PaintSlots.sourceOf(paint);
+        const mask = this.#startBatch(false, source, null, SOURCE_OVER, this.#state.clip, IDENTITY);
+
+        if (mask !== NOTHING) {
+            const paints = mask & FILL_SLOT ? FILL_PAINT : 0;
+            this.#batch.add(InstanceKind.Rect, 0, paints, matrix, width / 2, height / 2, 0, 0, 0, 0, 0, color, 0);
+        }
     }
 
     public destroy(): void {
@@ -325,11 +357,15 @@ export class WebglRenderer implements Renderer {
     // ── styles ───────────────────────────────────────────────────────────
 
     public setFill(paint: Paint | null): void {
-        this.#state.fill = paint === null ? null : this.#colorOf(paint);
+        const state = this.#state;
+        state.fill = paint === null ? null : this.#colorOf(paint);
+        state.fillPaint = paint === null ? null : PaintSlots.sourceOf(paint);
     }
 
     public setStroke(paint: Paint | null): void {
-        this.#state.stroke = paint === null ? null : this.#colorOf(paint);
+        const state = this.#state;
+        state.stroke = paint === null ? null : this.#colorOf(paint);
+        state.strokePaint = paint === null ? null : PaintSlots.sourceOf(paint);
     }
 
     public setLineWidth(width: number): void {
@@ -405,7 +441,7 @@ export class WebglRenderer implements Renderer {
 
         const color = fadePacked(state.stroke, state.alpha);
         const radius = state.lineWidth / 2;
-        this.#add(InstanceKind.Circle, this.#place(x, y, 0), radius, radius, NO_PARAMS, 0, color, 0);
+        this.#add(InstanceKind.Circle, this.#place(x, y, 0), radius, radius, NO_PARAMS, 0, color, 0, state.strokePaint);
     }
 
     public line(x1: number, y1: number, x2: number, y2: number): void {
@@ -420,11 +456,19 @@ export class WebglRenderer implements Renderer {
             return;
         }
 
-        this.#segment(x1, y1, x2, y2, fadePacked(state.stroke, state.alpha), state.lineWidth);
+        this.#segment(x1, y1, x2, y2, fadePacked(state.stroke, state.alpha), state.lineWidth, state.strokePaint);
     }
 
     /** One straight segment of a stroke, as a single instance. */
-    #segment(x1: number, y1: number, x2: number, y2: number, color: number, width: number): void {
+    #segment(
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number,
+        color: number,
+        width: number,
+        paint: PaintSource | null,
+    ): void {
         const state = this.#state;
         const dx = x2 - x1;
         const dy = y2 - y1;
@@ -438,10 +482,10 @@ export class WebglRenderer implements Renderer {
             segment[1] = 0;
             segment[2] = 0;
             segment[3] = 0;
-            this.#add(InstanceKind.Capsule, matrix, half + thickness, thickness, segment, 0, color, 0);
+            this.#add(InstanceKind.Capsule, matrix, half + thickness, thickness, segment, 0, color, 0, paint);
         } else {
             const reach = state.lineCap === "square" ? half + thickness : half;
-            this.#add(InstanceKind.Rect, matrix, reach, thickness, NO_PARAMS, 0, color, 0);
+            this.#add(InstanceKind.Rect, matrix, reach, thickness, NO_PARAMS, 0, color, 0, paint);
         }
     }
 
@@ -544,18 +588,10 @@ export class WebglRenderer implements Renderer {
             const fill = fillPaint === undefined ? 0 : fadePacked(this.#colorOf(fillPaint) ?? 0, opacity);
             const stroke = strokePaint === undefined ? 0 : fadePacked(this.#colorOf(strokePaint) ?? 0, opacity);
             const strokeWidth = strokePaint === undefined ? 0 : (s.lineWidth[e] as number);
-            const matrix = this.#place(xs[k] as number, ys[k] as number, angles[k] as number);
+            const fillSource = fillPaint === undefined ? null : PaintSlots.sourceOf(fillPaint);
+            const strokeSource = strokePaint === undefined ? null : PaintSlots.sourceOf(strokePaint);
 
-            if (kind === ShapeKind.Circle) {
-                const radius = s.radius[e] as number;
-                this.#add(InstanceKind.Circle, matrix, radius, radius, NO_PARAMS, strokeWidth, fill, stroke);
-            } else if (kind === ShapeKind.Rect) {
-                const halfWidth = (s.width[e] as number) / 2;
-                const halfHeight = (s.height[e] as number) / 2;
-                const square = strokeWidth > 0 && this.#state.lineJoin === "miter";
-                const shape = square ? InstanceKind.SharpRect : InstanceKind.Rect;
-                this.#add(shape, matrix, halfWidth, halfHeight, NO_PARAMS, strokeWidth, fill, stroke);
-            } else if (kind === ShapeKind.Polygon) {
+            if (kind === ShapeKind.Polygon) {
                 this.#worldPolygon(
                     s.points[e],
                     xs[k] as number,
@@ -564,6 +600,44 @@ export class WebglRenderer implements Renderer {
                     fill,
                     stroke,
                     strokeWidth,
+                    fillSource,
+                    strokeSource,
+                );
+                continue;
+            }
+
+            const matrix = this.#place(xs[k] as number, ys[k] as number, angles[k] as number);
+
+            if (kind === ShapeKind.Circle) {
+                const radius = s.radius[e] as number;
+                this.#add(
+                    InstanceKind.Circle,
+                    matrix,
+                    radius,
+                    radius,
+                    NO_PARAMS,
+                    strokeWidth,
+                    fill,
+                    stroke,
+                    fillSource,
+                    strokeSource,
+                );
+            } else if (kind === ShapeKind.Rect) {
+                const halfWidth = (s.width[e] as number) / 2;
+                const halfHeight = (s.height[e] as number) / 2;
+                const square = strokeWidth > 0 && this.#state.lineJoin === "miter";
+                const shape = square ? InstanceKind.SharpRect : InstanceKind.Rect;
+                this.#add(
+                    shape,
+                    matrix,
+                    halfWidth,
+                    halfHeight,
+                    NO_PARAMS,
+                    strokeWidth,
+                    fill,
+                    stroke,
+                    fillSource,
+                    strokeSource,
                 );
             }
         }
@@ -604,7 +678,7 @@ export class WebglRenderer implements Renderer {
             this.#textures.setFilter(entry, state.smoothing);
         }
 
-        this.#begin(state.blend, state.clip);
+        this.#startBatch(false, null, null);
         const unit = this.#unitOf(entry);
         // the texture coordinate v goes down the image; upright, the top of the image is at the highest y
         const top = upright ? 1 : 0;
@@ -613,7 +687,7 @@ export class WebglRenderer implements Renderer {
         const tint = fadePacked(0xffffffff, state.alpha);
         const halfWidth = Math.abs(width) / 2;
         const halfHeight = Math.abs(height) / 2;
-        this.#batch.add(InstanceKind.Image, unit, matrix, halfWidth, halfHeight, 0, top, 1, bottom, 0, tint, 0);
+        this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, 0, top, 1, bottom, 0, tint, 0);
     }
 
     public loadPixels(): ImageData {
@@ -659,9 +733,9 @@ export class WebglRenderer implements Renderer {
         const halfHeight = pixels.height / 2;
         const matrix = this.#scratch;
         matrix.set([1, 0, 0, 1, x + halfWidth, y + halfHeight]);
-        this.#begin(REPLACE, null);
+        this.#startBatch(false, null, null, REPLACE, null);
         const unit = this.#unitOf(entry);
-        this.#batch.add(InstanceKind.Image, unit, matrix, halfWidth, halfHeight, 0, 0, 1, 1, 0, 0xffffffff, 0);
+        this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, 0, 0, 1, 1, 0, WHITE, 0);
         this.#flush();
         this.#gl.deleteTexture(texture);
     }
@@ -677,8 +751,8 @@ export class WebglRenderer implements Renderer {
         const gl = this.#gl;
         const program = createShapeProgram(gl);
         this.#program = program;
-        this.#viewportLocation = gl.getUniformLocation(program, "uViewport");
         gl.useProgram(program);
+        this.#instanceLocations = locate(gl, program);
 
         for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
             gl.uniform1i(gl.getUniformLocation(program, `uTexture${unit}`), unit);
@@ -703,7 +777,8 @@ export class WebglRenderer implements Renderer {
         }
 
         this.#meshProgram = createMeshProgram(gl);
-        this.#meshViewport = gl.getUniformLocation(this.#meshProgram, "uViewport");
+        gl.useProgram(this.#meshProgram);
+        this.#meshLocations = locate(gl, this.#meshProgram);
         this.#meshBuffer = gl.createBuffer();
         this.#indexBuffer = gl.createBuffer();
         this.#meshVao = gl.createVertexArray();
@@ -760,6 +835,7 @@ export class WebglRenderer implements Renderer {
 
     readonly #onRestored = (): void => {
         this.#textures.reset();
+        this.#ramps.reset();
         this.#setup();
         this.#lost = false;
         // what was on the canvas is gone
@@ -778,6 +854,8 @@ export class WebglRenderer implements Renderer {
         } else if (this.#mesh.indexCount > 0) {
             this.#flushMesh();
         }
+
+        this.#paints.release();
     }
 
     #flushInstances(): void {
@@ -800,7 +878,8 @@ export class WebglRenderer implements Renderer {
             gl.bindTexture(gl.TEXTURE_2D, (this.#units[unit] as TextureEntry).texture);
         }
 
-        gl.uniform2f(this.#viewportLocation, this.canvas.width, this.canvas.height);
+        gl.uniform2f((this.#instanceLocations as Locations).viewport, this.canvas.width, this.canvas.height);
+        this.#paints.upload(this.#instanceLocations as Locations);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
         gl.bufferData(gl.ARRAY_BUFFER, batch.data, gl.STREAM_DRAW);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
@@ -825,7 +904,8 @@ export class WebglRenderer implements Renderer {
         const gl = this.#gl;
         gl.useProgram(this.#meshProgram);
         gl.bindVertexArray(this.#meshVao);
-        gl.uniform2f(this.#meshViewport, this.canvas.width, this.canvas.height);
+        gl.uniform2f((this.#meshLocations as Locations).viewport, this.canvas.width, this.canvas.height);
+        this.#paints.upload(this.#meshLocations as Locations);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.#meshBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, batch.vertexData, gl.STREAM_DRAW);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, batch.indexData, gl.STREAM_DRAW);
@@ -856,11 +936,48 @@ export class WebglRenderer implements Renderer {
         return state.stroke !== null && state.lineWidth > 0 && state.lineJoin === "miter";
     }
 
-    /** Gets the mesh ready for a shape: in the blend mode and clip of the state, under its transform. */
-    #startMesh(): void {
-        const state = this.#state;
-        this.#begin(state.blend, state.clip, true);
-        this.#mesh.matrix.set(state.matrix);
+    /**
+     * Gets the batch ready for a shape: its kind, its blend mode and clip, and the paint slots set to the paints it
+     * uses. Returns the slots it uses, or `NOTHING` when it cannot be drawn.
+     */
+    #startBatch(
+        mesh: boolean,
+        fillPaint: PaintSource | null,
+        strokePaint: PaintSource | null,
+        blend: BlendFunc = this.#state.blend,
+        clip: ClipBox | null = this.#state.clip,
+        matrix: ArrayLike<number> = this.#state.matrix,
+    ): number {
+        let mask = 0;
+
+        if (fillPaint !== null || strokePaint !== null) {
+            mask = this.#paints.want(fillPaint, strokePaint, matrix, this.#frame, this.#state.smoothing, () =>
+                this.#flush(),
+            );
+
+            if (mask === NOTHING) {
+                return NOTHING;
+            }
+
+            if (this.#batch.count + this.#mesh.indexCount > 0 && this.#paints.conflicts(mask)) {
+                this.#flush();
+            }
+        }
+
+        this.#begin(blend, clip, mesh);
+        this.#paints.adopt(mask);
+        return mask;
+    }
+
+    /** Gets the mesh ready for a shape under the transform of the state. Returns the slots of the paints it uses. */
+    #startMesh(fillPaint: PaintSource | null, strokePaint: PaintSource | null): number {
+        const mask = this.#startBatch(true, fillPaint, strokePaint);
+
+        if (mask !== NOTHING) {
+            this.#mesh.matrix.set(this.#state.matrix);
+        }
+
+        return mask;
     }
 
     #strokeEllipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number): void {
@@ -876,7 +993,7 @@ export class WebglRenderer implements Renderer {
         const state = this.#state;
 
         if (fills && state.fill !== null) {
-            this.#fillContours(contours, fadePacked(state.fill, state.alpha));
+            this.#fillContours(contours, fadePacked(state.fill, state.alpha), state.fillPaint);
         }
 
         if (state.stroke !== null) {
@@ -888,12 +1005,12 @@ export class WebglRenderer implements Renderer {
         const state = this.#state;
 
         if (state.stroke !== null) {
-            this.#strokeContours(contours, fadePacked(state.stroke, state.alpha), state.lineWidth);
+            this.#strokeContours(contours, fadePacked(state.stroke, state.alpha), state.lineWidth, state.strokePaint);
         }
     }
 
     /** Fills closed outlines: a fan or ear clipping for one that does not cross itself, the stencil for the others. */
-    #fillContours(contours: Contour[], color: number): void {
+    #fillContours(contours: Contour[], color: number, paint: PaintSource | null): void {
         const scale = this.#scale();
 
         if (color >>> 24 === 0 || !(scale > 1e-9)) {
@@ -917,19 +1034,25 @@ export class WebglRenderer implements Renderer {
             const kind = polygonKind(first);
 
             if (kind !== "complex" || !this.#hasStencil) {
-                this.#startMesh();
-                fillPolygon(this.#mesh, first, kind === "complex" ? "simple" : kind, color, 0, fringe);
+                this.#fillRing(first, kind === "complex" ? "simple" : kind, color, paint, fringe);
                 return;
             }
         }
 
         if (!this.#hasStencil) {
             for (const ring of rings) {
-                this.#startMesh();
-                fillPolygon(this.#mesh, ring, polygonKind(ring) === "convex" ? "convex" : "simple", color, 0, fringe);
+                this.#fillRing(ring, polygonKind(ring) === "convex" ? "convex" : "simple", color, paint, fringe);
             }
         } else if (rings.length > 0) {
-            this.#fillStencil(rings, color, fringe);
+            this.#fillStencil(rings, color, paint, fringe);
+        }
+    }
+
+    #fillRing(ring: number[], kind: PolygonKind, color: number, paint: PaintSource | null, fringe: number): void {
+        const mask = this.#startMesh(paint, null);
+
+        if (mask !== NOTHING) {
+            fillPolygon(this.#mesh, ring, kind, color, mask & FILL_SLOT ? 1 : 0, fringe);
         }
     }
 
@@ -937,7 +1060,7 @@ export class WebglRenderer implements Renderer {
      * Fills outlines that cross themselves or have holes, with the nonzero rule of Canvas2D: the
      * stencil counts how many times each pixel is wound round, then one rectangle paints where it is not zero.
      */
-    #fillStencil(rings: number[][], color: number, fringe: number): void {
+    #fillStencil(rings: number[][], color: number, paint: PaintSource | null, fringe: number): void {
         this.#flush();
 
         if (this.#lost) {
@@ -983,30 +1106,55 @@ export class WebglRenderer implements Renderer {
 
         // paint where the count is not zero, and put it back to zero on the way
         const margin = fringe * 2;
+        const slot = this.#claim(paint);
         mesh.clear();
-        const a = mesh.vertex(minX - margin, minY - margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
-        const b = mesh.vertex(maxX + margin, minY - margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
-        const c = mesh.vertex(maxX + margin, maxY + margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
-        const d = mesh.vertex(minX - margin, maxY + margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
+        const a = mesh.vertex(minX - margin, minY - margin, color, 1, 0, FILL_HALF_WIDTH, 1, slot);
+        const b = mesh.vertex(maxX + margin, minY - margin, color, 1, 0, FILL_HALF_WIDTH, 1, slot);
+        const c = mesh.vertex(maxX + margin, maxY + margin, color, 1, 0, FILL_HALF_WIDTH, 1, slot);
+        const d = mesh.vertex(minX - margin, maxY + margin, color, 1, 0, FILL_HALF_WIDTH, 1, slot);
         mesh.quad(a, b, c, d);
         gl.colorMask(true, true, true, true);
         gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
         gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
         this.#applyBlend(state.blend);
-        this.#drawMesh(mesh);
+
+        if (slot >= 0) {
+            this.#drawMesh(mesh);
+        }
+
         gl.disable(gl.STENCIL_TEST);
         mesh.clear();
+        this.#paints.release();
 
         // the stencil has hard edges: a ring smooths them
-        this.#startMesh();
+        const mask = this.#startMesh(paint, null);
 
-        for (const ring of rings) {
-            fillEdge(this.#mesh, ring, color, 0, fringe);
+        if (mask !== NOTHING) {
+            for (const ring of rings) {
+                fillEdge(this.#mesh, ring, color, mask & FILL_SLOT ? 1 : 0, fringe);
+            }
         }
     }
 
+    /** Sets the fill slot for a draw that is sent on its own: the slot number of its vertices (0 for a color), or -1. */
+    #claim(paint: PaintSource | null): number {
+        if (paint === null) {
+            return 0;
+        }
+
+        const state = this.#state;
+        const mask = this.#paints.want(paint, null, state.matrix, this.#frame, state.smoothing, () => this.#flush());
+
+        if (mask === NOTHING) {
+            return -1;
+        }
+
+        this.#paints.adopt(mask);
+        return 1;
+    }
+
     /** Strokes the contours with the line style of the state, dashes included. */
-    #strokeContours(contours: Contour[], color: number, width: number): void {
+    #strokeContours(contours: Contour[], color: number, width: number, paint: PaintSource | null): void {
         const scale = this.#scale();
 
         if (color >>> 24 === 0 || !(width > 0) || !(scale > 1e-9)) {
@@ -1014,17 +1162,22 @@ export class WebglRenderer implements Renderer {
         }
 
         const state = this.#state;
+        const mask = this.#startMesh(null, paint);
+
+        if (mask === NOTHING) {
+            return;
+        }
+
         const style: StrokeStyle = {
             width,
             cap: state.lineCap,
             join: state.lineJoin,
             miterLimit: 10,
             color,
-            slot: 0,
+            slot: mask & STROKE_SLOT ? 2 : 0,
             fringe: 1 / scale,
             soft: 1,
         };
-        this.#startMesh();
 
         for (const { points, closed } of contours) {
             const outline = dedupe(points, closed);
@@ -1046,8 +1199,9 @@ export class WebglRenderer implements Renderer {
                         piece[3] as number,
                         color,
                         width,
+                        paint,
                     );
-                    this.#startMesh();
+                    this.#startMesh(null, paint);
                 } else {
                     strokePolyline(this.#mesh, piece, false, style);
                 }
@@ -1064,6 +1218,8 @@ export class WebglRenderer implements Renderer {
         fill: number,
         stroke: number,
         strokeWidth: number,
+        fillPaint: PaintSource | null,
+        strokePaint: PaintSource | null,
     ): void {
         if (!points || points.length < 4) {
             return;
@@ -1080,8 +1236,8 @@ export class WebglRenderer implements Renderer {
         }
 
         const contours: Contour[] = [{ points: world, closed: true }];
-        this.#fillContours(contours, fill);
-        this.#strokeContours(contours, stroke, strokeWidth);
+        this.#fillContours(contours, fill, fillPaint);
+        this.#strokeContours(contours, stroke, strokeWidth, strokePaint);
     }
 
     #applyBlend(blend: BlendFunc): void {
@@ -1177,7 +1333,7 @@ export class WebglRenderer implements Renderer {
         return out;
     }
 
-    /** One instance, in the current blend mode and clip. */
+    /** One instance, in the current blend mode and clip; its fill and its stroke are painted with the paints, if given. */
     #add(
         kind: InstanceKind,
         matrix: Float64Array,
@@ -1187,12 +1343,20 @@ export class WebglRenderer implements Renderer {
         strokeWidth: number,
         fill: number,
         stroke: number,
+        fillPaint: PaintSource | null = null,
+        strokePaint: PaintSource | null = null,
     ): void {
-        const state = this.#state;
-        this.#begin(state.blend, state.clip);
+        const mask = this.#startBatch(false, fillPaint, strokePaint);
+
+        if (mask === NOTHING) {
+            return;
+        }
+
+        const paints = (mask & FILL_SLOT ? FILL_PAINT : 0) | (mask & STROKE_SLOT ? STROKE_PAINT : 0);
         this.#batch.add(
             kind,
             0,
+            paints,
             matrix,
             halfWidth,
             halfHeight,
@@ -1228,10 +1392,12 @@ export class WebglRenderer implements Renderer {
         const stroke = stroked ? fadePacked(state.stroke as number, state.alpha) : 0;
         const strokeWidth = stroked ? state.lineWidth : 0;
         const matrix = this.#place(x, y, rotation);
-        this.#add(kind, matrix, halfWidth, halfHeight, params, strokeWidth, fill, stroke);
+        const fillPaint = state.fill === null ? null : state.fillPaint;
+        const strokePaint = stroked ? state.strokePaint : null;
+        this.#add(kind, matrix, halfWidth, halfHeight, params, strokeWidth, fill, stroke, fillPaint, strokePaint);
     }
 
-    /** The color of a paint, as `packRgba` makes it. Gradients and patterns come with the next step. */
+    /** The color of a paint, as `packRgba` makes it: white for a gradient or a pattern, which the shader paints. */
     #colorOf(paint: Paint): number | null {
         if (paint instanceof Color) {
             return packColor(paint);
@@ -1241,15 +1407,8 @@ export class WebglRenderer implements Renderer {
             return this.#parse(paint);
         }
 
-        if (paint instanceof Gradient) {
-            unsupported("gradients (the color of the first stop is used)");
-            const first = paint.stops[0];
-            return first === undefined ? null : this.#colorOf(first[1]);
-        }
-
-        if (paint instanceof Pattern) {
-            unsupported("patterns");
-            return null;
+        if (paint instanceof Gradient || paint instanceof Pattern) {
+            return WHITE;
         }
 
         return this.#parse(FALLBACK_COLOR);

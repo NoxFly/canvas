@@ -7,6 +7,7 @@
  */
 
 import { type BlendFunc, SOURCE_OVER } from "./blend";
+import type { PaintSource } from "./paint-slots";
 
 /** A rectangle in device pixels, from the top-left: x0 y0 (included) to x1 y1 (excluded). */
 export interface ClipBox {
@@ -23,6 +24,9 @@ export class DrawState {
     /** Colors as `packRgba` makes them, or `null` for no fill / no stroke. */
     public fill: number | null = 0xffffffff;
     public stroke: number | null = 0xff000000;
+    /** A gradient or a pattern, which the color above stands for (white): the shader evaluates it. */
+    public fillPaint: PaintSource | null = null;
+    public strokePaint: PaintSource | null = null;
     public lineWidth = 1;
     public lineCap: CanvasLineCap = "butt";
     public lineJoin: CanvasLineJoin = "miter";
@@ -42,6 +46,8 @@ export class DrawState {
         this.matrix.set(other.matrix);
         this.fill = other.fill;
         this.stroke = other.stroke;
+        this.fillPaint = other.fillPaint;
+        this.strokePaint = other.strokePaint;
         this.lineWidth = other.lineWidth;
         this.lineCap = other.lineCap;
         this.lineJoin = other.lineJoin;

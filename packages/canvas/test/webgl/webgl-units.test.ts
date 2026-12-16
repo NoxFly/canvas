@@ -44,7 +44,7 @@ describe("InstanceBatch", () => {
         const batch = new InstanceBatch();
         const fill = packRgba(255, 0, 0, 255);
         const stroke = packRgba(0, 0, 255, 128);
-        batch.add(InstanceKind.Rect, 3, [1, 2, 3, 4, 5, 6], 7, 8, 9, 10, 11, 12, 13, fill, stroke);
+        batch.add(InstanceKind.Rect, 3, 0, [1, 2, 3, 4, 5, 6], 7, 8, 9, 10, 11, 12, 13, fill, stroke);
         const data = batch.data;
         expect(batch.count).toBe(1);
         expect(data.length).toBe(INSTANCE_FLOATS);
@@ -72,7 +72,7 @@ describe("InstanceBatch", () => {
         const batch = new InstanceBatch();
 
         for (let i = 0; i < 1000; i++) {
-            batch.add(InstanceKind.Circle, 0, [1, 0, 0, 1, i, 0], 1, 1, 0, 0, 0, 0, 0, 0, 0);
+            batch.add(InstanceKind.Circle, 0, 0, [1, 0, 0, 1, i, 0], 1, 1, 0, 0, 0, 0, 0, 0, 0);
         }
 
         expect(batch.count).toBe(1000);
@@ -84,7 +84,7 @@ describe("InstanceBatch", () => {
         const batch = new InstanceBatch();
 
         for (let i = 0; i < MAX_INSTANCES; i++) {
-            batch.add(InstanceKind.Circle, 0, IDENTITY, 1, 1, 0, 0, 0, 0, 0, 0, 0);
+            batch.add(InstanceKind.Circle, 0, 0, IDENTITY, 1, 1, 0, 0, 0, 0, 0, 0, 0);
         }
 
         expect(batch.full).toBe(true);

@@ -7,7 +7,7 @@
  */
 
 import { warnOnce } from "../render/paint";
-import { TEXTURE_UNITS } from "./instance-batch";
+import { SCRATCH_UNIT } from "./shaders";
 
 /** A texture made from an image, with what is needed to know when it must change. @internal */
 export interface TextureEntry {
@@ -135,7 +135,7 @@ export class TextureCache {
     /** Binds on a unit of its own, so that the units of the batch being built keep their textures. */
     #bind(texture: WebGLTexture): void {
         const gl = this.#gl;
-        gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNITS);
+        gl.activeTexture(gl.TEXTURE0 + SCRATCH_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, texture);
     }
 

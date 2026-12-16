@@ -12,7 +12,7 @@ import { Gradient, Pattern } from "../../src/render/gradient";
 import { Path } from "../../src/render/path";
 import { ShapeKind, type ShapeRun } from "../../src/render/renderer";
 import { webgl } from "../../src/webgl/index";
-import { INSTANCE_FLOATS, InstanceKind, packRgba } from "../../src/webgl/instance-batch";
+import { FILL_PAINT, INSTANCE_FLOATS, InstanceKind, packRgba, STROKE_PAINT } from "../../src/webgl/instance-batch";
 import { WebglRenderer } from "../../src/webgl/webgl-renderer";
 import { createFakeGl, type FakeGl } from "./fake-gl";
 import "../helpers/env";
@@ -227,13 +227,13 @@ describe("WebglRenderer images", () => {
         renderer.image(source, 10, 0, 10, 10, false);
         renderer.endFrame();
         expect(draws()).toEqual([2]);
-        expect(fake.named("texImage2D")).toHaveLength(1);
+        expect(images()).toHaveLength(1);
 
         renderer.beginFrame();
         renderer.image(source, 0, 0, 10, 10, false);
         renderer.endFrame();
         // a canvas can change between frames: sent again
-        expect(fake.named("texImage2D")).toHaveLength(2);
+        expect(images()).toHaveLength(2);
     });
 
     it("sets the texture rectangle, flipped when upright", () => {
@@ -310,6 +310,11 @@ describe("WebglRenderer world shapes", () => {
         expect(data[INSTANCE_FLOATS + 12]).toBe(0);
     });
 });
+
+/** The images sent as textures (not the empty texture of the ramps). */
+function images(): unknown[] {
+    return fake.named("texImage2D").filter(call => call.args.length === 6);
+}
 
 /** The draw calls of both kinds, in order: `i3` for three instances, `m12` for twelve mesh indices. */
 function order(): string[] {
@@ -472,22 +477,175 @@ describe("WebglRenderer what it does not draw yet", () => {
         renderer.text("a", 0, 0, false);
         renderer.text("b", 0, 0, false);
         renderer.setShadow("#000", 2, 0, 0);
-        renderer.setFill(new Gradient("linear", [0, 0, 1, 0], [[0, "red"]]));
-        renderer.setStroke(new Pattern(canvasOf(2, 2)));
         renderer.path({} as Path2D);
         renderer.endFrame();
-        expect(warn).toHaveBeenCalledTimes(5);
+        expect(warn).toHaveBeenCalledTimes(3);
         expect(draws()).toEqual([]);
         warn.mockRestore();
     });
+});
 
-    it("fills with the first stop of a gradient meanwhile", () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        renderer.setFill(new Gradient("linear", [0, 0, 1, 0], [[0, "#ff0000"]]));
-        renderer.circle(0, 0, 1);
+/** The first uniform1iv of the paint kinds that was sent, as `[fill, stroke]`. */
+function kinds(): number[][] {
+    return fake.named("uniform1iv").map(call => Array.from(call.args[1] as Int32Array));
+}
+
+describe("WebglRenderer gradients and patterns", () => {
+    const red = new Gradient(
+        "linear",
+        [0, 0, 100, 0],
+        [
+            [0, "#ff0000"],
+            [1, "#0000ff"],
+        ],
+    );
+    const green = new Gradient(
+        "radial",
+        [0, 0, 0, 0, 0, 50],
+        [
+            [0, "#00ff00"],
+            [1, "#000000"],
+        ],
+    );
+
+    it("paints a shape with the gradient slot, and says so to the shader", () => {
+        renderer.setFill(red);
+        renderer.setStroke(null);
+        renderer.circle(10, 10, 20);
         renderer.endFrame();
-        expect(new Uint32Array((fake.uploads[0] as Float32Array).buffer)[14]).toBe(packRgba(255, 0, 0, 255));
-        warn.mockRestore();
+        const data = fake.uploads[0] as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        expect(data[13]).toBe(InstanceKind.Circle + FILL_PAINT);
+        // the color of the shape is white: the gradient gives the rest
+        expect(words[14]).toBe(packRgba(255, 255, 255, 255));
+        expect(kinds()).toEqual([[1, 0]]);
+        // the ramp is a row of the atlas
+        expect(fake.named("texSubImage2D")).toHaveLength(1);
+    });
+
+    it("keeps shapes with the same gradient in one batch, and with another one in the next", () => {
+        renderer.setStroke(null);
+        renderer.setFill(red);
+        renderer.circle(0, 0, 5);
+        renderer.setFill(
+            new Gradient(
+                "linear",
+                [0, 0, 100, 0],
+                [
+                    [0, "#ff0000"],
+                    [1, "#0000ff"],
+                ],
+            ),
+        );
+        renderer.circle(10, 0, 5);
+        renderer.setFill(green);
+        renderer.circle(20, 0, 5);
+        renderer.endFrame();
+        // two gradients with the same stops, but another coordinates: only the third one is another paint
+        expect(draws()).toEqual([2, 1]);
+        // the first two share a row of the atlas
+        expect(fake.named("texSubImage2D")).toHaveLength(2);
+    });
+
+    it("lets colors join a batch of gradients", () => {
+        renderer.setStroke(null);
+        renderer.setFill(red);
+        renderer.circle(0, 0, 5);
+        renderer.setFill("#00ff00");
+        renderer.circle(10, 0, 5);
+        renderer.endFrame();
+        expect(draws()).toEqual([2]);
+        const data = fake.uploads[0] as Float32Array;
+        expect(data[13]).toBe(InstanceKind.Circle + FILL_PAINT);
+        expect(data[INSTANCE_FLOATS + 13]).toBe(InstanceKind.Circle);
+    });
+
+    it("sends a gradient seen through another transform separately", () => {
+        renderer.setStroke(null);
+        renderer.setFill(red);
+        renderer.circle(0, 0, 5);
+        renderer.translate(50, 0);
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        expect(draws()).toEqual([1, 1]);
+    });
+
+    it("paints the stroke of a shape with its own paint", () => {
+        renderer.setFill("#fff");
+        renderer.setStroke(green);
+        renderer.setLineWidth(4);
+        renderer.circle(0, 0, 10);
+        renderer.endFrame();
+        expect((fake.uploads[0] as Float32Array)[13]).toBe(InstanceKind.Circle + STROKE_PAINT);
+        expect(kinds()).toEqual([[0, 2]]);
+    });
+
+    it("paints polygons, strokes and the stencil with the paint slots", () => {
+        renderer.setFill(red);
+        renderer.setStroke(green);
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.path("M0 0 H20 V20 H0 Z M5 5 V15 H15 V5 Z");
+        renderer.endFrame();
+        // the vertices say which slot paints them: the fill 1, the stroke 2
+        const slots = new Set<number>();
+
+        for (const upload of fake.uploads) {
+            const words = new Uint32Array(upload.buffer);
+
+            for (let i = 6; i < words.length; i += 7) {
+                slots.add(((words[i] as number) >>> 8) & 0xff);
+            }
+        }
+
+        expect(slots.has(1)).toBe(true);
+        expect(slots.has(2)).toBe(true);
+        expect(kinds().length).toBeGreaterThan(0);
+    });
+
+    it("paints the whole surface with a gradient, whatever the transform", () => {
+        renderer.translate(30, 30);
+        renderer.background(red);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        expect(data[13]).toBe(InstanceKind.Rect + FILL_PAINT);
+        // the inverse of the identity: the gradient is in the space of the surface
+        const inverse = Array.from(fake.named("uniform4fv")[0]?.args[1] as Float32Array).slice(0, 4);
+        expect(inverse.map(value => value + 0)).toEqual([1, 0, 0, 1]);
+    });
+
+    it("repeats a pattern with its own texture", () => {
+        renderer.setStroke(null);
+        renderer.setFill(new Pattern(canvasOf(8, 8), "repeat-x"));
+        renderer.rect(0, 0, 40, 40);
+        renderer.endFrame();
+        expect(draws()).toEqual([1]);
+        expect(kinds()).toEqual([[4, 0]]);
+        expect(images()).toHaveLength(1);
+    });
+
+    it("draws nothing with a pattern whose image is not ready, or a gradient under a flat transform", () => {
+        renderer.setStroke(null);
+        renderer.setFill(new Pattern(canvasOf(0, 0)));
+        renderer.rect(0, 0, 40, 40);
+        renderer.setFill(red);
+        renderer.setTransform(1, 0, 1, 0, 0, 0);
+        renderer.rect(0, 0, 40, 40);
+        renderer.endFrame();
+        expect(draws()).toEqual([]);
+    });
+
+    it("keeps the paint of a saved state", () => {
+        renderer.setStroke(null);
+        renderer.setFill(red);
+        renderer.save();
+        renderer.setFill("#00f");
+        renderer.circle(0, 0, 5);
+        renderer.restore();
+        renderer.circle(10, 0, 5);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        expect(data[13]).toBe(InstanceKind.Circle);
+        expect(data[INSTANCE_FLOATS + 13]).toBe(InstanceKind.Circle + FILL_PAINT);
     });
 });
 

@@ -31,6 +31,10 @@ export const InstanceKind = {
 
 export type InstanceKind = (typeof InstanceKind)[keyof typeof InstanceKind];
 
+/** Set in the kind of an instance to paint its fill with the paint slot 0, and its stroke with the slot 1. */
+export const FILL_PAINT = 64;
+export const STROKE_PAINT = 128;
+
 /** Texture units a batch can use. */
 export const TEXTURE_UNITS = 8;
 
@@ -83,6 +87,7 @@ export class InstanceBatch {
     public add(
         kind: InstanceKind,
         unit: number,
+        paints: number,
         matrix: ArrayLike<number>,
         halfWidth: number,
         halfHeight: number,
@@ -113,7 +118,7 @@ export class InstanceBatch {
         f[o + 10] = p2;
         f[o + 11] = p3;
         f[o + 12] = strokeWidth;
-        f[o + 13] = kind + unit * 8;
+        f[o + 13] = kind + unit * 8 + paints;
         this.#words[o + 14] = fill;
         this.#words[o + 15] = stroke;
         this.#count++;
