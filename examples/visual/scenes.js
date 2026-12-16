@@ -47,6 +47,24 @@ for (let i = 0; i < 40; i++) {
     });
 }
 
+const polygons = createWorld();
+
+for (let i = 0; i < 12; i++) {
+    const sides = 3 + (i % 5);
+    const points = Array.from({ length: sides }, (_, k) => {
+        const a = (k / sides) * Math.PI * 2;
+        return [Math.cos(a) * 20, Math.sin(a) * 20];
+    });
+    polygons.spawn({
+        x: -120 + (i % 6) * 48,
+        y: -50 + Math.floor(i / 6) * 70,
+        rotation: i * 0.4,
+        shape: { type: "polygon", points: points.map(([x, y]) => ({ x, y })) },
+        fill: `hsl(${i * 30}, 70%, 55%)`,
+        stroke: i % 2 === 0 ? "#fff" : undefined,
+    });
+}
+
 /** @type {{ name: string, width?: number, height?: number, yUp?: boolean, draw: (g: any) => void }[]} */
 export const scenes = [
     {
@@ -171,6 +189,110 @@ export const scenes = [
         name: "world",
         draw(g) {
             world.draw(g, 1);
+        },
+    },
+    {
+        name: "polygons",
+        draw(g) {
+            const hexagon = Array.from({ length: 6 }, (_, i) => {
+                const a = (i / 6) * Math.PI * 2;
+                return [-110 + Math.cos(a) * 36, 70 + Math.sin(a) * 36];
+            });
+            g.fill("#e67e22").stroke("#fff").strokeWeight(3).polygon(hexagon.flat());
+            // concave: an L, then an arrow
+            g.fill("#3498db").stroke("#ecf0f1").strokeWeight(2);
+            g.polygon([-40, 40, 10, 40, 10, 60, -20, 60, -20, 100, -40, 100]);
+            g.fill("#9b59b6")
+                .noStroke()
+                .polygon([
+                    { x: 50, y: 100 },
+                    { x: 80, y: 40 },
+                    { x: 110, y: 100 },
+                    { x: 80, y: 80 },
+                ]);
+            // a star that crosses itself, with the nonzero rule
+            const star = Array.from({ length: 5 }, (_, i) => {
+                const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+                return [-100 + Math.cos(a) * 45, -50 + Math.sin(a) * 45];
+            });
+            g.fill("#f1c40f").stroke("#c0392b").strokeWeight(2).polygon(star.flat());
+            g.fill("#1abc9c").stroke("#fff").strokeWeight(4).lineJoin("round").triangle(-20, -90, 40, -90, 10, -30);
+            g.lineJoin("bevel").fill("#e74c3c").triangle(60, -90, 140, -90, 100, -20);
+            g.lineJoin("miter").noFill().stroke("#fff").strokeWeight(1).polygon([-150, -110, -130, -110, -140, -95]);
+            g.fill("#fff").noStroke().triangle(120, 40, 121, 40, 120.5, 41.5);
+        },
+    },
+    {
+        name: "arcs",
+        draw(g) {
+            g.fill("#3498db").stroke("#fff").strokeWeight(3);
+            g.arc(-100, 60, 40, 0.3, 4.2, "pie");
+            g.fill("#e74c3c").arc(0, 60, 40, 0.3, 4.2, "chord");
+            g.fill("#2ecc71").arc(100, 60, 40, 0.3, 4.2, "open");
+            g.noFill()
+                .stroke("#f1c40f")
+                .strokeWeight(8)
+                .lineCap("round")
+                .arc(-100, -50, 40, Math.PI, Math.PI * 2);
+            g.lineCap("butt").stroke("#fff").strokeWeight(2).arc(0, -50, 40, 4, 1);
+            g.fill("#9b59b6").stroke("#fff").strokeWeight(1).arc(100, -50, 30, 0, 10, "pie");
+        },
+    },
+    {
+        name: "paths",
+        draw(g) {
+            // a square with a hole, and the same with holes turning the same way: the nonzero rule fills the second
+            g.fill("#3498db").stroke("#fff").strokeWeight(2);
+            g.path("M-150 40 h60 v60 h-60 Z M-140 50 v40 h40 v-40 Z");
+            g.fill("#e67e22").path("M-70 40 h60 v60 h-60 Z M-60 50 h40 v40 h-40 Z");
+            g.fill("#2ecc71").stroke("#ecf0f1").strokeWeight(3);
+            g.path("M20 100 C 20 40, 100 40, 100 100 S 140 130, 150 60 Q 120 20 90 50");
+            g.noFill().stroke("#f1c40f").strokeWeight(4).lineCap("round").lineJoin("round");
+            g.path("M-150 -20 q 20 -40 40 0 t 40 0 t 40 0 t 40 0");
+            g.fill("#9b59b6").stroke("#fff").strokeWeight(2).lineJoin("miter").lineCap("butt");
+            g.path("M20 -30 a 30 20 30 1 0 60 -40 z");
+            g.fill("#e74c3c").noStroke().path("M-150 -110 L-120 -50 L-90 -110 Z M-60 -110 h30 v60 h-30 Z");
+        },
+    },
+    {
+        name: "strokes",
+        draw(g) {
+            g.noFill();
+            const zigzag = [-140, 0, -110, -40, -80, 0, -50, -40, -20, 0];
+
+            for (const [row, join] of ["miter", "round", "bevel"].entries()) {
+                g.push().translate(0, 90 - row * 50);
+                g.stroke("#ecf0f1").strokeWeight(10).lineJoin(join).lineCap(["butt", "round", "square"][row]);
+                g.polyline(zigzag);
+                g.pop();
+            }
+
+            g.stroke("#e74c3c").strokeWeight(1).polyline([30, 100, 140, 90, 40, 70, 150, 50]);
+            g.stroke("#2ecc71").strokeWeight(0.4).polyline([30, 40, 140, 30]);
+            g.stroke("#3498db").strokeWeight(20).lineJoin("miter").polyline([30, 10, 100, 10, 40, -10]);
+            g.alpha(0.5).stroke("#f1c40f").strokeWeight(14).lineJoin("round").lineCap("round");
+            g.polyline([30, -50, 90, -90, 150, -50, 90, -50, 90, -100]);
+            g.alpha(1).stroke("#fff").strokeWeight(6).lineJoin("miter").polygon([-140, -90, -60, -90, -100, -30]);
+        },
+    },
+    {
+        name: "dashes",
+        draw(g) {
+            g.noFill().stroke("#ecf0f1").strokeWeight(3).lineDash([12, 6]);
+            g.line(-150, 100, 150, 100);
+            g.lineDash([2, 6]).lineCap("round").line(-150, 80, 150, 80);
+            g.lineCap("butt").lineDash([10, 4, 2, 4], 7).stroke("#f1c40f").line(-150, 60, 150, 60);
+            g.lineDash([8, 4], 0).stroke("#3498db").rect(-140, -40, 100, 80);
+            g.stroke("#e74c3c").circle(0, 0, 40);
+            g.stroke("#2ecc71").ellipse(90, 0, 40, 20, 0.5);
+            g.stroke("#fff").polyline([-150, -60, -100, -100, -50, -60, 0, -100]);
+            g.fill("#9b59b6").lineDash([6, 6]).rect(30, -100, 100, 40, 10);
+        },
+    },
+    {
+        name: "world-polygons",
+        draw(g) {
+            polygons.draw(g, 1);
         },
     },
     {

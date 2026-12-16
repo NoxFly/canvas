@@ -65,6 +65,10 @@ export function createFakeGl(): FakeGl {
                     return { name: args[1] };
                 }
 
+                if (key === "getContextAttributes") {
+                    return { stencil: true };
+                }
+
                 if (key === "getExtension") {
                     return { loseContext: (): void => {} };
                 }

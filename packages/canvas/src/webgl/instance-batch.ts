@@ -25,6 +25,8 @@ export const InstanceKind = {
     Capsule: 3,
     /** A texture over the rectangle. */
     Image: 4,
+    /** Rectangle with square corners, inside and outside the stroke: a stroke with miter joins. */
+    SharpRect: 6,
 } as const;
 
 export type InstanceKind = (typeof InstanceKind)[keyof typeof InstanceKind];
