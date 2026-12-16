@@ -7,7 +7,7 @@
  */
 
 /** Floats of one instance: see {@link InstanceBatch.add}. */
-export const INSTANCE_FLOATS = 16;
+export const INSTANCE_FLOATS = 17;
 export const INSTANCE_BYTES: number = INSTANCE_FLOATS * 4;
 
 /** The instances a batch holds at most: past this, the renderer sends it. */
@@ -25,6 +25,8 @@ export const InstanceKind = {
     Capsule: 3,
     /** A texture over the rectangle. */
     Image: 4,
+    /** The alpha of a texture (a text, the silhouette of an image) times the fill color or paint. */
+    Mask: 5,
     /** Rectangle with square corners, inside and outside the stroke: a stroke with miter joins. */
     SharpRect: 6,
 } as const;
@@ -58,8 +60,8 @@ export function fadePacked(packed: number, opacity: number): number {
  * floats: the matrix from the shape's space to device pixels (`a b c d e f`, computed in double
  * precision before it is rounded to float), the half size, four parameters that depend on the
  * kind (corner radii, the half length of a segment, the texture rectangle), the stroke width, the
- * kind with its texture unit, then the fill and stroke colors as bytes. No WebGL here, so it can
- * be tested alone. @internal
+ * kind with its texture unit, the fill and stroke colors as bytes, then how far the edge of a shadow
+ * is blurred. No WebGL here, so it can be tested alone. @internal
  */
 export class InstanceBatch {
     #floats = new Float32Array(INITIAL_INSTANCES * INSTANCE_FLOATS);
@@ -98,6 +100,7 @@ export class InstanceBatch {
         strokeWidth: number,
         fill: number,
         stroke: number,
+        blur = 0,
     ): void {
         if ((this.#count + 1) * INSTANCE_FLOATS > this.#floats.length) {
             this.#grow();
@@ -121,6 +124,7 @@ export class InstanceBatch {
         f[o + 13] = kind + unit * 8 + paints;
         this.#words[o + 14] = fill;
         this.#words[o + 15] = stroke;
+        f[o + 16] = blur;
         this.#count++;
     }
 

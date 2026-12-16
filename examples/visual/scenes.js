@@ -377,6 +377,61 @@ export const scenes = [
         },
     },
     {
+        name: "text",
+        draw(g) {
+            g.noStroke().fill("#ecf0f1").textSize(20).textAlign("left", "alphabetic").text("Hello, canvas", -145, -85);
+            g.fill("#f1c40f").textSize(12).textStyle("italic").text("Italic 12px, jumps & quirks", -145, -62);
+            g.fill("#e74c3c").textStyle("bold").textSize(16).textAlign("center", "middle").text("Centered", 0, -35);
+            g.textStyle("normal").fill("#2ecc71").textAlign("right", "top").text("Right, top", 145, -20);
+            g.fill("#3498db").textSize(13).textAlign("left", "alphabetic").textLeading(18);
+            g.text("Three lines\nof text with\na leading of 18", -145, 10);
+            // under a transform, and scaled
+            g.push().translate(70, 40).rotate(-0.35).fill("#9b59b6").textSize(18).textAlign("center", "middle");
+            g.text("Rotated", 0, 0);
+            g.pop();
+            g.push().translate(-140, 100).scale(2.5).fill("#1abc9c").textSize(10).textAlign("left", "alphabetic");
+            g.text("Scaled x2.5", 0, 0);
+            g.pop();
+            g.fill(
+                g.linearGradient(20, 0, 140, 0, [
+                    [0, "#e74c3c"],
+                    [1, "#3498db"],
+                ]),
+            )
+                .textSize(24)
+                .textAlign("left", "alphabetic");
+            g.text("Gradient", 20, 100);
+            g.push().fill("#ecf0f1").alpha(0.4).textSize(14).text("Translucent text", 20, 75);
+            g.pop();
+        },
+    },
+    {
+        name: "shadows",
+        draw(g) {
+            g.noStroke().fill("#ecf0f1");
+            g.shadow("rgba(0, 0, 0, 0.8)", 0, 6, 6).fill("#e74c3c").rect(-140, -95, 70, 45, 8);
+            g.shadow("rgba(0, 0, 0, 0.8)", 8, 5, 5).fill("#3498db").circle(-30, -70, 25);
+            g.shadow("rgba(241, 196, 15, 0.9)", 14, 0, 0).fill("#ecf0f1").ellipse(60, -70, 30, 20);
+            g.shadow("rgba(0, 0, 0, 0.8)", 4, 5, 5).noFill().stroke("#2ecc71").strokeWeight(6).lineCap("round");
+            g.line(-140, -20, -60, -10);
+            g.shadow("rgba(0, 0, 0, 0.8)", 0, 5, 5).noStroke().fill("#9b59b6");
+            g.polygon([-30, -25, 10, -30, 20, 0, -20, 10]);
+            g.shadow("rgba(0, 0, 0, 0.8)", 6, 5, 5).fill("#e67e22").noStroke();
+            g.polygon([50, -25, 70, 5, 100, -25, 130, 5, 130, 15, 50, 15]);
+            g.shadow("rgba(0, 0, 0, 0.8)", 3, 4, 4).fill("#ecf0f1").textSize(26).textAlign("left", "alphabetic");
+            g.text("Shadow", -140, 60);
+            g.shadow("rgba(52, 152, 219, 0.9)", 6, 0, 0).fill("#fff").text("Glow", 20, 60);
+            // the shadow keeps the opacity of the shape and its offset does not follow the transform
+            g.push().translate(-60, 95).rotate(0.4).scale(1.5);
+            g.shadow("rgba(0, 0, 0, 0.8)", 0, 8, 0).fill("rgba(46, 204, 113, 0.6)").noStroke().rect(-20, -10, 40, 20);
+            g.pop();
+            g.noShadow().fill("#ecf0f1").rect(40, 80, 30, 20);
+            g.shadow("rgba(0, 0, 0, 0.6)", 0, 5, 5);
+            g.fill("#1abc9c").stroke("#fff").strokeWeight(3).circle(110, 90, 15);
+            g.noShadow();
+        },
+    },
+    {
         name: "pixels",
         draw(g) {
             g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);

@@ -3,7 +3,7 @@
 By default a sketch draws with Canvas2D. The WebGL2 renderer draws the same `Graphics` calls on the GPU: each shape becomes one instance of a quad, the fragment shader computes its outline, and thousands of shapes go out in a handful of draw calls. It pays off on scenes with many shapes (particles, boids, a populated [world](./world)).
 
 ::: warning Work in progress
-The renderer draws the shapes, outlines, paths, images, gradients and patterns. Text and shadows are not drawn yet: see [What is not drawn yet](#what-is-not-drawn-yet). Keep Canvas2D for a sketch that needs them.
+The renderer draws everything `Graphics` can draw, with a few approximations, told in [What differs](#what-differs). Its remaining steps are the direct drawing of the world, sprites, custom shaders, post-processing and lights.
 :::
 
 ## Using it
@@ -64,16 +64,16 @@ Styles, transforms, the Y axis, `clipRect`, images, `loadPixels()` / `updatePixe
 - **Outlines** are triangles with the same caps, joins (miter limit 10) and dashes as Canvas2D. A translucent outline has the same alpha everywhere, corners included. Under a transform that is not a rotation with one scale (a shear, `scale(2, 0.5)`), the width follows the transform as in Canvas2D.
 - **Fills** of outlines that cross themselves or have holes (a star, an SVG path with a hole) use the stencil buffer and the nonzero rule, as Canvas2D does. This is why `webgl()` asks for a stencil buffer.
 - **Gradients** (linear, radial with two circles, conic) and **patterns** are evaluated by the shader, pixel by pixel, in the transform they were set in, as Canvas2D does. The color stops go through a ramp of 512 colors, which makes a hard stop exact to a pixel on a gradient of a few hundred pixels. A gradient or a pattern used for a shape and its stroke is not a problem; changing it between two shapes, or the transform it is seen through, sends the batch: build one gradient and reuse it, rather than one per shape, in a scene with thousands.
+- **Text** is drawn by Canvas2D, once, into an atlas texture (2048 × 2048): the browser's fonts, antialiasing and kerning, and the shader cuts each text out of it. A text is drawn again when its string, its font, its alignment or the scale of the transform changes (in steps of a quarter of an octave, so that a zoom does not draw it at each frame); when the atlas is full it is emptied and the texts in use are drawn again. Text that is not scaled or rotated is put on whole pixels, as sharp as in Canvas2D. A text is filled only (`text()` does not stroke), with a color or a gradient.
+- **Shadows** (`shadow()`) have the color, the blur and the offset of Canvas2D, in device pixels whatever the transform, and are as opaque as the shape that casts them. A rectangle, a circle, an ellipse, a line, a point and a text cast a Gaussian blur; a polygon, a path or a dashed line cast an edge that fades over the same width, which is close but not the same curve. As in Canvas2D, the shadow of a stroke falls on the fill.
 - **Edges** are smooth, but not identical to Canvas2D pixel for pixel: they differ by a fraction of a pixel along the edge.
 - **Blend modes**: `source-over`, `source-atop`, `destination-over`, `destination-out`, `xor`, `lighter`, `multiply` and `screen`. Another mode warns once and draws with `source-over`.
 - **`clipRect`** is a scissor: it clips to the bounding box of the clip, with nested clips intersected.
 - **Context loss**: when the browser takes the GPU context away, the sketch skips its frames, then redraws by itself once the context is back.
 
-## What is not drawn yet
+## What differs
 
-Each of these warns once in the console and is skipped. They come with the next steps of the renderer.
-
-- text;
-- shadows.
+- The shadow of an **image** is its silhouette, not blurred (a warning tells it once): a `shadow()` with a blur around an `image()` is drawn as if the blur were 0.
+- The blurred shadow of a filled outline that crosses itself or has holes (the stencil case) has a hard inner edge.
 
 A native `Path2D` only works with Canvas2D: use a `Path` or an SVG string, which both renderers draw. `graphics.context` throws and the `context` global is `null` with this renderer: there is no native 2D context. See [the native context](./drawing#the-native-context).

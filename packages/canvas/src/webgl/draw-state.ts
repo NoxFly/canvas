@@ -41,6 +41,15 @@ export class DrawState {
     public fontSize = 14;
     public fontFamily = "sans-serif";
     public fontStyle = "normal";
+    public textAlign: CanvasTextAlign = "start";
+    public textBaseline: CanvasTextBaseline = "alphabetic";
+    /** Distance between two lines of text; `null`: 1.2 × the font size. */
+    public leading: number | null = null;
+    /** The shadow: its color as `packRgba` makes it (`null` for none), its blur and its offset, in device pixels. */
+    public shadowColor: number | null = null;
+    public shadowBlur = 0;
+    public shadowX = 0;
+    public shadowY = 0;
 
     public copyFrom(other: DrawState): this {
         this.matrix.set(other.matrix);
@@ -61,6 +70,13 @@ export class DrawState {
         this.fontSize = other.fontSize;
         this.fontFamily = other.fontFamily;
         this.fontStyle = other.fontStyle;
+        this.textAlign = other.textAlign;
+        this.textBaseline = other.textBaseline;
+        this.leading = other.leading;
+        this.shadowColor = other.shadowColor;
+        this.shadowBlur = other.shadowBlur;
+        this.shadowX = other.shadowX;
+        this.shadowY = other.shadowY;
         return this;
     }
 

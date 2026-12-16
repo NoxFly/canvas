@@ -133,6 +133,7 @@ layout(location = 2) in vec4 aP;      // radii, half segment, or texture rectang
 layout(location = 3) in vec2 aMisc;   // stroke width, kind + 8 * texture unit
 layout(location = 4) in vec4 aFill;
 layout(location = 5) in vec4 aStroke;
+layout(location = 6) in float aBlur;  // how far the edge of a shadow is blurred, in pixels
 
 uniform vec2 uViewport;
 
@@ -144,6 +145,7 @@ flat out vec4 vStroke;
 flat out int vKind;
 flat out int vUnit;
 flat out int vPaint;
+flat out float vBlur;
 
 void main() {
     // the four corners of the quad, as a triangle strip
@@ -152,9 +154,9 @@ void main() {
     int kind = packedKind & 7;
     float strokeWidth = aMisc.x;
 
-    // room around the shape for its stroke and its smooth edge (2 pixels)
+    // room around the shape for its stroke and its smooth edge (2 pixels), and for the blur of a shadow (3 sigmas)
     vec2 pixel = 1.0 / max(vec2(length(aM0.xy), length(aM0.zw)), vec2(1e-6));
-    vec2 pad = kind == 4 ? vec2(0.0) : vec2(strokeWidth * 0.5) + 2.0 * pixel;
+    vec2 pad = kind >= 4 && kind != 6 ? vec2(0.0) : vec2(strokeWidth * 0.5) + (2.0 + aBlur * 1.5) * pixel;
     vec2 local = corner * (aM1.zw + pad);
     vec2 device = mat2(aM0.xy, aM0.zw) * local + aM1.xy;
 
@@ -168,6 +170,7 @@ void main() {
     vUnit = (packedKind >> 3) & 7;
     // which of the fill and the stroke are painted with the paint slots
     vPaint = packedKind >> 6;
+    vBlur = aBlur;
 }
 `;
 
@@ -202,11 +205,22 @@ flat in vec4 vStroke;
 flat in int vKind;
 flat in int vUnit;
 flat in int vPaint;
+flat in float vBlur;
 
 out vec4 outColor;
 
 ${PAINT_GLSL}
 ${textureSelector()}
+
+// how much of the pixel at distance d (in the units of the shape) from the edge is inside: a sharp edge one pixel wide,
+// or, for a shadow, the edge of a blur: the Gaussian of sigma = blur / 2, as the logistic curve that looks like it
+float coverage(float d, float pixel) {
+    if (vBlur > 0.0) {
+        return 1.0 / (1.0 + exp(3.404 * d / (pixel * vBlur)));
+    }
+
+    return clamp(0.5 - d / pixel, 0.0, 1.0);
+}
 
 // distance to a rectangle of half size b; r holds the radii of the corners: (min x, min y), (max x, min y), (max x, max y), (min x, max y)
 float roundRect(vec2 p, vec2 b, vec4 r) {
@@ -233,6 +247,14 @@ void main() {
         return;
     }
 
+    if (vKind == 5) {
+        // the alpha of the texture, painted with the fill
+        vec2 t = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
+        vec4 paint = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
+        outColor = paint * sampleUnit(vUnit, mix(vP.xy, vP.zw, t)).a;
+        return;
+    }
+
     float d;
 
     if (vKind == 0) {
@@ -250,12 +272,12 @@ void main() {
     }
 
     vec4 fill = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
-    vec4 color = fill * clamp(0.5 - d / pixel, 0.0, 1.0);
+    vec4 color = fill * coverage(d, pixel);
 
     if (vSize.z > 0.0) {
         float band = abs(d) - vSize.z * 0.5;
         vec4 strokeColor = (vPaint & 2) != 0 ? paintColor(1, vStroke) : vStroke;
-        vec4 stroke = strokeColor * clamp(0.5 - band / pixel, 0.0, 1.0);
+        vec4 stroke = strokeColor * coverage(band, pixel);
         color = stroke + color * (1.0 - stroke.a);
     }
 
@@ -271,6 +293,7 @@ export const ATTRIBUTES = [
     { location: 3, size: 2, type: "FLOAT", normalized: false, offset: 48 },
     { location: 4, size: 4, type: "UNSIGNED_BYTE", normalized: true, offset: 56 },
     { location: 5, size: 4, type: "UNSIGNED_BYTE", normalized: true, offset: 60 },
+    { location: 6, size: 1, type: "FLOAT", normalized: false, offset: 64 },
 ] as const;
 
 /** `source` with the line number of an error of the compiler's log (`ERROR: 0:12: …`) and the line it points at. */

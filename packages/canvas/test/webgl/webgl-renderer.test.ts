@@ -472,16 +472,288 @@ describe("WebglRenderer meshes", () => {
 });
 
 describe("WebglRenderer what it does not draw yet", () => {
-    it("skips it with a single warning per kind of shape", () => {
+    it("skips it with a single warning", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        renderer.text("a", 0, 0, false);
-        renderer.text("b", 0, 0, false);
-        renderer.setShadow("#000", 2, 0, 0);
+        renderer.path({} as Path2D);
         renderer.path({} as Path2D);
         renderer.endFrame();
-        expect(warn).toHaveBeenCalledTimes(3);
+        expect(warn).toHaveBeenCalledTimes(1);
         expect(draws()).toEqual([]);
         warn.mockRestore();
+    });
+});
+
+type Instances = [Float32Array, Float32Array, Float32Array, Float32Array];
+
+/** The instances of the first upload, as arrays of their floats (as many as a test reads, to destructure). */
+function instances(): Instances {
+    const data = fake.uploads[0] as Float32Array;
+    const out: Float32Array[] = [];
+
+    for (let i = 0; i + INSTANCE_FLOATS <= data.length; i += INSTANCE_FLOATS) {
+        out.push(data.subarray(i, i + INSTANCE_FLOATS));
+    }
+
+    return out as Instances;
+}
+
+/** One float of an instance. */
+function field(instance: Float32Array, index: number): number {
+    return instance[index] as number;
+}
+
+/** What the atlas of the texts was sent: its bitmaps, one `texSubImage2D` each. */
+function bitmaps(): number {
+    return fake.named("texSubImage2D").length;
+}
+
+describe("WebglRenderer text", () => {
+    it("draws a text as one instance that reads the atlas, and keeps the bitmap for the next frames", () => {
+        renderer.beginFrame();
+        renderer.text("Hello", 10, 20, false);
+        renderer.text("Hello", 50, 20, false);
+        renderer.endFrame();
+        expect(draws()).toEqual([2]);
+        expect(bitmaps()).toBe(1);
+        const [first, second] = instances();
+        expect(field(first, 13) & 7).toBe(InstanceKind.Mask);
+        expect(field(second, 4) - field(first, 4)).toBe(40);
+
+        renderer.beginFrame();
+        renderer.text("Hello", 10, 20, false);
+        renderer.endFrame();
+        expect(bitmaps()).toBe(1);
+    });
+
+    it("makes a bitmap for each text, each size and each way to align it", () => {
+        renderer.text("a", 0, 0, false);
+        renderer.text("b", 0, 0, false);
+        renderer.setFontSize(30);
+        renderer.text("a", 0, 0, false);
+        renderer.setTextAlign("center", "middle");
+        renderer.text("a", 0, 0, false);
+        renderer.endFrame();
+        expect(bitmaps()).toBe(4);
+        expect(draws()).toEqual([4]);
+    });
+
+    it("makes the bitmap for the scale of the transform, in steps", () => {
+        renderer.text("a", 0, 0, false);
+        renderer.scale(2, 2);
+        renderer.text("a", 0, 0, false);
+        renderer.scale(1.01, 1.01);
+        renderer.text("a", 0, 0, false);
+        renderer.endFrame();
+        // 1, then 2, then 2.02, which is the same step as 2
+        expect(bitmaps()).toBe(2);
+    });
+
+    it("draws nothing for an empty text, without fill, or fully transparent", () => {
+        renderer.text("", 0, 0, false);
+        renderer.setFill(null);
+        renderer.text("a", 0, 0, false);
+        renderer.setFill("#ff0000");
+        renderer.setAlpha(0);
+        renderer.text("a", 0, 0, false);
+        renderer.endFrame();
+        expect(draws()).toEqual([]);
+    });
+
+    it("turns the text upside down when it is upright", () => {
+        renderer.text("a", 0, 0, true);
+        renderer.text("a", 0, 0, false);
+        renderer.endFrame();
+        const [upright, flat] = instances();
+        expect(field(upright, 9)).toBe(field(flat, 11));
+        expect(field(upright, 11)).toBe(field(flat, 9));
+    });
+
+    it("paints it with the fill, a gradient included", () => {
+        const gradient = new Gradient(
+            "linear",
+            [0, 0, 10, 0],
+            [
+                [0, "#ff0000"],
+                [1, "#0000ff"],
+            ],
+        );
+        renderer.setFill("#00ff00");
+        renderer.text("a", 0, 0, false);
+        renderer.setFill(gradient);
+        renderer.text("a", 0, 0, false);
+        renderer.endFrame();
+        const [plain, painted] = instances();
+        expect(new Uint32Array((plain as Float32Array).buffer, (plain as Float32Array).byteOffset)[14]).toBe(
+            packRgba(0, 255, 0, 255),
+        );
+        expect((field(painted, 13) as number) & FILL_PAINT).toBe(FILL_PAINT);
+    });
+
+    it("puts a text on whole pixels when it is not scaled", () => {
+        renderer.text("a", 10.3, 20.7, false);
+        renderer.endFrame();
+        const [text] = instances();
+        const width = field(text, 6) * 2;
+        expect((field(text, 4) - width / 2) % 1).toBeCloseTo(0, 5);
+    });
+
+    it("empties the atlas when it is full, after sending what reads it", () => {
+        for (let i = 0; i < 3000; i++) {
+            renderer.setFontSize(40);
+            renderer.text(`text number ${i}`, 0, 0, false);
+        }
+
+        renderer.endFrame();
+        expect(draws().length).toBeGreaterThan(1);
+        expect(draws().reduce((a, b) => a + b, 0)).toBe(3000);
+    });
+});
+
+describe("WebglRenderer shadows", () => {
+    it("draws the shadow of a shape under it, moved, in its color, and as opaque as the shape", () => {
+        renderer.setFill("#ff0000");
+        renderer.setStroke(null);
+        renderer.setShadow("rgba(0, 0, 0, 0.5)", 4, 6, 8);
+        renderer.circle(10, 10, 5);
+        renderer.clearShadow();
+        renderer.circle(10, 10, 5);
+        renderer.endFrame();
+        const [shadow, shape, plain] = instances();
+        expect(instances()).toHaveLength(3);
+        expect([field(shadow, 4), field(shadow, 5)]).toEqual([16, 18]);
+        expect(field(shadow, 16)).toBe(4);
+        expect(new Uint32Array((shadow as Float32Array).buffer, (shadow as Float32Array).byteOffset)[14]).toBe(
+            packRgba(0, 0, 0, 128),
+        );
+        expect([field(shape, 4), field(shape, 16)]).toEqual([10, 0]);
+        expect(field(plain, 16)).toBe(0);
+    });
+
+    it("casts no shadow without color, offset and blur, or for a shape that is not drawn", () => {
+        renderer.setShadow("#000", 0, 0, 0);
+        renderer.circle(0, 0, 5);
+        renderer.setShadow("rgba(0, 0, 0, 0)", 5, 5, 5);
+        renderer.circle(0, 0, 5);
+        renderer.setShadow("#000", 5, 5, 5);
+        renderer.setFill(null);
+        renderer.setStroke(null);
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        expect(instances()).toHaveLength(2);
+    });
+
+    it("keeps the stroke of a shape in its shadow, not its fill when there is none", () => {
+        renderer.setFill(null);
+        renderer.setStroke("#00ff00");
+        renderer.setLineWidth(3);
+        renderer.setShadow("#000", 0, 2, 2);
+        renderer.circle(10, 10, 5);
+        renderer.endFrame();
+        const [shadow] = instances();
+        const words = new Uint32Array((shadow as Float32Array).buffer, (shadow as Float32Array).byteOffset);
+        expect(field(shadow, 12)).toBe(3);
+        expect(words[14]).toBe(0);
+        expect(words[15]).toBe(packRgba(0, 0, 0, 255));
+    });
+
+    it("does not move the shadow with the transform, and restores with the state", () => {
+        renderer.setStroke(null);
+        renderer.save();
+        renderer.setShadow("#000", 0, 5, 0);
+        renderer.scale(3, 3);
+        renderer.circle(0, 0, 1);
+        renderer.restore();
+        renderer.circle(0, 0, 1);
+        renderer.endFrame();
+        const [shadow, shape, plain] = instances();
+        expect(instances()).toHaveLength(3);
+        expect(field(shadow, 4)).toBe(5);
+        expect(field(shape, 4)).toBe(0);
+        expect(field(plain, 4)).toBe(0);
+    });
+
+    it("casts the shadow of the stroke over the fill, as Canvas2D does", () => {
+        renderer.setFill("#ff0000");
+        renderer.setStroke("#0000ff");
+        renderer.setLineWidth(2);
+        renderer.setShadow("#000", 0, 4, 4);
+        renderer.circle(10, 10, 5);
+        renderer.endFrame();
+        const found = instances();
+        // the shadow of the fill, the fill, the shadow of the stroke, the stroke
+        expect(found.map(instance => instance[12])).toEqual([0, 0, 2, 2]);
+        expect(found.map(instance => instance[4])).toEqual([14, 10, 14, 10]);
+        const words = (instance: Float32Array): Uint32Array => new Uint32Array(instance.buffer, instance.byteOffset);
+        expect(words(found[1] as Float32Array)[15]).toBe(0);
+        expect(words(found[3] as Float32Array)[14]).toBe(0);
+    });
+
+    it("casts the shadow of triangles under them, in the same batch", () => {
+        renderer.setStroke(null);
+        renderer.polygon([0, 0, 10, 0, 10, 10, 0, 10]);
+        renderer.endFrame();
+        const alone = fake.named("drawElements")[0]?.args[1] as number;
+
+        fake = createFakeGl();
+        renderer = new WebglRenderer(canvasOf(), fake.gl);
+        renderer.setStroke(null);
+        renderer.setShadow("#000", 3, 2, 2);
+        renderer.polygon([0, 0, 10, 0, 10, 10, 0, 10]);
+        renderer.endFrame();
+        expect(fake.named("drawElements")).toHaveLength(1);
+        expect(fake.named("drawElements")[0]?.args[1]).toBe(alone * 2);
+    });
+
+    it("casts the shadow of a stroke made of triangles", () => {
+        renderer.setLineWidth(4);
+        renderer.setLineDash([4, 4], 0);
+        renderer.setShadow("#000", 0, 3, 3);
+        renderer.line(0, 0, 40, 0);
+        renderer.endFrame();
+        expect(fake.named("drawElements")).toHaveLength(1);
+        const count = fake.named("drawElements")[0]?.args[1] as number;
+
+        fake = createFakeGl();
+        renderer = new WebglRenderer(canvasOf(), fake.gl);
+        renderer.setLineWidth(4);
+        renderer.setLineDash([4, 4], 0);
+        renderer.line(0, 0, 40, 0);
+        renderer.endFrame();
+        expect(count).toBe((fake.named("drawElements")[0]?.args[1] as number) * 2);
+    });
+
+    it("casts the silhouette of an image, not blurred", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        renderer.setShadow("#000", 3, 2, 2);
+        renderer.image(canvasOf(4, 4), 0, 0, 10, 10, false);
+        renderer.endFrame();
+        const [shadow, image] = instances();
+        expect(field(shadow, 13) & 7).toBe(InstanceKind.Mask);
+        expect(field(image, 13) & 7).toBe(InstanceKind.Image);
+        expect(field(shadow, 16)).toBe(0);
+        expect(warn).toHaveBeenCalledTimes(1);
+        warn.mockRestore();
+    });
+
+    it("casts the shadow of a text, blurred in the bitmap", () => {
+        renderer.setShadow("#000", 4, 3, 3);
+        renderer.text("Hello", 10, 20, false);
+        renderer.endFrame();
+        const [shadow, text] = instances();
+        expect(instances()).toHaveLength(2);
+        expect(field(shadow, 13) & 7).toBe(InstanceKind.Mask);
+        expect(field(shadow, 16)).toBe(0);
+        // the shadow has its own, larger bitmap
+        expect(bitmaps()).toBe(2);
+        expect(field(shadow, 6)).toBeGreaterThan(field(text, 6) as number);
+    });
+
+    it("draws the shadow of a text without a blur from the bitmap of the text", () => {
+        renderer.setShadow("#000", 0, 3, 3);
+        renderer.text("Hello", 10, 20, false);
+        renderer.endFrame();
+        expect(bitmaps()).toBe(1);
+        expect(instances()).toHaveLength(2);
     });
 });
 
