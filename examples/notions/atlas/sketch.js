@@ -250,6 +250,7 @@ createSketch({
         const lines = describe(sheet, name);
         g.fill("#0f151c").rect(right, 262, 460, 22 + lines.length * 16);
         text(g, overObject || overHero ? "under the pointer" : "playing", right + 10, 268, "#ffd166");
+
         lines.forEach((line, i) => {
             text(g, line, right + 10, 286 + i * 16, "#cfd8dc");
         });

@@ -81,6 +81,7 @@ beforeEach(() => {
             });
         }),
     );
+
     vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -226,12 +227,14 @@ describe("loadAssets", () => {
 
     it("runs the loaders other entries register, which load other files through the cache", async () => {
         files = { "map.map": { tiles: "tiles.png" }, "tiles.png": 1 };
+
         registerLoader("testmap", ["map"], async context => {
             const response = await fetch(context.url);
             const data = (await response.json()) as { tiles: string };
             const image = await context.load("image", data.tiles);
             return { image };
         });
+
         const loaded = (await loadAssets({ level: "map.map" })) as { level: { image: unknown } };
         expect(loaded.level.image).toBeInstanceOf(FakeImage);
     });

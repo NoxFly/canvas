@@ -322,6 +322,7 @@ async function main() {
             // the hero: the animation of what it does, the pivot is at its feet; it flickers while invulnerable
             const [animation, at] = currentAnimation();
             const blink = player.invulnerable > 0 && Math.floor(time * 14) % 2 === 0;
+
             if (!blink) {
                 g.sprite(hero, animation.frameAt(at), player.x - camX, player.y, {
                     scale: SCALE,

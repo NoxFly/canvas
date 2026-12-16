@@ -85,6 +85,7 @@ function load() {
             clearInterval(poll);
         }
     }, 25);
+
     bundle.then(
         values => {
             result = values;
@@ -93,6 +94,7 @@ function load() {
             failure = error;
         },
     );
+
     return bundle;
 }
 
@@ -280,6 +282,7 @@ async function main() {
                 palette.forEach((color, i) => {
                     g.fill(color).rect(right + i * 36, 218, 32, 32);
                 });
+
                 text(g, "dawn.pal → my own loader: an array of colors", right, 256, "#8b98a8", 11);
             }
 
