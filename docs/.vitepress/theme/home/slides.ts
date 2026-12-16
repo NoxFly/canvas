@@ -393,6 +393,7 @@ function litSlide(container: HTMLElement): Sketch[] {
             fill: earth,
             body: "static",
         });
+
         // crates, pillars and floating platforms: they cast the shadows
         for (const x of [-0.32, -0.05, 0.3]) {
             world.spawn({
