@@ -62,6 +62,7 @@ export default defineConfig({
                     { text: "WebGL renderer", link: "/guide/webgl" },
                     { text: "Shaders", link: "/guide/shaders" },
                     { text: "Post-processing", link: "/guide/post-processing" },
+                    { text: "Lighting", link: "/guide/lighting" },
                     { text: "Plugins", link: "/guide/plugins" },
                 ],
             },

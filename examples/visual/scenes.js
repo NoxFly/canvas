@@ -9,7 +9,16 @@
 // The scenes of the visual parity test: each is drawn with Canvas2D then with WebGL2, and the two
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
 import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
-import { bloom, blur, chromaticAberration, colorGrading, effect, pixelate, vignette } from "@noxfly/canvas/webgl";
+import {
+    bloom,
+    blur,
+    chromaticAberration,
+    colorGrading,
+    effect,
+    lighting,
+    pixelate,
+    vignette,
+} from "@noxfly/canvas/webgl";
 import { createWorld } from "@noxfly/canvas/world";
 
 /** An image with a different color in each quadrant and a white dot at its top-left: shows the orientation. */
@@ -292,6 +301,16 @@ export const scenes = [
         },
         drawHud(g) {
             g.noStroke().fill("#fff").textSize(16).text("HUD", 10, 24);
+        },
+    },
+    {
+        name: "lighting",
+        // with an ambient light of 1 and no other light, the lighting leaves the picture as it is
+        plugins: () => [lighting({ ambient: 1 })],
+        draw(g) {
+            g.fill("#e67e22").stroke("#fff").strokeWeight(3).circle(-80, 40, 50);
+            g.fill("rgba(52, 152, 219, 0.6)").rect(-30, -60, 120, 90);
+            g.noStroke().fill("#2ecc71").polygon([40, 20, 120, 20, 80, 90]);
         },
     },
     {

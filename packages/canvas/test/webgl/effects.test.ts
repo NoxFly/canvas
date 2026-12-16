@@ -197,3 +197,15 @@ describe("WebglRenderer effects", () => {
         expect(fake.named("deleteTexture").length).toBeGreaterThan(0);
     });
 });
+
+describe("WebglRenderer effects and the units of the images", () => {
+    it("lets go of the images it read, so that the next frame can draw into them", () => {
+        const { fake, renderer } = rendererWith({ effects: [effect({ fragment: PASSTHROUGH })] });
+        renderer.beginFrame();
+        renderer.endFrame();
+        const calls = fake.calls.map(call => call.name);
+        const last = calls.lastIndexOf("drawArrays");
+        const unbinds = fake.calls.slice(last).filter(call => call.name === "bindTexture" && call.args[1] === null);
+        expect(unbinds).toHaveLength(2);
+    });
+});

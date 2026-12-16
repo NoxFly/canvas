@@ -233,8 +233,8 @@ export class WebglRenderer implements Renderer {
     #shadowCast = false;
     readonly #ramps: RampAtlas;
     readonly #shaders: CustomShaders;
-    /** The effects applied to the world, `null` without any. */
-    readonly #post: PostProcess | null;
+    /** The effects applied to the world. */
+    readonly #post: PostProcess;
     readonly #effectsOnHud: boolean;
     /** Whether the world is being drawn into the image of the effects. */
     #sceneBound = false;
@@ -271,7 +271,7 @@ export class WebglRenderer implements Renderer {
         this.#gl = gl;
         this.#textures = new TextureCache(gl);
         const effects = options.effects ?? [];
-        this.#post = effects.length > 0 ? new PostProcess(gl, this.#textures, effects) : null;
+        this.#post = new PostProcess(gl, this.#textures, effects);
         this.#effectsOnHud = options.effectsOnHud === true;
         this.#texts = new TextAtlas(gl, SCRATCH_UNIT);
         this.#ramps = new RampAtlas(gl, SCRATCH_UNIT);
@@ -294,7 +294,7 @@ export class WebglRenderer implements Renderer {
         this.canvas.width = pixelWidth;
         this.canvas.height = pixelHeight;
         this.#gl.viewport(0, 0, pixelWidth, pixelHeight);
-        this.#post?.resize();
+        this.#post.resize();
     }
 
     public beginFrame(): boolean {
@@ -302,12 +302,21 @@ export class WebglRenderer implements Renderer {
         this.#time = (performance.now() - this.#epoch) / 1000;
         this.#sceneBound = false;
 
-        if (!this.#lost && this.#post?.prepare()) {
+        if (!this.#lost && this.#post.prepare()) {
             // the world is drawn into an image, which the effects turn into the one on the canvas
             this.#sceneBound = this.#post.bind(this.canvas.width, this.canvas.height);
         }
 
         return !this.#lost;
+    }
+
+    /** Adds an effect to the ones applied to the world: after them, or before them with `first`. */
+    public addEffect(effect: Effect, first = false): void {
+        this.#post.add(effect, first);
+    }
+
+    public removeEffect(effect: Effect): void {
+        this.#post.remove(effect);
     }
 
     /** The world is drawn: the effects are applied now, and what follows (the HUD) is drawn over their result. */
@@ -324,7 +333,7 @@ export class WebglRenderer implements Renderer {
 
     /** Draws the image of the world on the canvas through the effects, once per frame. */
     #applyEffects(): void {
-        if (!this.#sceneBound || !this.#post) {
+        if (!this.#sceneBound) {
             return;
         }
 
@@ -1162,7 +1171,7 @@ export class WebglRenderer implements Renderer {
     #release(): void {
         const gl = this.#gl;
         this.#shaders.dispose();
-        this.#post?.dispose();
+        this.#post.dispose();
         gl.deleteProgram(this.#program);
         gl.deleteProgram(this.#meshProgram);
         gl.deleteBuffer(this.#buffer);
@@ -1193,7 +1202,7 @@ export class WebglRenderer implements Renderer {
         this.#texts.reset();
         this.#ramps.reset();
         this.#shaders.reset();
-        this.#post?.reset();
+        this.#post.reset();
         this.#setup();
         this.#lost = false;
         // what was on the canvas is gone

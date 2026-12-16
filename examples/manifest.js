@@ -155,6 +155,11 @@ const complete = [
     ],
     ["sprites", "Sprites", "A generated sprite sheet, animated slimes and coins as World entities. Click, T, S."],
     [
+        "lit-platformer",
+        "Lit platformer",
+        "The platformer at night, textured with patterns and lit: a lantern, a flashlight toward the mouse, glowing coins, shadows. Arrows, Space, L, R.",
+    ],
+    [
         "post-processing",
         "Post-processing",
         "Bloom, blur, vignette, color grading, chromatic aberration, pixelate, CRT and a custom effect on the world, with a sharp HUD. B, L, W, G, C, P, R, V.",
