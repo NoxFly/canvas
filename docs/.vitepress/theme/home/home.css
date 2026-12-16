@@ -386,6 +386,30 @@ html:has(.home) body {
     font-size: 11.5px;
     line-height: 1.65;
     overflow-x: auto;
+    /* a scrollbar that stays out of the way: a thin line, barely lighter than the block */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(243, 239, 230, 0.16) transparent;
+}
+
+.home-pre::-webkit-scrollbar {
+    height: 6px;
+}
+
+.home-pre::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.home-pre::-webkit-scrollbar-thumb {
+    background: rgba(243, 239, 230, 0.16);
+    border-radius: 3px;
+}
+
+.home-pre::-webkit-scrollbar-thumb:hover {
+    background: rgba(243, 239, 230, 0.32);
+}
+
+.home-pre::-webkit-scrollbar-button {
+    display: none;
 }
 
 .home-pre-world {
@@ -1246,8 +1270,8 @@ html:has(.home) body {
 
 .home-top {
     position: relative;
-    height: 60svh;
-    min-height: 520px;
+    height: 78svh;
+    min-height: 560px;
     border-bottom: 2px solid var(--ink);
     overflow: hidden;
     background: #0b1020;
@@ -1273,89 +1297,163 @@ html:has(.home) body {
     display: block;
 }
 
-/* the hero is a card over the slides */
+/* the navigation bar floats over the slides: translucent, the slideshow shows through it */
+
+.home-nav-bar.is-over {
+    --nav-h: 84px;
+
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: var(--nav-h);
+    margin-bottom: calc(-1 * var(--nav-h));
+    background: rgba(243, 239, 230, 0.55);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    border-bottom: 1px solid rgba(28, 27, 25, 0.12);
+    transition:
+        background-color 0.25s ease,
+        border-color 0.25s ease;
+}
+
+/* past the slideshow: nothing is behind the bar that is worth showing through */
+.home-nav-bar.is-over.is-solid {
+    background: var(--paper);
+    border-bottom-color: var(--ink);
+}
+
+.home-nav-bar.is-over .home-header {
+    height: 100%;
+    box-sizing: border-box;
+    padding-top: 0;
+    padding-bottom: 0;
+    flex-wrap: nowrap;
+}
+
+/* the text sits straight on the slides: no card, a soft shade behind it keeps it readable */
+.home-top::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        linear-gradient(to top, rgba(8, 10, 20, 0.78), rgba(8, 10, 20, 0) 55%),
+        linear-gradient(to right, rgba(8, 10, 20, 0.4), rgba(8, 10, 20, 0) 55%);
+}
+
 .home-top .home-hero {
     position: absolute;
+    z-index: 2;
     left: max(24px, calc((100% - 1200px) / 2 + 32px));
-    bottom: 40px;
-    width: min(620px, calc(100% - 48px));
-    padding: 26px 28px;
-    gap: 16px;
-    background: var(--paper);
-    border: 2px solid var(--ink);
-    border-radius: 22px;
+    bottom: 36px;
+    width: min(520px, calc(100% - 48px));
+    padding: 0;
+    gap: 14px;
+    color: #fff;
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
 }
 
 .home-top .home-title {
-    font-size: clamp(38px, 5vw, 68px);
+    font-size: clamp(32px, 3.6vw, 52px);
+}
+
+.home-top .home-title .home-title-accent {
+    color: #ff8a6b;
 }
 
 .home-top .home-hero-grid {
     grid-template-columns: 1fr;
-    gap: 16px;
+    gap: 14px;
 }
 
 .home-top .home-lead {
-    font-size: 17px;
+    font-size: 15px;
+    max-width: 440px;
+}
+
+.home-top .home-button {
+    min-height: 44px;
+    font-size: 15px;
+    padding: 8px 18px;
+    text-shadow: none;
+}
+
+.home .home-top .home-button-dark {
+    background: #fff;
+    color: var(--ink);
+}
+
+.home .home-top .home-button-outline {
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.85);
+}
+
+.home-top .home-install {
+    background: rgba(255, 255, 255, 0.16);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    text-shadow: none;
+}
+
+.home-top .home-install button {
+    color: #fff;
 }
 
 .home-slides-bar {
     position: absolute;
+    z-index: 2;
     right: max(24px, calc((100% - 1200px) / 2 + 32px));
-    bottom: 40px;
+    bottom: 36px;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 12px;
-    max-width: 340px;
+    gap: 10px;
+    max-width: 300px;
     text-align: right;
+    color: #fff;
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.5);
 }
 
 .home-slides-caption {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 4px;
-    padding: 12px 16px;
-    background: var(--paper);
-    border: 2px solid var(--ink);
-    border-radius: 16px;
+    gap: 2px;
 }
 
 .home-slides-title {
     font-weight: 800;
-    font-size: 20px;
+    font-size: 17px;
     line-height: 1.1;
-}
-
-.home-slides-tags {
-    font-family: var(--mono);
-    font-size: 12px;
-    color: #5c574e;
 }
 
 .home-slides-controls {
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+}
+
+.home-slides-row {
+    display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 12px;
-    background: var(--paper);
-    border: 2px solid var(--ink);
-    border-radius: 999px;
 }
 
 .home-slides-dot {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     padding: 0;
-    border: 2px solid var(--ink);
+    border: 2px solid #fff;
     border-radius: 50%;
     background: transparent;
     cursor: pointer;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.35);
 }
 
 .home-slides-dot.is-current {
-    background: var(--ink);
+    background: #fff;
 }
 
 .home-slides-pause {
@@ -1366,7 +1464,7 @@ html:has(.home) body {
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--ink);
+    color: #fff;
     cursor: pointer;
 }
 
@@ -1382,7 +1480,7 @@ html:has(.home) body {
     .home-slides-bar {
         right: 24px;
         bottom: auto;
-        top: 16px;
+        top: 100px;
     }
 
     .home-slides-caption {
@@ -1394,4 +1492,97 @@ html:has(.home) body {
     .home-slide {
         transition: none;
     }
+}
+
+/* the post-processing slide: the same scene four times, each with its own effects */
+
+.home-post-grid {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    background: #000;
+}
+
+.home-post-panel {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.home-post-label {
+    position: absolute;
+    z-index: 2;
+    top: 100px;
+    left: 14px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+}
+
+@media (max-width: 960px) {
+    .home-post-grid {
+        grid-template-columns: repeat(2, 1fr);
+        grid-template-rows: repeat(2, 1fr);
+    }
+
+    .home-post-label {
+        top: 10px;
+    }
+}
+
+/* ── intro, under the slideshow ── */
+
+.home-intro {
+    padding: 80px 32px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+}
+
+.home-intro-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+    gap: 40px 32px;
+}
+
+.home-intro .home-way-desc {
+    min-height: 0;
+    max-width: 520px;
+}
+
+@media (max-width: 1100px) {
+    .home-intro {
+        padding-left: 24px;
+        padding-right: 24px;
+    }
+}
+
+@media (max-width: 600px) {
+    .home-intro {
+        padding: 56px 16px 8px;
+    }
+}
+
+/* the time left on the slide: a thin line under the dots */
+
+.home-slides-progress {
+    height: 2px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.home-slides-progress-bar {
+    height: 100%;
+    background: rgba(255, 255, 255, 0.85);
+    transform: scaleX(0);
+    transform-origin: left center;
+    will-change: transform;
 }
