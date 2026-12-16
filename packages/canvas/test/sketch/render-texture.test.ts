@@ -49,9 +49,11 @@ describe("RenderTexture", () => {
     it("counts the changes: draw, clear and invalidate", () => {
         const texture = createRenderTexture(8, 8);
         expect(versionOf(texture.canvas)).toBe(1);
+
         texture.draw(g => {
             g.background("#fff");
         });
+
         texture.clear().invalidate();
         expect(texture.version).toBe(4);
         expect(versionOf(document.createElement("canvas"))).toBeUndefined();
@@ -70,12 +72,15 @@ describe("RenderTexture", () => {
     it("keeps the drawing between two draw calls", () => {
         const texture = createRenderTexture(8, 8);
         ctxLog.length = 0;
+
         texture.draw(g => {
             g.rect(0, 0, 1, 1);
         });
+
         texture.draw(g => {
             g.rect(1, 1, 1, 1);
         });
+
         expect(ctxLog.filter(call => call[0] === "clearRect")).toHaveLength(0);
     });
 });

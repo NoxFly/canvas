@@ -195,6 +195,7 @@ function bakeTileSet() {
             g.noStroke();
             paint(g.context, cx, cy);
         });
+
         frames[name] = { x: cx, y: cy, width, height };
         cx += width;
         row = Math.max(row, height);
@@ -221,21 +222,25 @@ function bakeTileSet() {
     place("flowerBlue", 5, 6, (ctx, x, y) => flower(ctx, x, y, "#7fb2ff", "#f4f1e8"));
     place("tuft", 7, 6, (ctx, x, y) => tuft(ctx, x, y, "#2f7a3e"));
     place("tuftLight", 7, 6, (ctx, x, y) => tuft(ctx, x, y, "#6cc566"));
+
     place("pebble", 5, 3, (ctx, x, y) => {
         px(ctx, "#a49a8a", x + 1, y, 3, 1);
         px(ctx, "#bdb3a2", x, y + 1, 5, 1);
         px(ctx, "#8d8474", x + 1, y + 2, 3, 1);
     });
+
     place("mushroom", 5, 5, (ctx, x, y) => {
         px(ctx, "#e5604d", x + 1, y, 3, 1);
         px(ctx, "#e5604d", x, y + 1, 5, 1);
         px(ctx, "#f4f1e8", x + 1, y + 1, 1, 1);
         px(ctx, "#e6d9b8", x + 2, y + 2, 1, 3);
     });
+
     place("rock", 12, 9, (ctx, x, y) => {
         drawBlob(ctx, x + 6, y + 4, 5, 4, ["#6f7683", "#8d95a3", "#b3bac6"]);
         px(ctx, "#4d535e", x + 1, y + 8, 10, 1);
     });
+
     return { texture: set, frames };
 }
 
@@ -308,6 +313,7 @@ function bakeExplorer() {
             }
         });
     });
+
     // a texture is an image like any other: SpriteSheet.grid cuts it
     return SpriteSheet.grid(sheet, { frameWidth: 16, frameHeight: 16 });
 }
@@ -497,6 +503,7 @@ function baseFrame(kind, x, y) {
 
 function bakeChunk(cx, cy) {
     const texture = createRenderTexture(CHUNK * TILE, CHUNK * TILE);
+
     texture.draw(g => {
         g.noStroke();
 
@@ -533,6 +540,7 @@ function bakeChunk(cx, cy) {
 
         g.alpha(1);
     });
+
     return texture;
 }
 
