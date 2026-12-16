@@ -12,6 +12,7 @@
 import {
     type Camera,
     Color,
+    canvas2d,
     clamp,
     createSketch,
     createTicker,
@@ -1401,13 +1402,8 @@ class LayerSheets {
             const canvas = document.createElement("canvas");
             canvas.width = LAYER_WIDTH * LAYER_RESOLUTION;
             canvas.height = LAYER_HEIGHT * LAYER_RESOLUTION;
-            const context = canvas.getContext("2d");
-
-            if (!context) {
-                throw new Error("layers: no 2D context");
-            }
-
-            const g = new Graphics(context, LAYER_WIDTH, LAYER_HEIGHT);
+            // a sheet is drawn by the 2D renderer, whatever the one of the sketches
+            const g = new Graphics(canvas2d()(canvas), LAYER_WIDTH, LAYER_HEIGHT);
             g.setViewport(LAYER_WIDTH, LAYER_HEIGHT, LAYER_RESOLUTION);
             g.setBaseTransform(Mat3.fromScale(LAYER_RESOLUTION));
             this.canvases.push(canvas);

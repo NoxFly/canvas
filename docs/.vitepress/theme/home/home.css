@@ -1241,3 +1241,157 @@ html:has(.home) body {
         min-height: 340px;
     }
 }
+
+/* ── hero slideshow (the variant of the home page, docs/slideshow.md) ── */
+
+.home-top {
+    position: relative;
+    height: 60svh;
+    min-height: 520px;
+    border-bottom: 2px solid var(--ink);
+    overflow: hidden;
+    background: #0b1020;
+}
+
+.home-slides {
+    position: absolute;
+    inset: 0;
+}
+
+.home-slide {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+}
+
+.home-slide.is-active {
+    opacity: 1;
+}
+
+.home-slide > canvas {
+    display: block;
+}
+
+/* the hero is a card over the slides */
+.home-top .home-hero {
+    position: absolute;
+    left: max(24px, calc((100% - 1200px) / 2 + 32px));
+    bottom: 40px;
+    width: min(620px, calc(100% - 48px));
+    padding: 26px 28px;
+    gap: 16px;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 22px;
+}
+
+.home-top .home-title {
+    font-size: clamp(38px, 5vw, 68px);
+}
+
+.home-top .home-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+}
+
+.home-top .home-lead {
+    font-size: 17px;
+}
+
+.home-slides-bar {
+    position: absolute;
+    right: max(24px, calc((100% - 1200px) / 2 + 32px));
+    bottom: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    max-width: 340px;
+    text-align: right;
+}
+
+.home-slides-caption {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    padding: 12px 16px;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 16px;
+}
+
+.home-slides-title {
+    font-weight: 800;
+    font-size: 20px;
+    line-height: 1.1;
+}
+
+.home-slides-tags {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #5c574e;
+}
+
+.home-slides-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+}
+
+.home-slides-dot {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+
+.home-slides-dot.is-current {
+    background: var(--ink);
+}
+
+.home-slides-pause {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+@media (max-width: 960px) {
+    .home-top {
+        min-height: 600px;
+    }
+
+    .home-top .home-lead {
+        display: none;
+    }
+
+    .home-slides-bar {
+        right: 24px;
+        bottom: auto;
+        top: 16px;
+    }
+
+    .home-slides-caption {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .home-slide {
+        transition: none;
+    }
+}

@@ -31,6 +31,7 @@ export default defineConfig({
         resolve: {
             alias: [
                 { find: /^@noxfly\/canvas\/world$/, replacement: librarySource("world/index.ts") },
+                { find: /^@noxfly\/canvas\/webgl$/, replacement: librarySource("webgl/index.ts") },
                 { find: /^@noxfly\/canvas$/, replacement: librarySource("index.ts") },
             ],
         },

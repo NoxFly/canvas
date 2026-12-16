@@ -11,10 +11,15 @@ import type { Sketch } from "@noxfly/canvas";
 import { withBase } from "vitepress";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { highlight } from "./highlight";
+import type { Slide } from "./slides";
+import type { Slideshow } from "./slideshow";
 import "./home.css";
 
+/** `slideshow`: the variant whose top is a slideshow of the most advanced demos, under the navigation bar. */
+const props = defineProps<{ slideshow?: boolean }>();
+
 type DemoName = "sketch" | "instances" | "spatial" | "cameras" | "math" | "perf" | "world" | "map";
-type ContainerName = DemoName | "layers" | "layersFlat";
+type ContainerName = DemoName | "layers" | "layersFlat" | "slides";
 
 const SITE = "https://noxfly.github.io/canvas";
 const EXAMPLES = `${SITE}/examples/`;
@@ -238,6 +243,12 @@ const roadmap = [
 const containers = new Map<ContainerName, HTMLElement>();
 const sketches: Sketch[] = [];
 const copied = ref(false);
+// the hero slideshow of the variant
+const slideList = ref<Slide[]>([]);
+const slideIndex = ref(0);
+const slidePlaying = ref(true);
+let slides: Slideshow | null = null;
+let slidesObserver: IntersectionObserver | null = null;
 /** When the world block is too narrow for both, it shows its code or its result, one at a time. */
 const worldTab = ref<"result" | "code">("result");
 let observer: IntersectionObserver | null = null;
@@ -258,12 +269,61 @@ async function copyInstall(): Promise<void> {
     }, 1500);
 }
 
+/** Seconds a slide stays: 6 by default, `?seconds=3` in the address to try another. */
+function slideSeconds(): number {
+    const asked = Number(new URLSearchParams(window.location.search).get("seconds"));
+    return asked >= 1 && asked <= 60 ? asked : 6;
+}
+
+async function startSlideshow(reducedMotion: boolean): Promise<void> {
+    const root = containers.get("slides");
+    const [{ slides: all }, { Slideshow: Show, hasWebgl2 }] = await Promise.all([
+        import("./slides"),
+        import("./slideshow"),
+    ]);
+
+    if (!root || unmounted) {
+        return;
+    }
+
+    // without WebGL2 the slides that need it are skipped
+    const webgl = hasWebgl2();
+    slideList.value = all.filter(slide => webgl || !slide.webgl);
+    slides = new Show({
+        root,
+        slides: slideList.value,
+        seconds: slideSeconds(),
+        autoplay: !reducedMotion,
+        onChange(index: number, playing: boolean): void {
+            slideIndex.value = index;
+            slidePlaying.value = playing;
+        },
+    });
+
+    if (reducedMotion) {
+        // a short run so that the slide is not empty, then a still frame; the dots change the slide
+        stillTimer = window.setTimeout(() => slides?.freeze(), 3000);
+        return;
+    }
+
+    slidesObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            slides?.setVisible(entry.isIntersecting);
+        }
+    });
+    slidesObserver.observe(root);
+}
+
 onMounted(async () => {
     // the library touches the DOM: it is loaded in the browser only, not during the static build
     const demos = await import("./demos");
 
     if (unmounted) {
         return;
+    }
+
+    if (props.slideshow) {
+        await startSlideshow(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     }
 
     const mounts: Record<DemoName, (container: HTMLElement) => Sketch[]> = {
@@ -280,7 +340,7 @@ onMounted(async () => {
     const byContainer = new Map<Element, Sketch[]>();
 
     for (const [demo, container] of containers) {
-        if (demo !== "layers" && demo !== "layersFlat") {
+        if (demo !== "layers" && demo !== "layersFlat" && demo !== "slides") {
             const mounted = mounts[demo](container);
             byContainer.set(container, mounted);
             sketches.push(...mounted);
@@ -339,6 +399,8 @@ onBeforeUnmount(() => {
     unmounted = true;
     window.clearTimeout(stillTimer);
     observer?.disconnect();
+    slidesObserver?.disconnect();
+    slides?.destroy();
 
     for (const sketch of sketches) {
         sketch.destroy();
@@ -369,7 +431,15 @@ onBeforeUnmount(() => {
             </nav>
         </header>
 
-        <!-- HERO -->
+        <!-- TOP: the hero, over the slideshow in the variant -->
+        <div :class="{ 'home-top': slideshow }">
+        <div
+            v-if="slideshow"
+            :ref="element => setContainer('slides', element)"
+            class="home-slides"
+            role="region"
+            aria-label="Demos of the library"
+        />
         <section id="top" class="home-hero home-wrap">
             <h1 class="home-title">
                 <span>Sketch it fast.</span>
@@ -398,6 +468,35 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </section>
+        <div v-if="slideshow && slideList.length > 0" class="home-slides-bar">
+            <div class="home-slides-caption">
+                <span class="home-slides-title">{{ slideList[slideIndex]?.title }}</span>
+                <span class="home-slides-tags">{{ slideList[slideIndex]?.tags }}</span>
+                <a :href="EXAMPLES + '#' + slideList[slideIndex]?.example" target="_self" class="home-more">See the example</a>
+            </div>
+            <div class="home-slides-controls">
+                <button
+                    v-for="(slide, i) in slideList"
+                    :key="slide.id"
+                    type="button"
+                    class="home-slides-dot"
+                    :class="{ 'is-current': i === slideIndex }"
+                    :aria-label="slide.title"
+                    :aria-current="i === slideIndex"
+                    @click="slides?.go(i)"
+                />
+                <button
+                    type="button"
+                    class="home-slides-pause"
+                    :aria-label="slidePlaying ? 'Pause the slideshow' : 'Play the slideshow'"
+                    @click="slides?.toggle()"
+                >
+                    <svg v-if="slidePlaying" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1h3v12H3zM8 1h3v12H8z" fill="currentColor" /></svg>
+                    <svg v-else width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1l9 6-9 6z" fill="currentColor" /></svg>
+                </button>
+            </div>
+        </div>
+        </div>
 
         <!-- LIVE GALLERY -->
         <section class="home-gallery home-wrap">
@@ -526,8 +625,8 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- GENERATIVE MAP BAND -->
-        <section aria-label="Generative maps" class="home-band">
+        <!-- GENERATIVE MAP BAND (in the variant, it is the first slide) -->
+        <section v-if="!slideshow" aria-label="Generative maps" class="home-band">
             <div
                 :ref="element => setContainer('map', element)"
                 class="home-band-view"
