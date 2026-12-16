@@ -12,6 +12,7 @@ import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
 import { Gradient, Pattern } from "../../src/render/gradient";
 import { Path } from "../../src/render/path";
 import { ShapeKind, type ShapeRun } from "../../src/render/renderer";
+import { type Shader, shader } from "../../src/render/shader";
 import { webgl } from "../../src/webgl/index";
 import { FILL_PAINT, INSTANCE_FLOATS, InstanceKind, packRgba, STROKE_PAINT } from "../../src/webgl/instance-batch";
 import { WebglRenderer } from "../../src/webgl/webgl-renderer";
@@ -1103,5 +1104,185 @@ describe("webgl()", () => {
         expect(warn).toHaveBeenCalledTimes(1);
         expect(() => webgl({ fallback: "throw" })(canvasWith(null))).toThrow("WebGL2 is not available");
         warn.mockRestore();
+    });
+});
+
+describe("WebglRenderer shaders", () => {
+    const fragment = "vec4 paint(vec2 uv, vec2 world) { return vec4(uv, uSpeed, 1.0); }";
+
+    function water(speed = 1): Shader {
+        return shader({ fragment, uniforms: { uSpeed: speed, uTint: [1, 0, 0] }, fallback: "#336699" });
+    }
+
+    /** The programs given to `useProgram` just before each draw call. */
+    function programsOfDraws(): unknown[] {
+        const used: unknown[] = [];
+        let current: unknown;
+
+        for (const call of fake.calls) {
+            if (call.name === "useProgram") {
+                current = call.args[0];
+            } else if (call.name === "drawArraysInstanced" || call.name === "drawElements") {
+                used.push(current);
+            }
+        }
+
+        return used;
+    }
+
+    it("compiles the two programs of a shader once, with its code in the fragment source", () => {
+        const s = water();
+        const programs = fake.named("createProgram").length;
+        renderer.setStroke(null);
+        renderer.setFill(s);
+        renderer.circle(0, 0, 5);
+        renderer.circle(10, 0, 5);
+        renderer.endFrame();
+        expect(fake.named("createProgram")).toHaveLength(programs + 2);
+        const sources = fake.named("shaderSource").map(call => call.args[1] as string);
+        expect(sources.filter(source => source.includes("uSpeed")).length).toBe(2);
+    });
+
+    it("paints with white and the shader paint kind, and draws with the program of the shader", () => {
+        renderer.setStroke(null);
+        renderer.setFill(water());
+        renderer.circle(10, 10, 20);
+        renderer.endFrame();
+        const data = fake.uploads[0] as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        expect(data[13]).toBe(InstanceKind.Circle + FILL_PAINT);
+        expect(words[14]).toBe(packRgba(255, 255, 255, 255));
+        expect(kinds()).toEqual([[5, 0]]);
+        const [program] = programsOfDraws();
+        const compiled = fake.named("createProgram").map(call => call);
+        expect(compiled.length).toBeGreaterThan(2);
+        // the default programs are the first two: the program drawn with is another one
+        expect(program).not.toBe(fake.named("useProgram")[0]?.args[0]);
+    });
+
+    it("sends the uniforms, the time and the size of the canvas", () => {
+        renderer.setStroke(null);
+        renderer.setFill(water(3));
+        renderer.beginFrame();
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        const speed = fake.named("uniform1f").find(call => (call.args[0] as { name: string }).name === "uSpeed");
+        expect(speed?.args[1]).toBe(3);
+        expect(fake.named("uniform3f").some(call => (call.args[0] as { name: string }).name === "uTint")).toBe(true);
+        const resolution = fake
+            .named("uniform2f")
+            .find(call => (call.args[0] as { name: string }).name === "uResolution");
+        expect(resolution?.args.slice(1)).toEqual([200, 100]);
+        const time = fake.named("uniform1f").find(call => (call.args[0] as { name: string }).name === "uTime");
+        expect(time?.args[1]).toBeGreaterThanOrEqual(0);
+    });
+
+    it("keeps shapes with the same values in one batch, and splits on another value or another shader", () => {
+        const a = water(1);
+        const b = water(1);
+        renderer.setStroke(null);
+        renderer.setFill(a);
+        renderer.circle(0, 0, 5);
+        renderer.circle(10, 0, 5);
+        // same code, same values, but another object: its own program is not needed to share the batch
+        renderer.setFill(b);
+        renderer.circle(20, 0, 5);
+        renderer.setFill(a);
+        a.uniforms.uSpeed = 2;
+        renderer.circle(30, 0, 5);
+        renderer.circle(40, 0, 5);
+        renderer.endFrame();
+        expect(draws()).toEqual([2, 1, 2]);
+    });
+
+    it("lets colors join the batch of a shader, drawn with its program", () => {
+        renderer.setStroke(null);
+        renderer.setFill(water());
+        renderer.circle(0, 0, 5);
+        renderer.setFill("#00ff00");
+        renderer.circle(10, 0, 5);
+        renderer.endFrame();
+        expect(draws()).toEqual([2]);
+    });
+
+    it("draws polygons with the bounding box of the shape", () => {
+        renderer.setStroke(null);
+        renderer.setFill(water());
+        renderer.polygon([10, 20, 50, 20, 30, 60]);
+        renderer.endFrame();
+        const draw = fake.named("drawElements");
+        expect(draw.length).toBeGreaterThan(0);
+        const paint = fake.named("uniform4fv").find(call => Array.from(call.args[1] as Float32Array).includes(60));
+        expect(paint).toBeDefined();
+    });
+
+    it("draws the fallback color, with a single warning, when the code does not compile", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const bad = shader({ fragment: "vec4 paint(vec2 uv, vec2 world) { return nope; }", fallback: "#336699" });
+        const sources = new WeakMap<object, string>();
+        const gl = new Proxy(fake.gl, {
+            get(target: WebGL2RenderingContext, key: string | symbol): unknown {
+                if (key === "shaderSource") {
+                    return (object: object, source: string): void => {
+                        sources.set(object, source);
+                    };
+                }
+
+                if (key === "getShaderParameter") {
+                    return (object: object): boolean => !sources.get(object)?.includes("nope");
+                }
+
+                if (key === "getShaderInfoLog") {
+                    return (): string => "ERROR: 0:200: 'nope' : undeclared identifier";
+                }
+
+                return Reflect.get(target, key) as unknown;
+            },
+        });
+        const broken = new WebglRenderer(canvasOf(), gl);
+        broken.setStroke(null);
+        broken.setFill(bad);
+        broken.circle(0, 0, 5);
+        broken.setFill(bad);
+        broken.circle(10, 0, 5);
+        broken.endFrame();
+        const data = fake.uploads.at(-1) as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        // a flat color: no paint kind, the color of the fallback
+        expect(data[13]).toBe(InstanceKind.Circle);
+        expect(words[14]).toBe(packRgba(51, 102, 153, 255));
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.calls[0]?.[0])).toContain("undeclared identifier");
+        warn.mockRestore();
+    });
+
+    it("forgets the programs when the context is lost, and builds them again", () => {
+        const s = water();
+        renderer.setStroke(null);
+        renderer.setFill(s);
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        const before = fake.named("createProgram").length;
+        renderer.canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+        renderer.canvas.dispatchEvent(new Event("webglcontextrestored"));
+        const restored = fake.named("createProgram").length;
+        expect(restored).toBe(before + 2);
+        renderer.beginFrame();
+        renderer.setFill(s);
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        expect(fake.named("createProgram")).toHaveLength(restored + 2);
+    });
+});
+
+describe("WebglRenderer two shaders on a shape", () => {
+    it("draws the fill and the stroke one after the other, each with its shader", () => {
+        const fragment = "vec4 paint(vec2 uv, vec2 world) { return vec4(uv, 0.0, 1.0); }";
+        renderer.setFill(shader({ fragment }));
+        renderer.setStroke(shader({ fragment }));
+        renderer.setLineWidth(4);
+        renderer.circle(0, 0, 20);
+        renderer.endFrame();
+        expect(draws()).toEqual([1, 1]);
     });
 });

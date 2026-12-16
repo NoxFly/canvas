@@ -155,6 +155,11 @@ const complete = [
     ],
     ["sprites", "Sprites", "A generated sprite sheet, animated slimes and coins as World entities. Click, T, S."],
     [
+        "shaders",
+        "Shaders",
+        "Fragment shaders as paints: water, plasma, stripes with uniforms, a floor lit around the mouse. Mouse, click, Up / Down.",
+    ],
+    [
         "webgl-bench",
         "WebGL benchmark",
         "The same world drawn by Canvas2D and by WebGL2 side by side, with the time each takes. Up / Down, S.",

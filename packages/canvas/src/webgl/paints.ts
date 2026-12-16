@@ -9,6 +9,7 @@
 import { Color } from "../core/color/color";
 import type { Gradient, PatternRepetition } from "../render/gradient";
 import { warnColor } from "../render/paint";
+import type { Shader } from "../render/shader";
 import type { TextureEntry } from "./textures";
 
 /** Width of a color ramp, in texels: a gradient is read from it with a linear filter. */
@@ -23,6 +24,8 @@ export const PaintKind = {
     Radial: 2,
     Conic: 3,
     Pattern: 4,
+    /** Painted by the code of a shader of the user. */
+    Shader: 5,
 } as const;
 
 export type PaintKind = (typeof PaintKind)[keyof typeof PaintKind];
@@ -41,6 +44,8 @@ export class PaintBinding {
     /** Row of the ramp atlas, for a gradient. */
     public row = 0;
     public texture: TextureEntry | null = null;
+    /** The shader of the user, for the kind `Shader`. */
+    public shader: Shader | null = null;
     /**
      * Four vec4 for the shader: the inverse matrix `a b c d`, then `e f` and the ramp row (as a texture
      * coordinate), then two vec4 of parameters that depend on the kind.
@@ -48,7 +53,12 @@ export class PaintBinding {
     public readonly values = new Float64Array(PAINT_FLOATS);
 
     public equals(other: PaintBinding): boolean {
-        if (this.kind !== other.kind || this.row !== other.row || this.texture !== other.texture) {
+        if (
+            this.kind !== other.kind
+            || this.row !== other.row
+            || this.texture !== other.texture
+            || this.shader !== other.shader
+        ) {
             return false;
         }
 
@@ -65,6 +75,7 @@ export class PaintBinding {
         this.kind = other.kind;
         this.row = other.row;
         this.texture = other.texture;
+        this.shader = other.shader;
         this.values.set(other.values);
     }
 
@@ -72,6 +83,7 @@ export class PaintBinding {
         this.kind = PaintKind.Solid;
         this.row = 0;
         this.texture = null;
+        this.shader = null;
         this.values.fill(0);
     }
 
@@ -96,6 +108,31 @@ export class PaintBinding {
         v[3] = a / det;
         v[4] = (c * f - d * e) / det;
         v[5] = (b * e - a * f) / det;
+        return true;
+    }
+
+    /**
+     * Becomes the shader, seen through `matrix`. `box` (`minX minY maxX maxY`, in the same space) gives the
+     * coordinates `uv` to a shape made of triangles; the shapes made of an instance know their own.
+     */
+    public setShader(shader: Shader, matrix: ArrayLike<number>, box: readonly number[] | null): boolean {
+        if (!this.setInverse(matrix)) {
+            return false;
+        }
+
+        const v = this.values;
+        this.kind = PaintKind.Shader;
+        this.row = 0;
+        this.texture = null;
+        this.shader = shader;
+        v.fill(0, 6);
+
+        if (box) {
+            for (let i = 0; i < 4; i++) {
+                v[8 + i] = box[i] as number;
+            }
+        }
+
         return true;
     }
 

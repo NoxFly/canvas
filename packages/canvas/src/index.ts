@@ -154,6 +154,8 @@ export type {
     ShapeColumns,
     ShapeRun,
 } from "./render/renderer";
+export type { ShaderOptions, UniformValue } from "./render/shader";
+export { Shader, shader } from "./render/shader";
 export type { AtlasData, FrameRef, GridOptions, SpriteAnimationOptions, SpriteFrame } from "./render/sprite";
 export { SpriteAnimation, SpriteSheet } from "./render/sprite";
 export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from "./sketch/camera";

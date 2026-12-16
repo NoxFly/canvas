@@ -21,7 +21,9 @@ import {
     ShapeKind,
     type ShapeRun,
 } from "../render/renderer";
+import { Shader } from "../render/shader";
 import { type BlendFactor, type BlendFunc, blendFuncOf, REPLACE, SOURCE_OVER } from "./blend";
+import { CustomShaders } from "./custom-shader";
 import { type ClipBox, DrawState } from "./draw-state";
 import {
     arcPoints,
@@ -75,6 +77,27 @@ const TAU: number = Math.PI * 2;
 interface Contour {
     points: number[];
     closed: boolean;
+}
+
+/** The extent of the contours, grown by `margin`, as `[minX, minY, maxX, maxY]`. */
+function boxOf(contours: Contour[], margin: number): number[] {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const { points } of contours) {
+        for (let i = 0; i + 1 < points.length; i += 2) {
+            const x = points[i] as number;
+            const y = points[i + 1] as number;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+        }
+    }
+
+    return [minX - margin, minY - margin, maxX + margin, maxY + margin];
 }
 
 /** `points` as flat coordinates, whichever way they were given. */
@@ -199,7 +222,14 @@ export class WebglRenderer implements Renderer {
     /** Whether the shadow of what is being drawn has been cast already, by the caller. */
     #shadowCast = false;
     readonly #ramps: RampAtlas;
+    readonly #shaders: CustomShaders;
     readonly #paints: PaintSlots;
+    /** When the renderer was made, for the `uTime` of the shaders. */
+    readonly #epoch: number = performance.now();
+    /** The extent of the shape being drawn as triangles, when its paint is a shader. */
+    #paintBox: number[] | null = null;
+    /** Seconds since the renderer was made, at the start of the frame. */
+    #time = 0;
     #depth = 0;
     #program: WebGLProgram | null = null;
     #instanceLocations: Locations | null = null;
@@ -227,7 +257,8 @@ export class WebglRenderer implements Renderer {
         this.#textures = new TextureCache(gl);
         this.#texts = new TextAtlas(gl, SCRATCH_UNIT);
         this.#ramps = new RampAtlas(gl, SCRATCH_UNIT);
-        this.#paints = new PaintSlots(gl, this.#textures, this.#ramps);
+        this.#shaders = new CustomShaders(gl);
+        this.#paints = new PaintSlots(gl, this.#textures, this.#ramps, this.#shaders);
         this.#setup();
         canvas.addEventListener("webglcontextlost", this.#onLost);
         canvas.addEventListener("webglcontextrestored", this.#onRestored);
@@ -249,6 +280,7 @@ export class WebglRenderer implements Renderer {
 
     public beginFrame(): boolean {
         this.#frame++;
+        this.#time = (performance.now() - this.#epoch) / 1000;
         return !this.#lost;
     }
 
@@ -276,7 +308,7 @@ export class WebglRenderer implements Renderer {
         const matrix = this.#scratch;
         matrix.set([1, 0, 0, 1, width / 2, height / 2]);
         // a gradient is placed in the space of the surface, whatever the transform
-        const source = PaintSlots.sourceOf(paint);
+        const source = this.#sourceOf(paint);
         const mask = this.#startBatch(false, source, null, SOURCE_OVER, this.#state.clip, IDENTITY);
 
         if (mask !== NOTHING) {
@@ -395,13 +427,13 @@ export class WebglRenderer implements Renderer {
     public setFill(paint: Paint | null): void {
         const state = this.#state;
         state.fill = paint === null ? null : this.#colorOf(paint);
-        state.fillPaint = paint === null ? null : PaintSlots.sourceOf(paint);
+        state.fillPaint = paint === null ? null : this.#sourceOf(paint);
     }
 
     public setStroke(paint: Paint | null): void {
         const state = this.#state;
         state.stroke = paint === null ? null : this.#colorOf(paint);
-        state.strokePaint = paint === null ? null : PaintSlots.sourceOf(paint);
+        state.strokePaint = paint === null ? null : this.#sourceOf(paint);
     }
 
     public setLineWidth(width: number): void {
@@ -669,8 +701,8 @@ export class WebglRenderer implements Renderer {
             const fill = fillPaint === undefined ? 0 : fadePacked(this.#colorOf(fillPaint) ?? 0, opacity);
             const stroke = strokePaint === undefined ? 0 : fadePacked(this.#colorOf(strokePaint) ?? 0, opacity);
             const strokeWidth = strokePaint === undefined ? 0 : (s.lineWidth[e] as number);
-            const fillSource = fillPaint === undefined ? null : PaintSlots.sourceOf(fillPaint);
-            const strokeSource = strokePaint === undefined ? null : PaintSlots.sourceOf(strokePaint);
+            const fillSource = fillPaint === undefined ? null : this.#sourceOf(fillPaint);
+            const strokeSource = strokePaint === undefined ? null : this.#sourceOf(strokePaint);
 
             if (kind === ShapeKind.Polygon) {
                 this.#worldPolygon(
@@ -753,7 +785,7 @@ export class WebglRenderer implements Renderer {
             return memo.color;
         }
 
-        const color = PaintSlots.sourceOf(paint) === null ? fadePacked(this.#colorOf(paint) ?? 0, opacity) : -1;
+        const color = this.#sourceOf(paint) === null ? fadePacked(this.#colorOf(paint) ?? 0, opacity) : -1;
         memo.paint = paint;
         memo.opacity = opacity;
         memo.color = color;
@@ -1077,6 +1109,7 @@ export class WebglRenderer implements Renderer {
 
     #release(): void {
         const gl = this.#gl;
+        this.#shaders.dispose();
         gl.deleteProgram(this.#program);
         gl.deleteProgram(this.#meshProgram);
         gl.deleteBuffer(this.#buffer);
@@ -1106,6 +1139,7 @@ export class WebglRenderer implements Renderer {
         this.#textures.reset();
         this.#texts.reset();
         this.#ramps.reset();
+        this.#shaders.reset();
         this.#setup();
         this.#lost = false;
         // what was on the canvas is gone
@@ -1140,7 +1174,9 @@ export class WebglRenderer implements Renderer {
         const gl = this.#gl;
         this.#applyBlend(this.#batchBlend);
         this.#applyClip(this.#batchClip);
-        gl.useProgram(this.#program);
+        const use = this.#paints.shaderUse;
+        const variant = use ? use.compiled.instance : null;
+        gl.useProgram(variant ? variant.program : this.#program);
         gl.bindVertexArray(this.#instanceVao);
 
         for (let unit = 0; unit < this.#unitCount; unit++) {
@@ -1148,8 +1184,21 @@ export class WebglRenderer implements Renderer {
             gl.bindTexture(gl.TEXTURE_2D, (this.#units[unit] as TextureEntry).texture);
         }
 
-        gl.uniform2f((this.#instanceLocations as Locations).viewport, this.canvas.width, this.canvas.height);
-        this.#paints.upload(this.#instanceLocations as Locations);
+        const locations = variant ? variant.locations : (this.#instanceLocations as Locations);
+        gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
+        this.#paints.upload(locations);
+
+        if (use && variant) {
+            this.#shaders.upload(
+                use.compiled,
+                variant,
+                use.snapshot,
+                this.#time,
+                this.canvas.width,
+                this.canvas.height,
+            );
+        }
+
         gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
         gl.bufferData(gl.ARRAY_BUFFER, batch.data, gl.STREAM_DRAW);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
@@ -1172,10 +1221,25 @@ export class WebglRenderer implements Renderer {
     /** Sends the triangles of `batch`, with the blend mode and the clip applied. */
     #drawMesh(batch: MeshBatch): void {
         const gl = this.#gl;
-        gl.useProgram(this.#meshProgram);
+        const use = this.#paints.shaderUse;
+        const variant = use ? use.compiled.mesh : null;
+        const locations = variant ? variant.locations : (this.#meshLocations as Locations);
+        gl.useProgram(variant ? variant.program : this.#meshProgram);
         gl.bindVertexArray(this.#meshVao);
-        gl.uniform2f((this.#meshLocations as Locations).viewport, this.canvas.width, this.canvas.height);
-        this.#paints.upload(this.#meshLocations as Locations);
+        gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
+        this.#paints.upload(locations);
+
+        if (use && variant) {
+            this.#shaders.upload(
+                use.compiled,
+                variant,
+                use.snapshot,
+                this.#time,
+                this.canvas.width,
+                this.canvas.height,
+            );
+        }
+
         gl.bindBuffer(gl.ARRAY_BUFFER, this.#meshBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, batch.vertexData, gl.STREAM_DRAW);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, batch.indexData, gl.STREAM_DRAW);
@@ -1221,8 +1285,14 @@ export class WebglRenderer implements Renderer {
         let mask = 0;
 
         if (fillPaint !== null || strokePaint !== null) {
-            mask = this.#paints.want(fillPaint, strokePaint, matrix, this.#frame, this.#state.smoothing, () =>
-                this.#flush(),
+            mask = this.#paints.want(
+                fillPaint,
+                strokePaint,
+                matrix,
+                this.#frame,
+                this.#state.smoothing,
+                () => this.#flush(),
+                this.#paintBox,
             );
 
             if (mask === NOTHING) {
@@ -1330,6 +1400,7 @@ export class WebglRenderer implements Renderer {
         }
 
         this.#cast(color, (shadow, blur) => this.#fillContours(contours, shadow, null, blur));
+        this.#paintBox = paint instanceof Shader ? boxOf(contours, 0) : null;
 
         const rings: number[][] = [];
 
@@ -1457,7 +1528,15 @@ export class WebglRenderer implements Renderer {
         }
 
         const state = this.#state;
-        const mask = this.#paints.want(paint, null, state.matrix, this.#frame, state.smoothing, () => this.#flush());
+        const mask = this.#paints.want(
+            paint,
+            null,
+            state.matrix,
+            this.#frame,
+            state.smoothing,
+            () => this.#flush(),
+            this.#paintBox,
+        );
 
         if (mask === NOTHING) {
             return -1;
@@ -1476,6 +1555,7 @@ export class WebglRenderer implements Renderer {
         }
 
         this.#cast(color, (shadow, blur) => this.#strokeContours(contours, shadow, width, null, blur));
+        this.#paintBox = paint instanceof Shader ? boxOf(contours, width / 2) : null;
         // the dashes drawn as instances must not cast their shadow again
         const cast = this.#shadowCast;
         this.#shadowCast = true;
@@ -1683,6 +1763,16 @@ export class WebglRenderer implements Renderer {
         fillPaint: PaintSource | null = null,
         strokePaint: PaintSource | null = null,
     ): void {
+        const twoShaders =
+            fillPaint instanceof Shader && strokePaint instanceof Shader && fillPaint !== strokePaint && !this.#casting;
+
+        // a batch is drawn with one shader: the fill and the stroke of two shaders go one after the other
+        if (twoShaders && strokeWidth > 0) {
+            this.#add(kind, matrix, halfWidth, halfHeight, params, 0, fill, 0, fillPaint, null);
+            this.#add(kind, matrix, halfWidth, halfHeight, params, strokeWidth, 0, stroke, null, strokePaint);
+            return;
+        }
+
         if (this.#hasShadow() && strokeWidth > 0 && fill >>> 24 !== 0 && stroke >>> 24 !== 0) {
             // Canvas2D fills then strokes: the shadow of the stroke falls on the fill
             this.#add(kind, matrix, halfWidth, halfHeight, params, 0, fill, 0, fillPaint, null);
@@ -1781,7 +1871,17 @@ export class WebglRenderer implements Renderer {
             return WHITE;
         }
 
+        if (paint instanceof Shader) {
+            return this.#shaders.usable(paint) ? WHITE : this.#colorOf(paint.fallback);
+        }
+
         return this.#parse(FALLBACK_COLOR);
+    }
+
+    /** The paint to draw with, when it is not a color: a shader that does not compile is drawn as its fallback color. */
+    #sourceOf(paint: Paint): PaintSource | null {
+        const source = PaintSlots.sourceOf(paint);
+        return source instanceof Shader && !this.#shaders.usable(source) ? null : source;
     }
 
     #parse(css: string): number {

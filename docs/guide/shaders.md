@@ -1,0 +1,98 @@
+# Shaders
+
+A **shader** is a paint made by a fragment shader: where a gradient says "this color at this point", a shader says it with code, per pixel, on the GPU. It is used like any paint, for any shape, so the edges, the transform, the clip, the opacity, the blend mode and the strokes work as usual. Only the [WebGL renderer](./webgl) runs it; Canvas2D paints the shader's `fallback` color.
+
+```js
+import { shader } from "@noxfly/canvas";
+
+const water = shader({
+    fragment: `
+        vec4 paint(vec2 uv, vec2 world) {
+            float ripple = sin(world.x * 0.04 + uTime * 1.6) * 0.03;
+            float depth = clamp(1.0 - uv.y + ripple, 0.0, 1.0);
+            return vec4(mix(vec3(0.3, 0.78, 0.94), vec3(0.04, 0.14, 0.45), depth), 1.0);
+        }`,
+    fallback: "#2f7fd0",
+});
+
+window.draw = () => {
+    noStroke();
+    fill(water);
+    rect(-300, -200, 600, 120);
+};
+```
+
+## What you write
+
+The code is GLSL ES 3.00. You only define one function:
+
+```glsl
+vec4 paint(vec2 uv, vec2 world)
+```
+
+- `uv` goes from 0 to 1 across the shape, with `(0, 0)` at its lower-left corner and `(1, 1)` at its upper-right one (the Y axis points up, as everywhere in the library). A rectangle, a circle, an ellipse or a line is measured on its own axes, even when turned; a polygon or a path on the box that holds its outline (grown by half the line width for a stroke).
+- `world` is the point in the space the shape is drawn in: the units of your drawing code, under the transform and the camera of the moment you set the paint, like a gradient. It does not move with the shape, which makes a pattern that is continuous from one shape to the next.
+- The result is a color that is **not** multiplied by its alpha: `vec4(1.0, 0.5, 0.0, 0.5)` is a half transparent orange. The shape's own opacity multiplies it, and its outline cuts it.
+
+Built in, always available:
+
+| Name | Type | Value |
+|---|---|---|
+| `uTime` | `float` | seconds since the renderer was created, read once per frame |
+| `uResolution` | `vec2` | the canvas, in device pixels |
+
+## Uniforms
+
+Values you give to the shader are *uniforms*. List them with their first value: it chooses their type, and they are declared for you.
+
+```js
+const stripes = shader({
+    fragment: `
+        vec4 paint(vec2 uv, vec2 world) {
+            float band = step(0.5, fract((uv.x + uv.y) * uStripes));
+            return vec4(mix(uColorA, uColorB, band), 1.0);
+        }`,
+    uniforms: { uStripes: 6, uColorA: [1, 0.8, 0.4], uColorB: [0.9, 0.2, 0.45] },
+});
+
+stripes.uniforms.uStripes = 12; // the shapes drawn from now on use 12
+```
+
+| Value | Type in GLSL |
+|---|---|
+| a number | `float` |
+| a boolean | `bool` |
+| an array of 2, 3 or 4 numbers | `vec2`, `vec3`, `vec4` |
+| an image (`loadImage()`, a canvas, a video) | `sampler2D`, at most 2 per shader |
+
+A name must be a GLSL identifier and not start with `uTime`, `uResolution`, `uViewport`, `uPaint`, `uPattern`, `uTexture`, `uRamp` or `gl_`. The type is fixed by the first value: assigning another kind later reads as 0.
+
+There is no built-in mouse: pass your own uniform and update it in `update()`:
+
+```js
+floor.uniforms.uMouse = [input.pointer.world.x, input.pointer.world.y];
+```
+
+An image uniform is read with `texture(uNoise, uv)`; its origin is its top-left, as for any image of the library.
+
+## With the world
+
+A shader is a paint, so `spawn({ fill: water })` works, and so does `stroke`. The entities of a [world](./world) that share the same shader and the same values are sent together.
+
+## Costs and limits
+
+- A **shader runs for every pixel** of the shapes it paints: keep its code short, and avoid a loop that depends on a large count. Overdraw is paid in full.
+- A batch is drawn with one program: a shape painted with another shader, or with the same one after a change of a uniform, sends what waited. Changing a uniform once per frame is free; changing it between each of a thousand shapes is not. Set what varies per shape in the shape (its color, its transform), or read `world`.
+- Shapes painted with a color or a gradient can share the batch of a shader: they are drawn by the same program.
+- A shape whose fill and stroke have two different shaders is sent as two shapes, one after the other (the stroke over the fill).
+- A shader is compiled the first time it is used, in two programs (shapes and outlines): this takes a few milliseconds, then it is kept.
+
+## Errors
+
+When the code does not compile, the browser's message is shown once in the console, with the line of **your** code (`your shader, line 3`), and the shapes are drawn with the `fallback` color. The same color is used with Canvas2D, so choose one that looks right: it is what a visitor without WebGL2 sees. The default is a transparent grey.
+
+`shader()` itself throws when the code has no `vec4 paint(vec2, vec2)`, when a name is not allowed or when a vector does not have 2 to 4 numbers.
+
+## Example
+
+The *Shaders* example of the gallery draws animated water, a plasma, stripes driven by uniforms, a stroke painted by a shader, bubbles that are world entities with a shader fill, and a floor lit around the mouse.

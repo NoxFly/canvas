@@ -19,7 +19,35 @@ export const SCRATCH_UNIT: number = TEXTURE_UNITS + 3;
  * The paints, shared by the two fragment shaders: a slot is the fill (0) or the stroke (1), set by
  * uniforms for the whole batch; a shape says in its own data whether it uses it.
  */
-const PAINT_GLSL = `
+/** The code of a shader of the user, and the declarations of its uniforms. */
+export interface CustomGlsl {
+    declarations: string;
+    code: string;
+}
+
+/** Marks where the code of the user starts in a fragment shader: its lines are counted from there. */
+const USER_MARK = "// ---- code of the shader ----";
+
+function customGlsl(custom: CustomGlsl): string {
+    return `
+uniform float uTime;
+uniform vec2 uResolution;
+${custom.declarations}
+${USER_MARK}
+${custom.code}
+// ---- end of the code of the shader ----
+
+// the paint of the user: its color, as the paint of this shader
+vec4 shaderPaint(vec2 at, vec4 box, vec4 base) {
+    vec2 uv = gHasShapeUv ? gShapeUv : (at - box.xy) / max(box.zw - box.xy, vec2(1e-6));
+    vec4 c = paint(uv, at);
+    return vec4(c.rgb * c.a, c.a) * base.a;
+}
+`;
+}
+
+function paintGlsl(custom: CustomGlsl | null): string {
+    return `
 uniform int uPaintKind[2];
 uniform vec4 uPaintA[2];
 uniform vec4 uPaintB[2];
@@ -31,6 +59,11 @@ uniform sampler2D uPattern0;
 uniform sampler2D uPattern1;
 
 const float TAU = 6.28318530718;
+
+// where the pixel is in the shape (0 to 1), when the shape knows it: the instances do, the meshes do not
+vec2 gShapeUv = vec2(0.0);
+bool gHasShapeUv = false;
+${custom ? customGlsl(custom) : ""}
 
 // the color of the ramp at t, as it was made: not multiplied by its alpha
 vec4 ramp(float t, float row) {
@@ -47,6 +80,7 @@ vec4 paintColor(int slot, vec4 base) {
     vec4 q = uPaintQ[slot];
     vec2 device = vec2(gl_FragCoord.x, uViewport.y - gl_FragCoord.y);
     vec2 at = vec2(a.x * device.x + a.z * device.y + b.x, a.y * device.x + a.w * device.y + b.y);
+    ${custom ? "if (kind == 5) { return shaderPaint(at, p, base); }" : ""}
     vec4 color;
 
     if (kind == 1) {
@@ -123,6 +157,7 @@ vec4 paintColor(int slot, vec4 base) {
     return vec4(color.rgb * color.a, color.a) * base.a;
 }
 `;
+}
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -202,7 +237,8 @@ ${bounded.join("\n")}
 }`;
 }
 
-const FRAGMENT = `#version 300 es
+function instanceFragment(custom: CustomGlsl | null): string {
+    return `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -219,7 +255,7 @@ flat in float vBlur;
 
 out vec4 outColor;
 
-${PAINT_GLSL}
+${paintGlsl(custom)}
 ${textureSelector()}
 
 // how much of the pixel at distance d (in the units of the shape) from the edge is inside: a sharp edge one pixel wide,
@@ -248,6 +284,8 @@ float ellipse(vec2 p, vec2 ab) {
 
 void main() {
     vec2 p = vLocal;
+    gShapeUv = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
+    gHasShapeUv = true;
     // size of a pixel in the units of the shape: where the edge fades out
     float pixel = max(length(vec2(length(dFdx(p)), length(dFdy(p)))) * 0.70710678, 1e-6);
 
@@ -294,6 +332,7 @@ void main() {
     outColor = color;
 }
 `;
+}
 
 /** Attribute layout of an instance, in bytes: see `InstanceBatch`. */
 export const ATTRIBUTES = [
@@ -306,8 +345,16 @@ export const ATTRIBUTES = [
     { location: 6, size: 1, type: "FLOAT", normalized: false, offset: 64 },
 ] as const;
 
-/** `source` with the line number of an error of the compiler's log (`ERROR: 0:12: …`) and the line it points at. */
-export function describeCompileError(log: string, source: string, label: string): string {
+/**
+ * The message of the compiler, with the line it points at. An error in the code of a shader of the user is told
+ * with the number of the line in that code (`your shader, line 3`).
+ */
+export function describeCompileError(
+    log: string,
+    source: string,
+    label: string,
+    custom: CustomGlsl | null = null,
+): string {
     const match = /ERROR: \d+:(?<line>\d+):/.exec(log);
     const line = match?.groups?.line;
 
@@ -315,7 +362,20 @@ export function describeCompileError(log: string, source: string, label: string)
         return `${label}: ${log.trim()}`;
     }
 
-    const text = source.split("\n")[Number(line) - 1] ?? "";
+    const lines = source.split("\n");
+    const text = lines[Number(line) - 1] ?? "";
+
+    if (custom) {
+        const first = lines.indexOf(USER_MARK) + 2;
+        const count = custom.code.split("\n").length;
+
+        if (Number(line) >= first && Number(line) < first + count) {
+            const own = Number(line) - first + 1;
+            const message = log.trim().replace(/ERROR: \d+:\d+:/, `ERROR: your shader, line ${own}:`);
+            return `${label}: ${message}\n  line ${own}: ${text.trim()}`;
+        }
+    }
+
     return `${label}: ${log.trim()}\n  line ${line}: ${text.trim()}`;
 }
 
@@ -344,7 +404,8 @@ void main() {
 }
 `;
 
-const MESH_FRAGMENT = `#version 300 es
+function meshFragment(custom: CustomGlsl | null): string {
+    return `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -355,7 +416,7 @@ in float vCover;
 flat in int vSlot;
 
 out vec4 outColor;
-${PAINT_GLSL}
+${paintGlsl(custom)}
 void main() {
     // distance to the line, in pixels: 1 inside it, 0 outside, a soft edge between
     float coverage = vCover * clamp((vEdge.y - abs(vEdge.x) + 0.5 * vEdge.z) / vEdge.z, 0.0, 1.0);
@@ -363,6 +424,7 @@ void main() {
     outColor = color * coverage;
 }
 `;
+}
 
 /** Attribute layout of a mesh vertex, in bytes: see `MeshBatch`. */
 export const MESH_ATTRIBUTES = [
@@ -372,7 +434,13 @@ export const MESH_ATTRIBUTES = [
     { location: 3, size: 4, type: "UNSIGNED_BYTE", normalized: true, offset: 24 },
 ] as const;
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string, label: string): WebGLShader {
+function compile(
+    gl: WebGL2RenderingContext,
+    type: number,
+    source: string,
+    label: string,
+    custom: CustomGlsl | null,
+): WebGLShader {
     const shader = gl.createShader(type);
 
     if (!shader) {
@@ -385,15 +453,20 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string, label
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
         const log = gl.getShaderInfoLog(shader) ?? "";
         gl.deleteShader(shader);
-        throw new Error(describeCompileError(log, source, label));
+        throw new Error(describeCompileError(log, source, label, custom));
     }
 
     return shader;
 }
 
-function createProgram(gl: WebGL2RenderingContext, vertexSource: string, fragmentSource: string): WebGLProgram {
-    const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource, "vertex shader");
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource, "fragment shader");
+function createProgram(
+    gl: WebGL2RenderingContext,
+    vertexSource: string,
+    fragmentSource: string,
+    custom: CustomGlsl | null,
+): WebGLProgram {
+    const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource, "vertex shader", null);
+    const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource, "fragment shader", custom);
     const program = gl.createProgram();
 
     if (!program) {
@@ -416,13 +489,13 @@ function createProgram(gl: WebGL2RenderingContext, vertexSource: string, fragmen
 }
 
 /** The program that draws the instances. Throws with the compiler's message when it does not build. */
-export function createShapeProgram(gl: WebGL2RenderingContext): WebGLProgram {
-    return createProgram(gl, VERTEX, FRAGMENT);
+export function createShapeProgram(gl: WebGL2RenderingContext, custom: CustomGlsl | null = null): WebGLProgram {
+    return createProgram(gl, VERTEX, instanceFragment(custom), custom);
 }
 
 /** The program that draws the triangles of the mesh. */
-export function createMeshProgram(gl: WebGL2RenderingContext): WebGLProgram {
-    return createProgram(gl, MESH_VERTEX, MESH_FRAGMENT);
+export function createMeshProgram(gl: WebGL2RenderingContext, custom: CustomGlsl | null = null): WebGLProgram {
+    return createProgram(gl, MESH_VERTEX, meshFragment(custom), custom);
 }
 
 /** Where the uniforms of a program are: the size of the surface, and the paint slots. */
