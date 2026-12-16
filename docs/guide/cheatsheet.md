@@ -13,6 +13,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice`, `RenderTexture` |
 | `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
 | `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader` |
+| `@noxfly/canvas/tilemap` | `Tilemap`, `Tileset`, `TileLayer`, `tileColliders`, `spawnTileColliders` |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |
 | `@noxfly/canvas/global` | Global (p5-like) mode: every export becomes a global |
 

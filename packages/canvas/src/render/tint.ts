@@ -7,6 +7,7 @@
  */
 
 import type { Color } from "../core/color/color";
+import { versionOf } from "./image-source";
 import type { ImageCrop } from "./renderer";
 import { sourceSize } from "./source-size";
 
@@ -26,11 +27,12 @@ function surface(width: number, height: number): Surface {
     return new OffscreenCanvas(width, height);
 }
 
-/** A picture that does not change under us: a tinted copy of it can be kept. */
+/** A picture that does not change under us, or whose changes are counted: a tinted copy of it can be kept. */
 function isStill(source: CanvasImageSource): boolean {
     return (
         (typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement)
         || (typeof ImageBitmap !== "undefined" && source instanceof ImageBitmap)
+        || versionOf(source) !== undefined
     );
 }
 
@@ -38,7 +40,8 @@ function isStill(source: CanvasImageSource): boolean {
  * The 2D renderer cannot multiply an image by a color as it draws it: it draws a tinted copy (the picture
  * multiplied by the color, with its own transparency kept), made once and remembered by picture, part and color.
  * A tint that changes at each frame makes a copy at each frame. Only pictures that cannot change (an `<img>`,
- * an `ImageBitmap`) are remembered: a canvas could be drawn on again, its copy is made again every time.
+ * an `ImageBitmap`) or whose changes are counted (a `RenderTexture`: its version is part of the key) are
+ * remembered: any other canvas could be drawn on again, its copy is made again every time.
  */
 export class TintCache {
     readonly #entries = new Map<string, Surface>();
@@ -93,7 +96,7 @@ export class TintCache {
         }
 
         const rgb = [tint.r, tint.g, tint.b].map(channel => Math.round(channel * 255));
-        return `${id}|${part.x},${part.y},${part.width},${part.height}|${rgb.join(",")}`;
+        return `${id}@${versionOf(source) ?? 0}|${part.x},${part.y},${part.width},${part.height}|${rgb.join(",")}`;
     }
 
     #make(source: CanvasImageSource, part: ImageCrop, tint: Color, still: boolean): Surface {

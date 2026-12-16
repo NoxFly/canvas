@@ -7,7 +7,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Color, type Graphics, SpriteSheet } from "../../src/index";
+import { Color, createRenderTexture, type Graphics, SpriteSheet } from "../../src/index";
 import { TINT_CACHE_SIZE, TintCache } from "../../src/render/tint";
 import { createGraphics, record } from "../helpers/env";
 
@@ -88,6 +88,18 @@ describe("2D tint", () => {
         expect(cache.size).toBe(0);
         expect(make.mock.calls.length).toBe(1);
         make.mockRestore();
+    });
+
+    it("keeps the copy of a render texture until it is drawn on again", () => {
+        const texture = createRenderTexture(16, 16);
+        const cache = new TintCache();
+        const tint = Color.parse("#f00");
+        const first = cache.tinted(texture.canvas, undefined, tint);
+        expect(cache.tinted(texture.canvas, undefined, tint)).toBe(first);
+        expect(cache.size).toBe(1);
+        texture.invalidate();
+        expect(cache.tinted(texture.canvas, undefined, tint)).not.toBe(first);
+        expect(cache.size).toBe(2);
     });
 });
 

@@ -93,6 +93,11 @@ const notions = [
         "A pixel-art island of 96 × 64 tiles: the tile set and the ground chunks are RenderTextures baked once, g.visibleBounds() picks what is drawn, an animated explorer walks among sorted trees. Arrows, E, T, R.",
     ],
     [
+        "tilemap",
+        "Tilemap",
+        "A side-scrolling world in six layers over one tile set: parallax, tinted mountains, animated water and torches, chunks baked for 2D and tiles batched for WebGL (map.stats), edit a tile and only its chunk is drawn again. Arrows, E, T, 1-6, P, click, F, R.",
+    ],
+    [
         "atlas",
         "Sprite atlas",
         "One picture, many images: a character sheet (one row per animation, tags) and an atlas of unrelated objects (named, packed, one rotated). Hover a frame, click a row. Arrows, B.",
@@ -212,6 +217,11 @@ const complete = [
         "galton-board",
         "Galton board",
         "Balls through rows of pegs pile up along the binomial law; bin sensors count them. Space, R.",
+    ],
+    [
+        "tilemap-platformer",
+        "Tilemap platformer",
+        "A platformer on a tile map: the solid tiles of the ground layer become a few merged physics boxes, parallax mountains, torches and water that animate, swimming in the lakes, an animated hero. Arrows, Space, E, M, C, R.",
     ],
     [
         "platformer",
