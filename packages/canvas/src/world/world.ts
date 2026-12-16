@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { Color } from "../core/color/color";
 import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
@@ -28,6 +29,8 @@ import {
     Shape,
     ShapeKind,
     type ShapeSpec,
+    Sprite,
+    type SpriteSpec,
     Transform,
     Velocity,
 } from "./builtins";
@@ -87,6 +90,8 @@ export interface SpawnOptions {
     /** Drawing order: higher layers on top; within a layer, in the order the entities got their shape. Default 0. */
     layer?: number;
     visible?: boolean;
+    /** A frame of a sprite sheet drawn on the entity (adds `Shape` and `Sprite`): see {@link World.setSprite}. */
+    sprite?: SpriteSpec;
     /** Per-entity logic, at each step (adds `Behavior`). */
     onUpdate?: EntityUpdate;
     /** Custom drawing in the entity's space, after its shape (adds `Shape`). */
@@ -165,6 +170,7 @@ export class World implements Plugin {
     readonly #movers: Query;
     readonly #behaviors: Query;
     readonly #drawables: Query;
+    readonly #sprites: Query;
     readonly #renderer = new ShapeRenderer();
     readonly #bounds = new Rect();
 
@@ -183,7 +189,9 @@ export class World implements Plugin {
         this.#movers = this.query([Transform, Velocity], { none: [Body] });
         this.#behaviors = this.query([Behavior]);
         this.#drawables = this.query([Transform, Shape]);
+        this.#sprites = this.query([Sprite]);
         this.addSystem(this.#runBehaviors, { phase: "update" });
+        this.addSystem(this.#animate, { phase: "update" });
         this.addSystem(this.#move, { phase: "physics" });
     }
 
@@ -320,7 +328,7 @@ export class World implements Plugin {
 
         const { shape, onDraw } = options;
 
-        if (shape || onDraw || options.fill || options.stroke) {
+        if (shape || onDraw || options.sprite || options.fill || options.stroke) {
             const plain = options.fill === undefined && options.stroke === undefined;
             const values: Partial<Values<typeof Shape.schema>> = {};
             const fill = plain && shape && shape.type !== "none" ? "#ffffff" : options.fill;
@@ -355,6 +363,10 @@ export class World implements Plugin {
 
             this.add(index, Shape, values);
             this.setShape(index, shape ?? { type: "none" });
+
+            if (options.sprite) {
+                this.setSprite(index, options.sprite);
+            }
         }
 
         if (options.onUpdate) {
@@ -529,6 +541,39 @@ export class World implements Plugin {
                 s.width[index] = s.height[index] = s.radius[index] = 0;
         }
 
+        return this;
+    }
+
+    /**
+     * Draws a frame of a sprite sheet on an entity (`Shape` added if missing), centered on its position, in its
+     * layer, culled with the camera. Calling it again changes the fields given. An `animation` plays by itself.
+     */
+    public setSprite(index: number, spec: SpriteSpec): this {
+        if (!this.has(index, Shape)) {
+            this.add(index, Shape);
+        }
+
+        const values: Partial<Values<typeof Sprite.schema>> = { sheet: spec.sheet, frame: spec.frame ?? 0 };
+
+        if (spec.animation) {
+            values.animation = spec.animation;
+            values.time = 0;
+        }
+
+        for (const key of ["flipX", "flipY"] as const) {
+            if (spec[key] !== undefined) {
+                values[key] = spec[key] ? 1 : 0;
+            }
+        }
+
+        for (const key of ["tint", "width", "height", "scale", "anchorX", "anchorY"] as const) {
+            if (spec[key] !== undefined) {
+                (values as Record<string, unknown>)[key] = spec[key];
+            }
+        }
+
+        this.add(index, Sprite, values);
+        this.#sizeSprite(index);
         return this;
     }
 
@@ -730,6 +775,7 @@ export class World implements Plugin {
                 bounds,
                 this.#isAlive,
                 index => this.entity(index),
+                this.#drawSprite,
             );
 
             for (const system of this.#drawSystems.slice()) {
@@ -807,6 +853,73 @@ export class World implements Plugin {
     }
 
     // ── internals ────────────────────────────────────────────────────────
+
+    /** Sets the kind and the culling radius of an entity with a sprite: the largest frame of its sheet. */
+    #sizeSprite(index: number): void {
+        const sprite = this.fields(Sprite);
+        const shape = this.fields(Shape);
+        const sheet = sprite.sheet[index];
+
+        if (!sheet) {
+            return;
+        }
+
+        const scale = sprite.scale[index] as number;
+        const width = sprite.width[index] as number;
+        const height = sprite.height[index] as number;
+        let radius = 0;
+
+        for (let f = 0; f < sheet.count; f++) {
+            const frame = sheet.frame(f);
+            const w = width > 0 ? width : frame.width * scale;
+            const h = height > 0 ? height : frame.height * scale;
+            radius = Math.max(radius, Math.hypot(w, h) / 2);
+        }
+
+        shape.kind[index] = ShapeKind.Sprite;
+        shape.radius[index] = radius;
+        shape.width[index] = shape.height[index] = radius * 2;
+    }
+
+    /** Draws the sprite of an entity, in its space. */
+    readonly #drawSprite = (g: Graphics, index: number): void => {
+        const sprite = this.fields(Sprite);
+        const sheet = sprite.sheet[index];
+
+        if (!sheet || !this.has(index, Sprite)) {
+            return;
+        }
+
+        const width = sprite.width[index] as number;
+        const height = sprite.height[index] as number;
+        g.sprite(sheet, sprite.frame[index] ?? 0, 0, 0, {
+            ...(width > 0 ? { width } : {}),
+            ...(height > 0 ? { height } : {}),
+            scale: sprite.scale[index] as number,
+            anchorX: sprite.anchorX[index] as number,
+            anchorY: sprite.anchorY[index] as number,
+            flipX: sprite.flipX[index] === 1,
+            flipY: sprite.flipY[index] === 1,
+            ...(sprite.tint[index] === undefined ? {} : { tint: sprite.tint[index] as Color | string }),
+        });
+    };
+
+    /** Advances the animations. */
+    readonly #animate = (dt: number): void => {
+        const sprite = this.fields(Sprite);
+        const list = this.#sprites.entities;
+
+        for (let i = 0; i < this.#sprites.count; i++) {
+            const e = list[i] as number;
+            const animation = sprite.animation[e];
+
+            if (animation) {
+                const time = (sprite.time[e] as number) + dt;
+                sprite.time[e] = time;
+                sprite.frame[e] = animation.frameAt(time);
+            }
+        }
+    };
 
     readonly #runBehaviors = (dt: number): void => {
         const update = this.fields(Behavior).update;

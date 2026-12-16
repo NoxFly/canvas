@@ -92,6 +92,7 @@ window.compareScene = async name => {
         pixels: a.length / 4,
         different,
         ratio: different / (a.length / 4),
+        maxRatio: scene.maxRatio,
         meanError: total / a.length,
         largest,
         images: { canvas2d: flat.url, webgl: gl.url },

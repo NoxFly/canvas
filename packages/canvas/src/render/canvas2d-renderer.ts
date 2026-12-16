@@ -14,6 +14,7 @@ import { Path } from "./path";
 import { svgPath2D } from "./path2d";
 import {
     type ArcMode,
+    type ImageCrop,
     type Points,
     type Renderer,
     type RendererFactory,
@@ -593,17 +594,26 @@ export class Canvas2dRenderer implements Renderer {
         width: number,
         height: number,
         upright: boolean,
+        crop?: ImageCrop,
     ): void {
         const ctx = this.context;
+        const dx = upright ? 0 : x;
+        const dy = upright ? 0 : y;
 
         if (upright) {
             ctx.save();
             ctx.translate(x, y + height);
             ctx.scale(1, -1);
-            ctx.drawImage(source, 0, 0, width, height);
-            ctx.restore();
+        }
+
+        if (crop) {
+            ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, dx, dy, width, height);
         } else {
-            ctx.drawImage(source, x, y, width, height);
+            ctx.drawImage(source, dx, dy, width, height);
+        }
+
+        if (upright) {
+            ctx.restore();
         }
     }
 

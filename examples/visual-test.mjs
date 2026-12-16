@@ -75,7 +75,7 @@ try {
 
     for (const name of names.filter(scene => !only || only.includes(scene))) {
         const result = await page.evaluate(sceneName => window.compareScene(sceneName), name);
-        const ok = result.ratio <= MAX_DIFFERENT_RATIO && result.meanError <= MAX_MEAN_ERROR;
+        const ok = result.ratio <= (result.maxRatio ?? MAX_DIFFERENT_RATIO) && result.meanError <= MAX_MEAN_ERROR;
         const percent = (result.ratio * 100).toFixed(3);
         const line = `${name.padEnd(18)} ${percent}% different, mean error ${result.meanError.toFixed(3)}, largest ${result.largest}`;
         console.log(`${ok ? "ok  " : "FAIL"} ${line}`);

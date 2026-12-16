@@ -246,6 +246,23 @@ describe("WebglRenderer images", () => {
         expect(Array.from(data.subarray(INSTANCE_FLOATS + 8, INSTANCE_FLOATS + 12))).toEqual([0, 0, 1, 1]);
     });
 
+    it("shows a part of the image, in the coordinates of its texture", () => {
+        renderer.image(image(), 0, 0, 10, 10, false, { x: 1, y: 2, width: 2, height: 1 });
+        renderer.image(image(), 0, 0, 10, 10, true, { x: 1, y: 2, width: 2, height: 1 });
+        renderer.endFrame();
+        const [flat, upright] = instances();
+        expect([8, 9, 10, 11].map(i => field(flat, i))).toEqual([0.25, 0.5, 0.75, 0.75]);
+        expect([8, 9, 10, 11].map(i => field(upright, i))).toEqual([0.25, 0.75, 0.75, 0.5]);
+    });
+
+    it("multiplies the image by a tint, and by the opacity", () => {
+        renderer.setAlpha(0.5);
+        renderer.image(image(), 0, 0, 10, 10, false, undefined, Color.parse("#ff8000"));
+        renderer.endFrame();
+        const [shown] = instances();
+        expect(new Uint32Array(shown.buffer, shown.byteOffset)[14]).toBe(packRgba(255, 128, 0, 128));
+    });
+
     it("gives each image its own unit, then sends the batch when the units are taken", () => {
         for (let i = 0; i < 10; i++) {
             renderer.image(image(), i, 0, 5, 5, false);

@@ -7,6 +7,7 @@
  */
 
 import { warnOnce } from "../render/paint";
+import { sourceSize } from "./paints";
 import { SCRATCH_UNIT } from "./shaders";
 
 /** A texture made from an image, with what is needed to know when it must change. @internal */
@@ -16,6 +17,9 @@ export interface TextureEntry {
     /** Frame of the last upload: a canvas or a video is sent again once per frame. */
     frame: number;
     readonly dynamic: boolean;
+    /** Size of the image in texels, at its last upload. */
+    width: number;
+    height: number;
 }
 
 function isDynamic(source: CanvasImageSource): boolean {
@@ -67,7 +71,7 @@ export class TextureCache {
                 return null;
             }
 
-            entry = { texture, linear, frame: -1, dynamic: isDynamic(source) };
+            entry = { texture, linear, frame: -1, dynamic: isDynamic(source), width: 0, height: 0 };
             this.#entries.set(source, entry);
         }
 
@@ -124,6 +128,9 @@ export class TextureCache {
 
         try {
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source as TexImageSource);
+            const size = sourceSize(source);
+            entry.width = size.width;
+            entry.height = size.height;
             return true;
         } catch (error) {
             // a picture from another origin without CORS headers taints the canvas

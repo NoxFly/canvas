@@ -6,9 +6,11 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
 import type { Paint } from "../render/paint";
+import type { FrameRef, SpriteAnimation, SpriteSheet } from "../render/sprite";
 import { defineComponent, type Ref } from "./component";
 import type { Entity } from "./entity";
 import type { World } from "./world";
@@ -62,6 +64,47 @@ export const Shape = defineComponent(
     },
     { lineWidth: 1, alpha: 1, visible: 1 },
 );
+
+/**
+ * A frame of a sprite sheet drawn on the entity, centered on its position (see `world.setSprite()`). The
+ * `animation` advances `time` and sets `frame` at each step. A `width` or `height` of 0 is the size of the frame times `scale`.
+ */
+export const Sprite = defineComponent(
+    "Sprite",
+    {
+        sheet: "ref" as Ref<SpriteSheet>,
+        frame: "ref" as Ref<FrameRef>,
+        animation: "ref" as Ref<SpriteAnimation>,
+        /** Seconds since `animation` started. */
+        time: "f64",
+        flipX: "u8",
+        flipY: "u8",
+        tint: "ref" as Ref<Color | string>,
+        width: "f32",
+        height: "f32",
+        scale: "f32",
+        anchorX: "f32",
+        anchorY: "f32",
+    },
+    { scale: 1, anchorX: 0.5, anchorY: 0.5 },
+);
+
+/** What `world.setSprite()` and the `sprite` option of `spawn()` take: the fields of {@link Sprite}. */
+export interface SpriteSpec {
+    sheet: SpriteSheet;
+    /** Number or name of the frame shown (the first one by default). */
+    frame?: FrameRef;
+    animation?: SpriteAnimation;
+    flipX?: boolean;
+    flipY?: boolean;
+    /** Multiplies the colors: WebGL renderer only. */
+    tint?: Color | string;
+    width?: number;
+    height?: number;
+    scale?: number;
+    anchorX?: number;
+    anchorY?: number;
+}
 
 /** Per-entity logic: see `entity.onUpdate()`. */
 export const Behavior = defineComponent("Behavior", { update: "ref" as Ref<EntityUpdate> });

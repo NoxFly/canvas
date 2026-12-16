@@ -8,7 +8,7 @@
 
 import type { Rect } from "../core/geometry/rect";
 import type { Graphics } from "../render/graphics";
-import type { ShapeRun } from "../render/renderer";
+import { ShapeKind, type ShapeRun } from "../render/renderer";
 import type { Shape, Transform } from "./builtins";
 import type { Columns } from "./component";
 import type { Entity } from "./entity";
@@ -46,6 +46,7 @@ export class ShapeRenderer {
         bounds: Rect | null,
         isAlive: (index: number) => boolean,
         entityOf: (index: number) => Entity,
+        drawSprite: (g: Graphics, index: number) => void,
     ): void {
         // entities added while drawing (by a custom draw) wait for the next frame
         const count = query.count;
@@ -77,7 +78,8 @@ export class ShapeRenderer {
             const x = px + ((t.x[e] as number) - px) * alpha;
             const y = py + ((t.y[e] as number) - py) * alpha;
 
-            if (bounds && !s.draw[e]) {
+            // an entity with a custom drawing is never culled: it may draw outside its radius (a sprite stays inside)
+            if (bounds && (!s.draw[e] || s.kind[e] === ShapeKind.Sprite)) {
                 const halfStroke = s.stroke[e] === undefined ? 0 : (s.lineWidth[e] as number) / 2;
                 const r = (s.radius[e] as number) + halfStroke;
 
@@ -149,8 +151,9 @@ export class ShapeRenderer {
         for (let k = 0; k < n; k++) {
             const e = entities[k] as number;
             const draw = s.draw[e];
+            const sprite = s.kind[e] === ShapeKind.Sprite;
 
-            if (!draw) {
+            if (!draw && !sprite) {
                 continue;
             }
 
@@ -167,7 +170,11 @@ export class ShapeRenderer {
             renderer.setAlpha(baseAlpha * (s.alpha[e] as number));
 
             try {
-                draw(g, entityOf(e), alpha);
+                if (sprite) {
+                    drawSprite(g, e);
+                }
+
+                draw?.(g, entityOf(e), alpha);
             } finally {
                 g.popTo(depth);
             }

@@ -14,6 +14,7 @@ import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "../render/paint
 import { Path } from "../render/path";
 import {
     type ArcMode,
+    type ImageCrop,
     type Points,
     type Renderer,
     type RendererKind,
@@ -890,6 +891,8 @@ export class WebglRenderer implements Renderer {
         width: number,
         height: number,
         upright: boolean,
+        crop?: ImageCrop,
+        tint?: Color,
     ): void {
         const state = this.#state;
         const entry = this.#textures.acquire(source, this.#frame, state.smoothing);
@@ -907,16 +910,21 @@ export class WebglRenderer implements Renderer {
         this.#reserveUnit(entry);
         this.#startBatch(false, null, null);
         const unit = this.#unitOf(entry);
+        // the part of the texture to show, in [0, 1]
+        const u0 = crop && entry.width > 0 ? crop.x / entry.width : 0;
+        const u1 = crop && entry.width > 0 ? (crop.x + crop.width) / entry.width : 1;
+        const v0 = crop && entry.height > 0 ? crop.y / entry.height : 0;
+        const v1 = crop && entry.height > 0 ? (crop.y + crop.height) / entry.height : 1;
         // the texture coordinate v goes down the image; upright, the top of the image is at the highest y
-        const top = upright ? 1 : 0;
-        const bottom = upright ? 0 : 1;
+        const top = upright ? v1 : v0;
+        const bottom = upright ? v0 : v1;
         const matrix = this.#place(x + width / 2, y + height / 2, 0);
-        const tint = fadePacked(0xffffffff, state.alpha);
+        const tinted = fadePacked(tint ? packColor(tint) : WHITE, state.alpha);
         const halfWidth = Math.abs(width) / 2;
         const halfHeight = Math.abs(height) / 2;
 
         if (this.#hasShadow()) {
-            const shadow = this.#shadowOf(tint);
+            const shadow = this.#shadowOf(tinted);
 
             if (state.shadowBlur > 0) {
                 warnOnce("webgl-image-shadow", "WebGL: the shadow of an image is not blurred.");
@@ -924,10 +932,24 @@ export class WebglRenderer implements Renderer {
 
             // the silhouette of the image, in the color of the shadow
             const moved = this.#shadowMatrix(matrix);
-            this.#batch.add(InstanceKind.Mask, unit, 0, moved, halfWidth, halfHeight, 0, top, 1, bottom, 0, shadow, 0);
+            this.#batch.add(
+                InstanceKind.Mask,
+                unit,
+                0,
+                moved,
+                halfWidth,
+                halfHeight,
+                u0,
+                top,
+                u1,
+                bottom,
+                0,
+                shadow,
+                0,
+            );
         }
 
-        this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, 0, top, 1, bottom, 0, tint, 0);
+        this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, u0, top, u1, bottom, 0, tinted, 0);
     }
 
     public loadPixels(): ImageData {
@@ -968,7 +990,14 @@ export class WebglRenderer implements Renderer {
         }
 
         // replaces what is under the pixels, whatever the transform, the clip, the alpha or the blend mode
-        const entry: TextureEntry = { texture, linear: false, frame: this.#frame, dynamic: false };
+        const entry: TextureEntry = {
+            texture,
+            linear: false,
+            frame: this.#frame,
+            dynamic: false,
+            width: pixels.width,
+            height: pixels.height,
+        };
         const halfWidth = pixels.width / 2;
         const halfHeight = pixels.height / 2;
         const matrix = this.#scratch;

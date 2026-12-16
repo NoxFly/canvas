@@ -24,9 +24,19 @@ export const ShapeKind = {
     Circle: 1,
     Rect: 2,
     Polygon: 3,
+    /** Drawn by the world from the entity's `Sprite`: renderers skip it. */
+    Sprite: 4,
 } as const;
 
 export type ShapeKind = (typeof ShapeKind)[keyof typeof ShapeKind];
+
+/** A rectangle of an image, in its own pixels from the top-left. */
+export interface ImageCrop {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
 
 export type RendererKind = "2d" | "webgl";
 
@@ -158,7 +168,20 @@ export interface Renderer {
     /** Filled text at (x, y); `\n` starts a line below the previous one on screen, `upright` keeps the glyphs from being flipped by a Y-up transform. */
     text(value: string, x: number, y: number, upright: boolean): void;
     measureText(value: string): TextMetrics;
-    image(source: CanvasImageSource, x: number, y: number, width: number, height: number, upright: boolean): void;
+    /**
+     * `source` (or its `crop`, in its own pixels) over the rectangle from (x, y) to (x + width, y + height).
+     * `tint` multiplies its colors: only the WebGL renderer applies it.
+     */
+    image(
+        source: CanvasImageSource,
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        upright: boolean,
+        crop?: ImageCrop,
+        tint?: Color,
+    ): void;
     /** The whole surface, in device pixels, from the top-left. */
     loadPixels(): ImageData;
     updatePixels(pixels: ImageData, x: number, y: number): void;
