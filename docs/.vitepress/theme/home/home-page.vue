@@ -28,6 +28,8 @@ const REPOSITORY = "https://github.com/NoxFly/canvas";
 const GUIDE = withBase("/guide/getting-started");
 const YEAR = new Date().getFullYear();
 const INSTALL = "npm i @noxfly/canvas";
+/** Height of the navigation bar over the slideshow, as in home.css. */
+const NAV_HEIGHT = 84;
 
 const tiles: { demo: DemoName; bg: string; title: string; desc: string; alt: string; slug: string }[] = [
     {
@@ -152,6 +154,39 @@ createSketch({
     },
 ];
 
+// the section under the slideshow: the same sketch on the 2D canvas, then on the GPU with one more line
+const plainCode = highlight(`import { createSketch } from "@noxfly/canvas";
+
+let angle = 0;
+
+createSketch({
+    update(dt) {
+        angle += dt;
+    },
+    draw(g) {
+        g.rotate(angle)
+            .fill("#f05a3e")
+            .rect(-40, -40, 80, 80, 12);
+    },
+});`);
+
+const gpuCode = highlight(`import { createSketch } from "@noxfly/canvas";
+import { webgl } from "@noxfly/canvas/webgl";
+
+let angle = 0;
+
+createSketch({
+    renderer: webgl(), // the one line
+    update(dt) {
+        angle += dt;
+    },
+    draw(g) {
+        g.rotate(angle)
+            .fill("#f05a3e")
+            .rect(-40, -40, 80, 80, 12);
+    },
+});`);
+
 const worldCode = highlight(`// static: never moves
 world.spawn({
     y: -200,
@@ -207,35 +242,11 @@ function height(x, y) {
         { octaves: 6 });
 }`);
 
-/** Halftone of the shaded sphere (roadmap, "Shaders"): dots on a slanted grid, bigger away from the light. */
-function shadeDots(): { x: number; y: number; r: number }[] {
-    const STEP = 4.6;
-    const dots: { x: number; y: number; r: number }[] = [];
-
-    for (let row = -12; row <= 12; row++) {
-        for (let column = -12; column <= 12; column++) {
-            const dx = (column - row) * STEP;
-            const dy = (column + row) * STEP;
-            // how far on the side away from the light, which comes from the top left
-            const depth = dx * 0.88 + dy * 0.47;
-            const r = Math.min(3.1, (depth - 6) * 0.085);
-
-            if (r > 0.4 && Math.hypot(dx, dy) < 52) {
-                dots.push({ x: 116 + dx, y: 62 + dy, r });
-            }
-        }
-    }
-
-    return dots;
-}
-
-const SHADE_DOTS = shadeDots();
-
 const roadmap = [
     { title: "Graphical editor", art: "editor", bg: "#C8B8F5" },
-    { title: "WebGL renderer", art: "webgl", bg: "#2E55E6" },
-    { title: "Shaders", art: "shaders", bg: "#F05A3E" },
-    { title: "Textures", art: "textures", bg: "#F3C64A" },
+    { title: "Scenes & actors", art: "scene", bg: "#2E55E6" },
+    { title: "Tilemaps & assets", art: "tilemap", bg: "#F3C64A" },
+    { title: "Audio", art: "audio", bg: "#F05A3E" },
 ];
 
 // ── live demos ───────────────────────────────────────────────────────────
@@ -249,6 +260,11 @@ const slideIndex = ref(0);
 const slidePlaying = ref(true);
 let slides: Slideshow | null = null;
 let slidesObserver: IntersectionObserver | null = null;
+const progressBar = ref<HTMLElement | null>(null);
+const topElement = ref<HTMLElement | null>(null);
+/** Whether the page scrolled past the slideshow: the navigation bar is then opaque. */
+const navSolid = ref(false);
+let progressFrame = 0;
 /** When the world block is too narrow for both, it shows its code or its result, one at a time. */
 const worldTab = ref<"result" | "code">("result");
 let observer: IntersectionObserver | null = null;
@@ -267,6 +283,21 @@ async function copyInstall(): Promise<void> {
     window.setTimeout(() => {
         copied.value = false;
     }, 1500);
+}
+
+/** The navigation bar floats over the slideshow; once the slideshow is behind it, it becomes opaque. */
+function updateNav(): void {
+    const top = topElement.value;
+    navSolid.value = top !== null && top.getBoundingClientRect().bottom <= NAV_HEIGHT;
+}
+
+/** Moves the progress bar on every frame, from the clock of the slideshow. */
+function followProgress(): void {
+    if (progressBar.value && slides) {
+        progressBar.value.style.transform = `scaleX(${slides.progress})`;
+    }
+
+    progressFrame = window.requestAnimationFrame(followProgress);
 }
 
 /** Seconds a slide stays: 6 by default, `?seconds=3` in the address to try another. */
@@ -300,6 +331,8 @@ async function startSlideshow(reducedMotion: boolean): Promise<void> {
         },
     });
 
+    progressFrame = window.requestAnimationFrame(followProgress);
+
     if (reducedMotion) {
         // a short run so that the slide is not empty, then a still frame; the dots change the slide
         stillTimer = window.setTimeout(() => slides?.freeze(), 3000);
@@ -323,6 +356,8 @@ onMounted(async () => {
     }
 
     if (props.slideshow) {
+        window.addEventListener("scroll", updateNav, { passive: true });
+        updateNav();
         await startSlideshow(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     }
 
@@ -398,6 +433,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     unmounted = true;
     window.clearTimeout(stillTimer);
+    window.cancelAnimationFrame(progressFrame);
+    window.removeEventListener("scroll", updateNav);
     observer?.disconnect();
     slidesObserver?.disconnect();
     slides?.destroy();
@@ -411,6 +448,7 @@ onBeforeUnmount(() => {
 <template>
     <div class="home">
         <!-- NAV -->
+        <div :class="slideshow ? ['home-nav-bar', 'is-over', { 'is-solid': navSolid }] : 'home-nav-bar'">
         <header class="home-header home-wrap">
             <a href="#top" class="home-brand">
                 <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
@@ -430,9 +468,10 @@ onBeforeUnmount(() => {
                 </a>
             </nav>
         </header>
+        </div>
 
         <!-- TOP: the hero, over the slideshow in the variant -->
-        <div :class="{ 'home-top': slideshow }">
+        <div ref="topElement" :class="{ 'home-top': slideshow }">
         <div
             v-if="slideshow"
             :ref="element => setContainer('slides', element)"
@@ -471,10 +510,9 @@ onBeforeUnmount(() => {
         <div v-if="slideshow && slideList.length > 0" class="home-slides-bar">
             <div class="home-slides-caption">
                 <span class="home-slides-title">{{ slideList[slideIndex]?.title }}</span>
-                <span class="home-slides-tags">{{ slideList[slideIndex]?.tags }}</span>
-                <a :href="EXAMPLES + '#' + slideList[slideIndex]?.example" target="_self" class="home-more">See the example</a>
             </div>
             <div class="home-slides-controls">
+                <div class="home-slides-row">
                 <button
                     v-for="(slide, i) in slideList"
                     :key="slide.id"
@@ -494,9 +532,55 @@ onBeforeUnmount(() => {
                     <svg v-if="slidePlaying" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1h3v12H3zM8 1h3v12H8z" fill="currentColor" /></svg>
                     <svg v-else width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1l9 6-9 6z" fill="currentColor" /></svg>
                 </button>
+                </div>
+                <div class="home-slides-progress" aria-hidden="true">
+                    <div ref="progressBar" class="home-slides-progress-bar" />
+                </div>
             </div>
         </div>
         </div>
+
+        <!-- INTRO: what the library is, in the variant with the slideshow -->
+        <section v-if="slideshow" class="home-intro home-wrap">
+            <h2 class="home-h2">The canvas, made easy.</h2>
+            <div class="home-intro-grid">
+                <article class="home-way">
+                    <div class="home-way-head">
+                        <span aria-hidden="true" class="home-dot" style="background: #f3c64a" />
+                        <h3 class="home-h3">The native 2D canvas, simplified</h3>
+                    </div>
+                    <p class="home-way-desc">
+                        A lightweight API wraps the 2D context in a few chainable calls, and the animation is handled for
+                        you: fixed-step updates, interpolated drawing and a frame-rate cap, already optimized. For a
+                        simple sketch, that is all you need.
+                    </p>
+                    <div class="home-code home-code-way">
+                        <div class="home-code-bar">
+                            <span>sketch.js</span>
+                            <span>2D canvas, the default</span>
+                        </div>
+                        <pre class="home-pre"><div v-for="(line, l) in plainCode" :key="l" class="home-line"><span v-for="(token, t) in line" :key="t" :style="{ color: token.color }">{{ token.text }}</span></div></pre>
+                    </div>
+                </article>
+                <article class="home-way">
+                    <div class="home-way-head">
+                        <span aria-hidden="true" class="home-dot" style="background: #2e55e6" />
+                        <h3 class="home-h3">The GPU, one line away</h3>
+                    </div>
+                    <p class="home-way-desc">
+                        When the project grows, switch to WebGL2 with a single line. The code stays the same, and you get
+                        batched drawing, shaders, post-processing and 2D lighting.
+                    </p>
+                    <div class="home-code home-code-way">
+                        <div class="home-code-bar">
+                            <span>sketch.js</span>
+                            <span>WebGL2</span>
+                        </div>
+                        <pre class="home-pre"><div v-for="(line, l) in gpuCode" :key="l" class="home-line"><span v-for="(token, t) in line" :key="t" :style="{ color: token.color }">{{ token.text }}</span></div></pre>
+                    </div>
+                </article>
+            </div>
+        </section>
 
         <!-- LIVE GALLERY -->
         <section class="home-gallery home-wrap">
@@ -659,9 +743,9 @@ onBeforeUnmount(() => {
                 <article v-for="item in roadmap" :key="item.art" class="home-roadmap-card">
                     <div class="home-roadmap-art" :style="{ background: item.bg }">
                         <svg v-if="item.art === 'editor'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round"><rect x="20" y="12" width="160" height="96" rx="8" fill="#FBF9F4" /><path d="M20 28h160M60 28v80" /><circle cx="31" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><circle cx="40" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><circle cx="49" cy="20" r="2.5" fill="#1C1B19" stroke="none" /><rect x="27" y="36" width="26" height="6" rx="2" fill="#1C1B19" stroke="none" /><rect x="27" y="48" width="20" height="6" rx="2" fill="#F05A3E" stroke="none" /><rect x="27" y="60" width="24" height="6" rx="2" fill="#1C1B19" stroke="none" opacity="0.35" /><rect x="86" y="46" width="58" height="38" rx="4" fill="#F05A3E" /><circle cx="160" cy="48" r="11" fill="#F3C64A" /><rect x="81" y="41" width="68" height="48" stroke="#2E55E6" stroke-dasharray="4 3" /><rect x="78" y="38" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="146" y="38" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="78" y="86" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><rect x="146" y="86" width="6" height="6" fill="#FBF9F4" stroke="#2E55E6" /><path d="M156 80l14 6-6 2-2 6z" fill="#1C1B19" /></svg>
-                        <svg v-else-if="item.art === 'webgl'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round"><path d="M100 14l40 22-40 22-40-22z" fill="#F3C64A" /><path d="M60 36l40 22v48L60 84z" fill="#7FA0FF" /><path d="M140 36l-40 22v48l40-22z" fill="#FBF9F4" /><path d="M60 36h80M60 36l40 70M140 36l-40 70" fill="none" stroke-opacity="0.45" /><circle cx="100" cy="14" r="3.5" fill="#FBF9F4" /><circle cx="60" cy="36" r="3.5" fill="#FBF9F4" /><circle cx="140" cy="36" r="3.5" fill="#FBF9F4" /><circle cx="100" cy="58" r="3.5" fill="#FBF9F4" /><circle cx="60" cy="84" r="3.5" fill="#FBF9F4" /><circle cx="140" cy="84" r="3.5" fill="#FBF9F4" /><circle cx="100" cy="106" r="3.5" fill="#FBF9F4" /></svg>
-                        <svg v-else-if="item.art === 'shaders'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><defs><clipPath id="rm-sphere"><circle cx="116" cy="62" r="47" /></clipPath></defs><g clip-path="url(#rm-sphere)" stroke="none"><rect x="66" y="12" width="100" height="100" fill="#2E55E6" /><circle cx="103" cy="55" r="46" fill="#7FA0FF" /><circle cx="95" cy="51" r="31" fill="#C8B8F5" /><circle v-for="(dot, k) in SHADE_DOTS" :key="k" :cx="dot.x" :cy="dot.y" :r="dot.r" fill="#1C1B19" /></g><ellipse cx="90" cy="44" rx="10" ry="6.5" transform="rotate(-38 90 44)" fill="#FBF9F4" stroke="none" /><circle cx="116" cy="62" r="47" fill="none" /><circle cx="36" cy="28" r="10" fill="#F3C64A" /><path d="M36 11V6M36 50v-5M19 28h-5M58 28h-5M24 16l-3.5-3.5M51.5 43.5L48 40M24 40l-3.5 3.5M51.5 12.5L48 16" fill="none" /></svg>
-                        <svg v-else width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#1C1B19" stroke-width="2"><defs><pattern id="rm-check" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#FBF9F4" stroke="none" /><rect width="8" height="8" fill="#1C1B19" stroke="none" /><rect x="8" y="8" width="8" height="8" fill="#1C1B19" stroke="none" /></pattern><pattern id="rm-stripe" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#F05A3E" stroke="none" /><rect width="5" height="10" fill="#FBF9F4" stroke="none" /></pattern><pattern id="rm-dots" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#2E55E6" stroke="none" /><circle cx="6" cy="6" r="2.5" fill="#FBF9F4" stroke="none" /></pattern></defs><rect x="28" y="30" width="64" height="64" rx="6" fill="url(#rm-check)" transform="rotate(-8 60 62)" /><rect x="68" y="20" width="64" height="64" rx="6" fill="url(#rm-stripe)" /><rect x="108" y="36" width="64" height="64" rx="6" fill="url(#rm-dots)" transform="rotate(7 140 68)" /></svg>
+                        <svg v-else-if="item.art === 'scene'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="16" y="12" width="168" height="96" rx="8" fill="#FBF9F4" /><path d="M16 90h168" /><rect x="70" y="24" width="60" height="72" stroke="#2E55E6" stroke-dasharray="4 3" /><circle cx="100" cy="38" r="9" fill="#F3C64A" /><rect x="88" y="50" width="24" height="26" rx="4" fill="#F05A3E" /><rect x="76" y="52" width="9" height="20" rx="4" fill="#7FA0FF" /><rect x="115" y="52" width="9" height="20" rx="4" fill="#7FA0FF" /><rect x="90" y="76" width="8" height="12" rx="2" fill="#1C1B19" /><rect x="102" y="76" width="8" height="12" rx="2" fill="#1C1B19" /><circle cx="40" cy="76" r="12" fill="#C8B8F5" /><rect x="146" y="68" width="24" height="22" rx="3" fill="#F3C64A" /></svg>
+                        <svg v-else-if="item.art === 'tilemap'" width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="28" y="12" width="144" height="96" rx="4" fill="#FBF9F4" /><path d="M52 12v96M76 12v96M100 12v96M124 12v96M148 12v96M28 36h144M28 60h144M28 84h144" stroke-opacity="0.35" /><rect x="28" y="84" width="144" height="24" fill="#1C1B19" /><path d="M52 84v24M76 84v24M100 84v24M124 84v24M148 84v24" stroke="#FBF9F4" stroke-opacity="0.35" /><rect x="76" y="60" width="24" height="24" fill="#F05A3E" /><rect x="100" y="36" width="24" height="12" fill="#7FA0FF" /><rect x="124" y="36" width="24" height="12" fill="#7FA0FF" /><circle cx="136" cy="24" r="6" fill="#F3C64A" /><rect x="28" y="60" width="24" height="24" fill="#2E55E6" /></svg>
+                        <svg v-else width="100%" height="100%" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true" fill="none" stroke="#1C1B19" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M34 48h18l24-20v64L52 72H34z" fill="#FBF9F4" /><path d="M92 46c8 8 8 20 0 28M104 36c14 14 14 34 0 48M116 26c20 20 20 48 0 68" /><rect x="136" y="54" width="6" height="12" rx="2" fill="#1C1B19" /><rect x="148" y="44" width="6" height="32" rx="2" fill="#FBF9F4" /><rect x="160" y="34" width="6" height="52" rx="2" fill="#F3C64A" /></svg>
                     </div>
                     <h3 class="home-roadmap-title">{{ item.title }}</h3>
                 </article>

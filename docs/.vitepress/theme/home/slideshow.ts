@@ -45,6 +45,9 @@ export class Slideshow {
     #visible = true;
     #destroyed = false;
     #advance = 0;
+    /** How long the current slide has been shown while running, in ms, and since when it runs (0: it does not). */
+    #elapsed = 0;
+    #since = 0;
     #prepare = 0;
     /** The slides that failed to start: they are not shown again. */
     readonly #broken = new Set<number>();
@@ -61,6 +64,12 @@ export class Slideshow {
 
     public get playing(): boolean {
         return this.#playing;
+    }
+
+    /** How far the current slide is from its end, from 0 to 1, as smooth as the clock: for a progress bar. */
+    public get progress(): number {
+        const running = this.#since > 0 ? performance.now() - this.#since : 0;
+        return Math.min(1, (this.#elapsed + running) / (this.#options.seconds * 1000));
     }
 
     /** Fades to slide `index`. */
@@ -89,6 +98,8 @@ export class Slideshow {
             this.#hide(previous);
         }
 
+        this.#elapsed = 0;
+        this.#since = 0;
         this.#options.onChange(target, this.#playing);
         this.#schedule();
     }
@@ -219,11 +230,18 @@ export class Slideshow {
         window.clearTimeout(this.#advance);
         window.clearTimeout(this.#prepare);
 
+        // what was run since the last time counts, so that a pause does not start the slide over
+        if (this.#since > 0) {
+            this.#elapsed += performance.now() - this.#since;
+            this.#since = 0;
+        }
+
         if (!this.#playing || !this.#visible || this.#destroyed || this.#options.slides.length < 2) {
             return;
         }
 
-        const stay = this.#options.seconds * 1000;
+        this.#since = performance.now();
+        const stay = Math.max(0, this.#options.seconds * 1000 - this.#elapsed);
         this.#prepare = window.setTimeout(
             () => {
                 const next = (this.#index + 1) % this.#options.slides.length;
