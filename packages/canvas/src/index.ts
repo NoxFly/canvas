@@ -139,6 +139,7 @@ export { canvas2d } from "./render/canvas2d-renderer";
 export { setDefaultRenderer } from "./render/default-renderer";
 export type { ColorStop, GradientType, PatternRepetition } from "./render/gradient";
 export { Gradient, Pattern } from "./render/gradient";
+export type { SpriteOptions } from "./render/graphics";
 export { Graphics } from "./render/graphics";
 export { loadImage } from "./render/load-image";
 export type { Paint, PaintArgs, PaintValue } from "./render/paint";
@@ -153,6 +154,8 @@ export type {
     ShapeColumns,
     ShapeRun,
 } from "./render/renderer";
+export type { AtlasData, FrameRef, GridOptions, SpriteAnimationOptions, SpriteFrame } from "./render/sprite";
+export { SpriteAnimation, SpriteSheet } from "./render/sprite";
 export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from "./sketch/camera";
 export { Camera } from "./sketch/camera";
 export type { ErrorOutcome, ErrorPolicy } from "./sketch/error-policy";

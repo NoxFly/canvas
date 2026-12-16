@@ -252,6 +252,10 @@ world.addDrawSystem(g => {
 
 With `render: false`, nothing is drawn automatically: call `world.draw(g, alpha, camera)` where you want, for instance in the sketch's `draw`. Without a camera, nothing is culled, and the draw systems receive `camera` as `null`.
 
+## Sprites
+
+`spawn({ sprite: { sheet, frame, animation } })` draws a frame of a [sprite sheet](./sprites) on the entity, in its layer, culled with the camera. See [Sprites](./sprites#sprites-in-the-world).
+
 ## Destroying entities
 
 `entity.destroy()` or `world.destroy(index)` removes an entity, and `world.clear()` all of them. Inside a system, an entity callback or a draw:

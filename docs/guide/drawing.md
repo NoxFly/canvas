@@ -257,6 +257,7 @@ window.draw = () => {
 - `smoothing(false)` keeps pixel art sharp when scaled.
 - `loadImage` rejects with an `Error` when the image cannot be loaded.
 - Pass `"anonymous"` as `crossOrigin` to read the pixels of an image from another origin.
+- To draw a part of an image, with animation, flips and an anchor, see [Sprites](./sprites).
 
 ## Pixels
 

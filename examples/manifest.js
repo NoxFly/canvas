@@ -153,6 +153,7 @@ const complete = [
         "Particles benchmark",
         "1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays. Up / Down, mouse, G.",
     ],
+    ["sprites", "Sprites", "A generated sprite sheet, animated slimes and coins as World entities. Click, T, S."],
     [
         "webgl-bench",
         "WebGL benchmark",

@@ -18,8 +18,20 @@ export type {
     EntityDraw,
     EntityUpdate,
     ShapeSpec,
+    SpriteSpec,
 } from "./builtins";
-export { Behavior, Body, BodyType, Collider, ColliderKind, Shape, ShapeKind, Transform, Velocity } from "./builtins";
+export {
+    Behavior,
+    Body,
+    BodyType,
+    Collider,
+    ColliderKind,
+    Shape,
+    ShapeKind,
+    Sprite,
+    Transform,
+    Velocity,
+} from "./builtins";
 export type {
     Column,
     Columns,

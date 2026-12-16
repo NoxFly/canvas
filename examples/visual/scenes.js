@@ -8,6 +8,7 @@
 
 // The scenes of the visual parity test: each is drawn with Canvas2D then with WebGL2, and the two
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
+import { SpriteAnimation, SpriteSheet } from "@noxfly/canvas";
 import { createWorld } from "@noxfly/canvas/world";
 
 /** An image with a different color in each quadrant and a white dot at its top-left: shows the orientation. */
@@ -27,6 +28,27 @@ function quadrants(size, hue) {
     ctx.fillRect(half, half, half, half);
     ctx.fillStyle = "#fff";
     ctx.fillRect(1, 1, size / 8, size / 8);
+    return canvas;
+}
+
+/** A sheet of 4 × 2 frames of 16 pixels: each has its own colors, and a white dot at its top-left. */
+function sheetOfFrames() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 32;
+    const ctx = canvas.getContext("2d");
+
+    for (let i = 0; i < 8; i++) {
+        const x = (i % 4) * 16;
+        const y = Math.floor(i / 4) * 16;
+        ctx.fillStyle = `hsl(${i * 45}, 75%, 50%)`;
+        ctx.fillRect(x, y, 16, 16);
+        ctx.fillStyle = `hsl(${i * 45 + 180}, 75%, 70%)`;
+        ctx.fillRect(x + 8, y + 8, 8, 8);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(x + 1, y + 1, 3, 3);
+    }
+
     return canvas;
 }
 
@@ -65,7 +87,7 @@ for (let i = 0; i < 12; i++) {
     });
 }
 
-/** @type {{ name: string, width?: number, height?: number, yUp?: boolean, draw: (g: any) => void }[]} */
+/** @type {{ name: string, width?: number, height?: number, yUp?: boolean, maxRatio?: number, draw: (g: any) => void }[]} */
 export const scenes = [
     {
         name: "shapes",
@@ -183,6 +205,39 @@ export const scenes = [
             g.noStroke().fill("#e74c3c").circle(40, -30, 20);
             g.image(gallery[3], 20, -60, 40, 40);
             g.fill("#2ecc71").circle(100, -30, 20);
+        },
+    },
+    {
+        name: "sprites",
+        // Canvas2D lets a neighbor frame show at the edge of a smooth frame; WebGL does not: a few more pixels differ
+        maxRatio: 0.01,
+        draw(g) {
+            // the frames of a sheet are cut out of it, even scaled up
+            const sheet = SpriteSheet.grid(sheetOfFrames(), { frameWidth: 16, frameHeight: 16 });
+
+            for (let i = 0; i < 8; i++) {
+                g.sprite(sheet, i, -140 + i * 36, 90, { scale: 2 });
+            }
+
+            g.smoothing(false);
+
+            for (let i = 0; i < 8; i++) {
+                g.sprite(sheet, i, -140 + i * 36, 50, { scale: 2 });
+            }
+
+            g.smoothing(true);
+            // anchor, rotation and flips
+            g.sprite(sheet, 1, -120, 0, { scale: 3, anchorX: 0, anchorY: 0 });
+            g.noStroke().fill("#fff").circle(-120, 0, 2);
+            g.sprite(sheet, 2, -40, 0, { scale: 3, rotation: 0.6 });
+            g.sprite(sheet, 3, 40, 0, { scale: 3, flipX: true });
+            g.sprite(sheet, 3, 100, 0, { scale: 3, flipY: true });
+            g.sprite(sheet, 6, 0, -60, { width: 90, height: 24 });
+            g.alpha(0.5).sprite(sheet, 5, -100, -60, { scale: 2 }).alpha(1);
+            // an animation, and a frame under a transform
+            const walk = new SpriteAnimation([0, 1, 2, 3], { fps: 4 });
+            g.sprite(sheet, walk.frameAt(0.6), 100, -60, { scale: 2 });
+            g.push().translate(0, -95).scale(1.5, 1).sprite(sheet, 4, 0, 0).pop();
         },
     },
     {

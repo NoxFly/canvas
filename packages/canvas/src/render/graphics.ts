@@ -6,36 +6,31 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-import type { Color } from "../core/color/color";
+import { Color } from "../core/color/color";
 import type { Mat3 } from "../core/geometry/mat3";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
 import { type ColorStop, Gradient, Pattern, type PatternRepetition } from "./gradient";
 import { type PaintArgs, paintOf } from "./paint";
 import type { Path } from "./path";
 import type { ArcMode, Points, Renderer } from "./renderer";
+import { sourceSize } from "./source-size";
+import type { FrameRef, SpriteSheet } from "./sprite";
 
-interface SizedSource {
-    width: number | { baseVal: { value: number } };
-    height: number | { baseVal: { value: number } };
-}
-
-function sourceSize(image: CanvasImageSource): [number, number] {
-    if ("naturalWidth" in image) {
-        return [image.naturalWidth, image.naturalHeight];
-    }
-
-    if ("videoWidth" in image) {
-        return [image.videoWidth, image.videoHeight];
-    }
-
-    if ("displayWidth" in image) {
-        return [image.displayWidth, image.displayHeight];
-    }
-
-    const { width, height } = image as SizedSource;
-    const sourceWidth = typeof width === "number" ? width : width.baseVal.value;
-    const sourceHeight = typeof height === "number" ? height : height.baseVal.value;
-    return [sourceWidth, sourceHeight];
+/** What `g.sprite()` takes besides the frame and the position. */
+export interface SpriteOptions {
+    /** Size in the units of the space; default: the frame's size times `scale`. */
+    width?: number;
+    height?: number;
+    scale?: number;
+    /** Where the frame is held, from 0 to 1 across the picture, from its top-left. Default 0.5: the middle. */
+    anchorX?: number;
+    anchorY?: number;
+    /** Radians, round the anchor. */
+    rotation?: number;
+    flipX?: boolean;
+    flipY?: boolean;
+    /** Multiplies the colors of the frame: WebGL renderer only. */
+    tint?: Color | string;
 }
 
 /** Flat points come in pairs. */
@@ -424,6 +419,42 @@ export class Graphics {
         }
 
         this.renderer.image(image, x, y, width, height, this.#yUp);
+        return this;
+    }
+
+    /**
+     * Draws a frame of a sprite sheet, upright, with its `anchor` on (x, y): the middle of the frame unless
+     * `anchorX` and `anchorY` (0 to 1, from the top-left of the picture) say otherwise. The size defaults to the
+     * frame's own, times `scale`. `rotation` turns it round the anchor, in the direction of the transform.
+     * `tint` multiplies its colors, with the WebGL renderer only.
+     */
+    public sprite(sheet: SpriteSheet, frame: FrameRef, x: number, y: number, options: SpriteOptions = {}): this {
+        const part = sheet.frame(frame);
+        const scale = options.scale ?? 1;
+        const width = options.width ?? part.width * scale;
+        const height = options.height ?? part.height * scale;
+        const anchorX = options.anchorX ?? 0.5;
+        const anchorY = options.anchorY ?? 0.5;
+        const rotation = options.rotation ?? 0;
+        const flipX = options.flipX === true;
+        const flipY = options.flipY === true;
+        const turned = rotation !== 0 || flipX || flipY;
+        // the lowest corner of the picture: the top of the picture is up on the screen, whatever the axis
+        const left = -width * anchorX;
+        const bottom = this.#yUp ? -height * (1 - anchorY) : -height * anchorY;
+        const tint = typeof options.tint === "string" ? Color.parse(options.tint) : options.tint;
+
+        if (turned) {
+            this.renderer.save();
+            this.renderer.translate(x, y);
+            this.renderer.rotate(rotation);
+            this.renderer.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+            this.renderer.image(sheet.image, left, bottom, width, height, this.#yUp, part, tint);
+            this.renderer.restore();
+        } else {
+            this.renderer.image(sheet.image, x + left, y + bottom, width, height, this.#yUp, part, tint);
+        }
+
         return this;
     }
 

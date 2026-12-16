@@ -177,10 +177,14 @@ void main() {
 function textureSelector(): string {
     const uniforms: string[] = [];
     const branches: string[] = [];
+    const bounded: string[] = [];
 
     for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
         uniforms.push(`uniform sampler2D uTexture${unit};`);
         branches.push(`    if (unit == ${unit}) { return textureLod(uTexture${unit}, uv, 0.0); }`);
+        bounded.push(
+            `    if (unit == ${unit}) { vec2 h = 0.5 / vec2(textureSize(uTexture${unit}, 0)); return textureLod(uTexture${unit}, clamp(uv, lo + h, hi - h), 0.0); }`,
+        );
     }
 
     // GLSL ES 3.00 cannot index an array of samplers with a variable
@@ -188,6 +192,12 @@ function textureSelector(): string {
 
 vec4 sampleUnit(int unit, vec2 uv) {
 ${branches.join("\n")}
+    return vec4(0.0);
+}
+
+// the same, held inside the rectangle lo to hi by half a texel: a part of an atlas does not bleed its neighbors
+vec4 sampleWithin(int unit, vec2 uv, vec2 lo, vec2 hi) {
+${bounded.join("\n")}
     return vec4(0.0);
 }`;
 }
@@ -243,7 +253,7 @@ void main() {
 
     if (vKind == 4) {
         vec2 t = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
-        outColor = sampleUnit(vUnit, mix(vP.xy, vP.zw, t)) * vFill;
+        outColor = sampleWithin(vUnit, mix(vP.xy, vP.zw, t), min(vP.xy, vP.zw), max(vP.xy, vP.zw)) * vFill;
         return;
     }
 
