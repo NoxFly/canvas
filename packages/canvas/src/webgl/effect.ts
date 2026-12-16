@@ -43,9 +43,15 @@ export class Effect {
     public readonly uniforms: Record<string, UniformValue>;
     /** @internal */
     public readonly passes: readonly EffectPass[];
+    /** @internal Arrays of `vec4` the effect reads (`uniform vec4 name[n]`), sent as they are: the provided lighting uses them. */
+    public readonly arrays: Readonly<Record<string, Float32Array>>;
 
     /** @internal Use {@link effect} or one of the provided effects. */
-    public constructor(passes: readonly EffectPass[], uniforms: Readonly<Record<string, UniformValue>> = {}) {
+    public constructor(
+        passes: readonly EffectPass[],
+        uniforms: Readonly<Record<string, UniformValue>> = {},
+        arrays: Readonly<Record<string, Float32Array>> = {},
+    ) {
         const copy = { ...uniforms };
 
         for (const name of Object.keys(copy)) {
@@ -62,6 +68,7 @@ export class Effect {
 
         this.uniforms = copy;
         this.passes = passes;
+        this.arrays = arrays;
     }
 }
 

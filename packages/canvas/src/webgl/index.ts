@@ -32,6 +32,8 @@ export {
     pixelate,
     vignette,
 } from "./effect";
+export type { LightingOptions, LightOptions, OccludeWorldOptions } from "./lighting";
+export { Light, Lighting, lighting } from "./lighting";
 export { WebglRenderer } from "./webgl-renderer";
 
 /** Settings of {@link webgl}. */

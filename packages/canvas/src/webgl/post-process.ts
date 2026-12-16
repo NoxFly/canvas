@@ -31,6 +31,8 @@ interface CompiledPass {
     readonly resolution: WebGLUniformLocation | null;
     readonly texel: WebGLUniformLocation | null;
     readonly uniforms: (WebGLUniformLocation | null)[];
+    /** The arrays of the effect, in the order of its `arrays`. */
+    readonly arrays: (WebGLUniformLocation | null)[];
 }
 
 interface CompiledEffect {
@@ -86,7 +88,7 @@ const SOURCE_UNIT = 1;
 export class PostProcess {
     readonly #gl: WebGL2RenderingContext;
     readonly #textures: TextureCache;
-    #effects: readonly Effect[];
+    readonly #effects: Effect[];
     #compiled = new Map<Effect, CompiledEffect>();
     #scene: Target | null = null;
     #pool: Target[] = [];
@@ -98,7 +100,26 @@ export class PostProcess {
     public constructor(gl: WebGL2RenderingContext, textures: TextureCache, effects: readonly Effect[]) {
         this.#gl = gl;
         this.#textures = textures;
-        this.#effects = effects;
+        this.#effects = [...effects];
+    }
+
+    /** Adds an effect, after the others or before them. */
+    public add(effect: Effect, first = false): void {
+        if (!this.#effects.includes(effect)) {
+            if (first) {
+                this.#effects.unshift(effect);
+            } else {
+                this.#effects.push(effect);
+            }
+        }
+    }
+
+    public remove(effect: Effect): void {
+        const index = this.#effects.indexOf(effect);
+
+        if (index >= 0) {
+            this.#effects.splice(index, 1);
+        }
     }
 
     /** Whether there is anything to apply. Compiles the effects it meets the first time. */
@@ -198,6 +219,13 @@ export class PostProcess {
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
+
+        // the images stay bound to their units otherwise, and the next frame, drawn into one of them, would read what it writes
+        for (const unit of [SCENE_UNIT, SOURCE_UNIT]) {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, null);
+        }
+
         gl.activeTexture(gl.TEXTURE0);
         gl.enable(gl.BLEND);
     }
@@ -255,6 +283,12 @@ export class PostProcess {
         gl.uniform2f(pass.resolution, width, height);
         gl.uniform2f(pass.texel, 1 / previous.width, 1 / previous.height);
         uploadUniforms(gl, compiled.layout, pass.uniforms, this.#snapshot);
+        let slot = 0;
+
+        for (const values of Object.values(compiled.effect.arrays)) {
+            gl.uniform4fv(pass.arrays[slot++] ?? null, values);
+        }
+
         gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
@@ -281,7 +315,9 @@ export class PostProcess {
 
     #build(effect: Effect): CompiledEffect {
         const gl = this.#gl;
-        const { layout, declarations } = layoutOf(effect.uniforms);
+        const { layout, declarations: scalars } = layoutOf(effect.uniforms);
+        const arrays = Object.entries(effect.arrays).map(([name, values]) => ({ name, size: values.length / 4 }));
+        const declarations = [scalars, ...arrays.map(array => `uniform vec4 ${array.name}[${array.size}];`)].join("\n");
         const passes: CompiledPass[] = [];
 
         for (const pass of effect.passes) {
@@ -296,6 +332,7 @@ export class PostProcess {
                 resolution: gl.getUniformLocation(program, "uResolution"),
                 texel: gl.getUniformLocation(program, "uTexel"),
                 uniforms: layout.map(entry => gl.getUniformLocation(program, entry.name)),
+                arrays: arrays.map(array => gl.getUniformLocation(program, array.name)),
             });
         }
 

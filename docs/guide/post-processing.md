@@ -21,7 +21,7 @@ createSketch({
 
 In [global mode](./webgl#global-mode) the effects are globals, with `blur()` called `blurEffect()` since the window already has a `blur()`.
 
-The effects run in the order of the list. Each sees the result of the previous one.
+The effects run in the order of the list; the [lighting](./lighting) plugin is the first of them. Each sees the result of the previous one.
 
 ## The HUD stays sharp
 

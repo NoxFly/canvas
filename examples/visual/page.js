@@ -17,7 +17,7 @@ const BACKGROUND = "#202830";
 const CHANNEL_TOLERANCE = 40;
 
 /** Draws a scene once and returns the canvas, with its pixels read right away (WebGL drops its buffer after the frame). */
-async function render(scene, renderer) {
+async function render(scene, renderer, plugins = []) {
     const width = scene.width ?? 400;
     const height = scene.height ?? 300;
     const canvas = document.createElement("canvas");
@@ -34,6 +34,7 @@ async function render(scene, renderer) {
         autoPause: false,
         draw: scene.draw,
         drawHud: scene.drawHud,
+        plugins,
     });
 
     await sketch.start();
@@ -65,7 +66,7 @@ window.compareScene = async name => {
 
     const flat = await render(scene, canvas2d());
     // a scene can have effects, which only WebGL runs: they must leave it as the Canvas2D drawing is
-    const gl = await render(scene, webgl({ fallback: "throw", effects: scene.effects?.() }));
+    const gl = await render(scene, webgl({ fallback: "throw", effects: scene.effects?.() }), scene.plugins?.());
     const a = flat.pixels.data;
     const b = gl.pixels.data;
     let different = 0;
