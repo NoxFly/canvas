@@ -554,64 +554,6 @@ html:has(.home) body {
 
 /* ── generative map band ── */
 
-.home-band {
-    position: relative;
-    height: 720px;
-    border-top: 2px solid var(--ink);
-    border-bottom: 2px solid var(--ink);
-    overflow: hidden;
-    background: #2e55e6;
-}
-
-.home-band-view {
-    position: absolute;
-    inset: 0;
-}
-
-.home-band-card-row {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 48px;
-}
-
-.home-band-card-row .home-wrap {
-    padding: 0 32px;
-}
-
-.home-band-card {
-    max-width: 460px;
-    background: var(--paper);
-    border: 2px solid var(--ink);
-    border-radius: 22px;
-    padding: 28px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    box-sizing: border-box;
-}
-
-.home-band-tags {
-    font-family: var(--mono);
-    font-size: 13px;
-    color: #5c574e;
-}
-
-.home-band-title {
-    margin: 0;
-    font-weight: 800;
-    font-size: 38px;
-    line-height: 1;
-    letter-spacing: -0.03em;
-}
-
-.home-band-text {
-    margin: 0;
-    font-size: 16px;
-    color: var(--muted);
-    text-wrap: pretty;
-}
-
 .home-pre-map {
     background: var(--ink);
     border-radius: 12px;
@@ -804,7 +746,6 @@ html:has(.home) body {
 .home-tile-view > canvas,
 .home-pane > canvas,
 .home-world-view > canvas,
-.home-band-view > canvas,
 .home-layers-view > canvas,
 .home-layers-flat > canvas {
     position: absolute;
@@ -828,8 +769,7 @@ html:has(.home) body {
     .home-roadmap,
     .home-cards,
     .home-license-section,
-    .home-footer,
-    .home-band-card-row .home-wrap {
+    .home-footer {
         padding-left: 24px;
         padding-right: 24px;
     }
@@ -887,14 +827,6 @@ html:has(.home) body {
 
     .home-layers-view {
         min-height: 400px;
-    }
-
-    .home-band {
-        height: 600px;
-    }
-
-    .home-band-card-row {
-        bottom: 32px;
     }
 
     .home-card-title {
@@ -967,8 +899,7 @@ html:has(.home) body {
     .home-roadmap,
     .home-cards,
     .home-license-section,
-    .home-footer,
-    .home-band-card-row .home-wrap {
+    .home-footer {
         padding-left: 16px;
         padding-right: 16px;
     }
@@ -1093,23 +1024,6 @@ html:has(.home) body {
 
     .home-layers-view {
         min-height: 260px;
-    }
-
-    .home-band {
-        height: 520px;
-    }
-
-    .home-band-card-row {
-        bottom: 16px;
-    }
-
-    .home-band-card {
-        padding: 20px;
-        gap: 10px;
-    }
-
-    .home-band-title {
-        font-size: 30px;
     }
 
     .home-roadmap-grid {
@@ -1266,7 +1180,7 @@ html:has(.home) body {
     }
 }
 
-/* ── hero slideshow (the variant of the home page, docs/slideshow.md) ── */
+/* ── hero slideshow ── */
 
 .home-top {
     position: relative;

@@ -15,10 +15,7 @@ import type { Slide } from "./slides";
 import type { Slideshow } from "./slideshow";
 import "./home.css";
 
-/** `slideshow`: the variant whose top is a slideshow of the most advanced demos, under the navigation bar. */
-const props = defineProps<{ slideshow?: boolean }>();
-
-type DemoName = "sketch" | "instances" | "spatial" | "cameras" | "math" | "perf" | "world" | "map";
+type DemoName = "sketch" | "instances" | "spatial" | "cameras" | "math" | "perf" | "world";
 type ContainerName = DemoName | "layers" | "layersFlat" | "slides";
 
 const SITE = "https://noxfly.github.io/canvas";
@@ -234,14 +231,6 @@ world.spawn({
     layer: 3,
 });`);
 
-const mapCode = highlight(`const generator = new SimplexNoise("island");
-const noise = (x, y) => generator.noise2(x, y);
-
-function height(x, y) {
-    return fbm(noise, x * 0.005, y * 0.005,
-        { octaves: 6 });
-}`);
-
 const roadmap = [
     { title: "Graphical editor", art: "editor", bg: "#C8B8F5" },
     { title: "Scenes & actors", art: "scene", bg: "#2E55E6" },
@@ -254,7 +243,7 @@ const roadmap = [
 const containers = new Map<ContainerName, HTMLElement>();
 const sketches: Sketch[] = [];
 const copied = ref(false);
-// the hero slideshow of the variant
+// the slideshow at the top of the page
 const slideList = ref<Slide[]>([]);
 const slideIndex = ref(0);
 const slidePlaying = ref(true);
@@ -355,11 +344,9 @@ onMounted(async () => {
         return;
     }
 
-    if (props.slideshow) {
-        window.addEventListener("scroll", updateNav, { passive: true });
-        updateNav();
-        await startSlideshow(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    }
+    window.addEventListener("scroll", updateNav, { passive: true });
+    updateNav();
+    await startSlideshow(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
     const mounts: Record<DemoName, (container: HTMLElement) => Sketch[]> = {
         sketch: demos.sketchTile,
@@ -369,7 +356,6 @@ onMounted(async () => {
         math: demos.mathTile,
         perf: demos.perfTile,
         world: demos.worldTile,
-        map: demos.mapBand,
     };
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const byContainer = new Map<Element, Sketch[]>();
@@ -448,7 +434,7 @@ onBeforeUnmount(() => {
 <template>
     <div class="home">
         <!-- NAV -->
-        <div :class="slideshow ? ['home-nav-bar', 'is-over', { 'is-solid': navSolid }] : 'home-nav-bar'">
+        <div :class="['home-nav-bar', 'is-over', { 'is-solid': navSolid }]">
         <header class="home-header home-wrap">
             <a href="#top" class="home-brand">
                 <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
@@ -470,10 +456,9 @@ onBeforeUnmount(() => {
         </header>
         </div>
 
-        <!-- TOP: the hero, over the slideshow in the variant -->
-        <div ref="topElement" :class="{ 'home-top': slideshow }">
+        <!-- TOP: the hero, over the slideshow -->
+        <div ref="topElement" class="home-top">
         <div
-            v-if="slideshow"
             :ref="element => setContainer('slides', element)"
             class="home-slides"
             role="region"
@@ -507,7 +492,7 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </section>
-        <div v-if="slideshow && slideList.length > 0" class="home-slides-bar">
+        <div v-if="slideList.length > 0" class="home-slides-bar">
             <div class="home-slides-caption">
                 <span class="home-slides-title">{{ slideList[slideIndex]?.title }}</span>
             </div>
@@ -540,8 +525,8 @@ onBeforeUnmount(() => {
         </div>
         </div>
 
-        <!-- INTRO: what the library is, in the variant with the slideshow -->
-        <section v-if="slideshow" class="home-intro home-wrap">
+        <!-- INTRO: what the library is -->
+        <section class="home-intro home-wrap">
             <h2 class="home-h2">The canvas, made easy.</h2>
             <div class="home-intro-grid">
                 <article class="home-way">
@@ -706,33 +691,6 @@ onBeforeUnmount(() => {
                         <a :href="EXAMPLES + '#platformer'" target="_self">Platformer</a>
                     </figcaption>
                 </figure>
-            </div>
-        </section>
-
-        <!-- GENERATIVE MAP BAND (in the variant, it is the first slide) -->
-        <section v-if="!slideshow" aria-label="Generative maps" class="home-band">
-            <div
-                :ref="element => setContainer('map', element)"
-                class="home-band-view"
-                role="img"
-                aria-label="Live demo: a procedural terrain map generated from fractal noise, scrolling slowly"
-            />
-            <div class="home-band-card-row">
-                <div class="home-wrap">
-                    <div class="home-band-card">
-                        <span class="home-band-tags">perlin · simplex · worley · fbm</span>
-                        <h2 class="home-band-title">Generative maps.</h2>
-                        <p class="home-band-text">
-                            Seeded noise and fractal sums for terrain, textures and procedural worlds — animated, if
-                            you feed it time.
-                        </p>
-                        <pre class="home-pre home-pre-map"><div v-for="(line, l) in mapCode" :key="l" class="home-line"><span v-for="(token, t) in line" :key="t" :style="{ color: token.color }">{{ token.text }}</span></div></pre>
-                        <a :href="EXAMPLES + '#terrain'" target="_self" class="home-more">
-                            Terrain example
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-                        </a>
-                    </div>
-                </div>
             </div>
         </section>
 
