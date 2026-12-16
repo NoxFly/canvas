@@ -1,3 +1,7 @@
+---
+description: "The Clock and the easing functions of @noxfly/canvas."
+---
+
 # Time
 
 The `Clock`, a stopwatch on the real time, and the easing functions that shape an animation over time. The time of the sketch itself (`time`, `deltaTime`, `update(dt)`) is explained in [Sketch and frame loop](./sketch.md).

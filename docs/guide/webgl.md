@@ -1,3 +1,7 @@
+---
+description: "Switch a @noxfly/canvas sketch to the WebGL2 renderer with one line: same drawing API, batched on the GPU, with shaders, effects and lighting."
+---
+
 # WebGL renderer
 
 By default a sketch draws with Canvas2D. The WebGL2 renderer draws the same `Graphics` calls on the GPU: each shape becomes one instance of a quad, the fragment shader computes its outline, and thousands of shapes go out in a handful of draw calls. It pays off on scenes with many shapes (particles, boids, a populated [world](./world)).

@@ -1,3 +1,7 @@
+---
+description: "Read the keyboard, pointers, wheel and gamepads of a @noxfly/canvas sketch, by event or by polling."
+---
+
 # Input
 
 Every sketch owns an `Input` (`sketch.input`, or the `input` global in global mode) that tracks the keyboard, the pointers (mouse, pen, fingers), the wheel and the gamepads of its canvas. This guide covers the two ways to read it: polling in `update`, and events.

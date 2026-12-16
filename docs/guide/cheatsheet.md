@@ -1,0 +1,60 @@
+---
+description: "One-page cheat sheet of @noxfly/canvas: imports, the sketch skeleton, coordinates, time, WebGL in one line, and the pitfalls to avoid."
+---
+
+# Cheat sheet
+
+The whole library on one page: what to import, the skeleton of a sketch, and the pitfalls that cost the most time. Each section links to the guide that explains it.
+
+## Imports
+
+| Import | Content |
+| --- | --- |
+| `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites |
+| `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
+| `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |
+| `@noxfly/canvas/global` | Global (p5-like) mode: every export becomes a global |
+
+## Skeleton
+
+```js
+import { createSketch } from "@noxfly/canvas";
+
+createSketch({
+    container: "#app", // optional: the canvas fills it; without it, the window
+    background: "#111",
+    setup(sketch) {},
+    update(dt, sketch) {}, // fixed step, dt in seconds
+    draw(g, alpha, camera) {}, // interpolated, g is the chainable Graphics
+    drawHud(g, sketch) {}, // screen pixels, Y down
+});
+```
+
+## The GPU, one line
+
+```js
+import { webgl } from "@noxfly/canvas/webgl";
+
+createSketch({ renderer: webgl(), draw });
+```
+
+Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fallback }))` and `plugins: [lighting()]`. See [WebGL renderer](./webgl).
+
+## Pitfalls
+
+| Pitfall | What to know |
+| --- | --- |
+| Where is `(0, 0)`? | At the **center** of the canvas, with **Y up**. For the classic axes: `{ yUp: false, origin: "top-left" }`. See [Sketch](./sketch#coordinate-system). |
+| Units of `dt` | **Seconds**, on a fixed step (1/60 by default). Animate with `dt` or `sketch.time`, not `Date.now()`. |
+| Smooth motion | `draw(g, alpha)` receives the share of the step elapsed: interpolate between the previous and the current state with it. |
+| Styles leak | `fill`, `stroke`, `strokeWeight` apply to everything after them: wrap changes in `g.push()` / `g.pop()`. |
+| Chaining | Every `g.*` call returns `g`: `g.fill("red").circle(0, 0, 10)`. |
+| Several sketches | Give each a `container` with its own size (CSS); share one loop with `createTicker()`. See [Sketch](./sketch#sharing-a-loop). |
+| Global mode | Drawing outside `setup` / `update` / `draw` throws `no global sketch yet`. The `blur()` effect is `blurEffect()` there. |
+| No WebGL2 | `webgl()` warns and draws with Canvas2D by default (`fallback: "throw"` to fail). Shaders paint their `fallback` color, effects are ignored. |
+| Many WebGL canvases | Browsers allow few WebGL contexts per page: destroy the sketches you stop showing. |
+| v1 snippets | v2 is a rewrite. Ignore v1 code found online; see [Migrating from v1](./migrating-from-v1). |
+
+## For AI coding agents
+
+The same rules in a file made to be read by an agent: [`llms.txt`](https://noxfly.github.io/canvas/llms.txt) (index), [`llms-full.txt`](https://noxfly.github.io/canvas/llms-full.txt) (all the guides in one file), and `AGENTS.md` shipped inside the npm package.

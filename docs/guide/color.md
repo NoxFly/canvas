@@ -1,3 +1,7 @@
+---
+description: "The Color class of @noxfly/canvas: create colors from RGB, HSL, hex or CSS strings, change and convert them."
+---
+
 # Colors
 
 The `Color` class holds an sRGB color with alpha, created from RGB, HSL, hexadecimal or any common CSS string, and converted back to any of them. This guide covers creating, changing and converting colors, and how drawing methods accept them; the full API is in the [API reference](https://noxfly.github.io/canvas/api/).

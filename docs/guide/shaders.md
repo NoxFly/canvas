@@ -1,3 +1,7 @@
+---
+description: "Use a GLSL fragment shader as a paint for any shape with shader() in @noxfly/canvas, with uniforms, uTime and a Canvas2D fallback."
+---
+
 # Shaders
 
 A **shader** is a paint made by a fragment shader: where a gradient says "this color at this point", a shader says it with code, per pixel, on the GPU. It is used like any paint, for any shape, so the edges, the transform, the clip, the opacity, the blend mode and the strokes work as usual. Only the [WebGL renderer](./webgl) runs it; Canvas2D paints the shader's `fallback` color.

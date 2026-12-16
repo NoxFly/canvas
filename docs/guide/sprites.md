@@ -1,3 +1,7 @@
+---
+description: "Sprite sheets, animations and g.sprite() in @noxfly/canvas, drawn on Canvas2D or WebGL2 with a texture atlas."
+---
+
 # Sprites
 
 A sprite is a part of an image, drawn where you say, optionally turned, flipped or scaled. A `SpriteSheet` cuts an image into frames, a `SpriteAnimation` says which frame shows when, `g.sprite()` draws one, and the [world](./world) can give them to its entities. They work with both renderers, the [WebGL one](./webgl) sending every sprite of a frame in a few draw calls.
