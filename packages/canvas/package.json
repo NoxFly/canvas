@@ -1,7 +1,7 @@
 {
     "name": "@noxfly/canvas",
     "version": "2.0.0-alpha.0",
-    "description": "Lightweight 2D canvas library: p5-like global mode and ES module.",
+    "description": "Lightweight 2D canvas library for TypeScript: a simple API over the native canvas, an automatic optimized animation loop, and a WebGL2 renderer (shaders, post-processing, 2D lighting) one line away.",
     "type": "module",
     "license": "AGPL-3.0-or-later",
     "author": "NoxFly",
@@ -17,8 +17,25 @@
     "keywords": [
         "canvas",
         "2d",
+        "typescript",
         "drawing",
-        "animation"
+        "animation",
+        "p5",
+        "p5js",
+        "creative-coding",
+        "generative-art",
+        "game",
+        "game-loop",
+        "simulation",
+        "webgl",
+        "webgl2",
+        "shaders",
+        "post-processing",
+        "lighting",
+        "ecs",
+        "physics",
+        "noise",
+        "particles"
     ],
     "sideEffects": [
         "./src/global.ts",
@@ -31,7 +48,9 @@
         "./dist/canvas.webgl.iife.min.js"
     ],
     "files": [
-        "dist"
+        "dist",
+        "AGENTS.md",
+        "README.md"
     ],
     "main": "./dist/index.js",
     "module": "./dist/index.js",

@@ -1,3 +1,7 @@
+---
+description: "The ECS of @noxfly/canvas: entities, typed-array components, queries and systems, drawn automatically."
+---
+
 # Entities and components
 
 `@noxfly/canvas/world` adds a world of entities to a sketch: an ECS that stores each component as typed arrays, runs systems over them, and draws their shapes for you. This guide covers the world, entities, components, queries, systems, drawing and the entity lifecycle; collisions and gravity are in [Physics](./physics.md).

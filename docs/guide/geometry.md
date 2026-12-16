@@ -1,3 +1,7 @@
+---
+description: "Geometry helpers of @noxfly/canvas: Rect, intersections, polygons, SVG paths, Poisson-disk sampling, Delaunay triangulation and Voronoi cells."
+---
+
 # Geometry
 
 Helpers on plain 2D points: the `Rect` class, segment and circle intersections, polygons, SVG paths, Poisson-disk sampling and Delaunay triangulation with Voronoi cells. Every function reads points as `Vec2Like`: `Vec2` instances and `{ x, y }` literals both fit. For vectors themselves, see [Math](./math.md).

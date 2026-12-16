@@ -170,7 +170,14 @@ export interface BloomOptions {
     radius?: number;
 }
 
-/** What is bright glows: it is kept, blurred, and added to the image. Uniforms: `uThreshold`, `uIntensity`. */
+/**
+ * What is bright glows: it is kept, blurred, and added to the image. Uniforms: `uThreshold`, `uIntensity`.
+ *
+ * @example
+ * const glow = bloom({ threshold: 0.6, intensity: 1.2 });
+ * createSketch({ renderer: webgl({ effects: [glow] }), draw });
+ * glow.uniforms.uIntensity = 2; // change it while it runs
+ */
 export function bloom(options: BloomOptions = {}): Effect {
     const bright: EffectPass = {
         scale: 0.5,

@@ -1,3 +1,7 @@
+---
+description: "The sketch lifecycle of @noxfly/canvas: setup, the fixed-step update(dt), interpolated draw, frame rate, canvas size and coordinate system."
+---
+
 # Sketch and frame loop
 
 A sketch is a canvas with its own loop, size, pixel ratio, cameras, input and drawing state. This guide covers its lifecycle (`setup`, the fixed-step `update(dt)`, `draw` and the HUD), the frame-rate cap, the canvas size, the coordinate system and what happens when a callback throws.

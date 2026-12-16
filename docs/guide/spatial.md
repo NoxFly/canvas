@@ -1,3 +1,7 @@
+---
+description: "Quadtree and SpatialHash of @noxfly/canvas: find items by area or distance without testing every one."
+---
+
 # Spatial structures
 
 `Quadtree` and `SpatialHash` store items at a 2D position and find them by area or by distance, without testing every item. Both hold points: an item is any value (an object, an index…), stored with the x, y given at insertion.

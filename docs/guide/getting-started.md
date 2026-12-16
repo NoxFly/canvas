@@ -1,6 +1,14 @@
+---
+description: "Install @noxfly/canvas and write a first sketch, in global mode (p5-like) or as an ES module, on the 2D canvas or on WebGL2 with one line."
+---
+
 # Getting started
 
 This guide installs `@noxfly/canvas`, explains its two ways of writing a sketch (global mode and ES module), and shows a first sketch in each.
+
+## When to use it
+
+Use it for 2D sketches, generative art, particle systems, simulations and small games in the browser: a simple API over the native canvas, an animation loop handled for you, and the GPU (WebGL2) one line away. For 3D, for DOM widgets, or for a large game with assets and tilemaps, take another tool: see [Compared with other libraries](./comparison). The whole API on one page: the [cheat sheet](./cheatsheet).
 
 ## Installation
 

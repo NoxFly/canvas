@@ -1,3 +1,7 @@
+---
+description: "Math toolbox of @noxfly/canvas: vectors, matrices, quaternions, seeded random numbers, statistics, Perlin, simplex and Worley noise."
+---
+
 # Math
 
 The math toolbox: vectors, matrices and quaternions, angles, scalar helpers, seeded random numbers, statistics and noise. Everything here is a plain export of `@noxfly/canvas`, and a global in global mode.

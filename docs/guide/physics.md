@@ -1,3 +1,7 @@
+---
+description: "2D rigid-body physics for the @noxfly/canvas world: circles and boxes, materials, layers, sensors and collision events."
+---
+
 # Physics
 
 `createPhysics(world)` adds rigid bodies to a [world](./world.md): circles and axis-aligned boxes that fall, bounce, slide, stack and report their collisions. This guide covers bodies, colliders, materials, layers, sensors, collision events, bounds, the debug overlay and how the physics follows the simulation step.

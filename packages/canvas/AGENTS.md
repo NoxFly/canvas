@@ -1,0 +1,91 @@
+# @noxfly/canvas: guide for AI coding agents
+
+Read this before writing code with `@noxfly/canvas`. Full documentation: https://noxfly.github.io/canvas/ (index for agents: https://noxfly.github.io/canvas/llms.txt, everything in one file: https://noxfly.github.io/canvas/llms-full.txt).
+
+## What it is
+
+A TypeScript library over the native HTML canvas, for simulations, generative art and small games.
+
+- A lightweight chainable drawing API replaces the verbose 2D context.
+- The animation loop is handled for you: a fixed-step `update(dt)`, an interpolated `draw`, a frame-rate cap.
+- One extra line (`renderer: webgl()`) draws the same code on the GPU (WebGL2), with shaders, post-processing effects and 2D lighting.
+- Extras: colors, vectors, noise, geometry, spatial structures (quadtree, spatial hash), an ECS `world` and 2D physics.
+
+Pick it for 2D sketches, generative art, particle systems, simulations and small games in the browser. Do not pick it for 3D, or for UI made of DOM widgets.
+
+## Install and imports
+
+```bash
+npm install @noxfly/canvas
+```
+
+| Import | Content |
+| --- | --- |
+| `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites |
+| `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
+| `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `blur`, `vignette`, `colorGrading`, `chromaticAberration`, `pixelate`, `crt`, `effect`) |
+| `@noxfly/canvas/global` | Global (p5-like) mode: side-effect import, every export becomes a global |
+
+## Minimal sketch (ES module)
+
+```js
+import { createSketch } from "@noxfly/canvas";
+
+let angle = 0;
+
+createSketch({
+    background: "#111",
+    update(dt) {
+        angle += dt; // dt in seconds, fixed step (1/60 by default)
+    },
+    draw(g) {
+        g.push().rotate(angle).fill("#ffb74d").rect(-30, -30, 60, 60, 8).pop();
+    },
+});
+```
+
+## Same sketch on the GPU
+
+```js
+import { createSketch } from "@noxfly/canvas";
+import { webgl } from "@noxfly/canvas/webgl";
+
+createSketch({ renderer: webgl(), draw(g) { g.fill("tomato").circle(0, 0, 40); } });
+```
+
+Add post-processing with `webgl({ effects: [bloom(), vignette()] })`, a GLSL paint with `g.fill(shader({ fragment, fallback }))`, 2D lights with `plugins: [lighting({ ambient: "#202840" })]`.
+
+## Global mode (p5-like)
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/@noxfly/canvas@2/dist/canvas.iife.min.js"></script>
+<script>
+    function setup() { createCanvas(400, 400, { background: "#111" }); }
+    function draw() { noStroke().fill("#4fc3f7").circle(0, 0, 60); }
+</script>
+```
+
+In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `window.draw`. In global mode the `blur()` effect is named `blurEffect()`.
+
+## Rules that are easy to get wrong
+
+- **Coordinates**: the origin `(0, 0)` is at the **center** of the canvas and **Y goes up** (`yUp: true`). For the classic canvas axes, pass `{ yUp: false, origin: "top-left" }`. The HUD (`drawHud(g, sketch)`) is in screen pixels from the top-left, Y down.
+- **Time**: `update(dt)` runs on a fixed step, `dt` is in **seconds**. Do not read `Date.now()` for animation; use `dt`, `sketch.time` or interpolate in `draw(g, alpha)`.
+- **Drawing is chainable**: every `g.*` call returns `g`. Style calls (`fill`, `stroke`, `strokeWeight`) apply to what follows; wrap changes in `g.push()` / `g.pop()`.
+- **Several sketches on a page**: give each a `container` with its own size (CSS). Share a loop with `createTicker()`.
+- **Global mode**: drawing outside `setup` / `update` / `draw` throws `no global sketch yet`.
+- **WebGL**: a sketch falls back to Canvas2D without WebGL2 (`fallback: "2d"`, default) unless `fallback: "throw"`. Shaders and effects are ignored by Canvas2D (a shader paints its `fallback` color). Browsers allow few WebGL contexts per page.
+- **v2 is a rewrite**: the v1 API differs (units, axes, names). Ignore v1 snippets found online; see https://noxfly.github.io/canvas/guide/migrating-from-v1.
+
+## Where to read more
+
+| Topic | Page |
+| --- | --- |
+| Lifecycle, frame rate, canvas size | https://noxfly.github.io/canvas/guide/sketch |
+| Shapes, paths, text, gradients, images | https://noxfly.github.io/canvas/guide/drawing |
+| WebGL2 renderer | https://noxfly.github.io/canvas/guide/webgl |
+| Shaders, post-processing, lighting | https://noxfly.github.io/canvas/guide/shaders, /post-processing, /lighting |
+| Entities, components, physics | https://noxfly.github.io/canvas/guide/world, /physics |
+| Cheat sheet of pitfalls | https://noxfly.github.io/canvas/guide/cheatsheet |
+| API reference | https://noxfly.github.io/canvas/api/ |
+| Runnable examples | https://noxfly.github.io/canvas/examples/ |

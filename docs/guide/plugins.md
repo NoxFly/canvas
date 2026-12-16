@@ -1,3 +1,7 @@
+---
+description: "Extend a @noxfly/canvas sketch with plugins: hooks around update, draw, the HUD and resize."
+---
+
 # Plugins
 
 A plugin extends a sketch with hooks that run around its own callbacks: before and after each update step, before and after each draw, on the HUD and on resize. This guide shows how to add, write and remove a plugin, and how to use the built-in debug overlay.

@@ -1,3 +1,7 @@
+---
+description: "What changed from @noxfly/canvas v1 to v2: units, axes, names, and the v2 equivalent of each v1 function."
+---
+
 # Migrating from v1
 
 v2 is a rewrite: most v1 sketches keep their shape (`setup`, `update`, `draw`, `fill`, `circle`…), but units, axes and several names changed. This guide lists what changed, why, and the v2 equivalent of each v1 function.

@@ -1,3 +1,7 @@
+---
+description: "2D lights and hard shadows with lighting() in @noxfly/canvas: ambient light, point lights, cones, and occluders taken from the world or given by hand."
+---
+
 # Lighting
 
 `lighting()` lights the world in 2D: a dim ambient light, point lights and cones that stop at what you say blocks them. It is a plugin for the [WebGL renderer](./webgl) which runs as the first of its [effects](./post-processing): what you draw is the *unlit* picture, and the lights multiply it. Without WebGL2 the plugin warns once and the picture is drawn as it is.

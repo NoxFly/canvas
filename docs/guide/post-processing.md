@@ -1,3 +1,7 @@
+---
+description: "Full-screen effects for the @noxfly/canvas WebGL2 renderer: bloom, blur, vignette, color grading, CRT, pixelate, or your own GLSL effect."
+---
+
 # Post-processing
 
 An **effect** changes the picture of the world before it reaches the screen: a glow around what is bright, a blur, a color grade, the look of an old screen. The [WebGL renderer](./webgl) draws the world into an image, passes it through the effects you list, and the last one writes on the canvas. Canvas2D ignores the effects, and the sketch looks the same without them.

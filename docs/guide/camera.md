@@ -1,3 +1,7 @@
+---
+description: "Move, zoom and rotate the camera of a @noxfly/canvas sketch, convert between screen and world coordinates, follow a target, shake and bound the view."
+---
+
 # Camera
 
 The camera decides which part of the world `draw` shows: its position, zoom and rotation. Every sketch has a main camera (`sketch.camera`, or the `camera` global in global mode); this guide covers moving it, converting between screen and world coordinates, eased moves, follow, shake and bounds.

@@ -60,6 +60,15 @@ export interface WebglOptions {
 /**
  * The WebGL2 renderer: `createSketch({ renderer: webgl() })`, or `setDefaultRenderer(webgl())` for
  * every sketch of the page. The same drawing code runs on it as on Canvas2D.
+ *
+ * @example
+ * import { createSketch } from "@noxfly/canvas";
+ * import { bloom, webgl } from "@noxfly/canvas/webgl";
+ *
+ * createSketch({
+ *     renderer: webgl({ effects: [bloom()] }),
+ *     draw(g) { g.fill("tomato").circle(0, 0, 40); },
+ * });
  */
 export function webgl(options: WebglOptions = {}): RendererFactory {
     const {

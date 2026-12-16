@@ -1,3 +1,7 @@
+---
+description: "Draw shapes, paths, text, gradients, images and pixels with the chainable Graphics API of @noxfly/canvas, on the canvas 2D context or on WebGL2."
+---
+
 # Drawing
 
 Everything a sketch draws goes through a `Graphics` object: a chainable API over the canvas 2D context, with styles, shapes, paths, text, transforms, gradients, images and pixel access. This guide shows how to use it; the full list of methods is in the [API reference](https://noxfly.github.io/canvas/api/).
