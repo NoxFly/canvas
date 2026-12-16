@@ -11,7 +11,7 @@ import * as assets from "./assets/index";
  * Global mode (p5-like), for a classic `<script>` (IIFE build) or `import '@noxfly/canvas/global'`.
  *
  * - Every export of the library becomes a global (`Vec2`, `Color`, `random`, `createSketch`…),
- *   `@noxfly/canvas/world` (`createWorld`, `Transform`…) and `@noxfly/canvas/assets` (`loadAssets`…) included.
+ *   `@noxfly/canvas/world` (`createWorld`, `Transform`…) `@noxfly/canvas/assets` (`loadAssets`…) and `@noxfly/canvas/tilemap` (`Tilemap`…) included.
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
@@ -33,6 +33,7 @@ import type { Plugin } from "./sketch/plugin";
 import type { WorldOrigin } from "./sketch/sketch";
 import { createSketch, type Sketch, type SketchOptions } from "./sketch/sketch";
 import type { SurfaceSize } from "./sketch/surface";
+import * as tilemap from "./tilemap/index";
 import * as world from "./world/index";
 
 /** Settings of the default sketch that `createCanvas` can change. */
@@ -88,7 +89,12 @@ function withSketch(fn: (s: Sketch) => void): void {
 
 // ── library ──────────────────────────────────────────────────────────────
 
-for (const [name, value] of [...Object.entries(lib), ...Object.entries(world), ...Object.entries(assets)]) {
+for (const [name, value] of [
+    ...Object.entries(lib),
+    ...Object.entries(world),
+    ...Object.entries(assets),
+    ...Object.entries(tilemap),
+]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }
 
