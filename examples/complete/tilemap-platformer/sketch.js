@@ -83,11 +83,13 @@ function spawnCoin(column, row) {
 function spawnColliders() {
     const ground = map.layer("ground");
     solidTiles = 0;
+
     ground.forEach(id => {
         if (map.tilesetOf(id)?.solid(id)) {
             solidTiles++;
         }
     });
+
     colliders = tileColliders(ground, { merge });
     return spawnTileColliders(world, ground, { merge });
 }

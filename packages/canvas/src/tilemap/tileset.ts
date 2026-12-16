@@ -237,5 +237,6 @@ function extruded(image: ImageSource, options: TilesetOptions, columns: number, 
             frames.push({ x: dx + e, y: dy + e, width: tileWidth, height: tileHeight });
         }
     });
+
     return new SpriteSheet(texture, frames);
 }

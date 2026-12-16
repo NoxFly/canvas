@@ -254,9 +254,11 @@ describe("Tilemap layers", () => {
         expect(layer.get(11, 11)).toBe(5);
         expect(layer.get(10, 11)).toBe(0);
         const seen: number[] = [];
+
         layer.forEach((id: number): void => {
             seen.push(id);
         });
+
         expect(seen).toHaveLength(10);
         layer.clear();
         expect(layer.count).toBe(0);
