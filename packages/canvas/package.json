@@ -1,6 +1,6 @@
 {
     "name": "@noxfly/canvas",
-    "version": "2.0.0-alpha.0",
+    "version": "2.0.0-alpha.1",
     "description": "Lightweight 2D canvas library for TypeScript: a simple API over the native canvas, an automatic optimized animation loop, and a WebGL2 renderer (shaders, post-processing, 2D lighting) one line away.",
     "type": "module",
     "license": "AGPL-3.0-or-later",
