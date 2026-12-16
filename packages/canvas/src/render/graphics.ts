@@ -14,7 +14,7 @@ import { type PaintArgs, paintOf } from "./paint";
 import type { Path } from "./path";
 import type { ArcMode, Points, Renderer } from "./renderer";
 import { sourceSize } from "./source-size";
-import type { FrameRef, SpriteSheet } from "./sprite";
+import { type FrameRef, frameSize, type SpriteFrame, type SpriteSheet } from "./sprite";
 
 /** What `g.sprite()` takes besides the frame and the position. */
 export interface SpriteOptions {
@@ -423,18 +423,22 @@ export class Graphics {
     }
 
     /**
-     * Draws a frame of a sprite sheet, upright, with its `anchor` on (x, y): the middle of the frame unless
-     * `anchorX` and `anchorY` (0 to 1, from the top-left of the picture) say otherwise. The size defaults to the
-     * frame's own, times `scale`. `rotation` turns it round the anchor, in the direction of the transform.
-     * `tint` multiplies its colors, with the WebGL renderer only.
+     * Draws a frame of a sprite sheet, upright, with its `anchor` on (x, y): the pivot the atlas gives, or the middle
+     * of the frame, unless `anchorX` and `anchorY` (0 to 1, from the top-left of the picture) say otherwise. The size
+     * defaults to the frame's own, times `scale`. `rotation` turns it round the anchor, in the direction of the
+     * transform. `tint` multiplies its colors, with the WebGL renderer only.
+     *
+     * A frame an atlas trimmed keeps its whole picture: the anchor and the size refer to it, and the trimmed
+     * pixels are drawn where they belong in it.
      */
     public sprite(sheet: SpriteSheet, frame: FrameRef, x: number, y: number, options: SpriteOptions = {}): this {
         const part = sheet.frame(frame);
+        const [sourceWidth, sourceHeight] = frameSize(part);
         const scale = options.scale ?? 1;
-        const width = options.width ?? part.width * scale;
-        const height = options.height ?? part.height * scale;
-        const anchorX = options.anchorX ?? 0.5;
-        const anchorY = options.anchorY ?? 0.5;
+        const width = options.width ?? sourceWidth * scale;
+        const height = options.height ?? sourceHeight * scale;
+        const anchorX = options.anchorX ?? part.pivotX ?? 0.5;
+        const anchorY = options.anchorY ?? part.pivotY ?? 0.5;
         const rotation = options.rotation ?? 0;
         const flipX = options.flipX === true;
         const flipY = options.flipY === true;
@@ -443,19 +447,74 @@ export class Graphics {
         const left = -width * anchorX;
         const bottom = this.#yUp ? -height * (1 - anchorY) : -height * anchorY;
         const tint = typeof options.tint === "string" ? Color.parse(options.tint) : options.tint;
+        const plain = part.sourceWidth === undefined && part.rotated !== true;
 
         if (turned) {
             this.renderer.save();
             this.renderer.translate(x, y);
             this.renderer.rotate(rotation);
             this.renderer.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-            this.renderer.image(sheet.image, left, bottom, width, height, this.#yUp, part, tint);
-            this.renderer.restore();
+        }
+
+        const originX = turned ? left : x + left;
+        const originY = turned ? bottom : y + bottom;
+
+        if (plain) {
+            this.renderer.image(sheet.image, originX, originY, width, height, this.#yUp, part, tint);
         } else {
-            this.renderer.image(sheet.image, x + left, y + bottom, width, height, this.#yUp, part, tint);
+            const box = { x: originX, y: originY, width, height };
+            this.#drawTrimmed(sheet, part, box, tint);
+        }
+
+        if (turned) {
+            this.renderer.restore();
         }
 
         return this;
+    }
+
+    /** Draws the pixels of a trimmed or rotated frame in the box its whole picture would fill. */
+    #drawTrimmed(
+        sheet: SpriteSheet,
+        part: SpriteFrame,
+        box: { x: number; y: number; width: number; height: number },
+        tint: Color | undefined,
+    ): void {
+        const [sourceWidth, sourceHeight] = frameSize(part);
+        const stretchX = box.width / sourceWidth;
+        const stretchY = box.height / sourceHeight;
+        const offsetX = part.offsetX ?? 0;
+        const offsetY = part.offsetY ?? 0;
+        const innerWidth = part.width * stretchX;
+        const innerHeight = part.height * stretchY;
+        // the offset is from the top of the picture, which is its highest side in a Y-up space
+        const innerX = box.x + offsetX * stretchX;
+        const innerY = this.#yUp
+            ? box.y + (sourceHeight - offsetY - part.height) * stretchY
+            : box.y + offsetY * stretchY;
+
+        if (part.rotated !== true) {
+            this.renderer.image(sheet.image, innerX, innerY, innerWidth, innerHeight, this.#yUp, part, tint);
+            return;
+        }
+
+        // stored turned 90° clockwise: stand it up by turning it back round its center
+        const stored = { x: part.x, y: part.y, width: part.height, height: part.width };
+        const turn = this.#yUp ? Math.PI / 2 : -Math.PI / 2;
+        this.renderer.save();
+        this.renderer.translate(innerX + innerWidth / 2, innerY + innerHeight / 2);
+        this.renderer.rotate(turn);
+        this.renderer.image(
+            sheet.image,
+            -innerHeight / 2,
+            -innerWidth / 2,
+            innerHeight,
+            innerWidth,
+            this.#yUp,
+            stored,
+            tint,
+        );
+        this.renderer.restore();
     }
 
     // ── pixels ───────────────────────────────────────────────────────────

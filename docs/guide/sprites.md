@@ -23,7 +23,15 @@ window.setup = async () => {
 
 `margin` (around the grid), `spacing` (between the cells) and `count` (cells to keep when the last row is not full) match most sheets. An image that is not loaded yet throws: await `loadImage()`.
 
-An **atlas** names its frames. `SpriteSheet.atlas(image, json)` reads the JSON exported by TexturePacker or Aseprite (frames in an array with a `filename`, or in an object), and `new SpriteSheet(image, { idle: { x, y, width, height } })` takes the rectangles by hand. A frame is then given by its number or by its name.
+An **atlas** names its frames. `SpriteSheet.atlas(image, json)` reads the JSON exported by TexturePacker or Aseprite (frames in an array with a `filename`, or in an object), and `new SpriteSheet(image, { idle: { x, y, width, height } })` takes the rectangles by hand. A frame is then given by its number or by its name. With [`loadAssets()`](./assets), a `.json` atlas loads to a sheet by itself, its picture found beside it.
+
+What the packer wrote is kept:
+
+- **Trimmed frames** (`trimmed`, `spriteSourceSize`, `sourceSize`): the transparent edges the packer cut are not in the image, but the frame remembers the whole picture. The size, the `scale` and the anchor refer to that whole picture, so frames of different trims stay aligned when they change in an animation.
+- **Pivots** (`pivot` of TexturePacker, the pivot of an Aseprite slice): the default anchor of the frame.
+- **Rotated frames** (`rotated`, TexturePacker): stored turned a quarter, and drawn upright. A frame is as large as it is once upright.
+- **Tags** (`meta.frameTags` of Aseprite): `sheet.animations.walk` is a `SpriteAnimation` made of the frames of the tag `walk`, in its direction (`forward`, `reverse`, `pingpong`), with the duration of each frame. A tag that repeats once does not loop.
+- **Slices** (`meta.slices` of Aseprite): `sheet.slice("button")` gives the area in the pixels of the image, with the `borders` of its stretchable center when it has one, and its pivot.
 
 ## Drawing a frame
 
@@ -39,7 +47,7 @@ window.draw = () => {
 | Option | Meaning |
 |---|---|
 | `scale`, `width`, `height` | size: the frame's size times `scale`, or the size you give |
-| `anchorX`, `anchorY` | the point of the picture held on (x, y), from 0 to 1 from its top-left. Default 0.5: the middle. In the Y-up world, `anchorY: 1` is the bottom of the picture |
+| `anchorX`, `anchorY` | the point of the picture held on (x, y), from 0 to 1 from its top-left. Default: the pivot of the frame when the atlas gives one, else 0.5: the middle. In the Y-up world, `anchorY: 1` is the bottom of the picture |
 | `rotation` | radians, round the anchor, in the direction of the transform |
 | `flipX`, `flipY` | mirror the frame round the anchor |
 | `tint` | multiplies the colors of the frame: the WebGL renderer only |
@@ -59,7 +67,13 @@ window.draw = () => {
 };
 ```
 
-`loop: false` holds the last frame (`finished(time)` tells when it is over), `pingPong: true` goes back down instead of starting again.
+`loop: false` holds the last frame (`finished(time)` tells when it is over), `pingPong: true` goes back down instead of starting again. `durations` gives the seconds each frame shows (one per frame) instead of a steady `fps`:
+
+```js
+const blink = new SpriteAnimation(["open", "half", "closed", "half"], { durations: [1.5, 0.05, 0.1, 0.05] });
+```
+
+The animations of an Aseprite atlas come with their durations: `sheet.animations.run.frameAt(time)`.
 
 ## Sprites in the world
 

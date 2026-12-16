@@ -54,6 +54,8 @@ createSketch({
 });
 ```
 
+Nothing draws while an `async` setup waits. To show a loading screen, give the `loading(g, sketch, done)` option: it is called at each frame during that wait (screen pixels from the top-left), then over the running sketch until it returns `false` (to fade out). `loadingScreen()` of [the assets entry](./assets) makes one from a progress bar.
+
 The sketch starts by itself. With `autoStart: false`, nothing runs until `sketch.start()`, which calls `setup` then starts the loop (and returns `sketch.ready`).
 
 Styles set in `setup` stay for every frame; `draw` runs inside a `push()` / `pop()`, so what it sets is undone at the end of the frame, and a forgotten `pop()` does not leak into the next one.

@@ -1,0 +1,5 @@
+{
+    "player": "Hero",
+    "speed": 3,
+    "colors": { "sky": "#16202b", "ground": "#2f3f52" }
+}

@@ -11,6 +11,7 @@ import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
 import type { Paint } from "../render/paint";
+import { frameSize } from "../render/sprite";
 import type { Camera } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
@@ -870,9 +871,9 @@ export class World implements Plugin {
         let radius = 0;
 
         for (let f = 0; f < sheet.count; f++) {
-            const frame = sheet.frame(f);
-            const w = width > 0 ? width : frame.width * scale;
-            const h = height > 0 ? height : frame.height * scale;
+            const [frameWidth, frameHeight] = frameSize(sheet.frame(f));
+            const w = width > 0 ? width : frameWidth * scale;
+            const h = height > 0 ? height : frameHeight * scale;
             radius = Math.max(radius, Math.hypot(w, h) / 2);
         }
 

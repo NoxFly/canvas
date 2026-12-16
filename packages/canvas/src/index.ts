@@ -156,7 +156,18 @@ export type {
 } from "./render/renderer";
 export type { ShaderOptions, UniformValue } from "./render/shader";
 export { Shader, shader } from "./render/shader";
-export type { AtlasData, FrameRef, GridOptions, SpriteAnimationOptions, SpriteFrame } from "./render/sprite";
+export type {
+    AtlasData,
+    AtlasFrameData,
+    AtlasSlice,
+    AtlasTag,
+    FrameRef,
+    GridOptions,
+    SheetSlice,
+    SpriteAnimationOptions,
+    SpriteFrame,
+    SpriteSheetExtras,
+} from "./render/sprite";
 export { SpriteAnimation, SpriteSheet } from "./render/sprite";
 export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from "./sketch/camera";
 export { Camera } from "./sketch/camera";

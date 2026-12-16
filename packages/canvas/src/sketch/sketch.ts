@@ -72,6 +72,12 @@ export interface SketchOptions {
 
     /** Once, before the first frame; the loop waits for a returned promise (assets loading). */
     setup?(sketch: Sketch): void | Promise<void>;
+    /**
+     * Screen drawing (CSS pixels, Y down) while an asynchronous `setup` is pending: a loading screen. It is called
+     * at each frame with `done` false, then, once `setup` has finished, over the running sketch with `done` true
+     * until it returns `false` (a fade out). A `setup` that is not asynchronous never calls it.
+     */
+    loading?(g: Graphics, sketch: Sketch, done: boolean): boolean | undefined;
     /** Simulation step: `dt` is `fixedStep` (seconds), or the frame time in variable-step mode. */
     update?(dt: number, sketch: Sketch): void;
     /** World drawing, once per camera, clipped to its viewport; `alpha` in [0, 1] interpolates between steps. */
@@ -137,6 +143,9 @@ export class Sketch {
 
     #started = false;
     #setupDone = false;
+    #loadingRaf = 0;
+    /** The loading screen is still drawn over the running sketch (it has not said it is finished). */
+    #loadingOver = false;
     #active = false;
     #destroyed = false;
     #error: unknown = null;
@@ -480,6 +489,9 @@ export class Sketch {
 
         const finish = (): void => {
             this.#setupDone = true;
+            this.#loadingOver = this.#loadingRaf !== 0;
+            cancelAnimationFrame(this.#loadingRaf);
+            this.#loadingRaf = 0;
 
             if (this.#error === null) {
                 this.resume();
@@ -501,6 +513,12 @@ export class Sketch {
         }
 
         if (result instanceof Promise) {
+            const loading = this.#options.loading;
+
+            if (loading && typeof requestAnimationFrame === "function") {
+                this.#loadingLoop(loading);
+            }
+
             result.then(finish, (error: unknown) => {
                 this.#fail(error, "setup");
                 finish();
@@ -510,6 +528,43 @@ export class Sketch {
         }
 
         return this.ready;
+    }
+
+    /** Draws the loading screen at each frame until `setup` has finished. */
+    #loadingLoop(loading: NonNullable<SketchOptions["loading"]>): void {
+        const frame = (): void => {
+            if (this.#destroyed || this.#setupDone) {
+                return;
+            }
+
+            this.#loadingRaf = requestAnimationFrame(frame);
+
+            if (this.renderer.beginFrame()) {
+                try {
+                    this.#drawLoading(loading, false);
+                } finally {
+                    this.renderer.endFrame();
+                }
+            }
+        };
+
+        this.#loadingRaf = requestAnimationFrame(frame);
+    }
+
+    /** One frame of the loading screen, on its own over the background. */
+    #drawLoading(loading: NonNullable<SketchOptions["loading"]>, done: boolean): void {
+        const g = this.graphics;
+        const background = this.#background;
+
+        if (background === null) {
+            g.clear();
+        } else {
+            g.background(...paintArgs(background));
+        }
+
+        g.push().setBaseTransform(this.#matrix.identity().scale(this.pixelRatio), false);
+        this.#guard("drawHud", () => loading(g, this, done));
+        g.popTo(0);
     }
 
     /** Stops this sketch (and its own ticker); `resume()` continues without a time jump. */
@@ -743,6 +798,14 @@ export class Sketch {
 
         if (!drawHud || this.#guard("drawHud", () => drawHud(g, this))) {
             this.#drawHooks(p => p.drawHud && ((): void => p.drawHud?.(g, this)));
+        }
+
+        const loading = this.#options.loading;
+
+        if (loading && this.#loadingOver) {
+            this.#guard("drawHud", () => {
+                this.#loadingOver = loading(g, this, true) !== false;
+            });
         }
 
         g.popTo(0);

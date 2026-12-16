@@ -71,7 +71,12 @@ function globalBuild(minify: boolean, webgl: boolean): UserConfig {
 export default defineConfig([
     {
         ...common,
-        entry: { index: "src/index.ts", world: "src/world/index.ts", webgl: "src/webgl/index.ts" },
+        entry: {
+            index: "src/index.ts",
+            world: "src/world/index.ts",
+            webgl: "src/webgl/index.ts",
+            assets: "src/assets/index.ts",
+        },
         format: "esm",
         dts: true,
     },
