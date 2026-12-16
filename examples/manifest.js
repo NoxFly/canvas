@@ -155,6 +155,11 @@ const complete = [
     ],
     ["sprites", "Sprites", "A generated sprite sheet, animated slimes and coins as World entities. Click, T, S."],
     [
+        "post-processing",
+        "Post-processing",
+        "Bloom, blur, vignette, color grading, chromatic aberration, pixelate, CRT and a custom effect on the world, with a sharp HUD. B, L, W, G, C, P, R, V.",
+    ],
+    [
         "shaders",
         "Shaders",
         "Fragment shaders as paints: water, plasma, stripes with uniforms, a floor lit around the mouse. Mouse, click, Up / Down.",

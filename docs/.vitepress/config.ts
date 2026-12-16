@@ -61,6 +61,7 @@ export default defineConfig({
                     { text: "Sprites", link: "/guide/sprites" },
                     { text: "WebGL renderer", link: "/guide/webgl" },
                     { text: "Shaders", link: "/guide/shaders" },
+                    { text: "Post-processing", link: "/guide/post-processing" },
                     { text: "Plugins", link: "/guide/plugins" },
                 ],
             },

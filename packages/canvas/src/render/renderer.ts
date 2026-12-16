@@ -91,6 +91,8 @@ export interface Renderer {
     resize(pixelWidth: number, pixelHeight: number): void;
     /** Before the first drawing of a frame; `false` when it cannot draw (lost WebGL context): the frame is skipped. */
     beginFrame(): boolean;
+    /** After the drawing of the world, before the HUD: a renderer with effects applies them here. */
+    endScene?(): void;
     /** After the last drawing of a frame: a batching renderer sends what it has kept. */
     endFrame(): void;
     /** Erases the whole surface, whatever the transform. */

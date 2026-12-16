@@ -24,9 +24,9 @@ export const SHADER_UNIT: number = SCRATCH_UNIT + 1;
 /** Images a shader can read. */
 export const SHADER_SAMPLERS = 2;
 
-type UniformType = "float" | "bool" | "vec2" | "vec3" | "vec4" | "sampler2D";
+export type UniformType = "float" | "bool" | "vec2" | "vec3" | "vec4" | "sampler2D";
 
-interface UniformEntry {
+export interface UniformEntry {
     readonly name: string;
     readonly type: UniformType;
     /** Where its values start in a snapshot. */
@@ -55,7 +55,7 @@ export interface CompiledShader {
     mesh: Variant | null;
 }
 
-function typeOf(value: unknown): UniformType {
+export function typeOf(value: unknown): UniformType {
     if (typeof value === "number") {
         return "float";
     }
@@ -71,7 +71,96 @@ function typeOf(value: unknown): UniformType {
     return "sampler2D";
 }
 
-const SIZES: Record<UniformType, number> = { float: 1, bool: 1, vec2: 2, vec3: 3, vec4: 4, sampler2D: 1 };
+export const SIZES: Record<UniformType, number> = { float: 1, bool: 1, vec2: 2, vec3: 3, vec4: 4, sampler2D: 1 };
+
+/** What the uniforms of a user declare: where each one is, the GLSL that declares them, and the values of a snapshot. */
+export function layoutOf(uniforms: Readonly<Record<string, unknown>>): {
+    layout: UniformEntry[];
+    declarations: string;
+    size: number;
+} {
+    const layout: UniformEntry[] = [];
+    const declarations: string[] = [];
+    let size = 0;
+    let samplers = 0;
+
+    for (const [name, value] of Object.entries(uniforms)) {
+        const type = typeOf(value);
+
+        if (type === "sampler2D" && samplers >= SHADER_SAMPLERS) {
+            throw new Error(`shader: at most ${SHADER_SAMPLERS} images can be read (uniform "${name}")`);
+        }
+
+        layout.push({ name, type, offset: size, sampler: type === "sampler2D" ? samplers++ : 0 });
+        declarations.push(`uniform ${type} ${name};`);
+        size += SIZES[type];
+    }
+
+    return { layout, declarations: declarations.join("\n"), size };
+}
+
+/** Writes the current values of the uniforms into `out`. `acquire` makes the texture of an image. */
+export function snapshotUniforms(
+    layout: readonly UniformEntry[],
+    values: Readonly<Record<string, unknown>>,
+    out: unknown[],
+    acquire: (source: CanvasImageSource) => TextureEntry | null,
+): void {
+    for (const entry of layout) {
+        const value = values[entry.name];
+        const o = entry.offset;
+
+        if (entry.type === "sampler2D") {
+            out[o] =
+                value === undefined || typeof value === "number" || typeof value === "boolean" || Array.isArray(value)
+                    ? null
+                    : acquire(value as CanvasImageSource);
+        } else if (entry.type === "float") {
+            out[o] = typeof value === "number" ? value : 0;
+        } else if (entry.type === "bool") {
+            out[o] = value ? 1 : 0;
+        } else {
+            for (let i = 0; i < SIZES[entry.type]; i++) {
+                out[o + i] = Array.isArray(value) ? ((value[i] as number | undefined) ?? 0) : 0;
+            }
+        }
+    }
+}
+
+/** Sets the uniforms of the program in use, and binds the images, from a snapshot. */
+export function uploadUniforms(
+    gl: WebGL2RenderingContext,
+    layout: readonly UniformEntry[],
+    locations: readonly (WebGLUniformLocation | null)[],
+    snapshot: readonly unknown[],
+): void {
+    layout.forEach((entry, index) => {
+        const location = locations[index] ?? null;
+        const o = entry.offset;
+        const v = (i: number): number => snapshot[o + i] as number;
+
+        if (entry.type === "float") {
+            gl.uniform1f(location, v(0));
+        } else if (entry.type === "bool") {
+            gl.uniform1i(location, v(0));
+        } else if (entry.type === "vec2") {
+            gl.uniform2f(location, v(0), v(1));
+        } else if (entry.type === "vec3") {
+            gl.uniform3f(location, v(0), v(1), v(2));
+        } else if (entry.type === "vec4") {
+            gl.uniform4f(location, v(0), v(1), v(2), v(3));
+        } else {
+            const texture = snapshot[o] as TextureEntry | null;
+            gl.activeTexture(gl.TEXTURE0 + SHADER_UNIT + entry.sampler);
+
+            if (texture) {
+                gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+            }
+
+            gl.uniform1i(location, SHADER_UNIT + entry.sampler);
+        }
+    });
+}
 
 /**
  * The shaders of the users that were drawn with: built into programs the first time, with the values of their
@@ -120,30 +209,7 @@ export class CustomShaders {
         out: unknown[],
         acquire: (source: CanvasImageSource) => TextureEntry | null,
     ): void {
-        const values = compiled.shader.uniforms;
-
-        for (const entry of compiled.layout) {
-            const value = values[entry.name];
-            const o = entry.offset;
-
-            if (entry.type === "sampler2D") {
-                out[o] =
-                    value === undefined
-                    || typeof value === "number"
-                    || typeof value === "boolean"
-                    || Array.isArray(value)
-                        ? null
-                        : acquire(value as CanvasImageSource);
-            } else if (entry.type === "float") {
-                out[o] = typeof value === "number" ? value : 0;
-            } else if (entry.type === "bool") {
-                out[o] = value ? 1 : 0;
-            } else {
-                for (let i = 0; i < SIZES[entry.type]; i++) {
-                    out[o + i] = Array.isArray(value) ? ((value[i] as number | undefined) ?? 0) : 0;
-                }
-            }
-        }
+        snapshotUniforms(compiled.layout, compiled.shader.uniforms, out, acquire);
     }
 
     /** Whether two snapshots of the same shader hold the same values. */
@@ -170,32 +236,7 @@ export class CustomShaders {
         gl.uniform1f(variant.time, time);
         gl.uniform2f(variant.resolution, width, height);
 
-        compiled.layout.forEach((entry, index) => {
-            const location = variant.uniforms[index] ?? null;
-            const o = entry.offset;
-            const v = (i: number): number => snapshot[o + i] as number;
-
-            if (entry.type === "float") {
-                gl.uniform1f(location, v(0));
-            } else if (entry.type === "bool") {
-                gl.uniform1i(location, v(0));
-            } else if (entry.type === "vec2") {
-                gl.uniform2f(location, v(0), v(1));
-            } else if (entry.type === "vec3") {
-                gl.uniform3f(location, v(0), v(1), v(2));
-            } else if (entry.type === "vec4") {
-                gl.uniform4f(location, v(0), v(1), v(2), v(3));
-            } else {
-                const texture = snapshot[o] as TextureEntry | null;
-                gl.activeTexture(gl.TEXTURE0 + SHADER_UNIT + entry.sampler);
-
-                if (texture) {
-                    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
-                }
-
-                gl.uniform1i(location, SHADER_UNIT + entry.sampler);
-            }
-        });
+        uploadUniforms(gl, compiled.layout, variant.uniforms, snapshot);
     }
 
     /** Forgets every program: they died with the context. */
@@ -218,25 +259,9 @@ export class CustomShaders {
     }
 
     #build(shader: Shader): CompiledShader {
-        const layout: UniformEntry[] = [];
-        const declarations: string[] = [];
-        let size = 0;
-        let samplers = 0;
-
-        for (const [name, value] of Object.entries(shader.uniforms)) {
-            const type = typeOf(value);
-
-            if (type === "sampler2D" && samplers >= SHADER_SAMPLERS) {
-                throw new Error(`shader: at most ${SHADER_SAMPLERS} images can be read (uniform "${name}")`);
-            }
-
-            layout.push({ name, type, offset: size, sampler: type === "sampler2D" ? samplers++ : 0 });
-            declarations.push(`uniform ${type} ${name};`);
-            size += SIZES[type];
-        }
-
+        const { layout, declarations, size } = layoutOf(shader.uniforms);
         const compiled: CompiledShader = { shader, layout, size, failed: false, instance: null, mesh: null };
-        const glsl: CustomGlsl = { declarations: declarations.join("\n"), code: shader.fragment };
+        const glsl: CustomGlsl = { declarations, code: shader.fragment };
 
         compiled.instance = this.#variant(createShapeProgram(this.#gl, glsl), compiled, true);
         compiled.mesh = this.#variant(createMeshProgram(this.#gl, glsl), compiled, false);

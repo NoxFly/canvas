@@ -15,8 +15,12 @@ import "./global";
 import { setDefaultRenderer } from "./render/default-renderer";
 import * as webglEntry from "./webgl/index";
 
+/** Names the window already has: the global is called otherwise (`blur()` of the window blurs the window). */
+const RENAMED: Readonly<Record<string, string>> = { blur: "blurEffect" };
+
 for (const [name, value] of Object.entries(webglEntry)) {
-    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
+    const global = RENAMED[name] ?? name;
+    Object.defineProperty(globalThis, global, { value, writable: true, configurable: true, enumerable: true });
 }
 
 setDefaultRenderer(webglEntry.webgl());

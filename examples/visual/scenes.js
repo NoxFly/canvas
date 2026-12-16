@@ -9,6 +9,7 @@
 // The scenes of the visual parity test: each is drawn with Canvas2D then with WebGL2, and the two
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
 import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
+import { bloom, blur, chromaticAberration, colorGrading, effect, pixelate, vignette } from "@noxfly/canvas/webgl";
 import { createWorld } from "@noxfly/canvas/world";
 
 /** An image with a different color in each quadrant and a white dot at its top-left: shows the orientation. */
@@ -266,6 +267,31 @@ export const scenes = [
             g.noStroke().fill(other).circle(130, -80, 50);
             g.stroke(flat).strokeWeight(8).noFill().line(-170, 150, 170, 150);
             g.alpha(0.5).noStroke().fill(flat).rect(100, -130, 70, 40).alpha(1);
+        },
+    },
+    {
+        name: "effects",
+        // effects that change nothing: the image goes through the image of the world, three passes of bloom, the
+        // others, and comes out the same (the HUD is drawn over, after them)
+        effects: () => [
+            effect({ fragment: "vec4 effect(vec2 uv) { return texture(uScene, uv); }" }),
+            blur({ radius: 0 }),
+            bloom({ intensity: 0 }),
+            colorGrading(),
+            pixelate({ size: 1 }),
+            chromaticAberration({ amount: 0 }),
+            vignette({ intensity: 0 }),
+        ],
+        draw(g) {
+            g.fill("#e67e22").stroke("#fff").strokeWeight(3).circle(-80, 40, 50);
+            g.fill("rgba(52, 152, 219, 0.6)").rect(-30, -60, 120, 90);
+            g.noStroke().fill("#2ecc71").polygon([40, 20, 120, 20, 80, 90]);
+            g.path("M-150 -80 C -120 -130, -60 -40, -20 -90");
+            // a complex fill, which needs the stencil of the image
+            g.fill("#9b59b6").stroke("#fff").path("M-150 90 L-90 90 L-150 130 L-90 130 Z");
+        },
+        drawHud(g) {
+            g.noStroke().fill("#fff").textSize(16).text("HUD", 10, 24);
         },
     },
     {
