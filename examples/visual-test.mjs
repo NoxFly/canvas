@@ -130,8 +130,8 @@ try {
             return canvases.length > 0 && canvases.every(canvas => canvas.getContext("webgl2") !== null);
         });
         await smoke.close();
-        // what the WebGL renderer does not draw yet is told, and fails the check once `VISUAL_STRICT` is set
-        const strict = Boolean(process.env.VISUAL_STRICT);
+        // what the WebGL renderer does not draw is told, and fails the check (set `VISUAL_STRICT=0` to only tell it)
+        const strict = process.env.VISUAL_STRICT !== "0";
         const ok = webgl && errors.length === 0 && (!strict || unsupported.length === 0);
         const notDrawn = unsupported.length > 0 ? ` (not drawn yet: ${unsupported.join(", ")})` : "";
         const detail = webgl ? errors.join(" | ") || notDrawn : "not on a WebGL2 canvas";

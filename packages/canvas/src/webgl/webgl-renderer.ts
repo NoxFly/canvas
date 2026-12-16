@@ -59,10 +59,14 @@ import {
     MESH_ATTRIBUTES,
     SCRATCH_UNIT,
 } from "./shaders";
+import { TextAtlas, type TextEntry, type TextStyle } from "./text-atlas";
 import { TextureCache, type TextureEntry } from "./textures";
 
 const NO_PARAMS: readonly number[] = [0, 0, 0, 0];
 const WHITE = 0xffffffff;
+
+/** How much wider than the blur of Canvas2D the soft edge of a shadow made of triangles is: the width of a Gaussian edge. */
+const SHADOW_SOFT = 1.25;
 const IDENTITY: readonly number[] = [1, 0, 0, 1, 0, 0];
 const TAU: number = Math.PI * 2;
 
@@ -137,6 +141,19 @@ function packColor(color: Color): number {
     return packRgba(color.r * 255, color.g * 255, color.b * 255, color.a * 255);
 }
 
+/**
+ * The scale at which a text is drawn into the atlas for a transform that scales by `scale`: exactly 1 when the text is
+ * not scaled, otherwise a quarter of an octave steps, so that a zoom does not draw it again at each frame.
+ */
+function rasterScale(scale: number): number {
+    if (Math.abs(scale - 1) < 1e-3) {
+        return 1;
+    }
+
+    const steps = Math.round(Math.log2(scale) * 4) / 4;
+    return 2 ** Math.min(4, Math.max(-4, steps));
+}
+
 /** What WebGL2 does not draw yet: it is skipped, with a single warning. */
 function unsupported(what: string): void {
     warnOnce(`webgl-${what}`, `WebGL: ${what} is not supported by the WebGL renderer yet: it is skipped.`);
@@ -163,6 +180,13 @@ export class WebglRenderer implements Renderer {
     readonly #colors = new Map<string, number>();
     readonly #state = new DrawState();
     readonly #textures: TextureCache;
+    readonly #texts: TextAtlas;
+    /** Where the shadow of an instance goes: a copy of its matrix, moved. */
+    readonly #shadowScratch = new Float64Array(6);
+    /** Whether what is being drawn is the shadow of a shape: moved, in its color, and blurred. */
+    #casting = false;
+    /** Whether the shadow of what is being drawn has been cast already, by the caller. */
+    #shadowCast = false;
     readonly #ramps: RampAtlas;
     readonly #paints: PaintSlots;
     #depth = 0;
@@ -190,6 +214,7 @@ export class WebglRenderer implements Renderer {
         this.canvas = canvas;
         this.#gl = gl;
         this.#textures = new TextureCache(gl);
+        this.#texts = new TextAtlas(gl, SCRATCH_UNIT);
         this.#ramps = new RampAtlas(gl, SCRATCH_UNIT);
         this.#paints = new PaintSlots(gl, this.#textures, this.#ramps);
         this.#setup();
@@ -404,11 +429,21 @@ export class WebglRenderer implements Renderer {
         this.#state.blend = blend ?? SOURCE_OVER;
     }
 
-    public setShadow(_color: Color | string, _blur: number, _offsetX: number, _offsetY: number): void {
-        unsupported("shadows");
+    public setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void {
+        const state = this.#state;
+        state.shadowColor = this.#colorOf(color);
+        state.shadowBlur = Math.max(0, blur);
+        state.shadowX = offsetX;
+        state.shadowY = offsetY;
     }
 
-    public clearShadow(): void {}
+    public clearShadow(): void {
+        const state = this.#state;
+        state.shadowColor = null;
+        state.shadowBlur = 0;
+        state.shadowX = 0;
+        state.shadowY = 0;
+    }
 
     public setSmoothing(enabled: boolean): void {
         this.#state.smoothing = enabled;
@@ -426,9 +461,17 @@ export class WebglRenderer implements Renderer {
         this.#state.fontStyle = style;
     }
 
-    public setTextAlign(_horizontal: CanvasTextAlign, _vertical?: CanvasTextBaseline): void {}
+    public setTextAlign(horizontal: CanvasTextAlign, vertical?: CanvasTextBaseline): void {
+        this.#state.textAlign = horizontal;
 
-    public setLeading(_leading: number | null): void {}
+        if (vertical) {
+            this.#state.textBaseline = vertical;
+        }
+    }
+
+    public setLeading(leading: number | null): void {
+        this.#state.leading = leading;
+    }
 
     // ── shapes ───────────────────────────────────────────────────────────
 
@@ -645,8 +688,118 @@ export class WebglRenderer implements Renderer {
 
     // ── text, images, pixels ─────────────────────────────────────────────
 
-    public text(_value: string, _x: number, _y: number, _upright: boolean): void {
-        unsupported("text");
+    public text(value: string, x: number, y: number, upright: boolean): void {
+        const state = this.#state;
+        const scale = this.#scale();
+
+        if (state.fill === null || value === "" || !(scale > 1e-9)) {
+            return;
+        }
+
+        const color = fadePacked(state.fill, state.alpha);
+
+        if (color >>> 24 === 0) {
+            return;
+        }
+
+        const style: TextStyle = {
+            fontStyle: state.fontStyle,
+            fontSize: state.fontSize,
+            fontFamily: state.fontFamily,
+            align: state.textAlign,
+            baseline: state.textBaseline,
+            leading: state.leading,
+        };
+        const raster = rasterScale(scale);
+        const shadow = this.#hasShadow() ? this.#shadowOf(color) : 0;
+        // the blur of the shadow is in device pixels, the bitmap in texels
+        const blur = Math.round(((state.shadowBlur * raster) / scale) * 4) / 4;
+        const flush = (): void => this.#flush();
+        let entry: TextEntry | null = null;
+        let cast: TextEntry | null = null;
+
+        // emptying the atlas for the second bitmap would take the first one away: draw both again
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const generation = this.#texts.generation;
+            cast = shadow !== 0 && blur > 0 ? this.#texts.get(value, style, raster, blur, flush) : null;
+            entry = this.#texts.get(value, style, raster, 0, flush);
+
+            if (generation === this.#texts.generation) {
+                break;
+            }
+        }
+
+        if (!entry) {
+            return;
+        }
+
+        if (shadow !== 0) {
+            this.#casting = true;
+            this.#glyphs(cast ?? entry, x, y, upright, raster, shadow, null);
+            this.#casting = false;
+        }
+
+        this.#glyphs(entry, x, y, upright, raster, color, state.fillPaint);
+    }
+
+    /** The bitmap of a text from the atlas, over where the text goes: its anchor is (x, y). */
+    #glyphs(
+        entry: TextEntry,
+        x: number,
+        y: number,
+        upright: boolean,
+        raster: number,
+        color: number,
+        paint: PaintSource | null,
+    ): void {
+        const width = entry.width / raster;
+        const height = entry.height / raster;
+        const centerX = x + entry.offsetX / raster + width / 2;
+        const below = entry.offsetY / raster + height / 2;
+        const centerY = upright ? y - below : y + below;
+        const placed = this.#place(centerX, centerY, 0);
+        const matrix = this.#casting ? this.#shadowMatrix(placed) : placed;
+        const a = matrix[0] as number;
+        const b = matrix[1] as number;
+        const c = matrix[2] as number;
+        const d = matrix[3] as number;
+        const aligned =
+            b === 0 && c === 0 && Math.abs(Math.abs(a) - raster) < 1e-3 && Math.abs(Math.abs(d) - raster) < 1e-3;
+
+        if (aligned) {
+            // one texel on one pixel: a fractional position would blur the text
+            matrix[4] = Math.round((matrix[4] as number) - entry.width / 2) + entry.width / 2;
+            matrix[5] = Math.round((matrix[5] as number) - entry.height / 2) + entry.height / 2;
+        }
+
+        const texture = this.#texts.texture;
+        this.#reserveUnit(texture);
+        const mask = this.#startBatch(false, paint, null);
+
+        if (mask === NOTHING) {
+            return;
+        }
+
+        const unit = this.#unitOf(texture);
+        const paints = mask & FILL_SLOT ? FILL_PAINT : 0;
+        // v goes down the bitmap; upright, the top of the text is at the highest y
+        const lowest = upright ? entry.v1 : entry.v0;
+        const highest = upright ? entry.v0 : entry.v1;
+        this.#batch.add(
+            InstanceKind.Mask,
+            unit,
+            paints,
+            matrix,
+            width / 2,
+            height / 2,
+            entry.u0,
+            lowest,
+            entry.u1,
+            highest,
+            0,
+            color,
+            0,
+        );
     }
 
     public measureText(value: string): TextMetrics {
@@ -678,6 +831,7 @@ export class WebglRenderer implements Renderer {
             this.#textures.setFilter(entry, state.smoothing);
         }
 
+        this.#reserveUnit(entry);
         this.#startBatch(false, null, null);
         const unit = this.#unitOf(entry);
         // the texture coordinate v goes down the image; upright, the top of the image is at the highest y
@@ -687,6 +841,19 @@ export class WebglRenderer implements Renderer {
         const tint = fadePacked(0xffffffff, state.alpha);
         const halfWidth = Math.abs(width) / 2;
         const halfHeight = Math.abs(height) / 2;
+
+        if (this.#hasShadow()) {
+            const shadow = this.#shadowOf(tint);
+
+            if (state.shadowBlur > 0) {
+                warnOnce("webgl-image-shadow", "WebGL: the shadow of an image is not blurred.");
+            }
+
+            // the silhouette of the image, in the color of the shadow
+            const moved = this.#shadowMatrix(matrix);
+            this.#batch.add(InstanceKind.Mask, unit, 0, moved, halfWidth, halfHeight, 0, top, 1, bottom, 0, shadow, 0);
+        }
+
         this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, 0, top, 1, bottom, 0, tint, 0);
     }
 
@@ -835,6 +1002,7 @@ export class WebglRenderer implements Renderer {
 
     readonly #onRestored = (): void => {
         this.#textures.reset();
+        this.#texts.reset();
         this.#ramps.reset();
         this.#setup();
         this.#lost = false;
@@ -974,10 +1142,52 @@ export class WebglRenderer implements Renderer {
         const mask = this.#startBatch(true, fillPaint, strokePaint);
 
         if (mask !== NOTHING) {
-            this.#mesh.matrix.set(this.#state.matrix);
+            this.#placeMesh(this.#mesh);
         }
 
         return mask;
+    }
+
+    /** Sets the transform of a mesh to the one of the state, moved by the shadow offset when a shadow is cast. */
+    #placeMesh(mesh: MeshBatch): void {
+        const state = this.#state;
+        mesh.matrix.set(state.matrix);
+
+        if (this.#casting) {
+            mesh.matrix[4] = (mesh.matrix[4] as number) + state.shadowX;
+            mesh.matrix[5] = (mesh.matrix[5] as number) + state.shadowY;
+        }
+    }
+
+    /** Whether the shapes drawn now have a shadow. */
+    #hasShadow(): boolean {
+        const state = this.#state;
+        const color = state.shadowColor;
+        const moved = state.shadowBlur > 0 || state.shadowX !== 0 || state.shadowY !== 0;
+        return !this.#casting && !this.#shadowCast && color !== null && color >>> 24 !== 0 && moved;
+    }
+
+    /** The color of the shadow of something drawn in `color`: the shadow's, as opaque as the shape is. */
+    #shadowOf(color: number): number {
+        const alpha = color >>> 24;
+        return alpha === 0 ? 0 : fadePacked(this.#state.shadowColor as number, alpha / 255);
+    }
+
+    /** Draws `draw` as a shadow: moved, in `color`, blurred by `soft` (in pixels, 1 for none). */
+    #cast(color: number, draw: (shadow: number, soft: number) => void): void {
+        if (!this.#hasShadow()) {
+            return;
+        }
+
+        const shadow = this.#shadowOf(color);
+
+        if (shadow >>> 24 === 0) {
+            return;
+        }
+
+        this.#casting = true;
+        draw(shadow, Math.max(1, this.#state.shadowBlur * SHADOW_SOFT));
+        this.#casting = false;
     }
 
     #strokeEllipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number): void {
@@ -1010,12 +1220,14 @@ export class WebglRenderer implements Renderer {
     }
 
     /** Fills closed outlines: a fan or ear clipping for one that does not cross itself, the stencil for the others. */
-    #fillContours(contours: Contour[], color: number, paint: PaintSource | null): void {
+    #fillContours(contours: Contour[], color: number, paint: PaintSource | null, soft = 1): void {
         const scale = this.#scale();
 
         if (color >>> 24 === 0 || !(scale > 1e-9)) {
             return;
         }
+
+        this.#cast(color, (shadow, blur) => this.#fillContours(contours, shadow, null, blur));
 
         const rings: number[][] = [];
 
@@ -1027,7 +1239,7 @@ export class WebglRenderer implements Renderer {
             }
         }
 
-        const fringe = 1 / scale;
+        const fringe = soft / scale;
         const first = rings[0];
 
         if (first && rings.length === 1) {
@@ -1075,7 +1287,7 @@ export class WebglRenderer implements Renderer {
         let maxX = -Infinity;
         let maxY = -Infinity;
         mesh.clear();
-        mesh.matrix.set(state.matrix);
+        this.#placeMesh(mesh);
 
         for (const ring of rings) {
             const first = mesh.vertexCount;
@@ -1154,13 +1366,29 @@ export class WebglRenderer implements Renderer {
     }
 
     /** Strokes the contours with the line style of the state, dashes included. */
-    #strokeContours(contours: Contour[], color: number, width: number, paint: PaintSource | null): void {
+    #strokeContours(contours: Contour[], color: number, width: number, paint: PaintSource | null, soft = 1): void {
         const scale = this.#scale();
 
         if (color >>> 24 === 0 || !(width > 0) || !(scale > 1e-9)) {
             return;
         }
 
+        this.#cast(color, (shadow, blur) => this.#strokeContours(contours, shadow, width, null, blur));
+        // the dashes drawn as instances must not cast their shadow again
+        const cast = this.#shadowCast;
+        this.#shadowCast = true;
+        this.#strokeOutlines(contours, color, width, paint, soft, scale);
+        this.#shadowCast = cast;
+    }
+
+    #strokeOutlines(
+        contours: Contour[],
+        color: number,
+        width: number,
+        paint: PaintSource | null,
+        soft: number,
+        scale: number,
+    ): void {
         const state = this.#state;
         const mask = this.#startMesh(null, paint);
 
@@ -1176,7 +1404,7 @@ export class WebglRenderer implements Renderer {
             color,
             slot: mask & STROKE_SLOT ? 2 : 0,
             fringe: 1 / scale,
-            soft: 1,
+            soft,
         };
 
         for (const { points, closed } of contours) {
@@ -1284,6 +1512,13 @@ export class WebglRenderer implements Renderer {
         this.#batchClip = clip;
     }
 
+    /** Sends the batch if `entry` needs a unit and all are taken, so that it cannot happen between two steps of a draw. */
+    #reserveUnit(entry: TextureEntry): void {
+        if (this.#unitCount === TEXTURE_UNITS && !this.#units.includes(entry)) {
+            this.#flush();
+        }
+    }
+
     /** The texture unit of `entry` in the batch being built; sends the batch when all the units are taken. */
     #unitOf(entry: TextureEntry): number {
         for (let unit = 0; unit < this.#unitCount; unit++) {
@@ -1346,7 +1581,25 @@ export class WebglRenderer implements Renderer {
         fillPaint: PaintSource | null = null,
         strokePaint: PaintSource | null = null,
     ): void {
-        const mask = this.#startBatch(false, fillPaint, strokePaint);
+        if (this.#hasShadow() && strokeWidth > 0 && fill >>> 24 !== 0 && stroke >>> 24 !== 0) {
+            // Canvas2D fills then strokes: the shadow of the stroke falls on the fill
+            this.#add(kind, matrix, halfWidth, halfHeight, params, 0, fill, 0, fillPaint, null);
+            this.#add(kind, matrix, halfWidth, halfHeight, params, strokeWidth, 0, stroke, null, strokePaint);
+            return;
+        }
+
+        if (this.#hasShadow()) {
+            const shadowFill = this.#shadowOf(fill);
+            const shadowStroke = strokeWidth > 0 ? this.#shadowOf(stroke) : 0;
+
+            if (shadowFill !== 0 || shadowStroke !== 0) {
+                this.#casting = true;
+                this.#add(kind, matrix, halfWidth, halfHeight, params, strokeWidth, shadowFill, shadowStroke);
+                this.#casting = false;
+            }
+        }
+
+        const mask = this.#startBatch(false, this.#casting ? null : fillPaint, this.#casting ? null : strokePaint);
 
         if (mask === NOTHING) {
             return;
@@ -1357,7 +1610,7 @@ export class WebglRenderer implements Renderer {
             kind,
             0,
             paints,
-            matrix,
+            this.#casting ? this.#shadowMatrix(matrix) : matrix,
             halfWidth,
             halfHeight,
             params[0] as number,
@@ -1367,7 +1620,22 @@ export class WebglRenderer implements Renderer {
             strokeWidth,
             fill,
             stroke,
+            this.#casting ? this.#state.shadowBlur : 0,
         );
+    }
+
+    /** `matrix`, moved by the offset of the shadow. */
+    #shadowMatrix(matrix: ArrayLike<number>): Float64Array {
+        const state = this.#state;
+        const out = this.#shadowScratch;
+
+        for (let i = 0; i < 4; i++) {
+            out[i] = matrix[i] as number;
+        }
+
+        out[4] = (matrix[4] as number) + state.shadowX;
+        out[5] = (matrix[5] as number) + state.shadowY;
+        return out;
     }
 
     /** A rectangle, a circle or an ellipse, filled then stroked according to the state. */
