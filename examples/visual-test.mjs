@@ -69,7 +69,9 @@ try {
     const names = await page.evaluate(() => window.sceneNames);
     mkdirSync(outDir, { recursive: true });
 
-    for (const name of names) {
+    const only = process.env.VISUAL_ONLY?.split(",");
+
+    for (const name of names.filter(scene => !only || only.includes(scene))) {
         const result = await page.evaluate(sceneName => window.compareScene(sceneName), name);
         const ok = result.ratio <= MAX_DIFFERENT_RATIO && result.meanError <= MAX_MEAN_ERROR;
         const percent = (result.ratio * 100).toFixed(3);
@@ -99,14 +101,25 @@ try {
 
     console.log("");
 
-    for (const { category, slug } of examples) {
+    for (const { category, slug } of only ? [] : examples) {
         const smoke = await browser.newPage();
         const errors = [];
+        const unsupported = [];
         smoke.on("pageerror", error => errors.push(error.message));
 
         smoke.on("console", message => {
             if (message.type() === "error" && !message.text().includes("404")) {
                 errors.push(message.text());
+            } else if (
+                message.type() === "warning"
+                && message.text().includes("is not supported by the WebGL renderer")
+            ) {
+                unsupported.push(
+                    message
+                        .text()
+                        .replace(/^.*WebGL: /, "")
+                        .replace(" is not supported by the WebGL renderer yet: it is skipped.", ""),
+                );
             }
         });
 
@@ -117,9 +130,12 @@ try {
             return canvases.length > 0 && canvases.every(canvas => canvas.getContext("webgl2") !== null);
         });
         await smoke.close();
-        const ok = webgl && errors.length === 0;
-        const detail = webgl ? errors.join(" | ") : "not on a WebGL2 canvas";
-        console.log(`${ok ? "ok  " : "FAIL"} ${category}/${slug}${ok ? "" : `: ${detail}`}`);
+        // what the WebGL renderer does not draw yet is told, and fails the check once `VISUAL_STRICT` is set
+        const strict = Boolean(process.env.VISUAL_STRICT);
+        const ok = webgl && errors.length === 0 && (!strict || unsupported.length === 0);
+        const notDrawn = unsupported.length > 0 ? ` (not drawn yet: ${unsupported.join(", ")})` : "";
+        const detail = webgl ? errors.join(" | ") || notDrawn : "not on a WebGL2 canvas";
+        console.log(`${ok ? "ok  " : "FAIL"} ${category}/${slug}${ok ? notDrawn : `: ${detail}`}`);
 
         if (!ok) {
             failures++;

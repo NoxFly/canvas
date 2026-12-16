@@ -3,7 +3,7 @@
 By default a sketch draws with Canvas2D. The WebGL2 renderer draws the same `Graphics` calls on the GPU: each shape becomes one instance of a quad, the fragment shader computes its outline, and thousands of shapes go out in a handful of draw calls. It pays off on scenes with many shapes (particles, boids, a populated [world](./world)).
 
 ::: warning Work in progress
-The renderer covers the base shapes. Arcs, polygons, paths, text, shadows, dashes, gradients and patterns are not drawn yet: see [What is not drawn yet](#what-is-not-drawn-yet). Keep Canvas2D for a sketch that needs them.
+The renderer draws the shapes, outlines, paths and images. Text, shadows, gradients and patterns are not drawn yet: see [What is not drawn yet](#what-is-not-drawn-yet). Keep Canvas2D for a sketch that needs them.
 :::
 
 ## Using it
@@ -59,8 +59,11 @@ setDefaultRenderer(webgl());
 
 ## What stays the same
 
-Styles, transforms, the Y axis, `clipRect`, images, `loadPixels()` / `updatePixels()`, blend modes and the [world](./world) shapes work the same: the project checks it by drawing nine scenes with both renderers in a real browser and comparing the pixels.
+Styles, transforms, the Y axis, `clipRect`, images, `loadPixels()` / `updatePixels()`, blend modes, the [world](./world) shapes, polygons, arcs, [paths](./drawing) and outlines (caps, joins, dashes) work the same: the project checks it by drawing the same scenes with both renderers in a real browser and comparing the pixels.
 
+- **Outlines** are triangles with the same caps, joins (miter limit 10) and dashes as Canvas2D. A translucent outline has the same alpha everywhere, corners included. Under a transform that is not a rotation with one scale (a shear, `scale(2, 0.5)`), the width follows the transform as in Canvas2D.
+- **Fills** of outlines that cross themselves or have holes (a star, an SVG path with a hole) use the stencil buffer and the nonzero rule, as Canvas2D does. This is why `webgl()` asks for a stencil buffer.
+- **Edges** are smooth, but not identical to Canvas2D pixel for pixel: they differ by a fraction of a pixel along the edge.
 - **Blend modes**: `source-over`, `source-atop`, `destination-over`, `destination-out`, `xor`, `lighter`, `multiply` and `screen`. Another mode warns once and draws with `source-over`.
 - **`clipRect`** is a scissor: it clips to the bounding box of the clip, with nested clips intersected.
 - **Context loss**: when the browser takes the GPU context away, the sketch skips its frames, then redraws by itself once the context is back.
@@ -69,9 +72,8 @@ Styles, transforms, the Y axis, `clipRect`, images, `loadPixels()` / `updatePixe
 
 Each of these warns once in the console and is skipped. They come with the next steps of the renderer.
 
-- arcs, triangles, polygons, polylines and paths (and the polygon entities of the world);
 - text;
-- shadows and dashed lines;
+- shadows;
 - gradients (the color of the first stop is used) and patterns.
 
-`graphics.context` throws and the `context` global is `null` with this renderer: there is no native 2D context. See [the native context](./drawing#the-native-context).
+A native `Path2D` only works with Canvas2D: use a `Path` or an SVG string, which both renderers draw. `graphics.context` throws and the `context` global is `null` with this renderer: there is no native 2D context. See [the native context](./drawing#the-native-context).

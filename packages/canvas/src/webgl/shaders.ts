@@ -116,6 +116,10 @@ void main() {
 
     if (vKind == 0) {
         d = roundRect(p, vSize.xy, vP);
+    } else if (vKind == 6) {
+        // square corners, inside and outside: a stroke with miter joins
+        vec2 q = abs(p) - vSize.xy;
+        d = max(q.x, q.y);
     } else if (vKind == 1) {
         d = length(p) - vSize.x;
     } else if (vKind == 2) {
@@ -159,6 +163,52 @@ export function describeCompileError(log: string, source: string, label: string)
     return `${label}: ${log.trim()}\n  line ${line}: ${text.trim()}`;
 }
 
+const MESH_VERTEX = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aPosition;   // device pixels
+layout(location = 1) in vec3 aEdge;       // across, half width, soft edge
+layout(location = 2) in vec4 aColor;
+layout(location = 3) in vec4 aMisc;       // coverage factor, paint slot
+
+uniform vec2 uViewport;
+
+out vec3 vEdge;
+out vec4 vColor;
+out float vCover;
+
+void main() {
+    gl_Position = vec4(aPosition.x / uViewport.x * 2.0 - 1.0, 1.0 - aPosition.y / uViewport.y * 2.0, 0.0, 1.0);
+    vEdge = aEdge;
+    vColor = vec4(aColor.rgb * aColor.a, aColor.a);
+    vCover = aMisc.x;
+}
+`;
+
+const MESH_FRAGMENT = `#version 300 es
+precision highp float;
+
+in vec3 vEdge;
+in vec4 vColor;
+in float vCover;
+
+out vec4 outColor;
+
+void main() {
+    // distance to the line, in pixels: 1 inside it, 0 outside, a soft edge between
+    float coverage = vCover * clamp((vEdge.y - abs(vEdge.x) + 0.5 * vEdge.z) / vEdge.z, 0.0, 1.0);
+    outColor = vColor * coverage;
+}
+`;
+
+/** Attribute layout of a mesh vertex, in bytes: see `MeshBatch`. */
+export const MESH_ATTRIBUTES = [
+    { location: 0, size: 2, type: "FLOAT", normalized: false, offset: 0 },
+    { location: 1, size: 3, type: "FLOAT", normalized: false, offset: 8 },
+    { location: 2, size: 4, type: "UNSIGNED_BYTE", normalized: true, offset: 20 },
+    { location: 3, size: 4, type: "UNSIGNED_BYTE", normalized: true, offset: 24 },
+] as const;
+
 function compile(gl: WebGL2RenderingContext, type: number, source: string, label: string): WebGLShader {
     const shader = gl.createShader(type);
 
@@ -178,10 +228,9 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string, label
     return shader;
 }
 
-/** The program that draws the instances. Throws with the compiler's message when it does not build. */
-export function createShapeProgram(gl: WebGL2RenderingContext): WebGLProgram {
-    const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX, "vertex shader");
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT, "fragment shader");
+function createProgram(gl: WebGL2RenderingContext, vertexSource: string, fragmentSource: string): WebGLProgram {
+    const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource, "vertex shader");
+    const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource, "fragment shader");
     const program = gl.createProgram();
 
     if (!program) {
@@ -201,4 +250,14 @@ export function createShapeProgram(gl: WebGL2RenderingContext): WebGLProgram {
     }
 
     return program;
+}
+
+/** The program that draws the instances. Throws with the compiler's message when it does not build. */
+export function createShapeProgram(gl: WebGL2RenderingContext): WebGLProgram {
+    return createProgram(gl, VERTEX, FRAGMENT);
+}
+
+/** The program that draws the triangles of the mesh. */
+export function createMeshProgram(gl: WebGL2RenderingContext): WebGLProgram {
+    return createProgram(gl, MESH_VERTEX, MESH_FRAGMENT);
 }

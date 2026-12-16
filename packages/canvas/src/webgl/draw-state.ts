@@ -25,6 +25,10 @@ export class DrawState {
     public stroke: number | null = 0xff000000;
     public lineWidth = 1;
     public lineCap: CanvasLineCap = "butt";
+    public lineJoin: CanvasLineJoin = "miter";
+    /** Lengths of the dashes and the gaps, `null` for a solid line. */
+    public dash: readonly number[] | null = null;
+    public dashOffset = 0;
     public alpha = 1;
     public blendMode: GlobalCompositeOperation = "source-over";
     public blend: BlendFunc = SOURCE_OVER;
@@ -40,6 +44,9 @@ export class DrawState {
         this.stroke = other.stroke;
         this.lineWidth = other.lineWidth;
         this.lineCap = other.lineCap;
+        this.lineJoin = other.lineJoin;
+        this.dash = other.dash;
+        this.dashOffset = other.dashOffset;
         this.alpha = other.alpha;
         this.blendMode = other.blendMode;
         this.blend = other.blend;

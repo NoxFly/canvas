@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
 import { Gradient, Pattern } from "../../src/render/gradient";
+import { Path } from "../../src/render/path";
 import { ShapeKind, type ShapeRun } from "../../src/render/renderer";
 import { webgl } from "../../src/webgl/index";
 import { INSTANCE_FLOATS, InstanceKind, packRgba } from "../../src/webgl/instance-batch";
@@ -47,7 +48,8 @@ describe("WebglRenderer batching", () => {
         expect(draws()).toEqual([3]);
 
         const kinds = [0, 1, 2].map(i => fake.uploads[0]?.[i * INSTANCE_FLOATS + 13]);
-        expect(kinds).toEqual([InstanceKind.Circle, InstanceKind.Rect, InstanceKind.Ellipse]);
+        // the rectangle is stroked, with miter joins: its corners are square
+        expect(kinds).toEqual([InstanceKind.Circle, InstanceKind.SharpRect, InstanceKind.Ellipse]);
     });
 
     it("writes the position in device pixels, the size, the stroke and the colors", () => {
@@ -299,7 +301,7 @@ describe("WebglRenderer world shapes", () => {
         expect(draws()).toEqual([2]);
         // the first of the run is entity 1, a rect with a stroke, at half opacity
         expect(Array.from(data.subarray(4, 8))).toEqual([10, 1, 3, 2]);
-        expect(data[13]).toBe(InstanceKind.Rect);
+        expect(data[13]).toBe(InstanceKind.SharpRect);
         expect(words[14]).toBe(packRgba(0, 255, 0, 128));
         expect(words[15]).toBe(packRgba(255, 255, 255, 128));
         expect(data[12]).toBe(2);
@@ -309,19 +311,172 @@ describe("WebglRenderer world shapes", () => {
     });
 });
 
+/** The draw calls of both kinds, in order: `i3` for three instances, `m12` for twelve mesh indices. */
+function order(): string[] {
+    return fake.calls
+        .filter(call => call.name === "drawArraysInstanced" || call.name === "drawElements")
+        .map(call => (call.name === "drawElements" ? `m${call.args[1]}` : `i${call.args[3]}`));
+}
+
+describe("WebglRenderer meshes", () => {
+    it("draws a polygon as triangles, with the ones of the next shapes", () => {
+        renderer.setStroke(null);
+        renderer.polygon([0, 0, 10, 0, 10, 10, 0, 10]);
+        renderer.triangle(20, 0, 30, 0, 25, 8);
+        expect(order()).toEqual([]);
+        renderer.endFrame();
+        // a square: 2 triangles inside and 8 for the ring (30 indices); a triangle: 1 and 6 (21)
+        expect(order()).toEqual(["m51"]);
+        expect(fake.named("drawArraysInstanced")).toHaveLength(0);
+    });
+
+    it("keeps the order of the drawing between instances and triangles", () => {
+        renderer.circle(0, 0, 5);
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.circle(5, 5, 5);
+        renderer.circle(6, 6, 5);
+        renderer.endFrame();
+        expect(order().map(draw => draw[0])).toEqual(["i", "m", "i"]);
+        expect(order()[2]).toBe("i2");
+    });
+
+    it("sends the triangles when the blend mode or the clip changes", () => {
+        renderer.setStroke(null);
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.setBlendMode("lighter");
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.clipRect(0, 0, 5, 5);
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.endFrame();
+        expect(order()).toHaveLength(3);
+    });
+
+    it("applies the transform of each shape in the same batch", () => {
+        renderer.setStroke(null);
+        renderer.translate(100, 0);
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.setTransform(1, 0, 0, 1, 0, 0);
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.endFrame();
+        const vertices = fake.uploads[0] as Float32Array;
+        expect(order()).toHaveLength(1);
+        expect(vertices[0]).toBeGreaterThan(99);
+        // the second shape starts after the 6 vertices of the first (3 inside, 3 on the ring)
+        expect(vertices[6 * 7]).toBeLessThan(2);
+    });
+
+    it("draws an arc, a polyline and a path", () => {
+        renderer.arc(0, 0, 10, 0, Math.PI, "pie");
+        renderer.polyline([0, 0, 5, 5, 10, 0]);
+        renderer.path("M0 0 L10 0 L10 10 Z");
+        renderer.path(new Path().moveTo(0, 0).lineTo(5, 0).lineTo(5, 5));
+        renderer.endFrame();
+        expect(order()).toHaveLength(1);
+        expect(fake.named("drawElements")[0]?.args[1]).toBeGreaterThan(60);
+    });
+
+    it("fills a path with a hole with the stencil, and smooths its edge", () => {
+        renderer.setStroke(null);
+        renderer.path("M0 0 H20 V20 H0 Z M5 5 V15 H15 V5 Z");
+        renderer.endFrame();
+        expect(fake.named("enable").some(call => call.args[0] === fake.gl.STENCIL_TEST)).toBe(true);
+        expect(fake.named("stencilOpSeparate")).toHaveLength(2);
+        expect(fake.named("colorMask").map(call => call.args[0])).toEqual([false, true]);
+        // the fan, the rectangle, then the ring
+        expect(order()).toHaveLength(3);
+        expect(fake.named("disable").some(call => call.args[0] === fake.gl.STENCIL_TEST)).toBe(true);
+    });
+
+    it("fills an outline that crosses itself with the stencil", () => {
+        renderer.setStroke(null);
+        renderer.polygon([0, 0, 10, 10, 10, 0, 0, 10]);
+        renderer.endFrame();
+        expect(fake.named("stencilFunc")).toHaveLength(2);
+    });
+
+    it("draws a dashed outline from the mesh, and the fill from an instance", () => {
+        renderer.setLineDash([4, 4], 0);
+        renderer.rect(0, 0, 40, 20);
+        renderer.circle(60, 10, 10);
+        renderer.line(0, 0, 40, 0);
+        renderer.endFrame();
+        // the fills; the dashes come after
+        expect(order()).toEqual([
+            "i1",
+            `m${fake.named("drawElements")[0]?.args[1]}`,
+            "i1",
+            `m${fake.named("drawElements")[1]?.args[1]}`,
+        ]);
+        // the instances have no stroke
+        const instances = fake.uploads.filter(upload => upload.length === INSTANCE_FLOATS);
+        expect(instances.every(instance => instance[12] === 0)).toBe(true);
+    });
+
+    it("keeps a solid line when the dash is cleared", () => {
+        renderer.setLineDash([4, 4], 0);
+        renderer.setLineDash([], 0);
+        renderer.rect(0, 0, 40, 20);
+        renderer.endFrame();
+        expect(order()).toEqual(["i1"]);
+    });
+
+    it("uses square corners for a rectangle stroked with miter joins, round ones for round joins", () => {
+        renderer.rect(0, 0, 10, 10);
+        renderer.setLineJoin("round");
+        renderer.rect(0, 0, 10, 10);
+        renderer.setLineJoin("miter");
+        renderer.rect(0, 0, 10, 10, 3);
+        renderer.endFrame();
+        const kinds = [0, 1, 2].map(i => fake.uploads[0]?.[i * INSTANCE_FLOATS + 13]);
+        expect(kinds).toEqual([InstanceKind.SharpRect, InstanceKind.Rect, InstanceKind.Rect]);
+    });
+
+    it("draws the polygons of the world", () => {
+        const run: ShapeRun = {
+            entities: Uint32Array.from([0]),
+            xs: Float64Array.from([10]),
+            ys: Float64Array.from([10]),
+            angles: Float64Array.from([Math.PI / 2]),
+            start: 0,
+            end: 1,
+            baseAlpha: 1,
+            shapes: {
+                kind: [ShapeKind.Polygon],
+                width: [0],
+                height: [0],
+                radius: [0],
+                lineWidth: [1],
+                alpha: [1],
+                points: [Float64Array.from([-5, -5, 5, -5, 5, 5, -5, 5])],
+                fill: ["#ff0000"],
+                stroke: ["#00ff00"],
+            },
+        };
+        renderer.shapes(run);
+        renderer.endFrame();
+        expect(order()).toHaveLength(1);
+        expect(fake.named("drawElements")[0]?.args[1]).toBeGreaterThan(30);
+    });
+
+    it("draws nothing under a flat transform", () => {
+        renderer.setTransform(1, 0, 1, 0, 0, 0);
+        renderer.polygon([0, 0, 10, 0, 10, 10]);
+        renderer.endFrame();
+        expect(order()).toEqual([]);
+    });
+});
+
 describe("WebglRenderer what it does not draw yet", () => {
     it("skips it with a single warning per kind of shape", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        renderer.polygon([0, 0, 1, 0, 1, 1]);
-        renderer.polygon([0, 0, 1, 0, 1, 1]);
-        renderer.path("M0 0 L1 1");
         renderer.text("a", 0, 0, false);
+        renderer.text("b", 0, 0, false);
         renderer.setShadow("#000", 2, 0, 0);
-        renderer.setLineDash([2, 2], 0);
         renderer.setFill(new Gradient("linear", [0, 0, 1, 0], [[0, "red"]]));
         renderer.setStroke(new Pattern(canvasOf(2, 2)));
+        renderer.path({} as Path2D);
         renderer.endFrame();
-        expect(warn).toHaveBeenCalledTimes(7);
+        expect(warn).toHaveBeenCalledTimes(5);
         expect(draws()).toEqual([]);
         warn.mockRestore();
     });
@@ -364,7 +519,8 @@ describe("WebglRenderer surface", () => {
 
     it("lets go of its resources and of the context on destroy()", () => {
         renderer.destroy();
-        expect(fake.named("deleteProgram")).toHaveLength(1);
+        // the program of the instances and the one of the mesh
+        expect(fake.named("deleteProgram")).toHaveLength(2);
         expect(fake.named("getExtension")[0]?.args).toEqual(["WEBGL_lose_context"]);
     });
 
@@ -391,7 +547,7 @@ describe("WebglRenderer lost context", () => {
 
         const programs = fake.named("createProgram").length;
         renderer.canvas.dispatchEvent(new Event("webglcontextrestored"));
-        expect(fake.named("createProgram")).toHaveLength(programs + 1);
+        expect(fake.named("createProgram")).toHaveLength(programs + 2);
         expect(onRestore).toHaveBeenCalledTimes(1);
         expect(renderer.beginFrame()).toBe(true);
 

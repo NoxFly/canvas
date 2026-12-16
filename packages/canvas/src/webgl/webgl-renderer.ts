@@ -7,9 +7,11 @@
  */
 
 import { Color } from "../core/color/color";
+import { flattenPath } from "../core/geometry/svg-path";
+import type { Vec2Like } from "../core/geometry/vec-like";
 import { Gradient, Pattern } from "../render/gradient";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "../render/paint";
-import type { Path } from "../render/path";
+import { Path } from "../render/path";
 import {
     type ArcMode,
     type Points,
@@ -20,11 +22,53 @@ import {
 } from "../render/renderer";
 import { type BlendFactor, type BlendFunc, blendFuncOf, REPLACE, SOURCE_OVER } from "./blend";
 import { type ClipBox, DrawState } from "./draw-state";
+import {
+    arcPoints,
+    arcSweep,
+    dashPattern,
+    dashPolyline,
+    dedupe,
+    FILL_HALF_WIDTH,
+    fillEdge,
+    fillPolygon,
+    polygonKind,
+    roundRectPoints,
+    type StrokeStyle,
+    strokePolyline,
+} from "./geometry";
 import { fadePacked, INSTANCE_BYTES, InstanceBatch, InstanceKind, packRgba, TEXTURE_UNITS } from "./instance-batch";
-import { ATTRIBUTES, createShapeProgram } from "./shaders";
+import { MeshBatch, VERTEX_BYTES } from "./mesh-batch";
+import { ATTRIBUTES, createMeshProgram, createShapeProgram, MESH_ATTRIBUTES } from "./shaders";
 import { TextureCache, type TextureEntry } from "./textures";
 
 const NO_PARAMS: readonly number[] = [0, 0, 0, 0];
+const TAU: number = Math.PI * 2;
+
+/** A run of points, flat `[x0, y0, x1, y1, …]`, and whether the last one joins the first. */
+interface Contour {
+    points: number[];
+    closed: boolean;
+}
+
+/** `points` as flat coordinates, whichever way they were given. */
+function flatPoints(points: Points): number[] {
+    const out: number[] = [];
+
+    if (typeof points[0] === "number") {
+        const flat = points as ArrayLike<number>;
+
+        for (let i = 0; i < flat.length; i++) {
+            out.push(flat[i] as number);
+        }
+    } else {
+        for (const p of points as readonly Vec2Like[]) {
+            out.push(p.x, p.y);
+        }
+    }
+
+    return out;
+}
+
 /** Colors already read: a sketch reuses a handful of strings every frame. */
 const COLOR_CACHE_LIMIT = 512;
 
@@ -87,6 +131,9 @@ export class WebglRenderer implements Renderer {
     public onRestore: (() => void) | null = null;
     readonly #gl: WebGL2RenderingContext;
     readonly #batch = new InstanceBatch();
+    readonly #mesh = new MeshBatch();
+    /** For the shapes the stencil fills: they are sent on their own. */
+    readonly #stencilMesh = new MeshBatch();
     readonly #stack: DrawState[] = [];
     readonly #units: (TextureEntry | null)[] = new Array<TextureEntry | null>(TEXTURE_UNITS).fill(null);
     readonly #scratch = new Float64Array(6);
@@ -98,6 +145,13 @@ export class WebglRenderer implements Renderer {
     #program: WebGLProgram | null = null;
     #viewportLocation: WebGLUniformLocation | null = null;
     #buffer: WebGLBuffer | null = null;
+    #instanceVao: WebGLVertexArrayObject | null = null;
+    #meshProgram: WebGLProgram | null = null;
+    #meshViewport: WebGLUniformLocation | null = null;
+    #meshBuffer: WebGLBuffer | null = null;
+    #indexBuffer: WebGLBuffer | null = null;
+    #meshVao: WebGLVertexArrayObject | null = null;
+    #hasStencil = false;
     #batchBlend: BlendFunc = SOURCE_OVER;
     #batchClip: ClipBox | null = null;
     #unitCount = 0;
@@ -168,6 +222,7 @@ export class WebglRenderer implements Renderer {
         this.canvas.removeEventListener("webglcontextlost", this.#onLost);
         this.canvas.removeEventListener("webglcontextrestored", this.#onRestored);
         this.#batch.clear();
+        this.#mesh.clear();
         this.#release();
         // browsers allow few contexts per page: give this one back
         gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -285,13 +340,13 @@ export class WebglRenderer implements Renderer {
         this.#state.lineCap = cap;
     }
 
-    /** Joins only matter to the outlines of polygons and paths, which come later. */
-    public setLineJoin(_join: CanvasLineJoin): void {}
+    public setLineJoin(join: CanvasLineJoin): void {
+        this.#state.lineJoin = join;
+    }
 
-    public setLineDash(segments: readonly number[], _offset: number): void {
-        if (segments.length > 0) {
-            unsupported("dashed lines");
-        }
+    public setLineDash(segments: readonly number[], offset: number): void {
+        this.#state.dash = dashPattern(segments);
+        this.#state.dashOffset = offset;
     }
 
     public get alpha(): number {
@@ -360,11 +415,21 @@ export class WebglRenderer implements Renderer {
             return;
         }
 
-        const color = fadePacked(state.stroke, state.alpha);
+        if (state.dash !== null) {
+            this.#strokeState([{ points: [x1, y1, x2, y2], closed: false }]);
+            return;
+        }
+
+        this.#segment(x1, y1, x2, y2, fadePacked(state.stroke, state.alpha), state.lineWidth);
+    }
+
+    /** One straight segment of a stroke, as a single instance. */
+    #segment(x1: number, y1: number, x2: number, y2: number, color: number, width: number): void {
+        const state = this.#state;
         const dx = x2 - x1;
         const dy = y2 - y1;
         const half = Math.hypot(dx, dy) / 2;
-        const thickness = state.lineWidth / 2;
+        const thickness = width / 2;
         const matrix = this.#place((x1 + x2) / 2, (y1 + y2) / 2, Math.atan2(dy, dx));
 
         if (state.lineCap === "round") {
@@ -384,11 +449,25 @@ export class WebglRenderer implements Renderer {
         const halfWidth = Math.abs(width) / 2;
         const halfHeight = Math.abs(height) / 2;
         const corners = cornerRadii(radii, halfWidth, halfHeight, this.#radii);
-        this.#paintShape(InstanceKind.Rect, x + width / 2, y + height / 2, 0, halfWidth, halfHeight, corners);
+        const dashed = this.#isDashed();
+        const square = !dashed && this.#hasMiterStroke() && corners.every(radius => radius === 0);
+        const kind = square ? InstanceKind.SharpRect : InstanceKind.Rect;
+        this.#paintShape(kind, x + width / 2, y + height / 2, 0, halfWidth, halfHeight, corners, !dashed);
+
+        if (dashed) {
+            const outline: number[] = [];
+            roundRectPoints(x, y, width, height, corners, this.#tolerance(), outline);
+            this.#strokeState([{ points: outline, closed: true }]);
+        }
     }
 
     public circle(x: number, y: number, radius: number): void {
-        this.#paintShape(InstanceKind.Circle, x, y, 0, radius, radius, NO_PARAMS);
+        const dashed = this.#isDashed();
+        this.#paintShape(InstanceKind.Circle, x, y, 0, radius, radius, NO_PARAMS, !dashed);
+
+        if (dashed) {
+            this.#strokeEllipse(x, y, radius, radius, 0);
+        }
     }
 
     public ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number): void {
@@ -396,27 +475,56 @@ export class WebglRenderer implements Renderer {
             return;
         }
 
-        this.#paintShape(InstanceKind.Ellipse, x, y, rotation, radiusX, radiusY, NO_PARAMS);
+        const dashed = this.#isDashed();
+        this.#paintShape(InstanceKind.Ellipse, x, y, rotation, radiusX, radiusY, NO_PARAMS, !dashed);
+
+        if (dashed) {
+            this.#strokeEllipse(x, y, radiusX, radiusY, rotation);
+        }
     }
 
-    public arc(_x: number, _y: number, _radius: number, _start: number, _end: number, _mode: ArcMode): void {
-        unsupported("arcs");
+    public arc(x: number, y: number, radius: number, start: number, end: number, mode: ArcMode): void {
+        const sweep = arcSweep(start, end);
+
+        if (!(radius > 0) || sweep === 0) {
+            return;
+        }
+
+        const points: number[] = [];
+
+        if (mode === "pie") {
+            points.push(x, y);
+        }
+
+        arcPoints(x, y, radius, radius, 0, start, sweep, this.#tolerance(), points);
+        this.#paintContours([{ points, closed: mode !== "open" }], true);
     }
 
-    public triangle(_x1: number, _y1: number, _x2: number, _y2: number, _x3: number, _y3: number): void {
-        unsupported("triangles");
+    public triangle(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): void {
+        this.#paintContours([{ points: [x1, y1, x2, y2, x3, y3], closed: true }], true);
     }
 
-    public polygon(_points: Points): void {
-        unsupported("polygons");
+    public polygon(points: Points): void {
+        this.#paintContours([{ points: flatPoints(points), closed: true }], true);
     }
 
-    public polyline(_points: Points): void {
-        unsupported("polylines");
+    public polyline(points: Points): void {
+        this.#paintContours([{ points: flatPoints(points), closed: false }], false);
     }
 
-    public path(_path: string | Path | Path2D): void {
-        unsupported("paths");
+    public path(path: string | Path | Path2D): void {
+        if (!(typeof path === "string" || path instanceof Path)) {
+            unsupported("native Path2D objects (use a Path or an SVG string)");
+            return;
+        }
+
+        const tolerance = this.#tolerance();
+        const lines = typeof path === "string" ? flattenPath(path, tolerance) : path.flatten(tolerance);
+        const contours: Contour[] = lines.map(({ points, closed }) => ({
+            points: points.flatMap(point => [point.x, point.y]),
+            closed,
+        }));
+        this.#paintContours(contours, true);
     }
 
     public shapes(run: ShapeRun): void {
@@ -444,9 +552,19 @@ export class WebglRenderer implements Renderer {
             } else if (kind === ShapeKind.Rect) {
                 const halfWidth = (s.width[e] as number) / 2;
                 const halfHeight = (s.height[e] as number) / 2;
-                this.#add(InstanceKind.Rect, matrix, halfWidth, halfHeight, NO_PARAMS, strokeWidth, fill, stroke);
-            } else {
-                unsupported("polygon entities");
+                const square = strokeWidth > 0 && this.#state.lineJoin === "miter";
+                const shape = square ? InstanceKind.SharpRect : InstanceKind.Rect;
+                this.#add(shape, matrix, halfWidth, halfHeight, NO_PARAMS, strokeWidth, fill, stroke);
+            } else if (kind === ShapeKind.Polygon) {
+                this.#worldPolygon(
+                    s.points[e],
+                    xs[k] as number,
+                    ys[k] as number,
+                    angles[k] as number,
+                    fill,
+                    stroke,
+                    strokeWidth,
+                );
             }
         }
     }
@@ -554,7 +672,7 @@ export class WebglRenderer implements Renderer {
 
     // ── internals ────────────────────────────────────────────────────────
 
-    /** Creates the program, the buffer and the fixed GL state: at the start, and after a lost context. */
+    /** Creates the programs, the buffers and the fixed GL state: at the start, and after a lost context. */
     #setup(): void {
         const gl = this.#gl;
         const program = createShapeProgram(gl);
@@ -567,7 +685,8 @@ export class WebglRenderer implements Renderer {
         }
 
         this.#buffer = gl.createBuffer();
-        gl.bindVertexArray(gl.createVertexArray());
+        this.#instanceVao = gl.createVertexArray();
+        gl.bindVertexArray(this.#instanceVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
 
         for (const attribute of ATTRIBUTES) {
@@ -583,9 +702,31 @@ export class WebglRenderer implements Renderer {
             gl.vertexAttribDivisor(attribute.location, 1);
         }
 
+        this.#meshProgram = createMeshProgram(gl);
+        this.#meshViewport = gl.getUniformLocation(this.#meshProgram, "uViewport");
+        this.#meshBuffer = gl.createBuffer();
+        this.#indexBuffer = gl.createBuffer();
+        this.#meshVao = gl.createVertexArray();
+        gl.bindVertexArray(this.#meshVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.#meshBuffer);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.#indexBuffer);
+
+        for (const attribute of MESH_ATTRIBUTES) {
+            gl.enableVertexAttribArray(attribute.location);
+            gl.vertexAttribPointer(
+                attribute.location,
+                attribute.size,
+                gl[attribute.type],
+                attribute.normalized,
+                VERTEX_BYTES,
+                attribute.offset,
+            );
+        }
+
         gl.enable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        this.#hasStencil = gl.getContextAttributes()?.stencil === true;
         this.#glBlend = undefined;
         this.#glClip = undefined;
     }
@@ -593,9 +734,19 @@ export class WebglRenderer implements Renderer {
     #release(): void {
         const gl = this.#gl;
         gl.deleteProgram(this.#program);
+        gl.deleteProgram(this.#meshProgram);
         gl.deleteBuffer(this.#buffer);
+        gl.deleteBuffer(this.#meshBuffer);
+        gl.deleteBuffer(this.#indexBuffer);
+        gl.deleteVertexArray(this.#instanceVao);
+        gl.deleteVertexArray(this.#meshVao);
         this.#program = null;
+        this.#meshProgram = null;
         this.#buffer = null;
+        this.#meshBuffer = null;
+        this.#indexBuffer = null;
+        this.#instanceVao = null;
+        this.#meshVao = null;
     }
 
     readonly #onLost = (event: Event): void => {
@@ -603,6 +754,7 @@ export class WebglRenderer implements Renderer {
         event.preventDefault();
         this.#lost = true;
         this.#batch.clear();
+        this.#mesh.clear();
         this.#resetUnits();
     };
 
@@ -619,13 +771,17 @@ export class WebglRenderer implements Renderer {
         this.#unitCount = 0;
     }
 
-    /** Sends the instances waiting. */
+    /** Sends what is waiting: the instances, or the triangles of the mesh. */
     #flush(): void {
-        const batch = this.#batch;
-
-        if (batch.count === 0) {
-            return;
+        if (this.#batch.count > 0) {
+            this.#flushInstances();
+        } else if (this.#mesh.indexCount > 0) {
+            this.#flushMesh();
         }
+    }
+
+    #flushInstances(): void {
+        const batch = this.#batch;
 
         if (this.#lost) {
             batch.clear();
@@ -636,6 +792,8 @@ export class WebglRenderer implements Renderer {
         const gl = this.#gl;
         this.#applyBlend(this.#batchBlend);
         this.#applyClip(this.#batchClip);
+        gl.useProgram(this.#program);
+        gl.bindVertexArray(this.#instanceVao);
 
         for (let unit = 0; unit < this.#unitCount; unit++) {
             gl.activeTexture(gl.TEXTURE0 + unit);
@@ -643,10 +801,287 @@ export class WebglRenderer implements Renderer {
         }
 
         gl.uniform2f(this.#viewportLocation, this.canvas.width, this.canvas.height);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
         gl.bufferData(gl.ARRAY_BUFFER, batch.data, gl.STREAM_DRAW);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
         batch.clear();
         this.#resetUnits();
+    }
+
+    #flushMesh(): void {
+        if (this.#lost) {
+            this.#mesh.clear();
+            return;
+        }
+
+        this.#applyBlend(this.#batchBlend);
+        this.#applyClip(this.#batchClip);
+        this.#drawMesh(this.#mesh);
+        this.#mesh.clear();
+    }
+
+    /** Sends the triangles of `batch`, with the blend mode and the clip applied. */
+    #drawMesh(batch: MeshBatch): void {
+        const gl = this.#gl;
+        gl.useProgram(this.#meshProgram);
+        gl.bindVertexArray(this.#meshVao);
+        gl.uniform2f(this.#meshViewport, this.canvas.width, this.canvas.height);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.#meshBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, batch.vertexData, gl.STREAM_DRAW);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, batch.indexData, gl.STREAM_DRAW);
+        gl.drawElements(gl.TRIANGLES, batch.indexCount, gl.UNSIGNED_INT, 0);
+    }
+
+    /** The size of a unit of the current transform, in device pixels. */
+    #scale(): number {
+        const m = this.#state.matrix;
+        return Math.sqrt(Math.abs((m[0] as number) * (m[3] as number) - (m[1] as number) * (m[2] as number)));
+    }
+
+    /** How far a flattened curve may be from the real one, in the current units: a tenth of a pixel. */
+    #tolerance(): number {
+        const scale = this.#scale();
+        return scale > 1e-9 ? 0.1 / scale : 1;
+    }
+
+    /** Whether the stroke is dashed, so that it goes through the mesh. */
+    #isDashed(): boolean {
+        const state = this.#state;
+        return state.dash !== null && state.stroke !== null && state.lineWidth > 0;
+    }
+
+    /** Whether the stroke of a rectangle needs square corners. */
+    #hasMiterStroke(): boolean {
+        const state = this.#state;
+        return state.stroke !== null && state.lineWidth > 0 && state.lineJoin === "miter";
+    }
+
+    /** Gets the mesh ready for a shape: in the blend mode and clip of the state, under its transform. */
+    #startMesh(): void {
+        const state = this.#state;
+        this.#begin(state.blend, state.clip, true);
+        this.#mesh.matrix.set(state.matrix);
+    }
+
+    #strokeEllipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number): void {
+        const points: number[] = [];
+        arcPoints(x, y, radiusX, radiusY, rotation, 0, TAU, this.#tolerance(), points);
+        // the last point is the first again
+        points.length -= 2;
+        this.#strokeState([{ points, closed: true }]);
+    }
+
+    /** Fills (if `fills`) then strokes the contours, as the state says. */
+    #paintContours(contours: Contour[], fills: boolean): void {
+        const state = this.#state;
+
+        if (fills && state.fill !== null) {
+            this.#fillContours(contours, fadePacked(state.fill, state.alpha));
+        }
+
+        if (state.stroke !== null) {
+            this.#strokeState(contours);
+        }
+    }
+
+    #strokeState(contours: Contour[]): void {
+        const state = this.#state;
+
+        if (state.stroke !== null) {
+            this.#strokeContours(contours, fadePacked(state.stroke, state.alpha), state.lineWidth);
+        }
+    }
+
+    /** Fills closed outlines: a fan or ear clipping for one that does not cross itself, the stencil for the others. */
+    #fillContours(contours: Contour[], color: number): void {
+        const scale = this.#scale();
+
+        if (color >>> 24 === 0 || !(scale > 1e-9)) {
+            return;
+        }
+
+        const rings: number[][] = [];
+
+        for (const { points } of contours) {
+            const ring = dedupe(points, true);
+
+            if (ring.length >= 6) {
+                rings.push(ring);
+            }
+        }
+
+        const fringe = 1 / scale;
+        const first = rings[0];
+
+        if (first && rings.length === 1) {
+            const kind = polygonKind(first);
+
+            if (kind !== "complex" || !this.#hasStencil) {
+                this.#startMesh();
+                fillPolygon(this.#mesh, first, kind === "complex" ? "simple" : kind, color, 0, fringe);
+                return;
+            }
+        }
+
+        if (!this.#hasStencil) {
+            for (const ring of rings) {
+                this.#startMesh();
+                fillPolygon(this.#mesh, ring, polygonKind(ring) === "convex" ? "convex" : "simple", color, 0, fringe);
+            }
+        } else if (rings.length > 0) {
+            this.#fillStencil(rings, color, fringe);
+        }
+    }
+
+    /**
+     * Fills outlines that cross themselves or have holes, with the nonzero rule of Canvas2D: the
+     * stencil counts how many times each pixel is wound round, then one rectangle paints where it is not zero.
+     */
+    #fillStencil(rings: number[][], color: number, fringe: number): void {
+        this.#flush();
+
+        if (this.#lost) {
+            return;
+        }
+
+        const gl = this.#gl;
+        const state = this.#state;
+        const mesh = this.#stencilMesh;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        mesh.clear();
+        mesh.matrix.set(state.matrix);
+
+        for (const ring of rings) {
+            const first = mesh.vertexCount;
+            const n = ring.length / 2;
+
+            for (let i = 0; i < n; i++) {
+                const x = ring[i * 2] as number;
+                const y = ring[i * 2 + 1] as number;
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+                mesh.vertex(x, y, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
+            }
+
+            for (let i = 1; i + 1 < n; i++) {
+                mesh.triangle(first, first + i, first + i + 1);
+            }
+        }
+
+        this.#applyClip(state.clip);
+        gl.enable(gl.STENCIL_TEST);
+        gl.colorMask(false, false, false, false);
+        gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+        gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INCR_WRAP);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP);
+        this.#drawMesh(mesh);
+
+        // paint where the count is not zero, and put it back to zero on the way
+        const margin = fringe * 2;
+        mesh.clear();
+        const a = mesh.vertex(minX - margin, minY - margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
+        const b = mesh.vertex(maxX + margin, minY - margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
+        const c = mesh.vertex(maxX + margin, maxY + margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
+        const d = mesh.vertex(minX - margin, maxY + margin, color, 1, 0, FILL_HALF_WIDTH, 1, 0);
+        mesh.quad(a, b, c, d);
+        gl.colorMask(true, true, true, true);
+        gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
+        gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
+        this.#applyBlend(state.blend);
+        this.#drawMesh(mesh);
+        gl.disable(gl.STENCIL_TEST);
+        mesh.clear();
+
+        // the stencil has hard edges: a ring smooths them
+        this.#startMesh();
+
+        for (const ring of rings) {
+            fillEdge(this.#mesh, ring, color, 0, fringe);
+        }
+    }
+
+    /** Strokes the contours with the line style of the state, dashes included. */
+    #strokeContours(contours: Contour[], color: number, width: number): void {
+        const scale = this.#scale();
+
+        if (color >>> 24 === 0 || !(width > 0) || !(scale > 1e-9)) {
+            return;
+        }
+
+        const state = this.#state;
+        const style: StrokeStyle = {
+            width,
+            cap: state.lineCap,
+            join: state.lineJoin,
+            miterLimit: 10,
+            color,
+            slot: 0,
+            fringe: 1 / scale,
+            soft: 1,
+        };
+        this.#startMesh();
+
+        for (const { points, closed } of contours) {
+            const outline = dedupe(points, closed);
+
+            if (state.dash === null || outline.length < 4) {
+                strokePolyline(this.#mesh, outline, closed, style);
+                continue;
+            }
+
+            for (const dash of dashPolyline(outline, closed, state.dash, state.dashOffset)) {
+                const piece = dedupe(dash, false);
+
+                if (piece.length === 4 && state.lineCap === "round") {
+                    // a short dash with round ends would overlap itself in the mesh, and show where it is translucent
+                    this.#segment(
+                        piece[0] as number,
+                        piece[1] as number,
+                        piece[2] as number,
+                        piece[3] as number,
+                        color,
+                        width,
+                    );
+                    this.#startMesh();
+                } else {
+                    strokePolyline(this.#mesh, piece, false, style);
+                }
+            }
+        }
+    }
+
+    /** A polygon of the world: its points are relative to (x, y) and turned by `angle`. */
+    #worldPolygon(
+        points: Float64Array | undefined,
+        x: number,
+        y: number,
+        angle: number,
+        fill: number,
+        stroke: number,
+        strokeWidth: number,
+    ): void {
+        if (!points || points.length < 4) {
+            return;
+        }
+
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const world: number[] = [];
+
+        for (let i = 0; i < points.length; i += 2) {
+            const px = points[i] as number;
+            const py = points[i + 1] as number;
+            world.push(x + px * cos - py * sin, y + px * sin + py * cos);
+        }
+
+        const contours: Contour[] = [{ points: world, closed: true }];
+        this.#fillContours(contours, fill);
+        this.#strokeContours(contours, stroke, strokeWidth);
     }
 
     #applyBlend(blend: BlendFunc): void {
@@ -679,11 +1114,13 @@ export class WebglRenderer implements Renderer {
         this.#glClip = clip;
     }
 
-    /** Sends the instances waiting when the next one cannot join them. */
-    #begin(blend: BlendFunc, clip: ClipBox | null): void {
-        const batch = this.#batch;
+    /** Sends what is waiting when the next shape cannot join it: other blend mode, other clip, the other kind of batch, or full. */
+    #begin(blend: BlendFunc, clip: ClipBox | null, mesh = false): void {
+        const waiting = this.#batch.count + this.#mesh.indexCount;
+        const otherKind = mesh ? this.#batch.count > 0 : this.#mesh.indexCount > 0;
+        const full = mesh ? this.#mesh.full : this.#batch.full;
 
-        if (batch.count > 0 && (batch.full || blend !== this.#batchBlend || clip !== this.#batchClip)) {
+        if (waiting > 0 && (otherKind || full || blend !== this.#batchBlend || clip !== this.#batchClip)) {
             this.#flush();
         }
 
@@ -778,16 +1215,18 @@ export class WebglRenderer implements Renderer {
         halfWidth: number,
         halfHeight: number,
         params: readonly number[],
+        withStroke = true,
     ): void {
         const state = this.#state;
+        const stroked = withStroke && state.stroke !== null;
 
-        if (state.fill === null && state.stroke === null) {
+        if (state.fill === null && !stroked) {
             return;
         }
 
         const fill = state.fill === null ? 0 : fadePacked(state.fill, state.alpha);
-        const stroke = state.stroke === null ? 0 : fadePacked(state.stroke, state.alpha);
-        const strokeWidth = state.stroke === null ? 0 : state.lineWidth;
+        const stroke = stroked ? fadePacked(state.stroke as number, state.alpha) : 0;
+        const strokeWidth = stroked ? state.lineWidth : 0;
         const matrix = this.#place(x, y, rotation);
         this.#add(kind, matrix, halfWidth, halfHeight, params, strokeWidth, fill, stroke);
     }

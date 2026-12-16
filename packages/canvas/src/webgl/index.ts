@@ -39,7 +39,8 @@ export function webgl(options: WebglOptions = {}): RendererFactory {
             premultipliedAlpha: true,
             antialias,
             depth: false,
-            stencil: false,
+            // fills the outlines that cross themselves or have holes
+            stencil: true,
             preserveDrawingBuffer,
             ...(powerPreference ? { powerPreference } : {}),
         };
