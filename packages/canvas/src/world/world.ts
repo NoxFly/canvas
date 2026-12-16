@@ -1070,7 +1070,14 @@ export class World implements Plugin {
     }
 }
 
-/** Creates a {@link World}; add it to a sketch with `sketch.use(world)` (or `plugins: [world]`). */
+/**
+ * Creates a {@link World}; add it to a sketch with `sketch.use(world)` (or `plugins: [world]`).
+ *
+ * @example
+ * const world = createWorld();
+ * world.spawn({ x: 0, y: 0, shape: { type: "circle", radius: 20 }, fill: "tomato" });
+ * createSketch({ plugins: [world] }); // the world updates and draws its entities
+ */
 export function createWorld(options: WorldOptions = {}): World {
     return new World(options);
 }

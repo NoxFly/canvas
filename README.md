@@ -6,9 +6,9 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE.txt)
 [![Paypal Donate](https://img.shields.io/badge/paypal-donate-red.svg)](https://paypal.me/noxfly)
 
-A lightweight 2D canvas library, for simulations, generative art and small games. Write a quick sketch with p5-like globals, or build an application with the ES module: no global, several sketches per page.
+A lightweight 2D canvas library in TypeScript, for simulations, generative art and small games. A simple chainable API replaces the verbose native canvas, and the animation loop is handled for you (fixed-step update, interpolated draw, frame-rate cap). When the project grows, one line (`renderer: webgl()`) draws the same code on the GPU, with shaders, post-processing and 2D lighting. Write a quick sketch with p5-like globals, or build an application with the ES module: no global, several sketches per page.
 
-**[Documentation](https://noxfly.github.io/canvas/)** · **[Examples](https://noxfly.github.io/canvas/examples/)** · **[API reference](https://noxfly.github.io/canvas/api/)**
+**[Documentation](https://noxfly.github.io/canvas/)** · **[Examples](https://noxfly.github.io/canvas/examples/)** · **[API reference](https://noxfly.github.io/canvas/api/)** · **[Cheat sheet](docs/guide/cheatsheet.md)** · **[Compared with p5.js, PixiJS…](docs/guide/comparison.md)**
 
 > [!NOTE]
 > **v2 is in progress** on the `v2` branch: a TypeScript rewrite, with breaking changes. Until it is released, use **v1**: tag [`v1.7.0`](https://github.com/NoxFly/canvas/tree/v1.7.0), and `@1` on jsDelivr. The [migration guide](docs/guide/migrating-from-v1.md) lists what changed.
@@ -76,6 +76,10 @@ The [getting started guide](docs/guide/getting-started.md) goes further.
 ## Documentation
 
 The guides live in [docs/guide](docs/guide), versioned with the code, and are published at [noxfly.github.io/canvas](https://noxfly.github.io/canvas/). The examples gallery runs every notion of the library; locally, `pnpm dev` serves it (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## For AI coding agents
+
+The documentation is available in plain text for agents: [`llms.txt`](https://noxfly.github.io/canvas/llms.txt) (index of the guides), [`llms-full.txt`](https://noxfly.github.io/canvas/llms-full.txt) (all the guides in one file), and [`AGENTS.md`](packages/canvas/AGENTS.md), shipped in the npm package.
 
 ## Contributing
 
