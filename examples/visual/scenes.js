@@ -8,7 +8,7 @@
 
 // The scenes of the visual parity test: each is drawn with Canvas2D then with WebGL2, and the two
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
-import { SpriteAnimation, SpriteSheet } from "@noxfly/canvas";
+import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { createWorld } from "@noxfly/canvas/world";
 
 /** An image with a different color in each quadrant and a white dot at its top-left: shows the orientation. */
@@ -238,6 +238,34 @@ export const scenes = [
             const walk = new SpriteAnimation([0, 1, 2, 3], { fps: 4 });
             g.sprite(sheet, walk.frameAt(0.6), 100, -60, { scale: 2 });
             g.push().translate(0, -95).scale(1.5, 1).sprite(sheet, 4, 0, 0).pop();
+        },
+    },
+    {
+        name: "shaders",
+        draw(g) {
+            // a shader that paints one flat color looks like that color in Canvas2D (its fallback): the edges,
+            // the transform, the opacity and the stroke of the shapes are the same whatever paints them
+            const flat = shader({
+                fragment: "vec4 paint(vec2 uv, vec2 world) { return vec4(uColor, 1.0); }",
+                uniforms: { uColor: [0.2, 0.4, 0.6] },
+                fallback: "#336699",
+            });
+            const other = shader({
+                fragment: "vec4 paint(vec2 uv, vec2 world) { return vec4(uColor, uUv.x * 0.0 + 0.6); }",
+                uniforms: { uColor: [0.9, 0.5, 0.1], uUv: [1, 1] },
+                fallback: "rgba(230, 128, 26, 0.6)",
+            });
+
+            g.stroke("#ffffff").strokeWeight(3).fill(flat);
+            g.rect(-170, -120, 110, 70).circle(-115, 40, 40).ellipse(-115, 120, 50, 20, 0.4);
+            g.polygon([-20, -120, 60, -120, 20, -50, 60, -40, -20, -40]);
+            // a concave outline, a curve, a rotated shape
+            g.push().translate(20, 40).rotate(0.5).rect(-30, -20, 60, 40).pop();
+            g.path("M80 90 C 120 40, 160 140, 170 80 Z");
+            // another shader, translucent, over the first one; a stroke painted by a shader
+            g.noStroke().fill(other).circle(130, -80, 50);
+            g.stroke(flat).strokeWeight(8).noFill().line(-170, 150, 170, 150);
+            g.alpha(0.5).noStroke().fill(flat).rect(100, -130, 70, 40).alpha(1);
         },
     },
     {

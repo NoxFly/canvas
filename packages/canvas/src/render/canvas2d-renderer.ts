@@ -22,6 +22,7 @@ import {
     ShapeKind,
     type ShapeRun,
 } from "./renderer";
+import { Shader } from "./shader";
 
 const TAU: number = Math.PI * 2;
 const CACHE_LIMIT = 512;
@@ -691,6 +692,11 @@ export class Canvas2dRenderer implements Renderer {
 
         if (paint instanceof Pattern) {
             return this.#pattern(paint);
+        }
+
+        if (paint instanceof Shader) {
+            // only the WebGL renderer runs a shader
+            return paint.fallback instanceof Color ? paint.fallback.toCss() : cssOf(paint.fallback);
         }
 
         warnOnce("unknown-paint", `unusable paint ${String(paint)}: black is used instead.`);

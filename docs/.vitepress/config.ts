@@ -60,6 +60,7 @@ export default defineConfig({
                     { text: "Camera", link: "/guide/camera" },
                     { text: "Sprites", link: "/guide/sprites" },
                     { text: "WebGL renderer", link: "/guide/webgl" },
+                    { text: "Shaders", link: "/guide/shaders" },
                     { text: "Plugins", link: "/guide/plugins" },
                 ],
             },

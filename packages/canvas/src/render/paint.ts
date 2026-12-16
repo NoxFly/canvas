@@ -8,9 +8,10 @@
 
 import { Color } from "../core/color/color";
 import { Gradient, Pattern } from "./gradient";
+import { Shader } from "./shader";
 
-/** What `fill`, `stroke`, `background`… accept: a Color, a CSS string, a gradient or a pattern. */
-export type Paint = Color | string | Gradient | Pattern;
+/** What `fill`, `stroke`, `background`… accept: a Color, a CSS string, a gradient, a pattern or a shader. */
+export type Paint = Color | string | Gradient | Pattern | Shader;
 
 /** Values of a style argument: a Paint, or p5-like numbers (gray, alpha) / (r, g, b, alpha). */
 export type PaintArgs = [Paint] | [gray: number, alpha?: number] | [r: number, g: number, b: number, alpha?: number];
@@ -61,7 +62,8 @@ export function paintOf(...args: unknown[]): Paint {
             first instanceof Color
             || typeof first === "string"
             || first instanceof Gradient
-            || first instanceof Pattern;
+            || first instanceof Pattern
+            || first instanceof Shader;
 
         if (isPaint) {
             return first;

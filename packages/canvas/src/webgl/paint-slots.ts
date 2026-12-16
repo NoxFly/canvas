@@ -7,13 +7,21 @@
  */
 
 import { Gradient, Pattern } from "../render/gradient";
+import { Shader } from "../render/shader";
+import type { CompiledShader, CustomShaders } from "./custom-shader";
 import { PaintBinding, PaintKind, sourceSize } from "./paints";
 import type { RampAtlas } from "./ramps";
 import { type Locations, PATTERN_UNIT, RAMP_UNIT } from "./shaders";
 import type { TextureCache } from "./textures";
 
 /** A paint that is not a plain color: it is evaluated by the shader, where each pixel is. */
-export type PaintSource = Gradient | Pattern;
+export type PaintSource = Gradient | Pattern | Shader;
+
+/** The shader of the user that the batch being built is drawn with, and the values of its uniforms. */
+export interface ShaderUse {
+    readonly compiled: CompiledShader;
+    readonly snapshot: unknown[];
+}
 
 /** The fill is the slot 0, the stroke the slot 1: the bits of a mask. */
 export const FILL_SLOT = 1;
@@ -31,16 +39,27 @@ export class PaintSlots {
     readonly #gl: WebGL2RenderingContext;
     readonly #textures: TextureCache;
     readonly #ramps: RampAtlas;
+    readonly #shaders: CustomShaders;
+    /** The shader of the batch being built, and of the shape wanted. */
+    #use: ShaderUse | null = null;
+    #wantedShader: CompiledShader | null = null;
+    readonly #wantedSnapshot: unknown[] = [];
     readonly #bound = [new PaintBinding(), new PaintBinding()];
     readonly #wanted = [new PaintBinding(), new PaintBinding()];
     readonly #kinds = new Int32Array(2);
     readonly #values = [new Float32Array(8), new Float32Array(8), new Float32Array(8), new Float32Array(8)];
     #mask = 0;
 
-    public constructor(gl: WebGL2RenderingContext, textures: TextureCache, ramps: RampAtlas) {
+    public constructor(gl: WebGL2RenderingContext, textures: TextureCache, ramps: RampAtlas, shaders: CustomShaders) {
         this.#gl = gl;
         this.#textures = textures;
         this.#ramps = ramps;
+        this.#shaders = shaders;
+    }
+
+    /** The shader the batch being built is drawn with, with its uniforms: `null` for the usual programs. */
+    public get shaderUse(): ShaderUse | null {
+        return this.#use;
     }
 
     /** Slots the batch being built uses. */
@@ -50,13 +69,14 @@ export class PaintSlots {
 
     /** The paint of `paint` when it is a gradient or a pattern, `null` for a color. */
     public static sourceOf(paint: unknown): PaintSource | null {
-        return paint instanceof Gradient || paint instanceof Pattern ? paint : null;
+        return paint instanceof Gradient || paint instanceof Pattern || paint instanceof Shader ? paint : null;
     }
 
     /**
      * Prepares the slots for a shape painted with `fill` and `stroke`, seen through `matrix`. Returns
      * the slots it uses (a mask of {@link FILL_SLOT} and {@link STROKE_SLOT}), or {@link NOTHING}.
-     * `flush` sends the batch when its ramps are about to be replaced.
+     * `flush` sends the batch when its ramps are about to be replaced. `box` is the extent of the shape in the space
+     * of `matrix`, for the shaders of the user.
      */
     public want(
         fill: PaintSource | null,
@@ -65,8 +85,10 @@ export class PaintSlots {
         frame: number,
         smoothing: boolean,
         flush: () => void,
+        box: readonly number[] | null = null,
     ): number {
         let mask = 0;
+        this.#wantedShader = null;
 
         // a second gradient can empty the atlas, which makes the row of the first one wrong: do it again
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -81,10 +103,15 @@ export class PaintSlots {
                 }
 
                 const binding = this.#wanted[slot] as PaintBinding;
-                const ok =
-                    paint instanceof Gradient
-                        ? binding.setGradient(paint, matrix, this.#ramps.rowOf(paint, flush))
-                        : this.#bindPattern(binding, paint, matrix, frame, smoothing, flush);
+                let ok: boolean;
+
+                if (paint instanceof Shader) {
+                    ok = this.#bindShader(binding, paint, matrix, frame, box);
+                } else if (paint instanceof Gradient) {
+                    ok = binding.setGradient(paint, matrix, this.#ramps.rowOf(paint, flush));
+                } else {
+                    ok = this.#bindPattern(binding, paint, matrix, frame, smoothing, flush);
+                }
 
                 if (!ok) {
                     return NOTHING;
@@ -101,8 +128,18 @@ export class PaintSlots {
         return mask;
     }
 
-    /** Whether the slots of `mask` hold other paints than the ones wanted. */
+    /** Whether the slots of `mask` hold other paints than the ones wanted, or the batch another shader. */
     public conflicts(mask: number): boolean {
+        const wanted = this.#wantedShader;
+
+        if (wanted && this.#use) {
+            const other = this.#use.compiled !== wanted;
+
+            if (other || !this.#shaders.same(wanted, this.#use.snapshot, this.#wantedSnapshot)) {
+                return true;
+            }
+        }
+
         for (let slot = 0; slot < 2; slot++) {
             const bit = 1 << slot;
 
@@ -126,11 +163,19 @@ export class PaintSlots {
         }
 
         this.#mask |= mask;
+
+        if (this.#wantedShader && mask !== 0) {
+            const snapshot = this.#use?.compiled === this.#wantedShader ? this.#use.snapshot : [];
+            this.#use = { compiled: this.#wantedShader, snapshot };
+            snapshot.length = 0;
+            snapshot.push(...this.#wantedSnapshot.slice(0, this.#wantedShader.size));
+        }
     }
 
     /** The batch was sent: the slots are free. */
     public release(): void {
         this.#mask = 0;
+        this.#use = null;
     }
 
     /** Sets the uniforms of the program in use and binds the textures of the paints, for the batch about to be sent. */
@@ -175,6 +220,25 @@ export class PaintSlots {
         gl.uniform4fv(locations.b, b);
         gl.uniform4fv(locations.p, p);
         gl.uniform4fv(locations.q, q);
+    }
+
+    #bindShader(
+        binding: PaintBinding,
+        shader: Shader,
+        matrix: ArrayLike<number>,
+        frame: number,
+        box: readonly number[] | null,
+    ): boolean {
+        const compiled = this.#shaders.get(shader);
+
+        // a shape cannot have two shaders: the batch is drawn with one program
+        if (compiled.failed || (this.#wantedShader && this.#wantedShader !== compiled)) {
+            return false;
+        }
+
+        this.#wantedShader = compiled;
+        this.#shaders.snapshot(compiled, this.#wantedSnapshot, source => this.#textures.acquire(source, frame, true));
+        return binding.setShader(shader, matrix, box);
     }
 
     #bindPattern(
