@@ -10,6 +10,7 @@ import { Color } from "../core/color/color";
 import type { Mat3 } from "../core/geometry/mat3";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
 import { type ColorStop, Gradient, Pattern, type PatternRepetition } from "./gradient";
+import type { NineSlice } from "./nine-slice";
 import { type PaintArgs, paintOf } from "./paint";
 import type { Path } from "./path";
 import type { ArcMode, Points, Renderer } from "./renderer";
@@ -29,7 +30,7 @@ export interface SpriteOptions {
     rotation?: number;
     flipX?: boolean;
     flipY?: boolean;
-    /** Multiplies the colors of the frame: WebGL renderer only. */
+    /** Multiplies the colors of the frame; in 2D, through a tinted copy of it kept for each color. */
     tint?: Color | string;
 }
 
@@ -426,7 +427,7 @@ export class Graphics {
      * Draws a frame of a sprite sheet, upright, with its `anchor` on (x, y): the pivot the atlas gives, or the middle
      * of the frame, unless `anchorX` and `anchorY` (0 to 1, from the top-left of the picture) say otherwise. The size
      * defaults to the frame's own, times `scale`. `rotation` turns it round the anchor, in the direction of the
-     * transform. `tint` multiplies its colors, with the WebGL renderer only.
+     * transform. `tint` multiplies its colors (in 2D, a tinted copy of the frame is made once and kept; a tint that changes each frame makes a copy each frame).
      *
      * A frame an atlas trimmed keeps its whole picture: the anchor and the size refer to it, and the trimmed
      * pixels are drawn where they belong in it.
@@ -468,6 +469,39 @@ export class Graphics {
 
         if (turned) {
             this.renderer.restore();
+        }
+
+        return this;
+    }
+
+    /**
+     * Draws a {@link NineSlice} over the rectangle from (x, y) to (x + width, y + height), like `image()`: the corners
+     * keep their size (times `scale`), the edges and the middle fill the rest. A panel smaller than its borders
+     * shrinks them. `tint` multiplies the colors.
+     */
+    public nineSlice(
+        panel: NineSlice,
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        options: { scale?: number; tint?: Color | string } = {},
+    ): this {
+        const tint = typeof options.tint === "string" ? Color.parse(options.tint) : options.tint;
+
+        for (const piece of panel.pieces(width, height, options.scale ?? 1)) {
+            // the pieces are placed from the top of the panel, which is its highest side in a Y-up space
+            const pieceY = this.#yUp ? y + height - piece.y - piece.height : y + piece.y;
+            this.renderer.image(
+                panel.image,
+                x + piece.x,
+                pieceY,
+                piece.width,
+                piece.height,
+                this.#yUp,
+                piece.source,
+                tint,
+            );
         }
 
         return this;

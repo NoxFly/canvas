@@ -21,7 +21,7 @@ npm install @noxfly/canvas
 
 | Import | Content |
 | --- | --- |
-| `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites |
+| `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice` |
 | `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
 | `@noxfly/canvas/assets` | `loadAssets` (images, atlases, JSON, text, fonts in parallel, with progress), `loadingScreen`, `registerLoader` |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `blur`, `vignette`, `colorGrading`, `chromaticAberration`, `pixelate`, `crt`, `effect`) |
@@ -85,7 +85,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 | Lifecycle, frame rate, canvas size | https://noxfly.github.io/canvas/guide/sketch |
 | Shapes, paths, text, gradients, images | https://noxfly.github.io/canvas/guide/drawing |
 | Loading files, loading screen | https://noxfly.github.io/canvas/guide/assets |
-| Sprites, atlases, animations | https://noxfly.github.io/canvas/guide/sprites |
+| Sprites, atlases, animations, state machine, 9-slice | https://noxfly.github.io/canvas/guide/sprites |
 | WebGL2 renderer | https://noxfly.github.io/canvas/guide/webgl |
 | Shaders, post-processing, lighting | https://noxfly.github.io/canvas/guide/shaders, /post-processing, /lighting |
 | Entities, components, physics | https://noxfly.github.io/canvas/guide/world, /physics |

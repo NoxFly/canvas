@@ -10,7 +10,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 
 | Import | Content |
 | --- | --- |
-| `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites |
+| `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice` |
 | `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
 | `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader` |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |

@@ -547,7 +547,7 @@ export class World implements Plugin {
 
     /**
      * Draws a frame of a sprite sheet on an entity (`Shape` added if missing), centered on its position, in its
-     * layer, culled with the camera. Calling it again changes the fields given. An `animation` plays by itself.
+     * layer, culled with the camera. Calling it again changes the fields given. An `animation` or an `animator` plays by itself.
      */
     public setSprite(index: number, spec: SpriteSpec): this {
         if (!this.has(index, Shape)) {
@@ -559,6 +559,11 @@ export class World implements Plugin {
         if (spec.animation) {
             values.animation = spec.animation;
             values.time = 0;
+        }
+
+        if (spec.animator) {
+            values.animator = spec.animator;
+            values.frame = spec.animator.frame;
         }
 
         for (const key of ["flipX", "flipY"] as const) {
@@ -912,9 +917,13 @@ export class World implements Plugin {
 
         for (let i = 0; i < this.#sprites.count; i++) {
             const e = list[i] as number;
+            const animator = sprite.animator[e];
             const animation = sprite.animation[e];
 
-            if (animation) {
+            if (animator) {
+                animator.update(dt);
+                sprite.frame[e] = animator.frame;
+            } else if (animation) {
                 const time = (sprite.time[e] as number) + dt;
                 sprite.time[e] = time;
                 sprite.frame[e] = animation.frameAt(time);

@@ -23,6 +23,7 @@ import {
     type ShapeRun,
 } from "./renderer";
 import { Shader } from "./shader";
+import { TintCache } from "./tint";
 
 const TAU: number = Math.PI * 2;
 const CACHE_LIMIT = 512;
@@ -82,6 +83,11 @@ function colorCss(color: Color | string): string {
     return typeof color === "string" ? cssOf(color) : color.toCss();
 }
 
+/** A tint that changes nothing. */
+function isWhite(tint: Color): boolean {
+    return tint.r === 1 && tint.g === 1 && tint.b === 1;
+}
+
 /** Renders onto a `CanvasRenderingContext2D`: each method is the context call(s) it is named after. */
 export class Canvas2dRenderer implements Renderer {
     public readonly kind: RendererKind = "2d";
@@ -90,6 +96,7 @@ export class Canvas2dRenderer implements Renderer {
     public onRestore: (() => void) | null = null;
     readonly #gradients = new WeakMap<Gradient, CanvasGradient>();
     readonly #patterns = new WeakMap<Pattern, CanvasPattern>();
+    readonly #tints = new TintCache();
     #fill = true;
     #stroke = true;
     #fontSize = 14;
@@ -596,6 +603,7 @@ export class Canvas2dRenderer implements Renderer {
         height: number,
         upright: boolean,
         crop?: ImageCrop,
+        tint?: Color,
     ): void {
         const ctx = this.context;
         const dx = upright ? 0 : x;
@@ -607,7 +615,13 @@ export class Canvas2dRenderer implements Renderer {
             ctx.scale(1, -1);
         }
 
-        if (crop) {
+        if (tint && !isWhite(tint)) {
+            const copy = this.#tints.tinted(source, crop, tint) as CanvasImageSource;
+            const alpha = ctx.globalAlpha;
+            ctx.globalAlpha = alpha * tint.a;
+            ctx.drawImage(copy, dx, dy, width, height);
+            ctx.globalAlpha = alpha;
+        } else if (crop) {
             ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, dx, dy, width, height);
         } else {
             ctx.drawImage(source, dx, dy, width, height);

@@ -172,7 +172,7 @@ export interface Renderer {
     measureText(value: string): TextMetrics;
     /**
      * `source` (or its `crop`, in its own pixels) over the rectangle from (x, y) to (x + width, y + height).
-     * `tint` multiplies its colors: only the WebGL renderer applies it.
+     * `tint` multiplies its colors (the 2D renderer draws a tinted copy, kept for still pictures).
      */
     image(
         source: CanvasImageSource,

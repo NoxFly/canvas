@@ -8,6 +8,7 @@
 
 import type { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import type { Animatable } from "../render/animator";
 import type { Graphics } from "../render/graphics";
 import type { Paint } from "../render/paint";
 import type { FrameRef, SpriteAnimation, SpriteSheet } from "../render/sprite";
@@ -75,6 +76,8 @@ export const Sprite = defineComponent(
         sheet: "ref" as Ref<SpriteSheet>,
         frame: "ref" as Ref<FrameRef>,
         animation: "ref" as Ref<SpriteAnimation>,
+        /** A state machine over animations: it advances by itself and sets `frame`, instead of `animation`. */
+        animator: "ref" as Ref<Animatable>,
         /** Seconds since `animation` started. */
         time: "f64",
         flipX: "u8",
@@ -95,9 +98,11 @@ export interface SpriteSpec {
     /** Number or name of the frame shown (the first one by default). */
     frame?: FrameRef;
     animation?: SpriteAnimation;
+    /** Takes the place of `animation`: its params are set by the game, the world updates it. */
+    animator?: Animatable;
     flipX?: boolean;
     flipY?: boolean;
-    /** Multiplies the colors: WebGL renderer only. */
+    /** Multiplies the colors (in 2D, through a tinted copy kept for each color). */
     tint?: Color | string;
     width?: number;
     height?: number;
