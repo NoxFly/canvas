@@ -102,11 +102,13 @@ createSketch({
                 { from: "run", to: "idle", when: p => p.speed <= 10 },
             ],
         });
+
         // the order to get hurt is taken when the hit begins
         animator.onFrame("hit", hero.indexOf("hit 0"), () => {
             animator.params.hurt = false;
             note('onFrame("hit", 0): hurt taken');
         });
+
         animator.onFrame("run", hero.indexOf("run 1"), () => note('onFrame("run", 1): left foot'));
         animator.onFrame("run", hero.indexOf("run 4"), () => note('onFrame("run", 4): right foot'));
         animator.onEnd("hit", () => note('onEnd("hit"): the play is over'));
@@ -234,6 +236,7 @@ createSketch({
             "#8b98a8",
         );
         text(g, "events", 540, 484, "#e6edf3", 13);
+
         log.forEach((line, i) => {
             text(g, line, 540, 506 + i * 16, i === 0 ? "#cfd8dc" : "#6b7a8d", 12);
         });
