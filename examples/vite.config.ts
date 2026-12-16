@@ -64,6 +64,7 @@ export default defineConfig({
             { find: /^@noxfly\/canvas\/global$/, replacement: src("global.ts") },
             { find: /^@noxfly\/canvas\/world$/, replacement: src("world/index.ts") },
             { find: /^@noxfly\/canvas\/webgl$/, replacement: src("webgl/index.ts") },
+            { find: /^@noxfly\/canvas\/assets$/, replacement: src("assets/index.ts") },
             { find: /^@noxfly\/canvas\/global\.webgl$/, replacement: src("global-webgl.ts") },
             { find: /^@noxfly\/canvas$/, replacement: src("index.ts") },
         ],

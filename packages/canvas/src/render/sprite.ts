@@ -8,12 +8,34 @@
 
 import { sourceSize } from "./source-size";
 
-/** A rectangle of an image, in its own pixels from the top-left. */
+/**
+ * A rectangle of an image, in its own pixels from the top-left. The other fields come from an atlas whose
+ * packer trimmed, rotated or gave a pivot to the frame: without them, the frame is the whole picture.
+ */
 export interface SpriteFrame {
     readonly x: number;
     readonly y: number;
+    /** The size of the frame once upright (a rotated frame is stored with its width and height swapped). */
     readonly width: number;
     readonly height: number;
+    /** Size of the picture before its transparent edges were trimmed: what the anchor and the scale refer to. */
+    readonly sourceWidth?: number;
+    readonly sourceHeight?: number;
+    /** Where the trimmed rectangle sits in that picture, from its top-left. */
+    readonly offsetX?: number;
+    readonly offsetY?: number;
+    /** Default anchor, from 0 to 1 across the picture, from its top-left. */
+    readonly pivotX?: number;
+    readonly pivotY?: number;
+    /** Stored turned 90° clockwise in the image: `g.sprite()` stands it up. */
+    readonly rotated?: boolean;
+    /** Seconds this frame shows in an animation, when the atlas says (Aseprite). */
+    readonly duration?: number;
+}
+
+/** The size of the whole picture of a frame: its trimmed size plus the edges that were cut. */
+export function frameSize(frame: SpriteFrame): [number, number] {
+    return [frame.sourceWidth ?? frame.width, frame.sourceHeight ?? frame.height];
 }
 
 /** How a grid of equal cells is cut: see {@link SpriteSheet.grid}. */
@@ -35,9 +57,67 @@ interface AtlasRect {
     h: number;
 }
 
+/** A frame of an atlas file, as TexturePacker and Aseprite export it. */
+export interface AtlasFrameData {
+    frame: AtlasRect;
+    rotated?: boolean;
+    trimmed?: boolean;
+    spriteSourceSize?: AtlasRect;
+    sourceSize?: { w: number; h: number };
+    pivot?: { x: number; y: number };
+    /** Milliseconds (Aseprite). */
+    duration?: number;
+}
+
+/** An animation of an Aseprite file: the frames `from` to `to`, both included. */
+export interface AtlasTag {
+    name: string;
+    from: number;
+    to: number;
+    direction?: "forward" | "reverse" | "pingpong" | "pingpong_reverse";
+    /** Aseprite writes the number of plays as a string: "1" plays once. */
+    repeat?: string | number;
+}
+
+/** A named area of an Aseprite file (a button, a panel), with an optional stretchable center and pivot. */
+export interface AtlasSlice {
+    name: string;
+    keys: readonly {
+        frame: number;
+        bounds: AtlasRect;
+        center?: AtlasRect;
+        pivot?: { x: number; y: number };
+    }[];
+}
+
 /** The common JSON atlas formats (TexturePacker, Aseprite): frames in an array or in an object. */
 export interface AtlasData {
-    frames: readonly { filename: string; frame: AtlasRect }[] | Readonly<Record<string, { frame: AtlasRect }>>;
+    frames: readonly (AtlasFrameData & { filename: string })[] | Readonly<Record<string, AtlasFrameData>>;
+    meta?: {
+        /** The picture's file name, relative to the JSON. */
+        image?: string;
+        frameTags?: readonly AtlasTag[];
+        slices?: readonly AtlasSlice[];
+    };
+}
+
+/** An area of a sheet, in the pixels of its image; the borders of a 9-slice when the atlas gives a center. */
+export interface SheetSlice {
+    readonly name: string;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly borders?: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number };
+    /** From 0 to 1 across the area. */
+    readonly pivotX?: number;
+    readonly pivotY?: number;
+}
+
+/** What an atlas adds to the frames of a {@link SpriteSheet}. */
+export interface SpriteSheetExtras {
+    animations?: Readonly<Record<string, SpriteAnimation>>;
+    slices?: Readonly<Record<string, SheetSlice>>;
 }
 
 /** A frame of a sheet: its number, or its name in an atlas. */
@@ -53,6 +133,10 @@ export type FrameRef = number | string;
  */
 export class SpriteSheet {
     public readonly image: CanvasImageSource;
+    /** The animations an atlas names (the tags of an Aseprite file). */
+    public readonly animations: Readonly<Record<string, SpriteAnimation>>;
+    /** The areas an atlas names (the slices of an Aseprite file). */
+    public readonly slices: Readonly<Record<string, SheetSlice>>;
     readonly #frames: SpriteFrame[];
     readonly #names = new Map<string, number>();
 
@@ -60,8 +144,11 @@ export class SpriteSheet {
     public constructor(
         image: CanvasImageSource,
         frames: readonly SpriteFrame[] | Readonly<Record<string, SpriteFrame>>,
+        extras: SpriteSheetExtras = {},
     ) {
         this.image = image;
+        this.animations = extras.animations ?? {};
+        this.slices = extras.slices ?? {};
 
         if (Array.isArray(frames)) {
             this.#frames = [...(frames as readonly SpriteFrame[])];
@@ -102,22 +189,39 @@ export class SpriteSheet {
         return new SpriteSheet(image, frames);
     }
 
-    /** Names the frames of an atlas file: the JSON exported by TexturePacker or Aseprite. */
+    /**
+     * Names the frames of an atlas file: the JSON exported by TexturePacker or Aseprite. Trimmed, rotated and
+     * pivoted frames keep their picture, and the tags of an Aseprite file become `sheet.animations`.
+     */
     public static atlas(image: CanvasImageSource, data: AtlasData): SpriteSheet {
-        const entries: (readonly [string, AtlasRect])[] = Array.isArray(data.frames)
-            ? (data.frames as readonly { filename: string; frame: AtlasRect }[]).map(
-                  entry => [entry.filename, entry.frame] as const,
+        const entries: (readonly [string, AtlasFrameData])[] = Array.isArray(data.frames)
+            ? (data.frames as readonly (AtlasFrameData & { filename: string })[]).map(
+                  entry => [entry.filename, entry] as const,
               )
-            : Object.entries(data.frames as Record<string, { frame: AtlasRect }>).map(
-                  ([name, entry]) => [name, entry.frame] as const,
-              );
+            : Object.entries(data.frames as Record<string, AtlasFrameData>);
         const frames: Record<string, SpriteFrame> = {};
 
-        for (const [name, frame] of entries) {
-            frames[name] = { x: frame.x, y: frame.y, width: frame.w, height: frame.h };
+        for (const [name, entry] of entries) {
+            frames[name] = atlasFrame(entry);
         }
 
-        return new SpriteSheet(image, frames);
+        const list = Object.values(frames);
+        const sheet = new SpriteSheet(image, frames, {
+            animations: atlasAnimations(data.meta?.frameTags ?? [], list),
+            slices: atlasSlices(data.meta?.slices ?? [], list),
+        });
+        return sheet;
+    }
+
+    /** The area an atlas names, by its name. Throws when there is none. */
+    public slice(name: string): SheetSlice {
+        const slice = this.slices[name];
+
+        if (!slice) {
+            throw new RangeError(`SpriteSheet: no slice ${JSON.stringify(name)}`);
+        }
+
+        return slice;
     }
 
     /** The number of frames. */
@@ -157,6 +261,106 @@ export class SpriteSheet {
     }
 }
 
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** A frame of an atlas file as a {@link SpriteFrame}: unrotated, with what the packer trimmed. */
+function atlasFrame(data: AtlasFrameData): SpriteFrame {
+    const rotated = data.rotated === true;
+    const { x, y, w, h } = data.frame;
+    // a rotated frame is stored with its width and height swapped
+    const frame: Mutable<SpriteFrame> = { x, y, width: rotated ? h : w, height: rotated ? w : h };
+    const source = data.sourceSize;
+    const offset = data.spriteSourceSize;
+
+    if (source && (source.w !== frame.width || source.h !== frame.height)) {
+        frame.sourceWidth = source.w;
+        frame.sourceHeight = source.h;
+        frame.offsetX = offset?.x ?? 0;
+        frame.offsetY = offset?.y ?? 0;
+    }
+
+    if (data.pivot) {
+        frame.pivotX = data.pivot.x;
+        frame.pivotY = data.pivot.y;
+    }
+
+    if (rotated) {
+        frame.rotated = true;
+    }
+
+    if (typeof data.duration === "number") {
+        frame.duration = data.duration / 1000;
+    }
+
+    return frame;
+}
+
+/** The tags of an Aseprite file: one animation each, with the duration of each of its frames. */
+function atlasAnimations(tags: readonly AtlasTag[], frames: readonly SpriteFrame[]): Record<string, SpriteAnimation> {
+    const animations: Record<string, SpriteAnimation> = {};
+
+    for (const tag of tags) {
+        const numbers: number[] = [];
+
+        for (let i = tag.from; i <= tag.to; i++) {
+            numbers.push(i);
+        }
+
+        if (tag.direction === "reverse" || tag.direction === "pingpong_reverse") {
+            numbers.reverse();
+        }
+
+        const durations = numbers.map(index => frames[index]?.duration);
+        const timed = durations.every(duration => duration !== undefined);
+        const once = tag.repeat === "1" || tag.repeat === 1;
+        const options: SpriteAnimationOptions = {
+            loop: !once,
+            pingPong: tag.direction === "pingpong" || tag.direction === "pingpong_reverse",
+            ...(timed ? { durations: durations as number[] } : {}),
+        };
+        animations[tag.name] = new SpriteAnimation(numbers, options);
+    }
+
+    return animations;
+}
+
+/** The slices of an Aseprite file, in the pixels of the image (from their first key). */
+function atlasSlices(slices: readonly AtlasSlice[], frames: readonly SpriteFrame[]): Record<string, SheetSlice> {
+    const result: Record<string, SheetSlice> = {};
+
+    for (const slice of slices) {
+        const key = slice.keys[0];
+
+        if (!key) {
+            continue;
+        }
+
+        const frame = frames[key.frame];
+        const { bounds, center, pivot } = key;
+        const x = (frame?.x ?? 0) + bounds.x - (frame?.offsetX ?? 0);
+        const y = (frame?.y ?? 0) + bounds.y - (frame?.offsetY ?? 0);
+        const found: Mutable<SheetSlice> = { name: slice.name, x, y, width: bounds.w, height: bounds.h };
+
+        if (center) {
+            found.borders = {
+                left: center.x,
+                right: bounds.w - center.x - center.w,
+                top: center.y,
+                bottom: bounds.h - center.y - center.h,
+            };
+        }
+
+        if (pivot) {
+            found.pivotX = pivot.x / bounds.w;
+            found.pivotY = pivot.y / bounds.h;
+        }
+
+        result[slice.name] = found;
+    }
+
+    return result;
+}
+
 /** How an {@link SpriteAnimation} plays. */
 export interface SpriteAnimationOptions {
     /** Frames per second. Default 12. */
@@ -165,6 +369,8 @@ export interface SpriteAnimationOptions {
     loop?: boolean;
     /** Goes back down after the last frame instead of jumping to the first. Default `false`. */
     pingPong?: boolean;
+    /** Seconds each frame shows, one per frame; replaces `fps` (Aseprite gives one per frame). */
+    durations?: readonly number[];
 }
 
 /**
@@ -179,6 +385,8 @@ export class SpriteAnimation {
     public readonly fps: number;
     public readonly loop: boolean;
     public readonly pingPong: boolean;
+    /** Seconds at which each step of a play ends: only with per-frame durations. */
+    readonly #ends: readonly number[] | null;
 
     public constructor(frames: readonly FrameRef[], options: SpriteAnimationOptions = {}) {
         if (frames.length === 0) {
@@ -193,6 +401,8 @@ export class SpriteAnimation {
         if (!(this.fps > 0)) {
             throw new RangeError("SpriteAnimation: fps must be positive");
         }
+
+        this.#ends = options.durations ? this.#cumulate(options.durations) : null;
     }
 
     /** The frames `from` to `to`, both included (downwards when `to` is smaller). */
@@ -214,20 +424,53 @@ export class SpriteAnimation {
 
     /** How long one play takes, in seconds. */
     public get duration(): number {
-        return this.#cycle / this.fps;
+        const ends = this.#ends;
+        return ends ? (ends[ends.length - 1] as number) : this.#cycle / this.fps;
     }
 
     /** Whether a play that does not loop is over `time` seconds after its start. */
     public finished(time: number): boolean {
-        return !this.loop && time * this.fps >= this.#cycle;
+        return !this.loop && time >= this.duration;
     }
 
     /** The frame shown `time` seconds after the start (the last one when a play that does not loop is over). */
     public frameAt(time: number): FrameRef {
         const cycle = this.#cycle;
-        const step = Math.max(0, Math.floor(time * this.fps));
+        const step = this.#stepAt(time);
         const at = this.loop ? step % cycle : Math.min(step, cycle - 1);
         const index = at < this.frames.length ? at : cycle - at;
         return this.frames[index] as FrameRef;
+    }
+
+    /** The step of a play that shows at `time`, counted from 0 (past the end for a play that does not loop). */
+    #stepAt(time: number): number {
+        const ends = this.#ends;
+
+        if (!ends) {
+            return Math.max(0, Math.floor(time * this.fps));
+        }
+
+        const total = ends[ends.length - 1] as number;
+        const t = this.loop ? Math.max(0, time) % total : Math.max(0, time);
+        const step = ends.findIndex(end => t < end);
+        return step < 0 ? ends.length : step;
+    }
+
+    /** The end of each step of a play, going back down included; checks one duration per frame. */
+    #cumulate(durations: readonly number[]): number[] {
+        if (durations.length !== this.frames.length || durations.some(duration => !(duration > 0))) {
+            throw new RangeError("SpriteAnimation: durations need one positive value per frame");
+        }
+
+        const ends: number[] = [];
+        let end = 0;
+
+        for (let step = 0; step < this.#cycle; step++) {
+            const index = step < this.frames.length ? step : this.#cycle - step;
+            end += durations[index] as number;
+            ends.push(end);
+        }
+
+        return ends;
     }
 }

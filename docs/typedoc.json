@@ -1,7 +1,11 @@
 {
     "$schema": "https://typedoc.org/schema.json",
     "name": "@noxfly/canvas",
-    "entryPoints": ["../packages/canvas/src/index.ts", "../packages/canvas/src/world/index.ts"],
+    "entryPoints": [
+        "../packages/canvas/src/index.ts",
+        "../packages/canvas/src/world/index.ts",
+        "../packages/canvas/src/assets/index.ts"
+    ],
     "tsconfig": "../packages/canvas/tsconfig.json",
     "out": ".vitepress/dist-api",
     "readme": "none",

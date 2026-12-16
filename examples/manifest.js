@@ -82,6 +82,16 @@ const notions = [
         "path() with the SVG syntax, parseSvgPath, pointAtLength, the Path builder and Bézier curves.",
     ],
     ["pixels", "Pixels", "ImageData written pixel by pixel and put on the canvas."],
+    [
+        "assets",
+        "Assets",
+        "loadAssets() inspector: image, JSON, text and a custom loader in parallel, one row each with its time, an error that skips or throws, the cache. R, C, E, L.",
+    ],
+    [
+        "atlas",
+        "Sprite atlas",
+        "One picture, many images: a character sheet (one row per animation, tags) and an atlas of unrelated objects (named, packed, one rotated). Hover a frame, click a row. Arrows, B.",
+    ],
     ["quadtree", "Quadtree", "Points in a Quadtree: rectangle, radius and nearest queries around the mouse."],
     ["spatial-hash", "Spatial hash", "Neighbour search timed three ways: every pair, Quadtree and SpatialHash."],
     ["poisson-disk", "Poisson-disk sampling", "Evenly spread random points (Bridson), against uniform random ones."],
@@ -153,7 +163,16 @@ const complete = [
         "Particles benchmark",
         "1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays. Up / Down, mouse, G.",
     ],
-    ["sprites", "Sprites", "A generated sprite sheet, animated slimes and coins as World entities. Click, T, S."],
+    [
+        "sprites",
+        "Sprites",
+        "A pixel-art meadow drawn at startup: hopping slimes with per-frame durations, coins, torches, depth-sorted props. Click, T, S.",
+    ],
+    [
+        "assets",
+        "Assets and atlases",
+        "A platformer loaded from files: a level in text, a hero sheet (idle, run, jump, hit) and an object atlas, behind a loading screen. Arrows, Space.",
+    ],
     [
         "lit-platformer",
         "Lit platformer",

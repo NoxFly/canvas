@@ -6,16 +6,18 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import * as assets from "./assets/index";
 /**
  * Global mode (p5-like), for a classic `<script>` (IIFE build) or `import '@noxfly/canvas/global'`.
  *
  * - Every export of the library becomes a global (`Vec2`, `Color`, `random`, `createSketch`…),
- *   `@noxfly/canvas/world` included (`createWorld`, `Transform`…).
+ *   `@noxfly/canvas/world` (`createWorld`, `Transform`…) and `@noxfly/canvas/assets` (`loadAssets`…) included.
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
  *   values (`width`, `mouseX`, `frameCount`…) and controls (`pause`, `frameRate`, `isKeyDown`, `keyAxis`…).
- * - The other hooks are looked up by name: `drawHud`, `drawCameraHud`, `resize`, `resizeEnd`, then
+ * - The other hooks are looked up by name: `drawHud`, `drawCameraHud`, `loading(g, sketch, done)` (a loading
+ *   screen: `window.loading = loadingScreen(assets)`), `resize`, `resizeEnd`, then
  *   the events `keyDown`, `keyUp`, `pointerDown`, `pointerUp`, `pointerMove`, `click`, `dragStart`,
  *   `drag`, `dragEnd`, `wheel`, `swipe`. An event hook may be defined at any time (in `setup` too);
  *   `wheel` must exist once `setup` has finished: the page scroll is blocked over the canvas only
@@ -86,7 +88,7 @@ function withSketch(fn: (s: Sketch) => void): void {
 
 // ── library ──────────────────────────────────────────────────────────────
 
-for (const [name, value] of [...Object.entries(lib), ...Object.entries(world)]) {
+for (const [name, value] of [...Object.entries(lib), ...Object.entries(world), ...Object.entries(assets)]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }
 
@@ -290,6 +292,11 @@ function start(): void {
         options.drawHud = (): void => {
             call("drawHud");
         };
+    }
+
+    if (hook("loading")) {
+        options.loading = (g: Graphics, sketch: Sketch, done: boolean): boolean | undefined =>
+            call("loading", g, sketch, done) as boolean | undefined;
     }
 
     if (hook("resize")) {

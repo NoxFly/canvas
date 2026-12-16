@@ -201,6 +201,44 @@ describe("createSketch", () => {
         expect(log).not.toContainEqual(["stroke"]);
     });
 
+    it("draws the loading screen while an async setup is pending, then over the sketch until it says it is done", async () => {
+        let release!: () => void;
+        const seen: boolean[] = [];
+        let finished = false;
+        const loading = vi.fn((_g: Graphics, _sketch: Sketch, done: boolean): boolean => {
+            seen.push(done);
+            return !finished;
+        });
+        const sketch = make({ setup: () => new Promise<void>(resolve => (release = resolve)), loading });
+        frames(3);
+        expect(seen).toEqual([false, false, false]);
+        release();
+        await sketch.ready;
+        frames(2);
+        expect(seen.slice(3)).toEqual([true, true]);
+        finished = true;
+        frames(1);
+        frames(2);
+        expect(seen.length).toBe(6);
+    });
+
+    it("never calls the loading screen for a setup that is not asynchronous", async () => {
+        const loading = vi.fn();
+        const sketch = make({ setup: () => {}, loading });
+        await sketch.ready;
+        frames(3);
+        expect(loading).not.toHaveBeenCalled();
+    });
+
+    it("stops the loading screen when the sketch is destroyed while loading", () => {
+        const loading = vi.fn();
+        const sketch = make({ setup: () => new Promise<void>(() => {}), loading });
+        frames(1);
+        sketch.destroy();
+        frames(3);
+        expect(loading).toHaveBeenCalledTimes(1);
+    });
+
     it("waits for an async setup", async () => {
         let release!: () => void;
         const update = vi.fn();

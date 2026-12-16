@@ -50,6 +50,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Colors", link: "/guide/color" },
             { text: "Input", link: "/guide/input" },
             { text: "Camera", link: "/guide/camera" },
+            { text: "Assets", link: "/guide/assets" },
             { text: "Sprites", link: "/guide/sprites" },
             { text: "WebGL renderer", link: "/guide/webgl" },
             { text: "Shaders", link: "/guide/shaders" },
@@ -137,6 +138,7 @@ export default defineConfig({
             alias: [
                 { find: /^@noxfly\/canvas\/world$/, replacement: librarySource("world/index.ts") },
                 { find: /^@noxfly\/canvas\/webgl$/, replacement: librarySource("webgl/index.ts") },
+                { find: /^@noxfly\/canvas\/assets$/, replacement: librarySource("assets/index.ts") },
                 { find: /^@noxfly\/canvas$/, replacement: librarySource("index.ts") },
             ],
         },

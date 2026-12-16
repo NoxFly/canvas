@@ -1,0 +1,109 @@
+---
+description: "Loading images, atlases, JSON, text and fonts with @noxfly/canvas/assets: a manifest, a cache, a progress, and a loading screen."
+---
+
+# Assets
+
+`@noxfly/canvas/assets` loads the files a sketch needs (images, sprite atlases, JSON, text, fonts) in parallel, with a cache, a progress and a loading screen. It is a separate entry: a sketch that loads one image with [`loadImage()`](./drawing) pays nothing for it.
+
+```js
+import { createSketch } from "@noxfly/canvas";
+import { loadAssets, loadingScreen } from "@noxfly/canvas/assets";
+
+const assets = loadAssets(
+    {
+        hero: "hero.json", // an atlas: its picture is read from the JSON
+        tiles: "tiles.png",
+        font: { url: "pixel.woff2", family: "Pixel" },
+    },
+    { baseUrl: "./assets/" },
+);
+
+createSketch({
+    loading: loadingScreen(assets),
+    async setup() {
+        const { hero, tiles } = await assets;
+    },
+    draw(g) {
+        g.sprite(hero, "idle", 0, 0);
+    },
+});
+```
+
+## The manifest
+
+`loadAssets(manifest, options)` returns at once an `AssetBundle`: a promise of the result, **and** a state. Everything loads in parallel. `await assets` gives an object with the same names as the manifest, each holding what it loaded. In TypeScript, the type of each comes from its extension: `assets.tiles` is an `HTMLImageElement`.
+
+| Extension | Loads to |
+|---|---|
+| `png jpg jpeg webp gif avif svg` | an `HTMLImageElement` |
+| `json` | the parsed data, or a [`SpriteSheet`](./sprites) when the file is an atlas (it has `frames` and names its picture) |
+| `txt glsl` | a string |
+| `woff woff2 ttf otf` | a `FontFace`, already added to the page: use its `family` in `textFont()` |
+
+An entry is a string, or an object to set more: `{ url, type, crossOrigin, family, image }`. `type` (`"image"`, `"json"`, `"text"`, `"font"`, `"atlas"`) forces the kind that the extension gives otherwise; `{ type: "json" }` keeps an atlas-looking file as plain data. `crossOrigin` is needed to read the pixels of a picture from another origin. An address the extension cannot classify needs a `type`.
+
+Addresses that are not absolute (`https://…`, `/path`, `data:`) get the `baseUrl` put before them. The picture of an atlas is looked up **beside its JSON**.
+
+| Option | Meaning |
+|---|---|
+| `baseUrl` | put before every relative address |
+| `onError` | `"throw"` (default): the bundle fails at the first file that fails, with an `AssetError` that names the entry and its address. `"skip"`: the asset is `undefined`, with a warning once, and the others load |
+| `onProgress(progress, bundle)` | after each file |
+
+A file asked for twice is fetched once: the cache is shared by every bundle. `assets.unload("hero")` forgets one (loading it again fetches it again), `clearAssetCache()` forgets all.
+
+## Progress and the loading screen
+
+A bundle can be read while it loads: `progress` (0 to 1), `loaded`, `total`, `done`, `errors`, and `get("hero")` for one asset already loaded.
+
+An `async` setup keeps the loop from starting, so nothing draws while the files load. The `loading` option of `createSketch` fills that gap: it is called at each frame while the setup is pending, in screen pixels from the top-left (like `drawHud`), then once more over the running sketch until it says it is finished, which makes a fade out possible. `loadingScreen(assets, options)` is one ready to use:
+
+```js
+createSketch({
+    loading: loadingScreen(assets, { minTime: 0.5, fade: 0.3, color: "#ffb74d" }),
+    async setup() {
+        await assets;
+    },
+});
+```
+
+| Option | Meaning |
+|---|---|
+| `background`, `color` | the colors of the screen and of the bar |
+| `text` | the text above the bar (`false` for none); the percentage follows |
+| `minTime` | shortest time the screen stays, in seconds, so that it does not flash for a fast load. Default 0 |
+| `fade` | seconds to fade out. Default 0.25 |
+| `render(g, progress, sketch)` | draws the screen yourself; the fade still applies |
+
+The bar eases toward the real progress, so that it does not jump. A setup that is not `async` never shows the screen. To write `loading` by hand, call `g` as in any drawing callback; return `false` once the end of the fade has been drawn (and nothing else), or it keeps being called:
+
+```js
+loading(g, sketch, done) {
+    g.background(0).fill("white").textAlign("center", "middle").text("Loading…", sketch.width / 2, sketch.height / 2);
+}
+```
+
+In [global mode](./sketch), define a global `loading(g, sketch, done)`, or `window.loading = loadingScreen(assets)`; `loadAssets` and `loadingScreen` are globals.
+
+## Your own kinds of file
+
+`registerLoader(kind, extensions, loader)` teaches `loadAssets` a new kind. The loader gets the address and the entry, and can load other files through the same cache (`context.load(kind, url)`, the url being relative to the file):
+
+```js
+import { registerLoader } from "@noxfly/canvas/assets";
+
+registerLoader("palette", ["pal"], async context => {
+    const response = await fetch(context.url);
+    const text = await response.text();
+    return text.split("\n").map(line => line.trim());
+});
+
+const { colors } = await loadAssets({ colors: "dawn.pal" });
+```
+
+In TypeScript, add the kind to `AssetKinds` and the extension to `AssetExtensions` (declaration merging) for the result to be typed. The other entries of the library (tilemaps, audio) register their own kinds this way.
+
+## Next
+
+[Sprites](./sprites) explains what an atlas brings: trimmed and rotated frames, pivots, animations and a duration per frame.

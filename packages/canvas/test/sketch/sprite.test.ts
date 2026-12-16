@@ -73,6 +73,110 @@ describe("SpriteSheet", () => {
     });
 });
 
+describe("SpriteSheet.atlas, packed and exported", () => {
+    const rect = (x: number, y: number, w: number, h: number): { x: number; y: number; w: number; h: number } => ({
+        x,
+        y,
+        w,
+        h,
+    });
+
+    it("keeps the whole picture of a trimmed frame, its pivot and its duration", () => {
+        const sheet = SpriteSheet.atlas(picture(64, 64), {
+            frames: {
+                idle: {
+                    frame: rect(10, 20, 8, 12),
+                    trimmed: true,
+                    spriteSourceSize: rect(3, 2, 8, 12),
+                    sourceSize: { w: 16, h: 16 },
+                    pivot: { x: 0.5, y: 1 },
+                    duration: 120,
+                },
+                plain: {
+                    frame: rect(0, 0, 16, 16),
+                    sourceSize: { w: 16, h: 16 },
+                    spriteSourceSize: rect(0, 0, 16, 16),
+                },
+            },
+        });
+        expect(sheet.frame("idle")).toEqual({
+            x: 10,
+            y: 20,
+            width: 8,
+            height: 12,
+            sourceWidth: 16,
+            sourceHeight: 16,
+            offsetX: 3,
+            offsetY: 2,
+            pivotX: 0.5,
+            pivotY: 1,
+            duration: 0.12,
+        });
+        expect(Object.keys(sheet.frame("plain")).sort()).toEqual(["height", "width", "x", "y"]);
+    });
+
+    it("stands a rotated frame up: its width and height come swapped", () => {
+        const sheet = SpriteSheet.atlas(picture(64, 64), {
+            frames: { turned: { frame: rect(4, 4, 60, 42), rotated: true, sourceSize: { w: 42, h: 60 } } },
+        });
+        expect(sheet.frame("turned")).toMatchObject({ x: 4, y: 4, width: 42, height: 60, rotated: true });
+    });
+
+    it("turns the tags of an Aseprite file into animations with their durations", () => {
+        const sheet = SpriteSheet.atlas(picture(64, 64), {
+            frames: [0, 1, 2, 3].map(i => ({
+                filename: `hero ${i}`,
+                frame: rect(i * 16, 0, 16, 16),
+                duration: 100 * (i + 1),
+            })),
+            meta: {
+                frameTags: [
+                    { name: "walk", from: 0, to: 2, direction: "forward" },
+                    { name: "back", from: 1, to: 3, direction: "reverse" },
+                    { name: "wave", from: 0, to: 1, direction: "pingpong", repeat: "1" },
+                ],
+            },
+        });
+        const walk = sheet.animations.walk as SpriteAnimation;
+        const back = sheet.animations.back as SpriteAnimation;
+        const wave = sheet.animations.wave as SpriteAnimation;
+        expect(walk.frames).toEqual([0, 1, 2]);
+        expect(walk.loop).toBe(true);
+        expect([0, 0.05, 0.1, 0.29, 0.31, 0.59, 0.61].map(time => walk.frameAt(time))).toEqual([0, 0, 1, 1, 2, 2, 0]);
+        expect(walk.duration).toBeCloseTo(0.6);
+        expect(back.frames).toEqual([3, 2, 1]);
+        expect(wave.loop).toBe(false);
+        expect(wave.pingPong).toBe(true);
+    });
+
+    it("finds the slices in the pixels of the image, with the borders of a stretchable center", () => {
+        const sheet = SpriteSheet.atlas(picture(64, 64), {
+            frames: [{ filename: "ui", frame: rect(32, 16, 24, 24) }],
+            meta: {
+                slices: [
+                    {
+                        name: "button",
+                        keys: [
+                            { frame: 0, bounds: rect(2, 3, 20, 10), center: rect(4, 3, 12, 4), pivot: { x: 10, y: 5 } },
+                        ],
+                    },
+                ],
+            },
+        });
+        expect(sheet.slice("button")).toEqual({
+            name: "button",
+            x: 34,
+            y: 19,
+            width: 20,
+            height: 10,
+            borders: { left: 4, right: 4, top: 3, bottom: 3 },
+            pivotX: 0.5,
+            pivotY: 0.5,
+        });
+        expect(() => sheet.slice("nope")).toThrow(RangeError);
+    });
+});
+
 describe("SpriteAnimation", () => {
     it("plays its frames at its rate, and loops", () => {
         const walk = new SpriteAnimation([4, 5, 6], { fps: 10 });
@@ -100,6 +204,36 @@ describe("SpriteAnimation", () => {
         expect(SpriteAnimation.range(2, 4).frames).toEqual([2, 3, 4]);
         expect(SpriteAnimation.range(3, 1).frames).toEqual([3, 2, 1]);
         expect(SpriteAnimation.range(5, 5).frames).toEqual([5]);
+    });
+
+    it("plays the duration of each frame when it has them", () => {
+        const slow = new SpriteAnimation(["a", "b", "c"], { durations: [0.1, 0.3, 0.1] });
+        expect([0, 0.09, 0.1, 0.39, 0.4, 0.49, 0.5, 0.55].map(time => slow.frameAt(time))).toEqual([
+            "a",
+            "a",
+            "b",
+            "b",
+            "c",
+            "c",
+            "a",
+            "a",
+        ]);
+        expect(slow.duration).toBeCloseTo(0.5);
+    });
+
+    it("holds the last frame of a play with durations that does not loop, and goes back down in ping-pong", () => {
+        const once = new SpriteAnimation([0, 1], { durations: [0.2, 0.2], loop: false });
+        expect([0, 0.3, 5].map(time => once.frameAt(time))).toEqual([0, 1, 1]);
+        expect(once.finished(0.39)).toBe(false);
+        expect(once.finished(0.4)).toBe(true);
+        const wave = new SpriteAnimation([0, 1, 2], { durations: [1, 2, 3], pingPong: true });
+        // the way back shows the middle frame for its own duration (2 s): 0, 1, 2, 1 end at 1, 3, 6, 8
+        expect([0.5, 1.5, 3.5, 5.5, 6.5, 8.5].map(time => wave.frameAt(time))).toEqual([0, 1, 2, 2, 1, 0]);
+    });
+
+    it("refuses durations that do not fit the frames", () => {
+        expect(() => new SpriteAnimation([0, 1], { durations: [0.1] })).toThrow(RangeError);
+        expect(() => new SpriteAnimation([0, 1], { durations: [0.1, 0] })).toThrow(RangeError);
     });
 
     it("refuses no frame and a rate that is not positive", () => {
@@ -162,6 +296,52 @@ describe("Graphics.sprite", () => {
             ["rotate", 0.5],
             ["scale", -1, 1],
             ["drawImage", sheet.image, 0, 0, 16, 16, -8, -8, 16, 16],
+            ["restore"],
+        ]);
+    });
+
+    it("draws a trimmed frame inside the box of its whole picture, held by its pivot", () => {
+        const trimmed = SpriteSheet.atlas(picture(64, 64), {
+            frames: {
+                feet: {
+                    frame: { x: 20, y: 10, w: 8, h: 4 },
+                    spriteSourceSize: { x: 4, y: 12, w: 8, h: 4 },
+                    sourceSize: { w: 16, h: 16 },
+                    pivot: { x: 0, y: 1 },
+                },
+            },
+        });
+        // Y down: the pivot (left, bottom) is on the point, so the picture's top is 16 above it; the trimmed pixels
+        // sit 4 right and 12 down from the picture's top-left
+        const calls = record(() => g.sprite(trimmed, "feet", 10, 10));
+        expect(calls).toEqual([["drawImage", trimmed.image, 20, 10, 8, 4, 14, 6, 8, 4]]);
+    });
+
+    it("stretches a trimmed frame with the size asked for the whole picture", () => {
+        const trimmed = SpriteSheet.atlas(picture(64, 64), {
+            frames: {
+                feet: {
+                    frame: { x: 20, y: 10, w: 8, h: 4 },
+                    spriteSourceSize: { x: 4, y: 12, w: 8, h: 4 },
+                    sourceSize: { w: 16, h: 16 },
+                },
+            },
+        });
+        const calls = record(() => g.sprite(trimmed, "feet", 0, 0, { scale: 2, anchorX: 0, anchorY: 0 }));
+        expect(calls).toEqual([["drawImage", trimmed.image, 20, 10, 8, 4, 8, 24, 16, 8]]);
+    });
+
+    it("stands a rotated frame up by turning it back round its center", () => {
+        const turned = SpriteSheet.atlas(picture(64, 64), {
+            frames: { door: { frame: { x: 4, y: 6, w: 20, h: 10 }, rotated: true, sourceSize: { w: 10, h: 20 } } },
+        });
+        // the frame is 10 wide and 20 tall once upright; stored, it is 20 wide and 10 tall
+        const calls = record(() => g.sprite(turned, "door", 50, 40));
+        expect(calls).toEqual([
+            ["save"],
+            ["translate", 50, 40],
+            ["rotate", -Math.PI / 2],
+            ["drawImage", turned.image, 4, 6, 20, 10, -10, -5, 20, 10],
             ["restore"],
         ]);
     });

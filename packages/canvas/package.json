@@ -70,6 +70,10 @@
             "types": "./dist/webgl.d.ts",
             "import": "./dist/webgl.js"
         },
+        "./assets": {
+            "types": "./dist/assets.d.ts",
+            "import": "./dist/assets.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",
