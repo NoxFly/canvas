@@ -103,9 +103,9 @@ export default defineConfig({
         ["link", { rel: "alternate", type: "text/plain", href: `${SITE_URL}/llms.txt`, title: "llms.txt" }],
     ],
     sitemap: { hostname: `${SITE_URL}/` },
-    // every page says what it is: its own description, its address, and the slideshow home is the home
+    // every page says what it is: its own description and its address
     transformHead({ pageData }: TransformContext): HeadConfig[] {
-        const path = pageData.relativePath.replace(/\.md$/, "").replace(/^(index|slideshow)$/, "");
+        const path = pageData.relativePath.replace(/\.md$/, "").replace(/^index$/, "");
         const url = `${SITE_URL}/${path}`;
         const title =
             pageData.title && pageData.title !== "@noxfly/canvas"
