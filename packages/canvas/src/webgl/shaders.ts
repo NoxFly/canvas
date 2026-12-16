@@ -26,7 +26,7 @@ export interface CustomGlsl {
 }
 
 /** Marks where the code of the user starts in a fragment shader: its lines are counted from there. */
-const USER_MARK = "// ---- code of the shader ----";
+export const USER_MARK = "// ---- code of the shader ----";
 
 function customGlsl(custom: CustomGlsl): string {
     return `
@@ -459,7 +459,7 @@ function compile(
     return shader;
 }
 
-function createProgram(
+export function createProgram(
     gl: WebGL2RenderingContext,
     vertexSource: string,
     fragmentSource: string,

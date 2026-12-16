@@ -33,6 +33,7 @@ async function render(scene, renderer) {
         autoStart: false,
         autoPause: false,
         draw: scene.draw,
+        drawHud: scene.drawHud,
     });
 
     await sketch.start();
@@ -63,7 +64,8 @@ window.compareScene = async name => {
     }
 
     const flat = await render(scene, canvas2d());
-    const gl = await render(scene, webgl({ fallback: "throw" }));
+    // a scene can have effects, which only WebGL runs: they must leave it as the Canvas2D drawing is
+    const gl = await render(scene, webgl({ fallback: "throw", effects: scene.effects?.() }));
     const a = flat.pixels.data;
     const b = gl.pixels.data;
     let different = 0;

@@ -736,6 +736,8 @@ export class Sketch {
             }
         }
 
+        // the effects of the renderer apply to what is drawn so far: the HUD is drawn over their result
+        this.renderer.endScene?.();
         const hudTransform = this.#matrix.identity().scale(ratio);
         g.push().setBaseTransform(hudTransform, false);
 

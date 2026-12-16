@@ -25,6 +25,7 @@ import { Shader } from "../render/shader";
 import { type BlendFactor, type BlendFunc, blendFuncOf, REPLACE, SOURCE_OVER } from "./blend";
 import { CustomShaders } from "./custom-shader";
 import { type ClipBox, DrawState } from "./draw-state";
+import type { Effect } from "./effect";
 import {
     arcPoints,
     arcSweep,
@@ -52,6 +53,7 @@ import {
 } from "./instance-batch";
 import { MeshBatch, VERTEX_BYTES } from "./mesh-batch";
 import { FILL_SLOT, NOTHING, PaintSlots, type PaintSource, STROKE_SLOT } from "./paint-slots";
+import { PostProcess } from "./post-process";
 import { RampAtlas } from "./ramps";
 import {
     ATTRIBUTES,
@@ -77,6 +79,14 @@ const TAU: number = Math.PI * 2;
 interface Contour {
     points: number[];
     closed: boolean;
+}
+
+/** What the renderer is made with. */
+export interface WebglRendererOptions {
+    /** Effects applied to the image of the world, in order. */
+    effects?: readonly Effect[];
+    /** Applies them to what the HUD draws too. Default `false`. */
+    effectsOnHud?: boolean;
 }
 
 /** The extent of the contours, grown by `margin`, as `[minX, minY, maxX, maxY]`. */
@@ -223,6 +233,11 @@ export class WebglRenderer implements Renderer {
     #shadowCast = false;
     readonly #ramps: RampAtlas;
     readonly #shaders: CustomShaders;
+    /** The effects applied to the world, `null` without any. */
+    readonly #post: PostProcess | null;
+    readonly #effectsOnHud: boolean;
+    /** Whether the world is being drawn into the image of the effects. */
+    #sceneBound = false;
     readonly #paints: PaintSlots;
     /** When the renderer was made, for the `uTime` of the shaders. */
     readonly #epoch: number = performance.now();
@@ -251,10 +266,13 @@ export class WebglRenderer implements Renderer {
     #lost = false;
     #measureContext: CanvasRenderingContext2D | null = null;
 
-    public constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+    public constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, options: WebglRendererOptions = {}) {
         this.canvas = canvas;
         this.#gl = gl;
         this.#textures = new TextureCache(gl);
+        const effects = options.effects ?? [];
+        this.#post = effects.length > 0 ? new PostProcess(gl, this.#textures, effects) : null;
+        this.#effectsOnHud = options.effectsOnHud === true;
         this.#texts = new TextAtlas(gl, SCRATCH_UNIT);
         this.#ramps = new RampAtlas(gl, SCRATCH_UNIT);
         this.#shaders = new CustomShaders(gl);
@@ -276,16 +294,50 @@ export class WebglRenderer implements Renderer {
         this.canvas.width = pixelWidth;
         this.canvas.height = pixelHeight;
         this.#gl.viewport(0, 0, pixelWidth, pixelHeight);
+        this.#post?.resize();
     }
 
     public beginFrame(): boolean {
         this.#frame++;
         this.#time = (performance.now() - this.#epoch) / 1000;
+        this.#sceneBound = false;
+
+        if (!this.#lost && this.#post?.prepare()) {
+            // the world is drawn into an image, which the effects turn into the one on the canvas
+            this.#sceneBound = this.#post.bind(this.canvas.width, this.canvas.height);
+        }
+
         return !this.#lost;
+    }
+
+    /** The world is drawn: the effects are applied now, and what follows (the HUD) is drawn over their result. */
+    public endScene(): void {
+        if (!this.#effectsOnHud) {
+            this.#applyEffects();
+        }
     }
 
     public endFrame(): void {
         this.#flush();
+        this.#applyEffects();
+    }
+
+    /** Draws the image of the world on the canvas through the effects, once per frame. */
+    #applyEffects(): void {
+        if (!this.#sceneBound || !this.#post) {
+            return;
+        }
+
+        this.#flush();
+        this.#sceneBound = false;
+
+        if (!this.#lost) {
+            this.#post.run(this.canvas.width, this.canvas.height, this.#time, this.#frame);
+        }
+
+        // the effects changed what the context was set to
+        this.#glBlend = undefined;
+        this.#glClip = undefined;
     }
 
     public clear(): void {
@@ -1110,6 +1162,7 @@ export class WebglRenderer implements Renderer {
     #release(): void {
         const gl = this.#gl;
         this.#shaders.dispose();
+        this.#post?.dispose();
         gl.deleteProgram(this.#program);
         gl.deleteProgram(this.#meshProgram);
         gl.deleteBuffer(this.#buffer);
@@ -1140,6 +1193,7 @@ export class WebglRenderer implements Renderer {
         this.#texts.reset();
         this.#ramps.reset();
         this.#shaders.reset();
+        this.#post?.reset();
         this.#setup();
         this.#lost = false;
         // what was on the canvas is gone

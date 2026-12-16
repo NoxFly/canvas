@@ -1,0 +1,87 @@
+# Post-processing
+
+An **effect** changes the picture of the world before it reaches the screen: a glow around what is bright, a blur, a color grade, the look of an old screen. The [WebGL renderer](./webgl) draws the world into an image, passes it through the effects you list, and the last one writes on the canvas. Canvas2D ignores the effects, and the sketch looks the same without them.
+
+```js
+import { createSketch } from "@noxfly/canvas";
+import { bloom, vignette, webgl } from "@noxfly/canvas/webgl";
+
+createSketch({
+    renderer: webgl({ effects: [bloom({ threshold: 0.6 }), vignette()] }),
+    background: "#0b0f1a",
+    draw(g) {
+        g.noStroke().fill("#ff2e63").circle(0, 0, 60);
+    },
+    drawHud(g) {
+        // drawn after the effects: sharp
+        g.fill("#fff").text("Score 120", 12, 24);
+    },
+});
+```
+
+In [global mode](./webgl#global-mode) the effects are globals, with `blur()` called `blurEffect()` since the window already has a `blur()`.
+
+The effects run in the order of the list. Each sees the result of the previous one.
+
+## The HUD stays sharp
+
+Everything drawn before `drawHud` goes through the effects: the cameras, their backgrounds and `drawCameraHud`. The `drawHud` of the sketch (and of the plugins) is drawn on the canvas **after** them, so text and gauges stay sharp. `webgl({ effectsOnHud: true })` puts the HUD through the effects too.
+
+## Provided effects
+
+| Effect | What it does | Options (uniforms) |
+|---|---|---|
+| `bloom()` | what is bright glows | `threshold` (0 to 1, `uThreshold`), `intensity` (`uIntensity`), `radius` (px, fixed at creation) |
+| `blur()` | gaussian blur of the image | `radius` (px, fixed at creation) |
+| `vignette()` | darker corners | `intensity` (`uIntensity`), `start` (`uStart`) |
+| `colorGrading()` | exposure, contrast, saturation, tint | `exposure`, `contrast`, `saturation`, `tint: [r, g, b]` (`uExposure`, `uContrast`, `uSaturation`, `uTint`) |
+| `chromaticAberration()` | red and blue split toward the edges | `amount` in px (`uAmount`) |
+| `pixelate()` | big square pixels | `size` in px (`uSize`) |
+| `crt()` | curved glass, scanlines, a mask of dots | `scanlines`, `curvature`, `lineHeight` (`uScanlines`, `uCurvature`, `uLineHeight`) |
+
+Sizes are in pixels of the canvas (device pixels, so they look smaller on a high-density screen). The options of an effect are its **uniforms**, which you can change while it runs:
+
+```js
+const glow = bloom();
+// …
+glow.uniforms.uIntensity = 1.5;
+glow.enabled = false; // off from the next frame
+```
+
+`enabled` turns an effect on and off between frames. When none is enabled, the world is drawn straight on the canvas, at no cost.
+
+## An effect of your own
+
+`effect()` takes GLSL ES 3.00 code that defines `vec4 effect(vec2 uv)`, with the same writing as a [shader](./shaders):
+
+```js
+import { effect } from "@noxfly/canvas/webgl";
+
+const wobble = effect({
+    fragment: `
+        vec4 effect(vec2 uv) {
+            vec2 shift = vec2(sin(uv.y * 24.0 + uTime * 3.0), 0.0) * uAmount * uTexel;
+            return texture(uScene, uv + shift);
+        }`,
+    uniforms: { uAmount: 6 },
+});
+```
+
+- `uv` goes from 0 to 1 across the screen, `(0, 0)` at the lower-left corner.
+- `uScene` is the image so far, `texture(uScene, uv)` reads it. Its colors are **multiplied by their alpha**: divide by `a` to get the color itself, multiply again before returning.
+- `uTexel` is the size of one pixel of `uScene`, in uv: `uv + vec2(2.0, 0.0) * uTexel` is two pixels to the right.
+- `uTime` is in seconds, `uResolution` is the canvas in device pixels.
+- `uniforms` are declared for you, with the types and limits of the ones of a shader (numbers, booleans, arrays of 2 to 4 numbers, up to 2 images).
+
+The result is the color of the pixel, multiplied by its alpha.
+
+## Costs and limits
+
+- The image of the world has the size of the canvas: a full-screen pass costs a few texture reads per pixel. `bloom` works on half-size images, and `blur` on smaller ones for a large radius, which keeps them cheap.
+- Antialiasing of images (`webgl({ antialias })`) does not apply to the image of the world. The shapes' edges are smooth anyway.
+- A code that does not compile is reported once in the console, with the line of **your** code, and the effect is skipped: the picture is drawn without it.
+- Effects need a framebuffer: if the browser cannot make one, they are ignored with a warning.
+
+## Example
+
+The *Post-processing* example of the gallery turns the effects on and off with the keyboard, and shows a custom effect.

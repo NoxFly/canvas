@@ -8,8 +8,30 @@
 
 import { Canvas2dRenderer } from "../render/canvas2d-renderer";
 import type { Renderer, RendererFactory } from "../render/renderer";
+import type { Effect } from "./effect";
 import { WebglRenderer } from "./webgl-renderer";
 
+export type {
+    BloomOptions,
+    BlurOptions,
+    ChromaticAberrationOptions,
+    ColorGradingOptions,
+    CrtOptions,
+    EffectOptions,
+    PixelateOptions,
+    VignetteOptions,
+} from "./effect";
+export {
+    bloom,
+    blur,
+    chromaticAberration,
+    colorGrading,
+    crt,
+    Effect,
+    effect,
+    pixelate,
+    vignette,
+} from "./effect";
 export { WebglRenderer } from "./webgl-renderer";
 
 /** Settings of {@link webgl}. */
@@ -24,6 +46,13 @@ export interface WebglOptions {
     /** Keeps the image between frames, to read it with `canvas.toDataURL()`. Slower. Default `false`. */
     preserveDrawingBuffer?: boolean;
     powerPreference?: WebGLPowerPreference;
+    /**
+     * Effects applied to the image of the world before it reaches the canvas, in order: `[bloom(), vignette()]`.
+     * The HUD (`drawHud`) is drawn over the result, sharp. Without WebGL2 they are ignored.
+     */
+    effects?: readonly Effect[];
+    /** Applies the effects to what the HUD draws too. Default `false`. */
+    effectsOnHud?: boolean;
 }
 
 /**
@@ -31,7 +60,14 @@ export interface WebglOptions {
  * every sketch of the page. The same drawing code runs on it as on Canvas2D.
  */
 export function webgl(options: WebglOptions = {}): RendererFactory {
-    const { antialias = false, fallback = "2d", preserveDrawingBuffer = false, powerPreference } = options;
+    const {
+        antialias = false,
+        fallback = "2d",
+        preserveDrawingBuffer = false,
+        powerPreference,
+        effects = [],
+        effectsOnHud = false,
+    } = options;
 
     return (canvas: HTMLCanvasElement): Renderer => {
         const attributes: WebGLContextAttributes = {
@@ -47,7 +83,7 @@ export function webgl(options: WebglOptions = {}): RendererFactory {
         const gl = canvas.getContext("webgl2", attributes);
 
         if (gl) {
-            return new WebglRenderer(canvas, gl);
+            return new WebglRenderer(canvas, gl, { effects, effectsOnHud });
         }
 
         if (fallback === "throw") {

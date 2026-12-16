@@ -25,7 +25,15 @@ export function createFakeGl(): FakeGl {
     const calls: GlCall[] = [];
     const uploads: Float32Array[] = [];
     const constants = new Map<string, number>();
-    const objects = new Set(["createShader", "createProgram", "createBuffer", "createVertexArray", "createTexture"]);
+    const objects = new Set([
+        "createShader",
+        "createProgram",
+        "createBuffer",
+        "createVertexArray",
+        "createTexture",
+        "createFramebuffer",
+        "createRenderbuffer",
+    ]);
     const truthy = new Set(["getShaderParameter", "getProgramParameter"]);
 
     const gl = new Proxy({} as Record<string, unknown>, {
@@ -59,6 +67,12 @@ export function createFakeGl(): FakeGl {
 
                 if (truthy.has(key)) {
                     return true;
+                }
+
+                if (key === "checkFramebufferStatus") {
+                    return (
+                        constants.get("FRAMEBUFFER_COMPLETE") ?? (gl as Record<string, unknown>).FRAMEBUFFER_COMPLETE
+                    );
                 }
 
                 if (key === "getUniformLocation") {
