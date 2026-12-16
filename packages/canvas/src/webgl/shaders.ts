@@ -7,6 +7,122 @@
  */
 
 import { TEXTURE_UNITS } from "./instance-batch";
+import { RAMP_WIDTH } from "./paints";
+
+/** Texture units of the paints: the ramps of the gradients, the patterns of the fill and of the stroke. */
+export const RAMP_UNIT: number = TEXTURE_UNITS;
+export const PATTERN_UNIT: number = TEXTURE_UNITS + 1;
+/** Where the textures of the images are bound to be filled: none of the units above. */
+export const SCRATCH_UNIT: number = TEXTURE_UNITS + 3;
+
+/**
+ * The paints, shared by the two fragment shaders: a slot is the fill (0) or the stroke (1), set by
+ * uniforms for the whole batch; a shape says in its own data whether it uses it.
+ */
+const PAINT_GLSL = `
+uniform int uPaintKind[2];
+uniform vec4 uPaintA[2];
+uniform vec4 uPaintB[2];
+uniform vec4 uPaintP[2];
+uniform vec4 uPaintQ[2];
+uniform vec2 uViewport;
+uniform sampler2D uRamp;
+uniform sampler2D uPattern0;
+uniform sampler2D uPattern1;
+
+const float TAU = 6.28318530718;
+
+// the color of the ramp at t, as it was made: not multiplied by its alpha
+vec4 ramp(float t, float row) {
+    float u = clamp(t, 0.0, 1.0) * (${RAMP_WIDTH - 1}.0 / ${RAMP_WIDTH}.0) + 0.5 / ${RAMP_WIDTH}.0;
+    return textureLod(uRamp, vec2(u, row), 0.0);
+}
+
+// the premultiplied color of the paint of the slot where this fragment is, times what base says (its alpha: opacity)
+vec4 paintColor(int slot, vec4 base) {
+    int kind = uPaintKind[slot];
+    vec4 a = uPaintA[slot];
+    vec4 b = uPaintB[slot];
+    vec4 p = uPaintP[slot];
+    vec4 q = uPaintQ[slot];
+    vec2 device = vec2(gl_FragCoord.x, uViewport.y - gl_FragCoord.y);
+    vec2 at = vec2(a.x * device.x + a.z * device.y + b.x, a.y * device.x + a.w * device.y + b.y);
+    vec4 color;
+
+    if (kind == 1) {
+        if (q.x == 0.0) {
+            return vec4(0.0);
+        }
+
+        color = ramp(dot(at - p.xy, p.zw) * q.x, b.z);
+    } else if (kind == 2) {
+        // the circles go from (x0, y0, r0) to (x0, y0, r0) + (q.xy, p.w); the pixel is on the last one that has a radius
+        vec2 pd = at - p.xy;
+        float qa = dot(q.xy, q.xy) - p.w * p.w;
+        float qb = dot(pd, q.xy) + p.z * p.w;
+        float qc = dot(pd, pd) - p.z * p.z;
+        float t;
+
+        if (abs(qa) < 1e-6) {
+            if (abs(qb) < 1e-9) {
+                return vec4(0.0);
+            }
+
+            t = qc / (2.0 * qb);
+
+            if (p.z + t * p.w < 0.0) {
+                return vec4(0.0);
+            }
+        } else {
+            float disc = qb * qb - qa * qc;
+
+            if (disc < 0.0) {
+                return vec4(0.0);
+            }
+
+            float root = sqrt(disc);
+            float t1 = (qb + root) / qa;
+            float t2 = (qb - root) / qa;
+            float hi = max(t1, t2);
+            float lo = min(t1, t2);
+
+            if (p.z + hi * p.w >= 0.0) {
+                t = hi;
+            } else if (p.z + lo * p.w >= 0.0) {
+                t = lo;
+            } else {
+                return vec4(0.0);
+            }
+        }
+
+        color = ramp(t, b.z);
+    } else if (kind == 3) {
+        vec2 d = at - p.xy;
+        color = ramp(fract((atan(d.y, d.x) - p.z) / TAU), b.z);
+    } else {
+        vec2 uv = at * p.xy;
+        bool inside = true;
+
+        if (p.z > 0.5) {
+            uv.x = fract(uv.x);
+        } else if (uv.x < 0.0 || uv.x > 1.0) {
+            inside = false;
+        }
+
+        if (p.w > 0.5) {
+            uv.y = fract(uv.y);
+        } else if (uv.y < 0.0 || uv.y > 1.0) {
+            inside = false;
+        }
+
+        // the texture is already multiplied by its alpha
+        vec4 texel = slot == 0 ? textureLod(uPattern0, uv, 0.0) : textureLod(uPattern1, uv, 0.0);
+        return inside ? texel * base.a : vec4(0.0);
+    }
+
+    return vec4(color.rgb * color.a, color.a) * base.a;
+}
+`;
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -27,6 +143,7 @@ flat out vec4 vFill;
 flat out vec4 vStroke;
 flat out int vKind;
 flat out int vUnit;
+flat out int vPaint;
 
 void main() {
     // the four corners of the quad, as a triangle strip
@@ -48,7 +165,9 @@ void main() {
     vFill = vec4(aFill.rgb * aFill.a, aFill.a);
     vStroke = vec4(aStroke.rgb * aStroke.a, aStroke.a);
     vKind = kind;
-    vUnit = packedKind >> 3;
+    vUnit = (packedKind >> 3) & 7;
+    // which of the fill and the stroke are painted with the paint slots
+    vPaint = packedKind >> 6;
 }
 `;
 
@@ -82,9 +201,11 @@ flat in vec4 vFill;
 flat in vec4 vStroke;
 flat in int vKind;
 flat in int vUnit;
+flat in int vPaint;
 
 out vec4 outColor;
 
+${PAINT_GLSL}
 ${textureSelector()}
 
 // distance to a rectangle of half size b; r holds the radii of the corners: (min x, min y), (max x, min y), (max x, max y), (min x, max y)
@@ -128,11 +249,13 @@ void main() {
         d = length(vec2(p.x - clamp(p.x, -vP.x, vP.x), p.y)) - vSize.y;
     }
 
-    vec4 color = vFill * clamp(0.5 - d / pixel, 0.0, 1.0);
+    vec4 fill = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
+    vec4 color = fill * clamp(0.5 - d / pixel, 0.0, 1.0);
 
     if (vSize.z > 0.0) {
         float band = abs(d) - vSize.z * 0.5;
-        vec4 stroke = vStroke * clamp(0.5 - band / pixel, 0.0, 1.0);
+        vec4 strokeColor = (vPaint & 2) != 0 ? paintColor(1, vStroke) : vStroke;
+        vec4 stroke = strokeColor * clamp(0.5 - band / pixel, 0.0, 1.0);
         color = stroke + color * (1.0 - stroke.a);
     }
 
@@ -176,28 +299,35 @@ uniform vec2 uViewport;
 out vec3 vEdge;
 out vec4 vColor;
 out float vCover;
+flat out int vSlot;
 
 void main() {
     gl_Position = vec4(aPosition.x / uViewport.x * 2.0 - 1.0, 1.0 - aPosition.y / uViewport.y * 2.0, 0.0, 1.0);
     vEdge = aEdge;
     vColor = vec4(aColor.rgb * aColor.a, aColor.a);
     vCover = aMisc.x;
+    // 0: the color of the vertex; 1: the fill paint; 2: the stroke paint
+    vSlot = int(aMisc.y * 255.0 + 0.5);
 }
 `;
 
 const MESH_FRAGMENT = `#version 300 es
 precision highp float;
+precision highp int;
+precision highp sampler2D;
 
 in vec3 vEdge;
 in vec4 vColor;
 in float vCover;
+flat in int vSlot;
 
 out vec4 outColor;
-
+${PAINT_GLSL}
 void main() {
     // distance to the line, in pixels: 1 inside it, 0 outside, a soft edge between
     float coverage = vCover * clamp((vEdge.y - abs(vEdge.x) + 0.5 * vEdge.z) / vEdge.z, 0.0, 1.0);
-    outColor = vColor * coverage;
+    vec4 color = vSlot == 0 ? vColor : paintColor(vSlot - 1, vColor);
+    outColor = color * coverage;
 }
 `;
 
@@ -260,4 +390,29 @@ export function createShapeProgram(gl: WebGL2RenderingContext): WebGLProgram {
 /** The program that draws the triangles of the mesh. */
 export function createMeshProgram(gl: WebGL2RenderingContext): WebGLProgram {
     return createProgram(gl, MESH_VERTEX, MESH_FRAGMENT);
+}
+
+/** Where the uniforms of a program are: the size of the surface, and the paint slots. */
+export interface Locations {
+    viewport: WebGLUniformLocation | null;
+    kind: WebGLUniformLocation | null;
+    a: WebGLUniformLocation | null;
+    b: WebGLUniformLocation | null;
+    p: WebGLUniformLocation | null;
+    q: WebGLUniformLocation | null;
+}
+
+/** Finds the uniforms of `program`, and points its samplers of paints at their units. The program must be in use. */
+export function locate(gl: WebGL2RenderingContext, program: WebGLProgram): Locations {
+    gl.uniform1i(gl.getUniformLocation(program, "uRamp"), RAMP_UNIT);
+    gl.uniform1i(gl.getUniformLocation(program, "uPattern0"), PATTERN_UNIT);
+    gl.uniform1i(gl.getUniformLocation(program, "uPattern1"), PATTERN_UNIT + 1);
+    return {
+        viewport: gl.getUniformLocation(program, "uViewport"),
+        kind: gl.getUniformLocation(program, "uPaintKind"),
+        a: gl.getUniformLocation(program, "uPaintA"),
+        b: gl.getUniformLocation(program, "uPaintB"),
+        p: gl.getUniformLocation(program, "uPaintP"),
+        q: gl.getUniformLocation(program, "uPaintQ"),
+    };
 }

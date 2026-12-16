@@ -296,6 +296,87 @@ export const scenes = [
         },
     },
     {
+        name: "gradients",
+        draw(g) {
+            const linear = g.linearGradient(-150, 0, -50, 0, [
+                [0, "#e74c3c"],
+                [0.5, "#f1c40f"],
+                [1, "#2ecc71"],
+            ]);
+            g.noStroke().fill(linear).rect(-150, 60, 100, 50);
+            g.fill(linear).circle(-100, -20, 40);
+            const radial = g.radialGradient(30, 80, 5, 30, 80, 40, [
+                [0, "#fff"],
+                [1, "#3498db"],
+            ]);
+            g.fill(radial).circle(30, 80, 40);
+            // two circles that are not concentric: a cone
+            const cone = g.radialGradient(120, -30, 5, 100, -30, 45, [
+                [0, "#f1c40f"],
+                [1, "rgba(231, 76, 60, 0.2)"],
+            ]);
+            g.fill(cone).rect(60, -80, 90, 100);
+            const conic = g.conicGradient(0, 100, 80, [
+                [0, "#e74c3c"],
+                [0.33, "#f1c40f"],
+                [0.66, "#3498db"],
+                [1, "#e74c3c"],
+            ]);
+            g.fill(conic).circle(100, 80, 35);
+            // a gradient in a stroke, and one seen through a transform
+            g.noFill().stroke(linear).strokeWeight(12).lineCap("round").line(-150, -90, -50, -90);
+            g.push().translate(0, -60).rotate(0.4).scale(1.5, 1);
+            g.noStroke()
+                .fill(
+                    g.linearGradient(-40, 0, 40, 0, [
+                        [0, "#fff"],
+                        [1, "#9b59b6"],
+                    ]),
+                )
+                .rect(-40, -15, 80, 30, 6);
+            g.pop();
+            // hard stops
+            g.noStroke()
+                .fill(
+                    g.linearGradient(-150, 0, -50, 0, [
+                        [0, "#fff"],
+                        [0.5, "#fff"],
+                        [0.5, "#000"],
+                        [1, "#000"],
+                    ]),
+                )
+                .rect(-150, 15, 100, 12);
+            // polygon, star and path with gradients
+            g.fill(linear).stroke("#fff").strokeWeight(2).polygon([-30, 20, 0, -10, 30, 20, 0, 40]);
+            g.fill(radial).path("M-30 -100 h60 v40 h-60 Z M-20 -90 v20 h40 v-20 Z");
+        },
+    },
+    {
+        name: "patterns",
+        draw(g) {
+            const tile = document.createElement("canvas");
+            tile.width = 16;
+            tile.height = 16;
+            const ctx = tile.getContext("2d");
+            ctx.fillStyle = "#34495e";
+            ctx.fillRect(0, 0, 16, 16);
+            ctx.fillStyle = "#e67e22";
+            ctx.fillRect(0, 0, 8, 8);
+            ctx.fillStyle = "#1abc9c";
+            ctx.fillRect(8, 8, 8, 8);
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(1, 1, 3, 3);
+            g.noStroke().fill(g.pattern(tile, "repeat")).rect(-150, 20, 120, 90);
+            g.fill(g.pattern(tile, "repeat-x")).rect(-10, 20, 80, 60);
+            g.fill(g.pattern(tile, "repeat-y")).rect(80, 20, 70, 90);
+            g.fill(g.pattern(tile, "no-repeat")).rect(-150, -100, 60, 60);
+            g.push().translate(-40, -70).rotate(0.5).scale(1.5);
+            g.fill(g.pattern(tile)).circle(0, 0, 30);
+            g.pop();
+            g.fill("#ecf0f1").stroke(g.pattern(tile)).strokeWeight(10).circle(70, -70, 25);
+        },
+    },
+    {
         name: "pixels",
         draw(g) {
             g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);
