@@ -10,10 +10,22 @@
 // hop with a SpriteAnimation whose frames last as long as they need (a long rest, a quick launch): they only
 // move while they are in the air. They collect the spinning coins, trees and bushes are sorted by depth with the
 // slimes, and the torches flicker. Every sprite is one image rectangle: the WebGL renderer sends them all in a
-// few draw calls. The tint multiplies the colors of a frame (the slimes are drawn pale for it), with WebGL only.
-// click: more slimes · T: tint on / off · S: smoothing on / off
-import { Color, createSketch, loadImage, Rect, random, SpriteAnimation, SpriteSheet } from "@noxfly/canvas";
+// few draw calls. The tint multiplies the colors of a frame (the slimes are drawn pale for it), in both renderers.
+// A keeper walks the meadow: a SpriteAnimator picks idle, run, jump or hit from what the game tells it, and a
+// slime in the air that touches it makes it hurt (and tints it).
+// arrows / ZQSD (by position): walk · space: jump · click: more slimes · T: tint on / off · S: smoothing on / off
+import {
+    Color,
+    createSketch,
+    loadImage,
+    Rect,
+    random,
+    SpriteAnimation,
+    SpriteAnimator,
+    SpriteSheet,
+} from "@noxfly/canvas";
 import { createWorld, Shape, Sprite, Transform, Velocity } from "@noxfly/canvas/world";
+import { makeCharacterSheet } from "../../shared/sheets.js";
 
 /** Size of one pixel of the art, on screen. */
 const PIXEL = 4;
@@ -265,6 +277,11 @@ const tints = [];
 const coins = [];
 const torches = [];
 let sheet = null;
+let keeper = null;
+let keeperSheet = null;
+let keeperAnimator = null;
+let jumpTime = 0;
+let hurtTime = 0;
 let hop = null;
 let spin = null;
 let flicker = null;
@@ -327,6 +344,35 @@ function spawnTorch(x, y) {
     torches.push({ x, y: y + 9 * PIXEL + 6 * PIXEL });
 }
 
+/** The keeper: a character sheet (one row per animation) driven by a state machine. */
+function spawnKeeper(heroSheet, x, y) {
+    keeperAnimator = new SpriteAnimator({
+        start: "idle",
+        states: heroSheet.animations,
+        params: { speed: 0, grounded: true, hurt: false },
+        transitions: [
+            { from: "*", to: "hit", when: p => p.hurt },
+            { from: "hit", to: "idle", exitTime: true },
+            { from: "*", to: "jump", when: p => !p.grounded },
+            { from: "jump", to: "idle", when: p => p.grounded },
+            { from: "idle", to: "run", when: p => p.speed > 10 },
+            { from: "run", to: "idle", when: p => p.speed <= 10 },
+        ],
+    });
+
+    // the hit starts: the order is taken
+    keeperAnimator.onFrame("hit", heroSheet.indexOf("hit 0"), () => {
+        keeperAnimator.params.hurt = false;
+    });
+
+    keeper = world.spawn({
+        x,
+        y,
+        sprite: { sheet: heroSheet, animator: keeperAnimator, scale: 3, anchorX: 0.5, anchorY: 30 / 32 },
+        layer: depth(y),
+    });
+}
+
 function fillWorld() {
     world.clear();
     coins.length = 0;
@@ -369,6 +415,8 @@ function fillWorld() {
     for (let i = 0; i < 14; i++) {
         spawnSlime(...randomPoint());
     }
+
+    spawnKeeper(keeperSheet, 0, -bounds.height * 0.25);
 }
 
 // the slimes move while they are in the air, toward a new heading chosen at each landing
@@ -395,15 +443,16 @@ world.addSystem(() => {
     }
 });
 
-// a coin is collected by the slime that touches it: it comes back somewhere else
+// a coin is collected by the slime (or the keeper) that touches it: it comes back somewhere else
 world.addSystem(() => {
     const t = world.fields(Transform);
 
     for (let c = 0; c < coins.length; c++) {
         const coin = coins[c];
 
-        for (let i = 0; i < slimes.count; i++) {
-            const e = slimes.entities[i];
+        // the slimes, then the keeper
+        for (let i = 0; i <= slimes.count; i++) {
+            const e = i < slimes.count ? slimes.entities[i] : keeper.index;
 
             if (Math.hypot(t.x[e] - t.x[coin], t.y[e] - t.y[coin]) < 30) {
                 world.destroy(coin);
@@ -416,6 +465,48 @@ world.addSystem(() => {
         }
     }
 });
+
+/** The keeper: walks, jumps, and gets hurt by a slime in the air; the animator picks the animation. */
+function moveKeeper(dt, input) {
+    const t = world.fields(Transform);
+    const e = keeper.index;
+    const dx = input.axis("KeyA", "KeyD") || input.axis("ArrowLeft", "ArrowRight");
+    const dy = input.axis("KeyS", "KeyW") || input.axis("ArrowDown", "ArrowUp");
+    const params = keeperAnimator.params;
+    const stunned = keeperAnimator.state === "hit";
+    hurtTime -= dt;
+    jumpTime -= dt;
+
+    if (!stunned) {
+        t.x[e] = Math.max(bounds.x + 30, Math.min(bounds.maxX - 30, t.x[e] + dx * 200 * dt));
+        t.y[e] = Math.max(bounds.y + 20, Math.min(bounds.maxY - 60, t.y[e] + dy * 130 * dt));
+
+        if (dx !== 0) {
+            world.set(e, Sprite, { flipX: dx < 0 ? 1 : 0 });
+        }
+    }
+
+    if (input.justPressed("Space") && jumpTime <= 0 && !stunned) {
+        jumpTime = 0.4;
+    }
+
+    params.speed = stunned ? 0 : Math.hypot(dx * 200, dy * 130);
+    params.grounded = jumpTime <= 0;
+    world.fields(Shape).layer[e] = depth(t.y[e]);
+
+    for (let i = 0; i < slimes.count; i++) {
+        const slime = slimes.entities[i];
+        const flying = AIRBORNE.has(world.fields(Sprite).frame[slime]);
+
+        if (flying && hurtTime <= 0 && Math.hypot(t.x[slime] - t.x[e], t.y[slime] - t.y[e]) < 42) {
+            params.hurt = true;
+            hurtTime = 1.2;
+        }
+    }
+
+    // the hit shows in red, whatever the renderer
+    world.fields(Sprite).tint[e] = stunned ? "#ff6b6b" : undefined;
+}
 
 function applyTint() {
     const s = world.fields(Sprite);
@@ -440,6 +531,8 @@ createSketch({
             { fps: 9 },
         );
         flicker = new SpriteAnimation(["flame0", "flame1", "flame2", "flame3"], { fps: 8 });
+        const characters = await makeCharacterSheet();
+        keeperSheet = SpriteSheet.atlas(characters.image, characters.json);
         bounds = new Rect(-s.width / 2, -s.height / 2, s.width, s.height);
         fillWorld();
 
@@ -458,6 +551,7 @@ createSketch({
     },
 
     update(dt, s) {
+        moveKeeper(dt, s.input);
         world.step(dt);
 
         if (s.input.justPressed("t")) {
@@ -510,6 +604,7 @@ createSketch({
             12,
         );
         g.fill("#e8f5e1").textSize(13);
-        g.text(`click: more slimes · T: tint${gpu ? "" : " (WebGL only)"} · S: smoothing`, 12, 34);
+        const keys = `${s.input.keyLabel("KeyW")}${s.input.keyLabel("KeyA")}${s.input.keyLabel("KeyS")}${s.input.keyLabel("KeyD")}`;
+        g.text(`${keys} / arrows: walk · space: jump · click: more slimes · T: tint · S: smoothing`, 12, 34);
     },
 });

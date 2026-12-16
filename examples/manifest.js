@@ -92,6 +92,16 @@ const notions = [
         "Sprite atlas",
         "One picture, many images: a character sheet (one row per animation, tags) and an atlas of unrelated objects (named, packed, one rotated). Hover a frame, click a row. Arrows, B.",
     ],
+    [
+        "animator",
+        "Sprite animator",
+        "A state machine over animations: the graph lights up as the transitions are taken, params set by the game, events on frames. Arrows, Space, H.",
+    ],
+    [
+        "nine-slice",
+        "9-slice",
+        "One small picture, a panel of any size: corners kept, edges stretched or repeated, against a plain stretch. Pointer, R, C, arrows, B.",
+    ],
     ["quadtree", "Quadtree", "Points in a Quadtree: rectangle, radius and nearest queries around the mouse."],
     ["spatial-hash", "Spatial hash", "Neighbour search timed three ways: every pair, Quadtree and SpatialHash."],
     ["poisson-disk", "Poisson-disk sampling", "Evenly spread random points (Bridson), against uniform random ones."],
@@ -166,7 +176,7 @@ const complete = [
     [
         "sprites",
         "Sprites",
-        "A pixel-art meadow drawn at startup: hopping slimes with per-frame durations, coins, torches, depth-sorted props. Click, T, S.",
+        "A pixel-art meadow drawn at startup: hopping slimes with per-frame durations, coins, torches, depth-sorted props, and a keeper driven by a SpriteAnimator. Arrows, Space, click, T, S.",
     ],
     [
         "assets",
