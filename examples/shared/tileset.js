@@ -7,7 +7,7 @@
  */
 
 // A pixel-art tile set drawn in the page, and a side-scrolling world made of it, for the tilemap examples.
-// `makeTileset()` returns a Tileset over a RenderTexture of 8 × 4 tiles of 16 px: grass, dirt, stone, brick, wood,
+// `makeTileset()` returns a Tileset over a RenderTexture of 8 × 5 tiles of 16 px: grass, dirt, stone, brick, wood,
 // planks (solid), water and torch (animated), flowers and mushrooms, mountain slopes and clouds (to tint).
 // `generateWorld(map)` fills the layers of a Tilemap from a noise: the same code builds both examples.
 import { createRenderTexture, noiseSeed, perlin } from "@noxfly/canvas";
@@ -40,10 +40,15 @@ export const T = {
     CLOUD_MIDDLE: 29,
     CLOUD_RIGHT: 30,
     PUFF: 31,
+    // the same mountains, already blue: for the editors that have no tint on a layer
+    BLUE_SLOPE_UP: 32,
+    BLUE_SLOPE_DOWN: 33,
+    BLUE_MOUNTAIN: 34,
+    BLUE_MOUNTAIN_TOP: 35,
 };
 
 const COLUMNS = 8;
-const ROWS = 4;
+const ROWS = 5;
 
 function rng(start) {
     let a = start >>> 0;
@@ -255,11 +260,7 @@ function mushroom(ctx, x, y) {
 }
 
 /** The slopes and the body of a mountain, pale: each layer tints them its own blue. */
-function mountain(ctx, x, y, kind) {
-    const light = "#f0f4ff";
-    const body = "#cfd8ef";
-    const shade = "#bcc7e6";
-
+function mountain(ctx, x, y, kind, [light, body, shade] = ["#f0f4ff", "#cfd8ef", "#bcc7e6"]) {
     if (kind === "fill" || kind === "top") {
         px(ctx, body, x, y, TILE, TILE);
 
@@ -278,10 +279,10 @@ function mountain(ctx, x, y, kind) {
         // up: the line climbs to the right, down: it falls
         const edge = kind === "up" ? TILE - 1 - i : i;
         px(ctx, body, x + i, y + edge, 1, TILE - edge);
-        px(ctx, light, x + i, y + edge, 1, 2);
+        px(ctx, light, x + i, y + edge, 1, Math.min(2, TILE - edge));
 
         if (i % 5 === 3) {
-            px(ctx, shade, x + i, y + edge + 2, 1, TILE - edge - 2);
+            px(ctx, shade, x + i, y + edge + 2, 1, Math.max(0, TILE - edge - 2));
         }
     }
 }
@@ -367,6 +368,11 @@ export function makeTileset(options = {}) {
         mountain(ctx, ...at(T.MOUNTAIN), "fill");
         mountain(ctx, ...at(T.MOUNTAIN_TOP), "top");
         clouds(ctx, ...at(T.CLOUD_LEFT));
+        const blue = ["#b4c6f2", "#8da3dc", "#7d94d0"];
+        mountain(ctx, ...at(T.BLUE_SLOPE_UP), "up", blue);
+        mountain(ctx, ...at(T.BLUE_SLOPE_DOWN), "down", blue);
+        mountain(ctx, ...at(T.BLUE_MOUNTAIN), "fill", blue);
+        mountain(ctx, ...at(T.BLUE_MOUNTAIN_TOP), "top", blue);
     });
 
     return Tileset.grid(texture, { tileWidth: TILE, tileHeight: TILE, tiles: PROPS, ...options });

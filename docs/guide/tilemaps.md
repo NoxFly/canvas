@@ -1,5 +1,5 @@
 ---
-description: "Tile maps with @noxfly/canvas/tilemap: tilesets, layers stored by chunks, animated tiles, parallax, drawing in 2D and WebGL2, and physics colliders from the solid tiles."
+description: "Tile maps with @noxfly/canvas/tilemap: tilesets, layers stored by chunks, animated tiles, parallax, drawing in 2D and WebGL2, physics colliders, and the import of Tiled and LDtk maps."
 ---
 
 # Tilemaps
@@ -115,7 +115,58 @@ Unless `merge: false`, neighbouring solid cells are joined: a run of cells in a 
 
 The colliders are made once: change the layer, and destroy the entities `spawnTileColliders` returned to make them again.
 
+## Importing Tiled and LDtk
+
+Maps made in an editor load as they were exported. Both give a `Tilemap`, its tilesets, and the objects the editor holds as **data**.
+
+### Tiled
+
+```js
+import { loadTiled, spawnObjects, spawnTileColliders } from "@noxfly/canvas/tilemap";
+
+const { tilemap, tilesets, objects, properties } = await loadTiled("./levels/one.tmj", { extrude: 1 });
+spawnTileColliders(world, tilemap.layer("ground"));
+spawnObjects(world, objects, {
+    coin: o => world.spawn({ x: o.x, y: o.y, shape: { type: "circle", radius: 5 }, fill: "gold" }),
+    start: o => hero.teleport(o.x, o.y),
+});
+```
+
+`loadTiled(url)` reads the map (`.tmj`, the JSON export), the tilesets it names (`.tsj`) and their pictures, each found beside the file that names it, and loads the pictures through the cache of [`loadAssets()`](./assets). `parseTiled(map, { images, tilesets })` does the same from data you already have.
+
+- **Maps**: orthogonal, finite or infinite (chunks), tile layers as an array (CSV) or base64, plain or compressed with **gzip** or **zlib** (read with the browser's `DecompressionStream`). **zstd** is not supported: the error names the export option to change (Tile Layer Format: Base64 (zlib), Base64 (gzip) or CSV). Group layers are flattened (`"group/layer"`) with their opacity, visibility and parallax folded in. Isometric and hexagonal maps, image layers, layer offsets and tilesets made of one picture per tile are not supported (one warning each).
+- **Layers**: `opacity`, `visible`, the parallax (`parallaxx`, `parallaxy`) and `tintcolor` of Tiled become those of the layer. A layer is `tilemap.layer(name)`.
+- **Tilesets**: the flips of the ids are Tiled's, so they are kept as they are. A tile's **animation** plays (durations in ms become seconds), its **custom properties** and class land in `tileset.props(id).properties`, and it is **solid** when it has the property `solid`, or a collision shape that is the whole tile. Slopes and ledges are not boxes: they stay empty, with one warning.
+- **Objects**: see [below](#objects). Their positions are in world units (Y up, the map's top-left corner on the origin), as the **center** of a rectangle, an ellipse, a tile or a text, and as the point itself for a point, a polygon and a polyline (`points` then hold its vertices around it).
+
+`result.bounds` is what the map fills, in tiles: its size, or what an infinite map used.
+
+### LDtk
+
+```js
+import { loadLdtk, spawnObjects, spawnTileColliders } from "@noxfly/canvas/tilemap";
+
+const project = await loadLdtk("./world.ldtk");
+const level = await project.level("Meadow"); // { tilemap, entities, properties, width, height, background }
+spawnTileColliders(world, level.tilemap.layer("Collisions"), { solid: id => id === 1 });
+spawnObjects(world, level.entities, { Door: o => world.spawn({ x: o.x, y: o.y /* o.properties.target… */ }) });
+```
+
+`loadLdtk(url)` reads the project and the pictures of its tilesets (beside it). `project.levels` lists the names; `project.level(name)` makes a level when it is asked for, and reads the file of a level kept apart (`.ldtkl`, the **external levels** option of LDtk) the first time.
+
+- **Layers** are drawn as LDtk computed them: tile layers and **auto-layers** (the rules already ran: nothing is recomputed here), in the editor's order, with their opacity. A cell that holds several tiles uses `"name"`, then `"name (2)"` above it. Flips are kept.
+- **IntGrid** layers (collisions) are a hidden layer whose ids are the **values** of their cells: `"Collisions"`, or `"Collisions.grid"` when the layer also draws tiles. Hand it to `tileColliders()` or `spawnTileColliders()` with the values that block: `solid: id => id === 1`.
+- **Tilesets**: the enum tags and custom data of LDtk are in `tileset.props(id).properties` (`tags`, `data`); a tile is solid when it has the tag `Solid` (any case) or the data `solid`, or as the `solid` option of `loadLdtk` says.
+- A level is one map, so one cell size: a layer with another grid size is skipped (one warning). The positions of the levels in the world and the offsets of the layers are not used.
+- **Entities** are objects (below): the entity's identifier is the `type`, the `iid` its `id`, its fields are `properties` (a **Point** field is `{ x, y }` in world units), and `x`, `y` is the center of its box, whatever its pivot. `level.background` is the level's color.
+
+### Objects
+
+What the editors place is data, not entities (`MapObject`: `id`, `name`, `type`, `x`, `y`, `width`, `height`, `rotation`, `shape`, `properties`, `layer`, `visible`…). `spawnObjects(world, objects, factories)` calls the factory of each **type** and returns the entities they made, to destroy when the level ends. The factory `"*"` takes the types that have none; an object without a factory is skipped. A factory is plain code: it reads `object.properties` to set the entity up.
+
 ## Examples
 
 - [Tilemap](https://noxfly.github.io/canvas/examples/notions/tilemap/): six layers, parallax, tinted mountains, animated water and torches, the two strategies and `map.stats`, editing a tile.
 - [Tilemap platformer](https://noxfly.github.io/canvas/examples/complete/tilemap-platformer/): the ground as physics boxes, an animated hero, coins, swimming in the lakes.
+- [Tiled map](https://noxfly.github.io/canvas/examples/complete/tiled/): a level exported by Tiled, loaded as is: solid tiles, animated tiles, objects made into entities.
+- [LDtk project](https://noxfly.github.io/canvas/examples/complete/ldtk/): three rooms, one in its own file read on demand, an IntGrid layer as colliders, doors from entity fields.
