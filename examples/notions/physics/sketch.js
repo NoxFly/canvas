@@ -6,151 +6,47 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-// Physics: createPhysics(world) makes the spawned bodies fall, bounce, slide and stack.
-// - body: 'static' (never moves), 'dynamic' (gravity, forces, collisions) or 'kinematic'
-//   (moved by its velocity only, it pushes the others: the moving platform);
-// - the collider follows the shape by default: circles and axis-aligned boxes;
-// - restitution (bounciness) and friction are per body: R and F set them for the next ones.
-// The debug plugin (F3) draws the colliders (green: dynamic, grey: static, blue: kinematic)
-// and the contacts (red). Click: drop a body · drag: throw one · B: ball / box · G: gravity · C: clear.
-import "@noxfly/canvas/global";
-
-const RESTITUTIONS = [0, 0.5, 0.9];
-const FRICTIONS = [0, 0.4, 1];
-const COLORS = ["#ff6b6b", "#ffd166", "#06d6a0", "#4cc9f0", "#b388ff"];
+// Physics: createPhysics(world) gives the spawned entities bodies that fall, collide and bounce.
+// - body: "static" never moves (the floor), "dynamic" has gravity and collisions, "kinematic" only follows its velocity;
+// - the collider is the shape by default; `restitution` is how much a body bounces back: 0, 0.5 and 0.9 below.
+// Click: drop another ball.
+import { createSketch } from "@noxfly/canvas";
+import { createPhysics, createWorld } from "@noxfly/canvas/world";
 
 const world = createWorld();
-const physics = createPhysics(world, { gravity: { x: 0, y: -980 } });
+createPhysics(world, { gravity: { x: 0, y: -900 } });
 
-let restitution = 1;
-let friction = 1;
-let boxes = false;
-let grabbed = null;
+world.spawn({ y: -130, shape: { type: "rect", width: 700, height: 20 }, fill: "#3a4a5e", body: "static" });
 
-function drop(x, y, velocity) {
-    const shape = boxes
-        ? { type: "rect", width: random(20, 44), height: random(20, 44) }
-        : { type: "circle", radius: random(8, 20) };
-    const color = COLORS[randomInt(0, COLORS.length - 1)];
+const BOUNCES = [0, 0.5, 0.9];
+const COLORS = ["#ef476f", "#ffd166", "#06d6a0"];
 
-    return world.spawn({
-        x,
-        y,
-        velocity,
-        shape,
-        fill: color,
-        body: { restitution: RESTITUTIONS[restitution], friction: FRICTIONS[friction] },
-    });
+function drop(x, y, restitution, color) {
+    world.spawn({ x, y, shape: { type: "circle", radius: 18 }, fill: color, body: { restitution } });
 }
 
-function scenery() {
-    const w = width / 2;
-    const h = height / 2;
-    const wall = { fill: "#2b3542", body: "static" };
-    world.spawn({ ...wall, y: -h + 10, shape: { type: "rect", width: width, height: 20 } });
-    world.spawn({ ...wall, x: -w + 10, shape: { type: "rect", width: 20, height: height } });
-    world.spawn({ ...wall, x: w - 10, shape: { type: "rect", width: 20, height: height } });
+BOUNCES.forEach((restitution, i) => {
+    drop(-150 + i * 150, 120, restitution, COLORS[i]);
+});
 
-    // stairs on the left
-    for (let i = 0; i < 4; i++) {
-        world.spawn({
-            ...wall,
-            x: -w + 80 + i * 60,
-            y: -h + 40 + i * 30,
-            shape: { type: "rect", width: 60, height: 40 + i * 60 },
+createSketch({
+    background: "#16202b",
+
+    setup(s) {
+        s.input.on("click", e => drop(e.world.x, e.world.y, 0.5 + Math.random() * 0.4, "#4cc9f0"));
+    },
+
+    update(dt, s) {
+        world.step(dt);
+        s.camera.zoom = Math.min(s.width / 760, s.height / 360, 2);
+    },
+
+    draw(g, alpha) {
+        world.draw(g, alpha);
+        g.fill("#d6e6f5").textSize(15).textAlign("center", "top");
+
+        BOUNCES.forEach((restitution, i) => {
+            g.text(`restitution ${restitution}`, -150 + i * 150, -170);
         });
-    }
-
-    // a stack of boxes on the right
-    for (let i = 0; i < 6; i++) {
-        world.spawn({
-            x: w - 120,
-            y: -h + 40 + i * 41,
-            shape: { type: "rect", width: 40, height: 40 },
-            fill: "#9aa5b1",
-            body: { friction: 0.6 },
-        });
-    }
-
-    // a kinematic platform: it moves by its velocity only, and carries what lies on it
-    world.spawn({
-        y: -h / 3,
-        shape: { type: "rect", width: 160, height: 16 },
-        fill: "#4cc9f0",
-        body: "kinematic",
-        onUpdate: e => {
-            e.vx = Math.cos(world.time * 0.8) * 120;
-        },
-    });
-}
-
-window.setup = () => {
-    createCanvas(null, null, { background: "#141a21", plugins: [debugPlugin({ guides: false }), world] });
-    scenery();
-};
-
-window.resizeEnd = () => {
-    world.clear();
-    scenery();
-};
-
-// drag: the body under the pointer follows it (its velocity is set towards the pointer)
-window.pointerDown = e => {
-    grabbed = physics.entitiesAt(e.world.x, e.world.y).find(body => body.bodyType === "dynamic") ?? null;
-};
-
-window.pointerUp = () => {
-    grabbed = null;
-};
-
-window.click = e => {
-    if (physics.entitiesAt(e.world.x, e.world.y).length === 0) {
-        drop(e.world.x, e.world.y);
-    }
-};
-
-window.keyDown = e => {
-    const key = e.key.toLowerCase();
-
-    if (key === "r") {
-        restitution = (restitution + 1) % RESTITUTIONS.length;
-    }
-
-    if (key === "f") {
-        friction = (friction + 1) % FRICTIONS.length;
-    }
-
-    if (key === "b") {
-        boxes = !boxes;
-    }
-
-    if (key === "g") {
-        physics.gravity.y = physics.gravity.y === 0 ? -980 : 0;
-    }
-
-    if (key === "c") {
-        for (const index of world.query([Body])) {
-            const entity = world.entity(index);
-
-            if (entity.bodyType === "dynamic" && entity.fill !== "#9aa5b1") {
-                entity.destroy();
-            }
-        }
-    }
-};
-
-window.update = () => {
-    if (grabbed?.alive) {
-        grabbed.vx = (mouseX - grabbed.x) * 12;
-        grabbed.vy = (mouseY - grabbed.y) * 12;
-    }
-};
-
-window.drawHud = () => {
-    const kind = boxes ? "box" : "ball";
-    const gravityState = physics.gravity.y === 0 ? "off" : "on";
-    const status = `next body: ${kind} · restitution ${RESTITUTIONS[restitution]} (R) · friction ${FRICTIONS[friction]} (F) · gravity ${gravityState} (G)`;
-    noStroke().fill("#cfd8e3").textSize(14).textAlign("left", "top");
-    text(status, 40, 16);
-    fill("#7b8a9a").text("click: drop · drag: throw · B: ball / box · C: clear · F3: debug overlay", 40, 36);
-};
+    },
+});

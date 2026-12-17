@@ -10,6 +10,7 @@ import { Color } from "../core/color/color";
 import { flattenPath } from "../core/geometry/svg-path";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { Gradient, Pattern } from "../render/gradient";
+import { type MeshData, meshTriangles } from "../render/mesh";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "../render/paint";
 import { Path } from "../render/path";
 import {
@@ -62,6 +63,9 @@ import {
     type Locations,
     locate,
     MESH_ATTRIBUTES,
+    MESH_COLORED,
+    MESH_TEXTURED,
+    MESH_UNIT,
     SCRATCH_UNIT,
 } from "./shaders";
 import { TextAtlas, type TextEntry, type TextStyle } from "./text-atlas";
@@ -251,6 +255,8 @@ export class WebglRenderer implements Renderer {
     #buffer: WebGLBuffer | null = null;
     #instanceVao: WebGLVertexArrayObject | null = null;
     #meshProgram: WebGLProgram | null = null;
+    /** The image the triangles waiting are drawn with, when they are those of a textured mesh. */
+    #meshTexture: TextureEntry | null = null;
     #meshLocations: Locations | null = null;
     #meshBuffer: WebGLBuffer | null = null;
     #indexBuffer: WebGLBuffer | null = null;
@@ -1115,6 +1121,113 @@ export class WebglRenderer implements Renderer {
     // ── internals ────────────────────────────────────────────────────────
 
     /** Creates the programs, the buffers and the fixed GL state: at the start, and after a lost context. */
+    public mesh(mesh: MeshData, image?: CanvasImageSource): void {
+        const triangles = meshTriangles(mesh, image !== undefined);
+        const state = this.#state;
+
+        if (triangles === 0 || state.alpha <= 0) {
+            return;
+        }
+
+        let entry: TextureEntry | null = null;
+
+        if (image) {
+            entry = this.#textures.acquire(image, this.#frame, state.smoothing);
+
+            if (!entry) {
+                return;
+            }
+
+            if (this.#meshTexture !== null && this.#meshTexture !== entry) {
+                // the triangles waiting belong to another picture
+                this.#flush();
+            }
+
+            if (entry.linear !== state.smoothing) {
+                this.#flush();
+                this.#textures.setFilter(entry, state.smoothing);
+            }
+        }
+
+        if (this.#hasShadow()) {
+            warnOnce("webgl-mesh-shadow", "WebGL: a mesh casts no shadow.");
+        }
+
+        const colored = entry !== null || mesh.colors !== undefined;
+        const paint = colored ? null : state.fillPaint;
+        let mask = 0;
+
+        if (colored) {
+            this.#begin(state.blend, state.clip, true);
+            this.#placeMesh(this.#mesh);
+        } else {
+            if (state.fill === null) {
+                return;
+            }
+
+            this.#paintBox =
+                paint instanceof Shader ? boxOf([{ points: Array.from(mesh.vertices), closed: true }], 0) : null;
+            mask = this.#startMesh(paint, null);
+
+            if (mask === NOTHING) {
+                return;
+            }
+        }
+
+        if (entry) {
+            this.#meshTexture = entry;
+        }
+
+        const batch = this.#mesh;
+        let slot = mask & FILL_SLOT ? 1 : 0;
+
+        if (entry) {
+            slot = MESH_TEXTURED;
+        } else if (colored) {
+            slot = MESH_COLORED;
+        }
+
+        const base = fadePacked(state.fill ?? WHITE, state.alpha);
+        const count = Math.floor(mesh.vertices.length / 2);
+        const first = batch.vertexCount;
+        const { vertices, uvs, colors, indices } = mesh;
+
+        for (let i = 0; i < count; i++) {
+            let color = base;
+            // the edge of a flat fill is far away; the uvs of a textured mesh go where the edge would
+            let u = 0;
+            let v = colored ? 0 : FILL_HALF_WIDTH;
+
+            if (colors) {
+                const o = i * 4;
+                color = fadePacked(
+                    (((colors[o + 3] as number) << 24)
+                        | ((colors[o + 2] as number) << 16)
+                        | ((colors[o + 1] as number) << 8)
+                        | (colors[o] as number))
+                        >>> 0,
+                    state.alpha,
+                );
+            } else if (colored) {
+                color = fadePacked(WHITE, state.alpha);
+            }
+
+            if (uvs && entry) {
+                u = uvs[i * 2] as number;
+                v = uvs[i * 2 + 1] as number;
+            }
+
+            batch.vertex(vertices[i * 2] as number, vertices[i * 2 + 1] as number, color, 1, u, v, 1, slot);
+        }
+
+        for (let t = 0; t < triangles; t++) {
+            const a = indices ? (indices[t * 3] as number) : t * 3;
+            const b = indices ? (indices[t * 3 + 1] as number) : t * 3 + 1;
+            const c = indices ? (indices[t * 3 + 2] as number) : t * 3 + 2;
+            batch.triangle(first + a, first + b, first + c);
+        }
+    }
+
     #setup(): void {
         const gl = this.#gl;
         const program = createShapeProgram(gl);
@@ -1285,6 +1398,7 @@ export class WebglRenderer implements Renderer {
         this.#applyClip(this.#batchClip);
         this.#drawMesh(this.#mesh);
         this.#mesh.clear();
+        this.#meshTexture = null;
     }
 
     /** Sends the triangles of `batch`, with the blend mode and the clip applied. */
@@ -1297,6 +1411,13 @@ export class WebglRenderer implements Renderer {
         gl.bindVertexArray(this.#meshVao);
         gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
         this.#paints.upload(locations);
+
+        if (batch === this.#mesh && this.#meshTexture) {
+            const program = (variant ? variant.program : this.#meshProgram) as WebGLProgram;
+            gl.activeTexture(gl.TEXTURE0 + MESH_UNIT);
+            gl.bindTexture(gl.TEXTURE_2D, this.#meshTexture.texture);
+            gl.uniform1i(gl.getUniformLocation(program, "uMeshTexture"), MESH_UNIT);
+        }
 
         if (use && variant) {
             this.#shaders.upload(

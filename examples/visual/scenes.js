@@ -9,6 +9,7 @@
 // The scenes of the visual parity test: each is drawn with Canvas2D then with WebGL2, and the two
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
 import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
+import { importSvg } from "@noxfly/canvas/assets";
 import {
     bloom,
     blur,
@@ -579,6 +580,76 @@ export const scenes = [
             g.updatePixels(pixels, 20, 20);
             g.pop();
             g.fill("#e74c3c").circle(100, 50, 15);
+        },
+    },
+    {
+        name: "mesh",
+        draw(g) {
+            g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);
+            const picture = quadrants(32, 20);
+            // a picture on a grid of 4 × 4 quads, bent into a wave: the uvs follow the grid
+            const columns = 5;
+            const vertices = [];
+            const uvs = [];
+            const indices = [];
+
+            for (let row = 0; row < columns; row++) {
+                for (let column = 0; column < columns; column++) {
+                    vertices.push(-130 + column * 30, 20 + row * 20 + Math.sin(column * 1.2) * 12);
+                    uvs.push(column / (columns - 1), 1 - row / (columns - 1));
+                }
+            }
+
+            for (let row = 0; row + 1 < columns; row++) {
+                for (let column = 0; column + 1 < columns; column++) {
+                    const i = row * columns + column;
+                    indices.push(i, i + 1, i + columns + 1, i, i + columns + 1, i + columns);
+                }
+            }
+
+            g.mesh({
+                vertices: new Float32Array(vertices),
+                uvs: new Float32Array(uvs),
+                indices: new Uint16Array(indices),
+                image: picture,
+            });
+            // the fill of the state, a gradient, under a transform
+            g.push().translate(60, -50).rotate(0.3);
+            g.fill(
+                g.linearGradient(-50, 0, 50, 0, [
+                    [0, "#f1c40f"],
+                    [1, "#e74c3c"],
+                ]),
+            );
+            g.mesh({ vertices: [-50, -30, 50, -30, 50, 30, -50, -30, 50, 30, -50, 30] });
+            g.pop();
+            // the colors of the vertices, opacity
+            g.push().alpha(0.8);
+            g.mesh({
+                vertices: [-120, -100, -60, -100, -90, -50],
+                colors: [255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255],
+            });
+            g.pop();
+        },
+    },
+    {
+        name: "svg",
+        draw(g) {
+            g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);
+            const svg = importSvg(
+                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                    <defs>
+                        <linearGradient id="a"><stop offset="0" stop-color="#f1c40f"/><stop offset="1" stop-color="#e74c3c"/></linearGradient>
+                        <radialGradient id="b" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#3498db"/></radialGradient>
+                    </defs>
+                    <rect x="5" y="5" width="50" height="40" rx="8" fill="url(#a)" stroke="#ecf0f1" stroke-width="3"/>
+                    <circle cx="70" cy="30" r="22" fill="url(#b)"/>
+                    <path d="M10 90 C 30 50, 50 100, 90 60" fill="none" stroke="#2ecc71" stroke-width="5" stroke-linecap="round"/>
+                    <polygon points="20,60 40,60 30,80" fill="#9b59b6" transform="rotate(20 30 70)" opacity="0.7"/>
+                </svg>`,
+            );
+            g.svg(svg, -70, 0, 2);
+            g.svg(svg, 90, 40, 0.8);
         },
     },
 ];

@@ -90,12 +90,22 @@ const notions = [
     [
         "render-texture",
         "Render texture",
-        "A pixel-art island of 96 × 64 tiles: the tile set and the ground chunks are RenderTextures baked once, g.visibleBounds() picks what is drawn, an animated explorer walks among sorted trees. Arrows, E, T, R.",
+        "A badge drawn once into a RenderTexture, shown 24 times by g.image(); click to draw it again and every copy changes.",
     ],
     [
         "tilemap",
         "Tilemap",
-        "A side-scrolling world in six layers over one tile set: parallax, tinted mountains, animated water and torches, chunks baked for 2D and tiles batched for WebGL (map.stats), edit a tile and only its chunk is drawn again. Arrows, E, T, 1-6, P, click, F, R.",
+        "A Tileset, a Tilemap and one layer: paste rows of tile ids, draw the map, click to set or clear a tile.",
+    ],
+    [
+        "svg",
+        "SVG",
+        "An SVG imported as shapes: g.svg() draws it in one call, spawnSvg() makes an entity of each shape (the star turns on its own).",
+    ],
+    [
+        "mesh",
+        "Mesh",
+        "g.mesh() on raw triangles, three ways: the current fill, a color for each vertex, a picture on a grid bent by a wave.",
     ],
     [
         "atlas",
@@ -118,12 +128,12 @@ const notions = [
     [
         "world",
         "World: entities and systems",
-        "createWorld(): spawned entities with onUpdate / onDraw, a component of our own and systems over queries.",
+        "An entity with its own onUpdate, and a component of our own moved by one system over a query.",
     ],
     [
         "physics",
         "Physics",
-        "createPhysics(): static, dynamic and kinematic bodies, restitution, friction, stacking. Click, drag, R, F, B, G.",
+        "createPhysics(): a static floor and three dynamic balls with a different restitution. Click to drop another.",
     ],
 ];
 
@@ -189,16 +199,6 @@ const complete = [
         "A pixel-art meadow drawn at startup: hopping slimes with per-frame durations, coins, torches, depth-sorted props, and a keeper driven by a SpriteAnimator. Arrows, Space, click, T, S.",
     ],
     [
-        "assets",
-        "Assets and atlases",
-        "A platformer loaded from files: a level in text, a hero sheet (idle, run, jump, hit) and an object atlas, behind a loading screen. Arrows, Space.",
-    ],
-    [
-        "lit-platformer",
-        "Lit platformer",
-        "The platformer at night, textured with patterns and lit: a lantern, a flashlight toward the mouse, glowing coins, shadows. Arrows, Space, L, R.",
-    ],
-    [
         "post-processing",
         "Post-processing",
         "Bloom, blur, vignette, color grading, chromatic aberration, pixelate, CRT and a custom effect on the world, with a sharp HUD. B, L, W, G, C, P, R, V.",
@@ -219,24 +219,54 @@ const complete = [
         "Balls through rows of pegs pile up along the binomial law; bin sensors count them. Space, R.",
     ],
     [
-        "tilemap-platformer",
-        "Tilemap platformer",
-        "A platformer on a tile map: the solid tiles of the ground layer become a few merged physics boxes, parallax mountains, torches and water that animate, swimming in the lakes, an animated hero. Arrows, Space, E, M, C, R.",
+        "render-texture-island",
+        "Render texture: island",
+        "A pixel-art island of 96 × 64 tiles: the tile set and the ground chunks are RenderTextures baked once, g.visibleBounds() picks what is drawn, an animated explorer walks among sorted trees. Arrows, E, T, R.",
     ],
     [
-        "ldtk",
-        "LDtk project",
-        "Three rooms made in LDtk, one in its own file read on demand: auto-layer tiles as the editor computed them, an IntGrid layer as colliders, entities with fields (coins, doors, spawns) made into entities. Arrows, Space, E, R.",
+        "tilemap-world",
+        "Tilemap: side-scrolling world",
+        "A world in six layers over one tile set: parallax, tinted mountains, animated water and torches, chunks baked for 2D and tiles batched for WebGL (map.stats), edit a tile and only its chunk is drawn again. Arrows, E, T, 1-6, P, drag, F, R.",
     ],
     [
-        "tiled",
-        "Tiled map",
-        "A level exported by Tiled (.tmj, .tsj, .png) and loaded as is: layers with parallax, solid tiles as physics, animated tiles, objects (start, coins, checkpoints, exit) made into entities by class. Arrows, Space, E, R.",
+        "asteroids",
+        "Asteroids",
+        "Asteroids as a World: bullets, sparks and rocks are entities with a few components, and the rules are systems (lifetimes, wrapping, collisions, the ship). Arrows / ZQSD, space.",
+    ],
+    [
+        "slingshot",
+        "Slingshot",
+        "Fling a ball at towers of planks and stone to pop the pigs: dynamic bodies, stacking, friction and restitution, collision callbacks that read the impact speed. Drag, R, N.",
     ],
     [
         "platformer",
-        "Platformer",
+        "Platformer 1: physics",
         "A text-map level: moving kinematic platforms, pushable crates, coin and flag sensors, camera follow.",
+    ],
+    [
+        "assets",
+        "Platformer 2: assets and sprites",
+        "A platformer loaded from files: a level in text, a hero sheet (idle, run, jump, hit) and an object atlas, behind a loading screen. Arrows, Space.",
+    ],
+    [
+        "tilemap-platformer",
+        "Platformer 3: tilemap",
+        "A platformer on a tile map: the solid tiles of the ground layer become a few merged physics boxes, parallax mountains, torches and water that animate, swimming in the lakes, an animated hero. Arrows, Space, E, M, C, R.",
+    ],
+    [
+        "tiled",
+        "Platformer 4: Tiled",
+        "A level exported by Tiled (.tmj, .tsj, .png) and loaded as is: layers with parallax, solid tiles as physics, animated tiles, objects (start, coins, checkpoints, exit) made into entities by class. Arrows, Space, E, R.",
+    ],
+    [
+        "ldtk",
+        "Platformer 5: LDtk",
+        "Three rooms made in LDtk, one in its own file read on demand: auto-layer tiles as the editor computed them, an IntGrid layer as colliders, entities with fields (coins, doors, spawns) made into entities. Arrows, Space, E, R.",
+    ],
+    [
+        "lit-platformer",
+        "Platformer 6: lighting",
+        "The platformer at night, textured with patterns and lit: a lantern, a flashlight toward the mouse, glowing coins, shadows. Arrows, Space, L, R.",
     ],
 ];
 

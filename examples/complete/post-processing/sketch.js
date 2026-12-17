@@ -39,17 +39,17 @@ const wobble = effect({
 // the order is the one of the passes: the glow comes first, the screen look last
 const effects = [
     { key: "b", name: "bloom", effect: glow, on: true },
-    { key: "l", name: "blur", effect: blur({ radius: 3 }), on: false },
-    { key: "w", name: "wobble", effect: wobble, on: false },
+    { key: "l", name: "blur", effect: blur({ radius: 3 }), on: true },
+    { key: "w", name: "wobble", effect: wobble, on: true },
     {
         key: "g",
         name: "color grading",
         effect: colorGrading({ contrast: 1.15, saturation: 1.3, tint: [1, 0.95, 0.9] }),
-        on: false,
+        on: true,
     },
-    { key: "c", name: "chromatic aberration", effect: chromaticAberration({ amount: 4 }), on: false },
-    { key: "p", name: "pixelate", effect: pixelate({ size: 5 }), on: false },
-    { key: "r", name: "CRT", effect: crt(), on: false },
+    { key: "c", name: "chromatic aberration", effect: chromaticAberration({ amount: 4 }), on: true },
+    { key: "p", name: "pixelate", effect: pixelate({ size: 5 }), on: true },
+    { key: "r", name: "CRT", effect: crt(), on: true },
     { key: "v", name: "vignette", effect: vignette({ intensity: 0.6 }), on: true },
 ];
 

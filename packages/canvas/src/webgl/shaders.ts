@@ -14,6 +14,11 @@ export const RAMP_UNIT: number = TEXTURE_UNITS;
 export const PATTERN_UNIT: number = TEXTURE_UNITS + 1;
 /** Where the textures of the images are bound to be filled: none of the units above. */
 export const SCRATCH_UNIT: number = TEXTURE_UNITS + 3;
+/** The image of a textured mesh: one for each batch of triangles. */
+export const MESH_UNIT: number = TEXTURE_UNITS + 4;
+/** Slots of a mesh vertex past the paints (0 is its own color, 1 and 2 the fill and the stroke): its color times the mesh texture, and its color alone. */
+export const MESH_TEXTURED = 3;
+export const MESH_COLORED = 4;
 
 /**
  * The paints, shared by the two fragment shaders: a slot is the fill (0) or the stroke (1), set by
@@ -416,8 +421,15 @@ in float vCover;
 flat in int vSlot;
 
 out vec4 outColor;
+uniform sampler2D uMeshTexture;
 ${paintGlsl(custom)}
 void main() {
+    if (vSlot >= ${MESH_TEXTURED}) {
+        // a triangle of a mesh: the texture coordinates are in vEdge.xy, the color of the vertex multiplies the picture
+        outColor = (vSlot == ${MESH_TEXTURED} ? textureLod(uMeshTexture, vEdge.xy, 0.0) : vec4(1.0)) * vColor * vCover;
+        return;
+    }
+
     // distance to the line, in pixels: 1 inside it, 0 outside, a soft edge between
     float coverage = vCover * clamp((vEdge.y - abs(vEdge.x) + 0.5 * vEdge.z) / vEdge.z, 0.0, 1.0);
     vec4 color = vSlot == 0 ? vColor : paintColor(vSlot - 1, vColor);

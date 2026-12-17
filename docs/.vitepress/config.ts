@@ -52,6 +52,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Camera", link: "/guide/camera" },
             { text: "Assets", link: "/guide/assets" },
             { text: "Tilemaps", link: "/guide/tilemaps" },
+            { text: "SVG", link: "/guide/svg" },
             { text: "Sprites", link: "/guide/sprites" },
             { text: "WebGL renderer", link: "/guide/webgl" },
             { text: "Shaders", link: "/guide/shaders" },

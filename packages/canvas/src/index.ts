@@ -145,6 +145,7 @@ export type { SpriteOptions } from "./render/graphics";
 export { Graphics } from "./render/graphics";
 export type { ImageSource } from "./render/image-source";
 export { loadImage } from "./render/load-image";
+export type { MeshData } from "./render/mesh";
 export type { NineSliceBorders, NineSliceOptions, NineSlicePiece } from "./render/nine-slice";
 export { NineSlice } from "./render/nine-slice";
 export type { Paint, PaintArgs, PaintValue } from "./render/paint";

@@ -9,6 +9,7 @@
 import { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { Gradient, Pattern } from "./gradient";
+import { MESH_SLOW_TRIANGLES, type MeshData, meshTriangles } from "./mesh";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "./paint";
 import { Path } from "./path";
 import { svgPath2D } from "./path2d";
@@ -23,6 +24,7 @@ import {
     type ShapeRun,
 } from "./renderer";
 import { Shader } from "./shader";
+import { sourceSize } from "./source-size";
 import { TintCache } from "./tint";
 
 const TAU: number = Math.PI * 2;
@@ -637,6 +639,161 @@ export class Canvas2dRenderer implements Renderer {
         }
     }
 
+    public mesh(mesh: MeshData, image?: CanvasImageSource): void {
+        const triangles = meshTriangles(mesh, image !== undefined);
+
+        if (triangles === 0) {
+            return;
+        }
+
+        if (triangles > MESH_SLOW_TRIANGLES) {
+            warnOnce(
+                "canvas2d-mesh-slow",
+                `Canvas2D: a mesh of ${triangles} triangles is slow (each one is clipped and drawn alone). Use the WebGL renderer, or fewer triangles.`,
+            );
+        }
+
+        if (image) {
+            this.#texturedMesh(mesh, triangles, image);
+            return;
+        }
+
+        const ctx = this.context;
+
+        if (mesh.colors) {
+            this.#coloredMesh(mesh, triangles);
+        } else if (this.#fill) {
+            ctx.beginPath();
+
+            for (let t = 0; t < triangles; t++) {
+                this.#triangleOf(mesh, t, true);
+            }
+
+            ctx.fill();
+        }
+    }
+
+    /** Adds the triangle `t` of the mesh to the path; `upright` turns it the same way as the others, so that they never cancel each other. */
+    #triangleOf(mesh: MeshData, t: number, upright: boolean): void {
+        const ctx = this.context;
+        const v = mesh.vertices;
+        const i = mesh.indices;
+        let a = i ? (i[t * 3] as number) : t * 3;
+        let b = i ? (i[t * 3 + 1] as number) : t * 3 + 1;
+        const c = i ? (i[t * 3 + 2] as number) : t * 3 + 2;
+        const x0 = v[a * 2] as number;
+        const y0 = v[a * 2 + 1] as number;
+
+        if (upright) {
+            const area =
+                ((v[b * 2] as number) - x0) * ((v[c * 2 + 1] as number) - y0)
+                - ((v[c * 2] as number) - x0) * ((v[b * 2 + 1] as number) - y0);
+
+            if (area < 0) {
+                const swap = a;
+                a = b;
+                b = swap;
+            }
+        }
+
+        ctx.moveTo(v[a * 2] as number, v[a * 2 + 1] as number);
+        ctx.lineTo(v[b * 2] as number, v[b * 2 + 1] as number);
+        ctx.lineTo(v[c * 2] as number, v[c * 2 + 1] as number);
+        ctx.closePath();
+    }
+
+    #coloredMesh(mesh: MeshData, triangles: number): void {
+        const ctx = this.context;
+        const colors = mesh.colors as ArrayLike<number>;
+        const indices = mesh.indices;
+        const before = ctx.fillStyle;
+
+        for (let t = 0; t < triangles; t++) {
+            let r = 0;
+            let g = 0;
+            let b = 0;
+            let a = 0;
+
+            for (let k = 0; k < 3; k++) {
+                const vertex = indices ? (indices[t * 3 + k] as number) : t * 3 + k;
+                r += colors[vertex * 4] as number;
+                g += colors[vertex * 4 + 1] as number;
+                b += colors[vertex * 4 + 2] as number;
+                a += colors[vertex * 4 + 3] as number;
+            }
+
+            ctx.fillStyle = `rgba(${Math.round(r / 3)}, ${Math.round(g / 3)}, ${Math.round(b / 3)}, ${a / 765})`;
+            ctx.beginPath();
+            this.#triangleOf(mesh, t, true);
+            ctx.fill();
+        }
+
+        ctx.fillStyle = before;
+    }
+
+    /** Each triangle shows the part of the image its uvs point at: the picture is drawn through the affine map that sends them onto the corners, inside a clip. */
+    #texturedMesh(mesh: MeshData, triangles: number, image: CanvasImageSource): void {
+        const [width, height] = sourceSize(image);
+
+        if (width === 0 || height === 0) {
+            return;
+        }
+
+        if (mesh.colors) {
+            warnOnce("canvas2d-mesh-colors", "Canvas2D: the colors of the vertices do not tint a textured mesh.");
+        }
+
+        const ctx = this.context;
+        const v = mesh.vertices;
+        const uvs = mesh.uvs as ArrayLike<number>;
+        const indices = mesh.indices;
+        const m = ctx.getTransform();
+        const scale = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d), 1e-9);
+        // the clip is a little wider than the triangle: antialiasing would leave hairlines between neighbors
+        const pad = 0.5 / scale;
+
+        for (let t = 0; t < triangles; t++) {
+            const a = indices ? (indices[t * 3] as number) : t * 3;
+            const b = indices ? (indices[t * 3 + 1] as number) : t * 3 + 1;
+            const c = indices ? (indices[t * 3 + 2] as number) : t * 3 + 2;
+            const x0 = v[a * 2] as number;
+            const y0 = v[a * 2 + 1] as number;
+            const x1 = v[b * 2] as number;
+            const y1 = v[b * 2 + 1] as number;
+            const x2 = v[c * 2] as number;
+            const y2 = v[c * 2 + 1] as number;
+            const s0 = (uvs[a * 2] as number) * width;
+            const t0 = (uvs[a * 2 + 1] as number) * height;
+            const s1 = (uvs[b * 2] as number) * width;
+            const t1 = (uvs[b * 2 + 1] as number) * height;
+            const s2 = (uvs[c * 2] as number) * width;
+            const t2 = (uvs[c * 2 + 1] as number) * height;
+            const det = (s1 - s0) * (t2 - t0) - (s2 - s0) * (t1 - t0);
+
+            if (Math.abs(det) < 1e-9) {
+                continue;
+            }
+
+            const ma = ((x1 - x0) * (t2 - t0) - (x2 - x0) * (t1 - t0)) / det;
+            const mc = ((x2 - x0) * (s1 - s0) - (x1 - x0) * (s2 - s0)) / det;
+            const mb = ((y1 - y0) * (t2 - t0) - (y2 - y0) * (t1 - t0)) / det;
+            const md = ((y2 - y0) * (s1 - s0) - (y1 - y0) * (s2 - s0)) / det;
+            const cx = (x0 + x1 + x2) / 3;
+            const cy = (y0 + y1 + y2) / 3;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(...grow(x0, y0, cx, cy, pad));
+            ctx.lineTo(...grow(x1, y1, cx, cy, pad));
+            ctx.lineTo(...grow(x2, y2, cx, cy, pad));
+            ctx.closePath();
+            ctx.clip();
+            ctx.transform(ma, mb, mc, md, x0 - ma * s0 - mc * t0, y0 - mb * s0 - md * t0);
+            ctx.drawImage(image, 0, 0);
+            ctx.restore();
+        }
+    }
+
     public loadPixels(): ImageData {
         return this.context.getImageData(0, 0, this.canvas.width, this.canvas.height);
     }
@@ -772,6 +929,14 @@ export class Canvas2dRenderer implements Renderer {
 }
 
 /** The default renderer: a `CanvasRenderingContext2D`. */
+/** The point (x, y) pushed `by` away from (cx, cy). */
+function grow(x: number, y: number, cx: number, cy: number, by: number): [number, number] {
+    const dx = x - cx;
+    const dy = y - cy;
+    const length = Math.hypot(dx, dy);
+    return length < 1e-12 ? [x, y] : [x + (dx / length) * by, y + (dy / length) * by];
+}
+
 export function canvas2d(): RendererFactory {
     return (canvas: HTMLCanvasElement): Renderer => new Canvas2dRenderer(canvas);
 }

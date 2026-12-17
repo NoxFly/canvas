@@ -8,6 +8,7 @@
 
 import type { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import type { MeshData } from "./mesh";
 import type { Paint } from "./paint";
 import type { Path } from "./path";
 
@@ -186,6 +187,11 @@ export interface Renderer {
         crop?: ImageCrop,
         tint?: Color,
     ): void;
+    /**
+     * Triangles in the space of the transform: with an `image`, each one shows the part of it its `uvs` point at;
+     * without, it takes the `colors` of the vertices, or else the fill (a color, a gradient, a shader).
+     */
+    mesh(mesh: MeshData, image?: CanvasImageSource): void;
     /** The whole surface, in device pixels, from the top-left. */
     loadPixels(): ImageData;
     updatePixels(pixels: ImageData, x: number, y: number): void;
