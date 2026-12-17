@@ -12,6 +12,7 @@ import { Rect } from "../core/geometry/rect";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
 import { type ColorStop, Gradient, Pattern, type PatternRepetition } from "./gradient";
 import { type ImageSource, imageOf } from "./image-source";
+import type { MeshData } from "./mesh";
 import type { NineSlice } from "./nine-slice";
 import { type PaintArgs, paintOf } from "./paint";
 import type { Path } from "./path";
@@ -446,6 +447,29 @@ export class Graphics {
         }
 
         this.renderer.image(image, x, y, width, height, this.#yUp);
+        return this;
+    }
+
+    /**
+     * Draws triangles: deformed sprites (flags, water, a wobbling slime), terrains, ribbons, SVG shapes
+     * cut into pieces. With an `image`, each triangle shows what its `uvs` point at (`v` goes down the image,
+     * and the picture is not flipped for a Y-up space: say where its top goes). Without, it takes the per-vertex
+     * `colors`, or else the current fill. The transform, the clip, the opacity and the blend mode apply as usual.
+     *
+     * In Canvas2D each triangle is clipped and drawn alone: past 2000 of them it gets slow (it warns once).
+     */
+    public mesh(mesh: MeshData & { image?: ImageSource }): this {
+        const { image, ...data } = mesh;
+        this.renderer.mesh(data, image === undefined ? undefined : imageOf(image));
+        return this;
+    }
+
+    /**
+     * Draws a vector picture imported with `importSvg()` (from `@noxfly/canvas/assets`) with its middle on (x, y),
+     * `scale` times its size. The picture is Y up: in a Y-down space, import it with `{ flipY: false }`.
+     */
+    public svg(svg: { draw(g: Graphics, x: number, y: number, scale: number): void }, x = 0, y = 0, scale = 1): this {
+        svg.draw(this, x, y, scale);
         return this;
     }
 

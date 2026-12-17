@@ -23,7 +23,7 @@ npm install @noxfly/canvas
 | --- | --- |
 | `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice`, `RenderTexture` |
 | `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
-| `@noxfly/canvas/assets` | `loadAssets` (images, atlases, JSON, text, fonts in parallel, with progress), `loadingScreen`, `registerLoader` |
+| `@noxfly/canvas/assets` | `loadAssets` (images, atlases, JSON, text, fonts in parallel, with progress), `loadingScreen`, `registerLoader`, `importSvg` / `loadSvg` (SVG pictures as shapes, drawn by `g.svg()`) and `spawnSvg` (one entity per shape) |
 | `@noxfly/canvas/tilemap` | `Tileset` (grid, flips, solid and animated tiles), `Tilemap` (layers by chunks, parallax, tint, `draw` in 2D and WebGL), `tileColliders` / `spawnTileColliders` (merged boxes), `loadTiled` (.tmj/.tsj) and `loadLdtk` (.ldtk, external levels) with `spawnObjects` (editor objects → entities by type) |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `blur`, `vignette`, `colorGrading`, `chromaticAberration`, `pixelate`, `crt`, `effect`) |
 | `@noxfly/canvas/global` | Global (p5-like) mode: side-effect import, every export becomes a global |
@@ -87,6 +87,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 | Shapes, paths, text, gradients, images | https://noxfly.github.io/canvas/guide/drawing |
 | Loading files, loading screen | https://noxfly.github.io/canvas/guide/assets |
 | Tile maps, layers, tile colliders, Tiled and LDtk import | https://noxfly.github.io/canvas/guide/tilemaps |
+| SVG import, `g.svg()`, one entity per shape | https://noxfly.github.io/canvas/guide/svg |
 | Sprites, atlases, animations, state machine, 9-slice | https://noxfly.github.io/canvas/guide/sprites |
 | WebGL2 renderer | https://noxfly.github.io/canvas/guide/webgl |
 | Shaders, post-processing, lighting | https://noxfly.github.io/canvas/guide/shaders, /post-processing, /lighting |

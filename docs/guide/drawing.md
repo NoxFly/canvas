@@ -284,6 +284,26 @@ window.drawHud = () => image(minimap, 20, 20);
 - It is a 2D canvas, so it works with both renderers. The WebGL renderer sends it to the GPU again only when it changed: `draw()` and `clear()` tell it. If you draw on `texture.canvas` by hand, call `texture.invalidate()` after. (A plain canvas is sent again at every frame it is drawn in.)
 - It is not a GPU render target: effects, shaders and lights of the WebGL renderer do not apply while drawing into it.
 
+## Meshes
+
+`g.mesh()` draws triangles from raw numbers: deformed sprites (a flag, water, a wobbling slime), terrains, ribbons. There is no material or geometry object: the arrays are yours, you can change them at every frame.
+
+```js
+g.mesh({
+    vertices: new Float32Array([0, 0, 100, 0, 100, 60, 0, 60]), // x, y of each vertex
+    uvs: new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), // u, v of each vertex, v going down the image
+    indices: new Uint16Array([0, 1, 2, 0, 2, 3]), // three vertices per triangle
+    image: picture,
+});
+```
+
+- Without `indices`, every three vertices make a triangle.
+- With an `image`, each triangle shows the part its `uvs` point at. `uvs` go from 0 to 1 over the image, `v` going down it, and the picture is **not** flipped for a Y-up space: give the uvs of the top row to the vertices that are on top. A coordinate past the edge shows the last pixel of the image.
+- Without an image, `colors` (four bytes `r, g, b, a` per vertex) tint the triangles; without them, the mesh takes the current fill: a color, a gradient, a [shader](./shaders).
+- The transform, the clip, the opacity and the blend mode apply as for any shape. A mesh casts no shadow.
+- The positions are in the space of the transform, so one mesh can be moved with `translate()` and `rotate()` and its vertices only hold the deformation.
+- **Canvas2D** clips and draws each triangle alone: it is fine for a thousand of them, and warns once above 2,000. It cannot blend the colors inside a triangle (it paints each one with the average of its three vertices), and `colors` do not tint an image. **WebGL2** has neither limit, batches the meshes with the shapes in drawing order, and sends the meshes of one image in a single call. The edges of a mesh are not antialiased.
+
 ## Pixels
 
 Pixel access works in device pixels, from the top-left, whatever the transform or the axis:
@@ -344,4 +364,5 @@ What draws is the sketch's *renderer*: `sketch.renderer.kind` is `"2d"` for the 
 - [Text](https://noxfly.github.io/canvas/examples/#text)
 - [Transforms](https://noxfly.github.io/canvas/examples/#transforms)
 - [SVG paths](https://noxfly.github.io/canvas/examples/#svg-path)
+- [Mesh](https://noxfly.github.io/canvas/examples/#mesh)
 - [Pixels](https://noxfly.github.io/canvas/examples/#pixels)
