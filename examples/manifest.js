@@ -224,6 +224,16 @@ const complete = [
         "A platformer on a tile map: the solid tiles of the ground layer become a few merged physics boxes, parallax mountains, torches and water that animate, swimming in the lakes, an animated hero. Arrows, Space, E, M, C, R.",
     ],
     [
+        "ldtk",
+        "LDtk project",
+        "Three rooms made in LDtk, one in its own file read on demand: auto-layer tiles as the editor computed them, an IntGrid layer as colliders, entities with fields (coins, doors, spawns) made into entities. Arrows, Space, E, R.",
+    ],
+    [
+        "tiled",
+        "Tiled map",
+        "A level exported by Tiled (.tmj, .tsj, .png) and loaded as is: layers with parallax, solid tiles as physics, animated tiles, objects (start, coins, checkpoints, exit) made into entities by class. Arrows, Space, E, R.",
+    ],
+    [
         "platformer",
         "Platformer",
         "A text-map level: moving kinematic platforms, pushable crates, coin and flag sensors, camera follow.",

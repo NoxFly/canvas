@@ -1,0 +1,157 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "meadow",
+ "image": "tiles.png",
+ "imagewidth": 128,
+ "imageheight": 80,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilecount": 40,
+ "columns": 8,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "properties": [
+    {
+     "name": "solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "class": "water",
+   "animation": [
+    {
+     "tileid": 8,
+     "duration": 200
+    },
+    {
+     "tileid": 9,
+     "duration": 200
+    },
+    {
+     "tileid": 10,
+     "duration": 200
+    },
+    {
+     "tileid": 9,
+     "duration": 200
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "class": "water"
+  },
+  {
+   "id": 10,
+   "class": "water"
+  },
+  {
+   "id": 11,
+   "class": "water"
+  },
+  {
+   "id": 12,
+   "class": "water"
+  },
+  {
+   "id": 16,
+   "class": "torch",
+   "animation": [
+    {
+     "tileid": 16,
+     "duration": 110
+    },
+    {
+     "tileid": 17,
+     "duration": 110
+    },
+    {
+     "tileid": 18,
+     "duration": 110
+    },
+    {
+     "tileid": 19,
+     "duration": 110
+    }
+   ]
+  }
+ ]
+}
