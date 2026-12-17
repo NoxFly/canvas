@@ -84,9 +84,11 @@ const FACTORIES = {
             collider: { type: "box", width: o.width, height: o.height, sensor: true, layer: PICKUP, mask: PLAYER },
             onDraw: drawDoor,
         });
+
         entity.onCollisionStart(() => {
             go(o.properties.target, o.properties.arrive);
         });
+
         doors.push(o);
         return entity;
     },

@@ -150,6 +150,7 @@ function defaultSolid(tile: LdtkTile): boolean {
 
 function fieldsOf(fields: readonly LdtkField[] | undefined, grid: number): Record<string, unknown> {
     const out: Record<string, unknown> = {};
+
     const point = (value: unknown): unknown => {
         const p = value as { cx: number; cy: number } | null;
         return p ? { x: (p.cx + 0.5) * grid, y: -(p.cy + 0.5) * grid } : null;
@@ -331,6 +332,7 @@ export function parseLdtk(project: LdtkProjectData, options: ParseLdtkOptions): 
 
             if (layer.__type === "IntGrid" && layer.intGridCsv) {
                 const target: TileLayer = tilemap.layer(hasTiles ? `${name}.grid` : name, { visible: false, order });
+
                 layer.intGridCsv.forEach((value, i) => {
                     if (value !== 0) {
                         target.set(i % layer.__cWid, Math.floor(i / layer.__cWid), value);

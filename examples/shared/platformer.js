@@ -53,6 +53,7 @@ export function spawnCoin(world, x, y, onPick) {
         onPick(coin);
         coin.destroy();
     });
+
     return coin;
 }
 

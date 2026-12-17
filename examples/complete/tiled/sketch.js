@@ -99,9 +99,11 @@ const FACTORIES = {
             collider: { type: "box", width: o.width + 8, height: o.height, sensor: true, layer: PICKUP, mask: PLAYER },
             onDraw: drawCheckpoint(o),
         });
+
         entity.onCollisionStart(() => {
             checkpoint = o;
         });
+
         return entity;
     },
     exit: o => {
@@ -111,9 +113,11 @@ const FACTORIES = {
             collider: { type: "box", width: o.width, height: o.height, sensor: true, layer: PICKUP, mask: PLAYER },
             onDraw: drawExit(o),
         });
+
         entity.onCollisionStart(() => {
             message = String(o.properties.message ?? "Exit");
         });
+
         return entity;
     },
 };

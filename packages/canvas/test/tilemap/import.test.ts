@@ -28,9 +28,11 @@ import { picture } from "./picture";
 /** Tile ids (32 bits, little endian) of a layer, as Tiled writes them in base64. */
 function base64Of(ids: number[]): string {
     const bytes = Buffer.alloc(ids.length * 4);
+
     ids.forEach((id, i) => {
         bytes.writeUInt32LE(id >>> 0, i * 4);
     });
+
     return bytes.toString("base64");
 }
 
