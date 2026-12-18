@@ -78,6 +78,10 @@
             "types": "./dist/tilemap.d.ts",
             "import": "./dist/tilemap.js"
         },
+        "./scene": {
+            "types": "./dist/scene.d.ts",
+            "import": "./dist/scene.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

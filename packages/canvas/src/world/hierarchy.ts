@@ -170,7 +170,7 @@ export class Hierarchy {
             const sin = Math.sin(pt.rotation);
             x = (dx * cos + dy * sin) / pt.scaleX;
             y = (-dx * sin + dy * cos) / pt.scaleY;
-            rotation -= takesRotation ? pt.rotation : 0;
+            rotation = (rotation - (takesRotation ? pt.rotation : 0)) * (pt.scaleX * pt.scaleY < 0 ? -1 : 1);
             scaleX /= takesScale ? pt.scaleX : 1;
             scaleY /= takesScale ? pt.scaleY : 1;
         }
@@ -302,7 +302,9 @@ export class Hierarchy {
         t.y[index] = (t.y[above] as number) + lx * sin + ly * cos;
         const takesRotation = p.inheritRotation[index] === 1;
         const takesScale = p.inheritScale[index] === 1;
-        t.rotation[index] = (takesRotation ? rotation : 0) + (local.rotation[index] as number);
+        // under a mirrored parent (a negative scale on one axis only) the turns are mirrored too: a limb that swings forward
+        // in its own space swings forward in the world, whichever way the actor faces
+        t.rotation[index] = (takesRotation ? rotation : 0) + (local.rotation[index] as number) * (sx * sy < 0 ? -1 : 1);
         sc.x[index] = (takesScale ? sx : 1) * (local.scaleX[index] as number);
         sc.y[index] = (takesScale ? sy : 1) * (local.scaleY[index] as number);
         const own = world.has(index, Shape) ? (world.fields(Shape).layer[index] as number) : 0;
@@ -357,7 +359,8 @@ export class Hierarchy {
         local.y[index] = (-dx * sin + dy * cos) / pt.scaleY;
 
         if (!Number.isNaN(rotation)) {
-            local.rotation[index] = rotation - (world.fields(Parent).inheritRotation[index] === 1 ? pt.rotation : 0);
+            const turn = rotation - (world.fields(Parent).inheritRotation[index] === 1 ? pt.rotation : 0);
+            local.rotation[index] = pt.scaleX * pt.scaleY < 0 ? -turn : turn;
         }
 
         this.placeSubtree(index, snap);

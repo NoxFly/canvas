@@ -254,11 +254,11 @@ function build() {
             const pupil = look * 1.4;
             g.noStroke()
                 .fill("#fff")
-                .circle(-5 + look, 8, 4)
-                .circle(5 + look, 8, 4);
+                .circle(-5 + look, 8, 3.2)
+                .circle(5 + look, 8, 3.2);
             g.fill("#141a21")
-                .circle(-5 + pupil, 8, 2)
-                .circle(5 + pupil, 8, 2);
+                .circle(-5 + pupil * 0.7, 8, 1.7)
+                .circle(5 + pupil * 0.7, 8, 1.7);
         },
     });
 }

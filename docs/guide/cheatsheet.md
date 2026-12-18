@@ -11,7 +11,8 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | Import | Content |
 | --- | --- |
 | `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice`, `RenderTexture` |
-| `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
+| `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…), parents and children |
+| `@noxfly/canvas/scene` | `createScene`, actors made of parts, skins, prefabs (`definePrefab`) |
 | `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader`, `importSvg`, `loadSvg`, `spawnSvg` |
 | `@noxfly/canvas/tilemap` | `Tilemap`, `Tileset`, `TileLayer`, `tileColliders`, `spawnTileColliders`, `loadTiled`, `loadLdtk`, `spawnObjects` |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |
@@ -55,6 +56,7 @@ Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fal
 | Global mode | Drawing outside `setup` / `update` / `draw` throws `no global sketch yet`. The `blur()` effect is `blurEffect()` there. |
 | No WebGL2 | `webgl()` warns and draws with Canvas2D by default (`fallback: "throw"` to fail). Shaders paint their `fallback` color, effects are ignored. |
 | Children in a world | With `spawn({ parent })`, `x`, `y`, `rotation` are **relative to the parent**; read `entity.x` for the world, write `entity.local.x` to move against the parent. A parent's `layer` places the whole actor. See [World](./world#hierarchy). |
+| Actors | A part's `x`, `y` are relative to the actor; `pivot` is the point it turns around; the `layer` of a part only orders it inside its actor. See [Scenes and actors](./scene). |
 | Many WebGL canvases | Browsers allow few WebGL contexts per page: destroy the sketches you stop showing. |
 | v1 snippets | v2 is a rewrite. Ignore v1 code found online; see [Migrating from v1](./migrating-from-v1). |
 

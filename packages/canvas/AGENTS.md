@@ -22,7 +22,8 @@ npm install @noxfly/canvas
 | Import | Content |
 | --- | --- |
 | `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice`, `RenderTexture` |
-| `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…) |
+| `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…), parents and children |
+| `@noxfly/canvas/scene` | `createScene` (world, physics, lights, cameras as a plugin), `scene.actor()` and `scene.spawn()`: characters made of parts (pivot, layers inside the actor), skins, `definePrefab` with `extends` and named behaviors |
 | `@noxfly/canvas/assets` | `loadAssets` (images, atlases, JSON, text, fonts in parallel, with progress), `loadingScreen`, `registerLoader`, `importSvg` / `loadSvg` (SVG pictures as shapes, drawn by `g.svg()`) and `spawnSvg` (one entity per shape) |
 | `@noxfly/canvas/tilemap` | `Tileset` (grid, flips, solid and animated tiles), `Tilemap` (layers by chunks, parallax, tint, `draw` in 2D and WebGL), `tileColliders` / `spawnTileColliders` (merged boxes), `loadTiled` (.tmj/.tsj) and `loadLdtk` (.ldtk, external levels) with `spawnObjects` (editor objects → entities by type) |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `blur`, `vignette`, `colorGrading`, `chromaticAberration`, `pixelate`, `crt`, `effect`) |
@@ -91,6 +92,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 | Sprites, atlases, animations, state machine, 9-slice | https://noxfly.github.io/canvas/guide/sprites |
 | WebGL2 renderer | https://noxfly.github.io/canvas/guide/webgl |
 | Shaders, post-processing, lighting | https://noxfly.github.io/canvas/guide/shaders, /post-processing, /lighting |
+| Scenes, actors made of parts, skins, prefabs | https://noxfly.github.io/canvas/guide/scene |
 | Entities, components, parents and children, physics | https://noxfly.github.io/canvas/guide/world, /physics |
 | Cheat sheet of pitfalls | https://noxfly.github.io/canvas/guide/cheatsheet |
 | API reference | https://noxfly.github.io/canvas/api/ |

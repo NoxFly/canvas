@@ -104,6 +104,12 @@ export interface SpawnOptions {
     inherit?: InheritOptions;
     /** Scale of the entity (a number, or one per axis); relative to the parent's when it has one. Adds `Scale`. */
     scale?: number | Vec2Like;
+    /**
+     * With a `parent`: the point of the entity's content (in its own space) that sits on its position, and that it
+     * turns around. A part with `pivot: { x: 0, y: 8 }` is drawn 8 units lower than its position, so that it swings
+     * around its top.
+     */
+    pivot?: Vec2Like;
     /** A frame of a sprite sheet drawn on the entity (adds `Shape` and `Sprite`): see {@link World.setSprite}. */
     sprite?: SpriteSpec;
     /** Per-entity logic, at each step (adds `Behavior`). */
@@ -368,7 +374,15 @@ export class World implements Plugin {
 
         const { shape, onDraw } = options;
 
-        if (shape || onDraw || options.sprite || options.fill || options.stroke || options.layer !== undefined) {
+        if (
+            shape
+            || onDraw
+            || options.sprite
+            || options.fill
+            || options.stroke
+            || options.layer !== undefined
+            || options.pivot
+        ) {
             const plain = options.fill === undefined && options.stroke === undefined;
             const values: Partial<Values<typeof Shape.schema>> = {};
             const fill = plain && shape && shape.type !== "none" ? "#ffffff" : options.fill;
@@ -399,6 +413,11 @@ export class World implements Plugin {
 
             if (onDraw) {
                 values.draw = onDraw;
+            }
+
+            if (options.pivot) {
+                values.pivotX = options.pivot.x;
+                values.pivotY = options.pivot.y;
             }
 
             this.add(index, Shape, values);
@@ -477,6 +496,20 @@ export class World implements Plugin {
     public updateTransforms(): this {
         this.#hierarchy.update();
         return this;
+    }
+
+    /**
+     * @internal Makes `entity` the object that `world.entity(index)` and `spawn()` return for a living entity: a subclass of
+     * {@link Entity} with more methods (the actors of a scene).
+     */
+    public useFacade(index: number, entity: Entity): void {
+        this.#assertAlive(index, "useFacade");
+
+        if (entity.index !== index || entity.world !== this) {
+            throw new Error("World.useFacade: the facade is not of this entity");
+        }
+
+        this.#facades[index] = entity;
     }
 
     /** Whether `spawn(options)` gives the entity a collider: its own, or the one of its shape. */

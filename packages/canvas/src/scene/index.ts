@@ -1,0 +1,17 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
+ * `@noxfly/canvas/scene`: a scene (a world with its physics, lights and cameras), actors made of parts (each an entity
+ * of its own, in a hierarchy), skins, and prefabs described as data. Without side effects.
+ */
+export { Actor } from "./actor";
+export type { ActorSpec, Behavior, ComponentValues, PartSpec, Skin, SkinPart } from "./prefab";
+export { definePrefab, Prefab, registerBehavior, registerComponent } from "./prefab";
+export type { SceneOptions, SpawnActorOptions } from "./scene";
+export { createScene, Scene } from "./scene";

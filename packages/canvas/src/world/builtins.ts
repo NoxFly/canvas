@@ -62,6 +62,9 @@ export const Shape = defineComponent(
         layer: "i16",
         visible: "u8",
         draw: "ref" as Ref<EntityDraw>,
+        /** Of a child: the point of its content that sits on its position, and that it turns around. */
+        pivotX: "f32",
+        pivotY: "f32",
     },
     { lineWidth: 1, alpha: 1, visible: 1 },
 );

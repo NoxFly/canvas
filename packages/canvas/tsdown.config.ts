@@ -77,6 +77,7 @@ export default defineConfig([
             webgl: "src/webgl/index.ts",
             assets: "src/assets/index.ts",
             tilemap: "src/tilemap/index.ts",
+            scene: "src/scene/index.ts",
         },
         format: "esm",
         dts: true,
