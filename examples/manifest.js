@@ -131,6 +131,11 @@ const notions = [
         "An entity with its own onUpdate, and a component of our own moved by one system over a query.",
     ],
     [
+        "hierarchy",
+        "Hierarchy: parents and children",
+        "spawn({ parent }): a child follows its parent. Only the parent turns, each segment turns against its parent (local), the parent's scale carries over, and a child can ignore both (inherit). White ticks show each heading.",
+    ],
+    [
         "physics",
         "Physics",
         "createPhysics(): a static floor and three dynamic balls with a different restitution. Click to drop another.",

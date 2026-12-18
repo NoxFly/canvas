@@ -44,6 +44,8 @@ export type {
 } from "./component";
 export { ComponentType, defineComponent } from "./component";
 export { Entity } from "./entity";
+export type { InheritOptions } from "./hierarchy";
+export { Local, Parent, Scale } from "./hierarchy";
 export type { CollisionListener, EntityContact, PhysicsDebug, PhysicsOptions, PhysicsStats } from "./physics";
 export { createPhysics, Physics } from "./physics";
 export { Query } from "./query";
@@ -51,6 +53,7 @@ export type {
     DebugOverlay,
     DrawSystem,
     QueryOptions,
+    SetParentOptions,
     SpawnOptions,
     System,
     SystemOptions,

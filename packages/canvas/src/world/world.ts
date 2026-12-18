@@ -37,8 +37,9 @@ import {
 } from "./builtins";
 import type { Columns, ComponentType, Schema, Values } from "./component";
 import { Entity } from "./entity";
+import { Hierarchy, type InheritOptions, Parent, Scale } from "./hierarchy";
 import { Query } from "./query";
-import { ShapeRenderer } from "./render";
+import { type HierarchyView, ShapeRenderer } from "./render";
 import { Store } from "./store";
 
 /** When a system runs within a step, in this order. */
@@ -88,9 +89,21 @@ export interface SpawnOptions {
     lineWidth?: number;
     /** 0–1. */
     alpha?: number;
-    /** Drawing order: higher layers on top; within a layer, in the order the entities got their shape. Default 0. */
+    /**
+     * Drawing order: higher layers on top; within a layer, in the order the entities got their shape. Default 0.
+     * The layer of an entity with a parent orders it inside its actor, which is drawn as a block.
+     */
     layer?: number;
     visible?: boolean;
+    /**
+     * Makes the entity a child of another: `x`, `y`, `rotation` and `scale` are then relative to the parent, and it
+     * follows it (see {@link World.setParent}). A body cannot have a parent.
+     */
+    parent?: Entity;
+    /** With a `parent`: what it takes from the parent's rotation and scale (both by default); its position always follows. */
+    inherit?: InheritOptions;
+    /** Scale of the entity (a number, or one per axis); relative to the parent's when it has one. Adds `Scale`. */
+    scale?: number | Vec2Like;
     /** A frame of a sprite sheet drawn on the entity (adds `Shape` and `Sprite`): see {@link World.setSprite}. */
     sprite?: SpriteSpec;
     /** Per-entity logic, at each step (adds `Behavior`). */
@@ -108,6 +121,14 @@ export interface SpawnOptions {
     onCollisionStart?: CollisionCallback;
     /** When it stops touching it (throws without a collider). */
     onCollisionEnd?: CollisionCallback;
+}
+
+/** Settings of {@link World.setParent}. */
+export interface SetParentOptions {
+    /** Stays where it is in the world (default `true`); `false`: its position is read as relative to the new parent. */
+    keepWorld?: boolean;
+    /** What it takes from the parent's rotation and scale; kept from before when not given. */
+    inherit?: InheritOptions;
 }
 
 /** Extra lines and drawing for the debug plugin (see `world.addDebugOverlay`). */
@@ -172,6 +193,8 @@ export class World implements Plugin {
     readonly #behaviors: Query;
     readonly #drawables: Query;
     readonly #sprites: Query;
+    readonly #scaled: Query;
+    readonly #hierarchy: Hierarchy;
     readonly #renderer = new ShapeRenderer();
     readonly #bounds = new Rect();
 
@@ -191,9 +214,12 @@ export class World implements Plugin {
         this.#behaviors = this.query([Behavior]);
         this.#drawables = this.query([Transform, Shape]);
         this.#sprites = this.query([Sprite]);
+        this.#scaled = this.query([Scale]);
+        this.#hierarchy = new Hierarchy(this);
         this.addSystem(this.#runBehaviors, { phase: "update" });
         this.addSystem(this.#animate, { phase: "update" });
         this.addSystem(this.#move, { phase: "physics" });
+        this.addSystem(() => this.#hierarchy.update(), { phase: "postUpdate" });
     }
 
     // ── state ────────────────────────────────────────────────────────────
@@ -257,6 +283,7 @@ export class World implements Plugin {
 
         this.#state[index] = DYING;
         this.#count--;
+        this.#hierarchy.onDestroy(index);
 
         if (this.#locked > 0) {
             this.#pendingDestroy.push(index);
@@ -307,6 +334,12 @@ export class World implements Plugin {
     public spawn(options: SpawnOptions = {}): Entity {
         const listens = options.onCollisionStart !== undefined || options.onCollisionEnd !== undefined;
 
+        if (options.parent && (options.body || options.collider || listens)) {
+            throw new Error(
+                "World.spawn: an entity with a parent cannot have a body or a collider (not supported yet)",
+            );
+        }
+
         if (listens && !this.#getsCollider(options)) {
             throw new Error(
                 "World.spawn: onCollisionStart / onCollisionEnd need a collider (or a circle, rect or polygon shape)",
@@ -327,9 +360,15 @@ export class World implements Plugin {
             });
         }
 
+        if (options.scale !== undefined) {
+            const sx = typeof options.scale === "number" ? options.scale : options.scale.x;
+            const sy = typeof options.scale === "number" ? options.scale : options.scale.y;
+            this.add(index, Scale, { x: sx, y: sy });
+        }
+
         const { shape, onDraw } = options;
 
-        if (shape || onDraw || options.sprite || options.fill || options.stroke) {
+        if (shape || onDraw || options.sprite || options.fill || options.stroke || options.layer !== undefined) {
             const plain = options.fill === undefined && options.stroke === undefined;
             const values: Partial<Values<typeof Shape.schema>> = {};
             const fill = plain && shape && shape.type !== "none" ? "#ffffff" : options.fill;
@@ -378,7 +417,66 @@ export class World implements Plugin {
             this.#spawnBody(index, options);
         }
 
+        if (options.parent) {
+            this.setParent(index, options.parent.index, {
+                keepWorld: false,
+                ...(options.inherit ? { inherit: options.inherit } : {}),
+            });
+        }
+
         return this.entity(index);
+    }
+
+    // ── hierarchy ────────────────────────────────────────────────────────
+
+    /**
+     * Makes an entity the child of another (`null`: a root again). By default it stays where it is in the world
+     * (`keepWorld: false`: its `Transform` and `Scale` are read as relative to the new parent). Its world transform
+     * is computed from the parent's at the end of each step, and right away here. Children are destroyed with
+     * their parent. Throws if it would make a cycle, or if the entity has a body.
+     */
+    public setParent(index: number, parent: number | null, options: SetParentOptions = {}): this {
+        this.#assertAlive(index, "setParent");
+        this.#hierarchy.setParent(index, parent ?? -1, options.keepWorld ?? true, options.inherit);
+        return this;
+    }
+
+    /** Changes what a child takes from its parent's rotation and scale (see {@link SpawnOptions.inherit}). */
+    public setInherit(index: number, inherit: InheritOptions): this {
+        this.#assertAlive(index, "setInherit");
+        this.#hierarchy.setInherit(index, inherit);
+        return this;
+    }
+
+    /** The slot of the parent of an entity, or `-1` for a root. */
+    public parentOf(index: number): number {
+        return this.#hierarchy.parentOf(index);
+    }
+
+    /** The slots of the children of an entity. */
+    public childrenOf(index: number): readonly number[] {
+        return this.#hierarchy.childrenOf(index);
+    }
+
+    /** @internal Sets a child's position and rotation from the world (`NaN`: unchanged). */
+    public moveInWorld(index: number, x: number, y: number, rotation: number, snap: boolean): void {
+        this.#hierarchy.moveWorld(index, x, y, rotation, snap);
+    }
+
+    /** @internal Sets a child's scale from the world (`NaN`: unchanged). */
+    public scaleInWorld(index: number, x: number, y: number): void {
+        this.#hierarchy.scaleWorld(index, x, y);
+    }
+
+    /** @internal Places the descendants of an entity after its own transform changed. */
+    public placeChildren(index: number, snap: boolean): void {
+        this.#hierarchy.placeChildren(index, snap);
+    }
+
+    /** Computes the world transform of every child now (done at the end of each step anyway). */
+    public updateTransforms(): this {
+        this.#hierarchy.update();
+        return this;
     }
 
     /** Whether `spawn(options)` gives the entity a collider: its own, or the one of its shape. */
@@ -782,6 +880,7 @@ export class World implements Plugin {
                 this.#isAlive,
                 index => this.entity(index),
                 this.#drawSprite,
+                this.#hierarchyView(),
             );
 
             for (const system of this.#drawSystems.slice()) {
@@ -859,6 +958,21 @@ export class World implements Plugin {
     }
 
     // ── internals ────────────────────────────────────────────────────────
+
+    /** What the renderer needs to order the actors and draw the scaled entities; `null` when there are none. */
+    #hierarchyView(): HierarchyView | null {
+        if (this.#hierarchy.count === 0 && this.#scaled.count === 0) {
+            return null;
+        }
+
+        return {
+            parent: this.fields(Parent),
+            hasParent: this.#store(Parent).has,
+            scale: this.fields(Scale),
+            hasScale: this.#store(Scale).has,
+            hasShape: this.#store(Shape).has,
+        };
+    }
 
     /** Sets the kind and the culling radius of an entity with a sprite: the largest frame of its sheet. */
     #sizeSprite(index: number): void {
@@ -1008,6 +1122,8 @@ export class World implements Plugin {
     }
 
     #release(index: number): void {
+        this.#hierarchy.onRelease(index);
+
         for (const store of this.#stores) {
             if (store?.has[index]) {
                 store.clear(index);

@@ -256,6 +256,30 @@ world.addDrawSystem(g => {
 
 With `render: false`, nothing is drawn automatically: call `world.draw(g, alpha, camera)` where you want, for instance in the sketch's `draw`. Without a camera, nothing is culled, and the draw systems receive `camera` as `null`.
 
+## Hierarchy
+
+`spawn({ parent })` makes an entity the child of another. Its `x`, `y`, `rotation` and `scale` are then **relative to the parent**, and it follows it: the world computes its `Transform` (the world one) from the parent's at the end of each step, parents first, and right away when it is spawned or reparented. Interpolation works as usual, and the drawing, the culling and the systems keep reading `Transform`.
+
+```js
+const sun = world.spawn({ x: -100, shape: { type: "circle", radius: 16 }, fill: "gold", angularVelocity: 1 });
+const planet = world.spawn({ parent: sun, x: 60, shape: { type: "circle", radius: 8 }, fill: "teal" });
+
+planet.x;               // in the world: it goes around the sun
+planet.local.x;         // 60: relative to the parent
+planet.local.rotation = 0.5; // turns against its parent
+```
+
+- **Reading is in the world**, writing too: `child.x = 200` converts to the local position. Use `child.local.x` to move relative to the parent (what you want most of the time).
+- `entity.setParent(other)` reparents and keeps the entity where it is in the world (`{ keepWorld: false }`: its position is read as relative to the new parent); `setParent(null)` makes it a root again. `entity.parent`, `entity.children`, `world.parentOf(index)` and `world.childrenOf(index)` read the tree. A cycle throws.
+- **Destroying a parent destroys its children** and theirs.
+- **Inherit**: a child follows its parent's position, and by default takes its rotation and scale too. `spawn({ parent, inherit: { rotation: false, scale: false } })` (or `entity.inherit = …`) makes it ignore them: it keeps its own orientation and size in the world, while its position still turns and scales with the parent. Handy for a label that stays upright, or a part that must not grow.
+- `entity.teleport()` on a parent takes its children along, without interpolation.
+- **Scale**: `entity.scale = 2` (or `scaleX` / `scaleY`, or `spawn({ scale })`) adds the `Scale` component, which a child gets from its parent's scale times its own `local` one. Only the entities whose scale is not 1 are drawn one by one (a little slower than the batched shapes); a flat world pays nothing. Strokes scale with the entity.
+- **Actors are drawn as a block**: the `layer` of the root places the whole actor among the other entities, and the `layer` of a part only orders it inside the actor (`layer: -1` for a tail, `+1` for an arm). Two actors never get mixed. Without a hierarchy, the order is the usual one.
+- A **body** must stay a root (the physics moves bodies, not parts), and a child has no body or collider for now. The physics, the lights and `onUpdate` of the parent see the world transform; a `Velocity` on a child is ignored (move its `local`). The physics ignores the scale.
+
+The components are `Parent`, `Local` and `Scale` (exported from `@noxfly/canvas/world`), kept by the world: use the methods above rather than writing `Parent` yourself.
+
 ## Sprites
 
 `spawn({ sprite: { sheet, frame, animation } })` draws a frame of a [sprite sheet](./sprites) on the entity, in its layer, culled with the camera. See [Sprites](./sprites#sprites-in-the-world).
