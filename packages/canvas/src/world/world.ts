@@ -168,6 +168,8 @@ export class World implements Plugin {
     public render: boolean;
     /** Draws positions interpolated between the last two steps. */
     public interpolate: boolean;
+    /** Stops the simulation (systems, physics, `onUpdate`) while it is drawn as it is: a scene under a pause menu. */
+    public paused = false;
 
     #capacity: number;
     #state: Uint8Array;
@@ -972,6 +974,10 @@ export class World implements Plugin {
 
     /** @internal Steps once per step of the ticker, even when several sketches share the world. */
     public beforeUpdate(dt: number, sketch: Sketch): void {
+        if (this.paused) {
+            return;
+        }
+
         const ticker = sketch.ticker;
 
         if (ticker === this.#lastTicker && ticker.stepCount === this.#lastStep) {
@@ -986,7 +992,7 @@ export class World implements Plugin {
     /** @internal */
     public beforeDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
         if (this.render) {
-            this.draw(g, sketch.ticker.alpha, camera);
+            this.draw(g, this.paused ? 1 : sketch.ticker.alpha, camera);
         }
     }
 

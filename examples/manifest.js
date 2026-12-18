@@ -146,6 +146,11 @@ const notions = [
         "definePrefab(): a human described once, as data, and declined into classes with extends (knight, archer, assassin, mage). Each class adds its gear to the parts of the human; two actors per class with different skin tones.",
     ],
     [
+        "scenes",
+        "Scenes: go, dip",
+        "defineScene() and createSceneManager(): one scene at a time, each creating and destroying what it holds. go() changes it behind a dip() of color. Click or space for the next one.",
+    ],
+    [
         "physics",
         "Physics",
         "createPhysics(): a static floor and three dynamic balls with a different restitution. Click to drop another.",
@@ -247,6 +252,11 @@ const complete = [
         "asteroids",
         "Asteroids",
         "Asteroids as a World: bullets, sparks and rocks are entities with a few components, and the rules are systems (lifetimes, wrapping, collisions, the ship). Arrows / ZQSD, space.",
+    ],
+    [
+        "scene-flow",
+        "Scene flow: a village and its houses",
+        "A menu, the outdoors, and the inside of each house, as scenes: walking into a door goes() to its room, leaving it goes() back in front of the same door. A badge outside of the scenes tells where you are, P pushes a pause. Arrows to walk.",
     ],
     [
         "puppet",
