@@ -11,6 +11,14 @@
  * of its own, in a hierarchy), skins, and prefabs described as data. Without side effects.
  */
 export { Actor } from "./actor";
+export type {
+    GoOptions,
+    PushOptions,
+    SceneDefinition,
+    SceneManagerOptions,
+    Transition,
+} from "./manager";
+export { createSceneManager, defineScene, dip, SceneManager } from "./manager";
 export type { ActorSpec, Behavior, ComponentValues, PartSpec, Skin, SkinPart } from "./prefab";
 export { definePrefab, Prefab, registerBehavior, registerComponent } from "./prefab";
 export type { SceneOptions, SpawnActorOptions } from "./scene";

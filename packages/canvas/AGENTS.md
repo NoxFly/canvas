@@ -23,7 +23,7 @@ npm install @noxfly/canvas
 | --- | --- |
 | `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice`, `RenderTexture` |
 | `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…), parents and children |
-| `@noxfly/canvas/scene` | `createScene` (world, physics, lights, cameras as a plugin), `scene.actor()` and `scene.spawn()`: characters made of parts (pivot, layers inside the actor), skins, `definePrefab` with `extends` and named behaviors |
+| `@noxfly/canvas/scene` | `createScene` (world, physics, lights, cameras as a plugin), `scene.actor()` and `scene.spawn()`: characters made of parts (pivot, layers inside the actor), skins, `definePrefab` with `extends` and named behaviors, `defineScene` + `createSceneManager` (`go` / `push` / `pop`, `preload` with a loading screen, `dip` transition) |
 | `@noxfly/canvas/assets` | `loadAssets` (images, atlases, JSON, text, fonts in parallel, with progress), `loadingScreen`, `registerLoader`, `importSvg` / `loadSvg` (SVG pictures as shapes, drawn by `g.svg()`) and `spawnSvg` (one entity per shape) |
 | `@noxfly/canvas/tilemap` | `Tileset` (grid, flips, solid and animated tiles), `Tilemap` (layers by chunks, parallax, tint, `draw` in 2D and WebGL), `tileColliders` / `spawnTileColliders` (merged boxes), `loadTiled` (.tmj/.tsj) and `loadLdtk` (.ldtk, external levels) with `spawnObjects` (editor objects → entities by type) |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `blur`, `vignette`, `colorGrading`, `chromaticAberration`, `pixelate`, `crt`, `effect`) |

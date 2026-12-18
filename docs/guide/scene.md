@@ -88,3 +88,35 @@ const boss = definePrefab({ extends: knight, scale: 2, components: { Health: { h
 ```
 
 Overrides and `extends` merge **parts, skins and components by name**, and replace everything else. `knight.extend(changes)` makes a variant without `definePrefab`. The prefab itself is never changed.
+
+## Scene manager
+
+A game has several scenes: a menu, the levels, a pause, a game over. `defineScene()` describes one, `createSceneManager()` shows them one at a time (or one over another), and makes a [`Scene`](#the-scene) for each use, added to the sketch and removed when it is left.
+
+```js
+import { createSketch } from "@noxfly/canvas";
+import { createSceneManager, defineScene, dip } from "@noxfly/canvas/scene";
+
+const play = defineScene({
+    scene: { gravity: { x: 0, y: -980 } },        // options of the Scene made for each use
+    preload: { level: "level.json", hero: "hero.png" }, // loadAssets, with a loading screen if it takes time
+    create(scene, assets, params) {                // fills the scene: actors, entities, systems
+        scene.actor("hero", { x: 0, y: 0 });
+    },
+    update(dt, scene, params) {},                  // each step, unless the scene is frozen
+    drawHud(g, scene, sketch) {},                  // screen drawing over the scene
+    destroy(scene) {},                             // when it is left (its actors and systems go after)
+});
+
+const game = createSceneManager({ scenes: { menu, play, pause }, start: "menu" });
+createSketch({ plugins: [game] });
+
+game.go("play", { params: { level: 2 }, transition: dip(0.6) }); // replaces every scene
+game.push("pause");                                               // over the current one, which freezes
+game.pop();                                                       // takes it away, gives the one below back
+```
+
+- `go` unloads **every** scene (after the new one's files are loaded and the transition has covered the screen), then creates the new one. `push` and `pop` stack and unstack; `push(name, { freezeBelow: false })` keeps the one below running. A frozen scene is still drawn, as it is (`world.paused`).
+- All three return a promise, resolved when the change and its transition are done; calls made meanwhile wait their turn. `game.busy`, `game.current`, `game.stack` and `game.scene` tell where it is.
+- `preload` takes a manifest like [`loadAssets`](./assets); files already loaded (by another scene) are not fetched again. If they are not there yet, a loading screen (`createSceneManager({ loading: { text, minTime } })`, `false` for none) shows the progress and fades once the scene exists.
+- `dip(duration, color)` is the only transition for now: the screen is covered with the color during half of `duration`, the scene changes, and the color fades during the other half. Nothing is updated during a change.
