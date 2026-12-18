@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Paint } from "../render/paint";
 import {
     Behavior,
@@ -193,6 +194,20 @@ export class Entity {
 
     public set scale(value: number) {
         this.#setScale(value, value);
+    }
+
+    /**
+     * Of a child: the point of its content that sits on its position, and that it turns around (see
+     * {@link SpawnOptions.pivot}). Ignored for a root.
+     */
+    public get pivot(): { x: number; y: number } {
+        return { x: this.#read(Shape, "pivotX", 0), y: this.#read(Shape, "pivotY", 0) };
+    }
+
+    public set pivot(value: Vec2Like) {
+        const s = this.#shape();
+        s.pivotX[this.index] = value.x;
+        s.pivotY[this.index] = value.y;
     }
 
     /** The parent, or `null` for a root. */

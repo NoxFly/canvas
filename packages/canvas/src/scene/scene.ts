@@ -1,0 +1,399 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+import { Rect } from "../core/geometry/rect";
+import type { Vec2Like } from "../core/geometry/vec-like";
+import type { Camera, CameraOptions } from "../sketch/camera";
+import type { Plugin } from "../sketch/plugin";
+import type { Sketch } from "../sketch/sketch";
+import type { Lighting, OccludeWorldOptions } from "../webgl/lighting";
+import type { Entity } from "../world/entity";
+import { createPhysics, Physics, type PhysicsOptions } from "../world/physics";
+import type { SpawnOptions, System, SystemOptions } from "../world/world";
+import { createWorld, type World } from "../world/world";
+import { Actor, type ActorShared } from "./actor";
+import {
+    type ActorSpec,
+    behaviorNamed,
+    componentNamed,
+    mergeActor,
+    type PartSpec,
+    type Prefab,
+    type Skin,
+    type SkinPart,
+} from "./prefab";
+
+/** Settings of {@link createScene}. */
+export interface SceneOptions {
+    /** Plugin name, unique within a sketch. Default `"scene"`. */
+    name?: string;
+    /** A world to use, which the scene does not own (its entities are left alone when it unloads). Default: a new one. */
+    world?: World;
+    /** Gravity: adds the physics (`scene.physics`). */
+    gravity?: Vec2Like;
+    /** The physics, or its settings. Without `gravity` nor this, there is none. */
+    physics?: Physics | PhysicsOptions;
+    /** 2D lights (`lighting()` from `@noxfly/canvas/webgl`, with the WebGL renderer): the scene adds them to the sketch. */
+    lights?: Lighting;
+    /** Makes the colliders of the world cast shadows for `lights`. Default `{}` (the walls and the floor); `false` for none. */
+    occlude?: OccludeWorldOptions | false;
+    /** Applied to the main camera of the sketch when the scene is used (`viewport` aside). */
+    camera?: CameraOptions;
+    /** Other cameras, added to the sketch when the scene is used and removed with it. */
+    cameras?: readonly CameraOptions[];
+}
+
+/** An actor made from a prefab: its settings, over the prefab's, and its name. */
+export interface SpawnActorOptions extends ActorSpec {
+    /** Default `actor1`, `actor2`…. */
+    name?: string;
+}
+
+/**
+ * Everything a stage holds: a world, its physics and lights, the cameras it asks for, and the actors made through it.
+ * It is a plugin of the sketch (`sketch.use(scene)`, or `plugins: [scene]`): it adds its world and its lights, so do not add
+ * them yourself. Unloading it (`scene.dispose()`, or removing the plugin) destroys what it made.
+ * ```
+ * const scene = createScene({ gravity: { x: 0, y: -980 } });
+ * scene.actor("hero", { parts: { body: { shape: { type: "rect", width: 24, height: 26 }, fill: "tomato" } } });
+ * createSketch({ plugins: [scene] });
+ * ```
+ */
+export class Scene implements Plugin {
+    public readonly name: string;
+    public readonly world: World;
+    public readonly physics: Physics | null;
+    public readonly lights: Lighting | null;
+    /** The sketch it is used by, once installed. */
+    public sketch: Sketch | null = null;
+
+    readonly #options: SceneOptions;
+    readonly #ownsWorld: boolean;
+    readonly #roots: Actor[] = [];
+    readonly #names = new Map<string, Actor>();
+    readonly #tags = new Map<string, Actor[]>();
+    readonly #removers: (() => void)[] = [];
+    #counter = 0;
+
+    public constructor(options: SceneOptions = {}) {
+        this.#options = options;
+        this.name = options.name ?? "scene";
+        this.#ownsWorld = !options.world;
+        this.world = options.world ?? createWorld({ name: `${this.name}.world` });
+        this.lights = options.lights ?? null;
+
+        if (options.physics instanceof Physics) {
+            this.physics = options.physics;
+        } else if (options.physics || options.gravity) {
+            this.physics = createPhysics(this.world, {
+                ...options.physics,
+                ...(options.gravity ? { gravity: options.gravity } : {}),
+            });
+        } else {
+            this.physics = null;
+        }
+
+        if (this.lights && options.occlude !== false) {
+            this.lights.occludeWorld(this.world, options.occlude ?? {});
+        }
+    }
+
+    /** The main camera of the sketch, once the scene is used. */
+    public get camera(): Camera | null {
+        return this.sketch ? this.sketch.camera : null;
+    }
+
+    // ── actors ───────────────────────────────────────────────────────────
+
+    /**
+     * Creates an actor: a root entity with its parts (see {@link ActorSpec}). Names are unique among the actors of a scene.
+     */
+    public actor(name: string, spec: ActorSpec = {}): Actor {
+        if (name.length === 0 || name.includes("/")) {
+            throw new Error(`Scene.actor: "${name}" is not a valid name (not empty, no "/")`);
+        }
+
+        if (this.#names.get(name)?.alive) {
+            throw new Error(`Scene.actor: the scene already has an actor named "${name}"`);
+        }
+
+        const skins = skinsOf(spec);
+        const shared: ActorShared = { skins };
+        const actor = this.#build(spec, name, ".", null, null, shared);
+        this.#roots.push(actor);
+        this.#names.set(name, actor);
+
+        for (const tag of actor.tags) {
+            const list = this.#tags.get(tag) ?? [];
+            list.push(actor);
+            this.#tags.set(tag, list);
+        }
+
+        if (Object.keys(skins).length > 0) {
+            actor.skin = spec.skin ?? "default";
+        }
+
+        return actor;
+    }
+
+    /** Creates an actor from a prefab, with `overrides` merged over it (parts, skins and components by name). */
+    public spawn(prefab: Prefab, overrides: SpawnActorOptions = {}): Actor {
+        const { name, ...changes } = overrides;
+        const spec = Object.keys(changes).length > 0 ? mergeActor(prefab.spec, changes) : prefab.spec;
+        return this.actor(name ?? `actor${++this.#counter}`, spec);
+    }
+
+    /** An actor by name, or a part by path (`"hero/head"`); `null` if there is none. */
+    public find(path: string): Actor | null {
+        const [first, ...rest] = path.split("/");
+        const actor = this.#names.get(first as string);
+
+        if (!actor?.alive) {
+            return null;
+        }
+
+        if (rest.length === 0) {
+            return actor;
+        }
+
+        const inside = rest.join("/");
+        return actor.hasPart(inside) ? actor.part(inside) : null;
+    }
+
+    /** The living actors that have a tag. */
+    public findAll(tag: string): Actor[] {
+        return (this.#tags.get(tag) ?? []).filter(actor => actor.alive);
+    }
+
+    /** Adds a system to the world of the scene; it leaves with the scene. Returns a function that removes it. */
+    public addSystem(system: System, options?: SystemOptions): () => void {
+        const remove = this.world.addSystem(system, options);
+        this.#removers.push(remove);
+        return remove;
+    }
+
+    #build(
+        spec: ActorSpec | PartSpec,
+        name: string,
+        path: string,
+        parent: Actor | null,
+        root: Actor | null,
+        shared: ActorShared,
+    ): Actor {
+        const { behavior, components, parts, tag, ...rest } = spec;
+        const spawn: SpawnOptions = { ...(rest as SpawnOptions) };
+        delete (spawn as { skins?: unknown }).skins;
+        delete (spawn as { skin?: unknown }).skin;
+
+        if (parent) {
+            spawn.parent = parent;
+        }
+
+        if (behavior) {
+            const run = behaviorNamed(behavior);
+            const own = spawn.onUpdate;
+
+            if (own) {
+                spawn.onUpdate = (entity: Entity, dt: number, world: World): void => {
+                    own(entity, dt, world);
+                    run(entity, dt, world);
+                };
+            } else {
+                spawn.onUpdate = run;
+            }
+        }
+
+        const entity = this.world.spawn(spawn);
+        let tags: string[] = [];
+
+        if (typeof tag === "string") {
+            tags = [tag];
+        } else if (tag) {
+            tags = [...tag];
+        }
+
+        const actor = new Actor(this.world, entity.index, entity.generation, name, path, root, tags, shared);
+        this.world.useFacade(entity.index, actor);
+
+        for (const [component, values] of Object.entries(components ?? {})) {
+            actor.add(componentNamed(component), values);
+        }
+
+        for (const [partName, part] of Object.entries(parts ?? {})) {
+            const partPath = path === "." ? partName : `${path}/${partName}`;
+            actor.attach(partName, this.#build(part, partName, partPath, actor, root ?? actor, shared));
+        }
+
+        return actor;
+    }
+
+    // ── plugin ───────────────────────────────────────────────────────────
+
+    /** @internal */
+    public install(sketch: Sketch): (() => void) | undefined {
+        this.sketch = sketch;
+        const added: string[] = [];
+
+        const use = (plugin: Plugin): void => {
+            if (sketch.plugin(plugin.name) !== plugin) {
+                sketch.use(plugin);
+                added.push(plugin.name);
+            }
+        };
+
+        use(this.world);
+
+        if (this.lights) {
+            use(this.lights);
+        }
+
+        const camera = this.#options.camera;
+
+        if (camera) {
+            applyCamera(sketch.camera, camera);
+        }
+
+        const cameras = (this.#options.cameras ?? []).map(options => sketch.addCamera(options));
+
+        return (): void => {
+            for (const extra of cameras) {
+                sketch.removeCamera(extra);
+            }
+
+            for (const name of added.reverse()) {
+                sketch.unuse(name);
+            }
+
+            this.sketch = null;
+        };
+    }
+
+    /**
+     * Unloads the scene: destroys the actors it made (and, if it made its world, every entity), and removes its systems.
+     * Done when the plugin is removed or the sketch destroyed.
+     */
+    public dispose(_sketch?: Sketch): void {
+        for (const actor of this.#roots) {
+            actor.destroy();
+        }
+
+        this.#roots.length = 0;
+        this.#names.clear();
+        this.#tags.clear();
+
+        for (const remove of this.#removers.splice(0)) {
+            remove();
+        }
+
+        if (this.#ownsWorld) {
+            this.world.clear();
+        }
+    }
+}
+
+function applyCamera(camera: Camera, options: CameraOptions): void {
+    if (options.x !== undefined) {
+        camera.x = options.x;
+    }
+
+    if (options.y !== undefined) {
+        camera.y = options.y;
+    }
+
+    if (options.zoom !== undefined) {
+        camera.zoom = options.zoom;
+    }
+
+    if (options.rotation !== undefined) {
+        camera.rotation = options.rotation;
+    }
+
+    if (options.background !== undefined) {
+        camera.background = options.background;
+    }
+
+    if (options.bounds !== undefined) {
+        const { bounds } = options;
+        camera.bounds = bounds ? new Rect(bounds.x, bounds.y, bounds.width, bounds.height) : null;
+    }
+}
+
+const LOOKS = ["fill", "stroke", "lineWidth", "alpha", "visible"] as const;
+const RESETS: Readonly<Record<(typeof LOOKS)[number], unknown>> = {
+    fill: null,
+    stroke: null,
+    lineWidth: 1,
+    alpha: 1,
+    visible: true,
+};
+
+/** The part of a spec at a path of skins (`"."`, `"arm/hand"`). */
+function specAt(spec: ActorSpec, path: string): PartSpec | undefined {
+    let part: PartSpec | undefined = spec;
+
+    if (path === ".") {
+        return part;
+    }
+
+    for (const name of path.split("/")) {
+        part = part?.parts?.[name];
+    }
+
+    return part;
+}
+
+/**
+ * The skins of an actor, with `default` added: the look of its creation for everything the skins touch, then what the
+ * skin called `default` says, if there is one.
+ */
+function skinsOf(spec: ActorSpec): Readonly<Record<string, Skin>> {
+    const skins = spec.skins ?? {};
+
+    if (Object.keys(skins).length === 0) {
+        return {};
+    }
+
+    const base: Record<string, Record<string, unknown>> = {};
+
+    for (const skin of Object.values(skins)) {
+        for (const [path, entry] of Object.entries(skin)) {
+            const part = specAt(spec, path);
+            const original: Record<string, unknown> = base[path] ?? {};
+            const source = part as Record<string, unknown> | undefined;
+
+            for (const key of LOOKS) {
+                if (entry[key] !== undefined && original[key] === undefined) {
+                    original[key] = source?.[key] ?? RESETS[key];
+                }
+            }
+
+            if (entry.shape && part?.shape) {
+                original.shape = part.shape;
+            }
+
+            if (entry.sprite && part?.sprite) {
+                original.sprite = part.sprite;
+            }
+
+            base[path] = original;
+        }
+    }
+
+    const defaults: Record<string, SkinPart> = { ...(base as Record<string, SkinPart>) };
+
+    for (const [path, entry] of Object.entries(skins.default ?? {})) {
+        defaults[path] = { ...defaults[path], ...entry };
+    }
+
+    return { ...skins, default: defaults };
+}
+
+/** Creates a {@link Scene}. */
+export function createScene(options: SceneOptions = {}): Scene {
+    return new Scene(options);
+}

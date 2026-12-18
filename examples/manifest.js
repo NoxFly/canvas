@@ -136,6 +136,16 @@ const notions = [
         "spawn({ parent }): a child follows its parent. Only the parent turns, each segment turns against its parent (local), the parent's scale carries over, and a child can ignore both (inherit). White ticks show each heading.",
     ],
     [
+        "actor",
+        "Actor: a character of parts",
+        "scene.spawn(): a human made of parts, each an entity of its own. A pivot and a behavior swing the limbs, a skin changes only what it names, a part is reached by path.",
+    ],
+    [
+        "prefab",
+        "Prefab",
+        "definePrefab(): a human described once, as data, and declined into classes with extends (knight, archer, assassin, mage). Each class adds its gear to the parts of the human; two actors per class with different skin tones.",
+    ],
+    [
         "physics",
         "Physics",
         "createPhysics(): a static floor and three dynamic balls with a different restitution. Click to drop another.",
@@ -237,6 +247,11 @@ const complete = [
         "asteroids",
         "Asteroids",
         "Asteroids as a World: bullets, sparks and rocks are entities with a few components, and the rules are systems (lifetimes, wrapping, collisions, the ship). Arrows / ZQSD, space.",
+    ],
+    [
+        "puppet",
+        "Puppet: a knight of parts",
+        "The human and its four classes on the physics of a scene: legs and arms swing from their pivots (walk, jump, attack), C changes the class, S the skin tone, the facing flips the whole actor. Arrows, Space, click.",
     ],
     [
         "slingshot",

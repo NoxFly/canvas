@@ -104,6 +104,10 @@ export class ShapeRenderer {
                 const halfStroke = s.stroke[e] === undefined ? 0 : (s.lineWidth[e] as number) / 2;
                 let r = (s.radius[e] as number) + halfStroke;
 
+                if (hier?.hasParent[e]) {
+                    r += Math.abs(s.pivotX[e] as number) + Math.abs(s.pivotY[e] as number);
+                }
+
                 if (hier?.hasScale[e]) {
                     r *= Math.max(Math.abs(hier.scale.x[e] as number), Math.abs(hier.scale.y[e] as number));
                 }
@@ -125,10 +129,30 @@ export class ShapeRenderer {
                 layered = true;
             }
 
+            const angle = pr + ((t.rotation[e] as number) - pr) * alpha;
+            let shiftedX = x;
+            let shiftedY = y;
+
+            // the content of a part is shifted by its pivot, unless it is drawn one by one (shifted then)
+            if (
+                hier?.hasParent[e]
+                && !s.draw[e]
+                && s.kind[e] !== ShapeKind.Sprite
+                && (hier.scale.x[e] as number) === 1
+                && (hier.scale.y[e] as number) === 1
+            ) {
+                const ox = s.pivotX[e] as number;
+                const oy = s.pivotY[e] as number;
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                shiftedX -= ox * cos - oy * sin;
+                shiftedY -= ox * sin + oy * cos;
+            }
+
             order[n] = e;
-            xs[n] = x;
-            ys[n] = y;
-            angles[n] = pr + ((t.rotation[e] as number) - pr) * alpha;
+            xs[n] = shiftedX;
+            ys[n] = shiftedY;
+            angles[n] = angle;
             n++;
         }
 
@@ -218,6 +242,13 @@ export class ShapeRenderer {
 
             if (scaled) {
                 g.scale(sx, sy);
+            }
+
+            if (hier?.hasParent[e] && (s.draw[e] || sprite || scaled)) {
+                g.translate(-(s.pivotX[e] as number), -(s.pivotY[e] as number));
+            }
+
+            if (scaled) {
                 this.#soloEntity[0] = e;
                 renderer.shapes({
                     entities: this.#soloEntity,

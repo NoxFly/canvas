@@ -71,6 +71,21 @@ describe("hierarchy: transforms", () => {
         expect(child.scaleX).toBe(12);
     });
 
+    it("mirrors the turns of the children of a parent flipped by a negative scale", () => {
+        const world = new World();
+        const parent = world.spawn({ scale: { x: -1, y: 1 } });
+        const arm = world.spawn({ x: 10, parent, rotation: 0.5 });
+        const hand = world.spawn({ y: -4, parent: arm, rotation: 0.25 });
+        // the local turns go the other way in the world, and the positions are mirrored
+        expect(arm.x).toBeCloseTo(-10, 9);
+        expect(arm.rotation).toBeCloseTo(-0.5, 9);
+        expect(hand.rotation).toBeCloseTo(-0.75, 9);
+        const mirrored = world.spawn({ x: 100, parent, rotation: 1 });
+        mirrored.rotation = 0.2;
+        expect(mirrored.local.rotation).toBeCloseTo(-0.2, 9);
+        expect(mirrored.rotation).toBeCloseTo(0.2, 9);
+    });
+
     it("converts a world position written on a child into a local one", () => {
         const world = new World();
         const parent = world.spawn({ x: 100, y: 0, rotation: Math.PI / 2, scale: 2 });

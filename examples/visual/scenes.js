@@ -10,6 +10,7 @@
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
 import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { importSvg } from "@noxfly/canvas/assets";
+import { createScene } from "@noxfly/canvas/scene";
 import {
     bloom,
     blur,
@@ -615,6 +616,52 @@ export const scenes = [
             const sized = h.spawn({ x: 70, y: -20, scale: 2, shape: circle(14), fill: "#e74c3c" });
             h.spawn({ parent: sized, x: 20, shape: { type: "rect", width: 12, height: 12 }, fill: "#ecf0f1" });
             h.draw(g, 1);
+        },
+    },
+    {
+        name: "actor",
+        draw(g) {
+            g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);
+            const scene = createScene();
+            const rect = (width, height) => ({ type: "rect", width, height });
+            const spec = {
+                parts: {
+                    cape: {
+                        shape: rect(10, 30),
+                        x: -14,
+                        y: 0,
+                        pivot: { x: 0, y: 15 },
+                        rotation: 0.5,
+                        layer: -1,
+                        fill: "#c0392b",
+                    },
+                    body: { shape: rect(24, 26), fill: "#16a085" },
+                    head: {
+                        shape: { type: "circle", radius: 10 },
+                        y: 22,
+                        layer: 1,
+                        fill: "#f39c12",
+                        parts: { eye: { shape: { type: "circle", radius: 3 }, x: 4, layer: 1, fill: "#2c3e50" } },
+                    },
+                    arm: {
+                        shape: rect(7, 20),
+                        x: 14,
+                        y: 8,
+                        pivot: { x: 0, y: 10 },
+                        rotation: 1.1,
+                        layer: 2,
+                        fill: "#f1c40f",
+                        stroke: "#ecf0f1",
+                        lineWidth: 2,
+                    },
+                },
+                skins: { gold: { body: { fill: "#f1c40f" }, head: { fill: "#fdebd0" } } },
+            };
+            scene.actor("a", { ...spec, x: -80, y: -20 });
+            scene.actor("b", { ...spec, x: 20, y: -20, rotation: 0.4, scale: 1.4, skin: "gold" });
+            // mirrored, on a lower layer: it stays behind the other two, whatever the layers of its parts
+            scene.actor("c", { ...spec, x: 100, y: -20, scale: { x: -1, y: 1 }, layer: -5 });
+            scene.world.draw(g, 1);
         },
     },
     {
