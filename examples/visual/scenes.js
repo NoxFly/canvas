@@ -583,6 +583,41 @@ export const scenes = [
         },
     },
     {
+        name: "hierarchy",
+        draw(g) {
+            g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);
+            const h = createWorld();
+            const circle = radius => ({ type: "circle", radius });
+            // an actor: a stretched, turned body, a head in front and a tail behind it
+            const body = h.spawn({
+                x: -60,
+                rotation: 0.4,
+                scale: { x: 1.5, y: 1 },
+                layer: 1,
+                shape: { type: "rect", width: 40, height: 30 },
+                fill: "#e67e22",
+                stroke: "#ecf0f1",
+                lineWidth: 3,
+            });
+            h.spawn({ parent: body, y: 28, layer: 1, shape: circle(12), fill: "#f1c40f" });
+            h.spawn({
+                parent: body,
+                x: -34,
+                layer: -1,
+                rotation: 0.5,
+                shape: { type: "rect", width: 30, height: 8 },
+                fill: "#2ecc71",
+            });
+            // another actor at a lower layer, next to it: it is drawn behind every part of the first one
+            const other = h.spawn({ x: -35, y: 10, layer: 0, shape: circle(26), fill: "#3498db" });
+            h.spawn({ parent: other, x: 18, layer: 5, shape: circle(10), fill: "#9b59b6" });
+            // a scaled parent with a child
+            const sized = h.spawn({ x: 70, y: -20, scale: 2, shape: circle(14), fill: "#e74c3c" });
+            h.spawn({ parent: sized, x: 20, shape: { type: "rect", width: 12, height: 12 }, fill: "#ecf0f1" });
+            h.draw(g, 1);
+        },
+    },
+    {
         name: "mesh",
         draw(g) {
             g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);

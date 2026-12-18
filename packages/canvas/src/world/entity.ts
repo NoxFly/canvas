@@ -22,7 +22,8 @@ import {
     Velocity,
 } from "./builtins";
 import type { Columns, ComponentType, Schema, Values } from "./component";
-import type { World } from "./world";
+import { type InheritOptions, Local, Parent, Scale } from "./hierarchy";
+import type { SetParentOptions, World } from "./world";
 
 type ViewClass = new (columns: Columns<Schema>, index: number) => object;
 
@@ -102,12 +103,20 @@ export class Entity {
 
     // ── transform ────────────────────────────────────────────────────────
 
+    /** In the world. Written on a child, it is converted to the child's `local` position. */
     public get x(): number {
         return this.#transform().x[this.index] as number;
     }
 
     public set x(value: number) {
-        this.#transform().x[this.index] = value;
+        const t = this.#transform();
+
+        if (this.world.has(this.index, Parent)) {
+            this.world.moveInWorld(this.index, value, Number.NaN, Number.NaN, false);
+        } else {
+            t.x[this.index] = value;
+            this.#moveChildren(false);
+        }
     }
 
     public get y(): number {
@@ -115,25 +124,131 @@ export class Entity {
     }
 
     public set y(value: number) {
-        this.#transform().y[this.index] = value;
+        const t = this.#transform();
+
+        if (this.world.has(this.index, Parent)) {
+            this.world.moveInWorld(this.index, Number.NaN, value, Number.NaN, false);
+        } else {
+            t.y[this.index] = value;
+            this.#moveChildren(false);
+        }
     }
 
-    /** Radians, anticlockwise in a Y-up world. */
+    /** Radians, anticlockwise in a Y-up world; in the world, like `x` and `y`. */
     public get rotation(): number {
         return this.#transform().rotation[this.index] as number;
     }
 
     public set rotation(value: number) {
-        this.#transform().rotation[this.index] = value;
+        const t = this.#transform();
+
+        if (this.world.has(this.index, Parent)) {
+            const t2 = this.world.fields(Transform);
+            this.world.moveInWorld(this.index, t2.x[this.index] as number, t2.y[this.index] as number, value, false);
+        } else {
+            t.rotation[this.index] = value;
+            this.#moveChildren(false);
+        }
     }
 
-    /** Moves without interpolation from the old position (a jump, not a motion). */
+    /** Moves without interpolation from the old position (a jump, not a motion). Its children go with it. */
     public teleport(x: number, y: number, rotation = this.rotation): this {
         const t = this.#transform();
+
+        if (this.world.has(this.index, Parent)) {
+            this.world.moveInWorld(this.index, x, y, rotation, true);
+            return this;
+        }
+
         t.x[this.index] = t.prevX[this.index] = x;
         t.y[this.index] = t.prevY[this.index] = y;
         t.rotation[this.index] = t.prevRotation[this.index] = rotation;
+        this.#moveChildren(true);
         return this;
+    }
+
+    // ── scale and hierarchy ──────────────────────────────────────────────
+
+    /** Scale along X, in the world (1 without one). Written on a child, it becomes relative to its parent's. */
+    public get scaleX(): number {
+        return this.#read(Scale, "x", 1);
+    }
+
+    public set scaleX(value: number) {
+        this.#setScale(value, Number.NaN);
+    }
+
+    public get scaleY(): number {
+        return this.#read(Scale, "y", 1);
+    }
+
+    public set scaleY(value: number) {
+        this.#setScale(Number.NaN, value);
+    }
+
+    /** Scale on both axes (reads `scaleX`). An entity whose scale is not 1 is drawn one by one: a little slower. */
+    public get scale(): number {
+        return this.scaleX;
+    }
+
+    public set scale(value: number) {
+        this.#setScale(value, value);
+    }
+
+    /** The parent, or `null` for a root. */
+    public get parent(): Entity | null {
+        this.#check();
+        const parent = this.world.parentOf(this.index);
+        return parent < 0 ? null : this.world.entity(parent);
+    }
+
+    /** The children, in the order they were added. */
+    public get children(): Entity[] {
+        this.#check();
+        return this.world.childrenOf(this.index).map(child => this.world.entity(child));
+    }
+
+    /**
+     * Makes this entity the child of `parent` (`null`: a root again). It stays where it is in the world unless
+     * `keepWorld` is false (then its position is read as relative to the parent). Children are destroyed with
+     * their parent.
+     */
+    public setParent(parent: Entity | null, options: SetParentOptions = {}): this {
+        this.#check();
+        this.world.setParent(this.index, parent ? parent.index : null, options);
+        return this;
+    }
+
+    /**
+     * What a child takes from its parent's rotation and scale (both by default; its position always follows it):
+     * `e.inherit = { rotation: false }` keeps its own orientation in the world, as a label that stays upright.
+     */
+    public get inherit(): Required<InheritOptions> {
+        this.#check();
+
+        if (!this.world.has(this.index, Parent)) {
+            return { rotation: true, scale: true };
+        }
+
+        const p = this.world.fields(Parent);
+        return { rotation: p.inheritRotation[this.index] === 1, scale: p.inheritScale[this.index] === 1 };
+    }
+
+    public set inherit(value: InheritOptions) {
+        this.#check();
+        this.world.setInherit(this.index, value);
+    }
+
+    /**
+     * Position, rotation and scale relative to the parent: `e.local.x += 10`. The world transform follows at
+     * the end of the step. Only for a child.
+     */
+    public get local(): Values<typeof Local.schema> {
+        if (!this.has(Parent)) {
+            throw new Error(`Entity ${this.index} has no parent, so no local transform`);
+        }
+
+        return this.get(Local);
     }
 
     // ── velocity (added on first write) ──────────────────────────────────
@@ -443,6 +558,36 @@ export class Entity {
     #transform(): Columns<typeof Transform.schema> {
         this.#check();
         return this.world.fields(Transform);
+    }
+
+    /** After this entity moved: its children follow at once (without interpolation when `snap`). */
+    #moveChildren(snap: boolean): void {
+        if (this.world.childrenOf(this.index).length > 0) {
+            this.world.placeChildren(this.index, snap);
+        }
+    }
+
+    #setScale(x: number, y: number): void {
+        this.#check();
+        const index = this.index;
+
+        if (this.world.has(index, Parent)) {
+            this.world.scaleInWorld(index, x, y);
+            return;
+        }
+
+        this.world.add(index, Scale);
+        const s = this.world.fields(Scale);
+
+        if (!Number.isNaN(x)) {
+            s.x[index] = x;
+        }
+
+        if (!Number.isNaN(y)) {
+            s.y[index] = y;
+        }
+
+        this.#moveChildren(false);
     }
 
     #velocity(): Columns<typeof Velocity.schema> {

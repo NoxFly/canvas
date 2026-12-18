@@ -54,6 +54,7 @@ Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fal
 | Several sketches | Give each a `container` with its own size (CSS); share one loop with `createTicker()`. See [Sketch](./sketch#sharing-a-loop). |
 | Global mode | Drawing outside `setup` / `update` / `draw` throws `no global sketch yet`. The `blur()` effect is `blurEffect()` there. |
 | No WebGL2 | `webgl()` warns and draws with Canvas2D by default (`fallback: "throw"` to fail). Shaders paint their `fallback` color, effects are ignored. |
+| Children in a world | With `spawn({ parent })`, `x`, `y`, `rotation` are **relative to the parent**; read `entity.x` for the world, write `entity.local.x` to move against the parent. A parent's `layer` places the whole actor. See [World](./world#hierarchy). |
 | Many WebGL canvases | Browsers allow few WebGL contexts per page: destroy the sketches you stop showing. |
 | v1 snippets | v2 is a rewrite. Ignore v1 code found online; see [Migrating from v1](./migrating-from-v1). |
 

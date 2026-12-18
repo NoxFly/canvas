@@ -91,7 +91,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 | Sprites, atlases, animations, state machine, 9-slice | https://noxfly.github.io/canvas/guide/sprites |
 | WebGL2 renderer | https://noxfly.github.io/canvas/guide/webgl |
 | Shaders, post-processing, lighting | https://noxfly.github.io/canvas/guide/shaders, /post-processing, /lighting |
-| Entities, components, physics | https://noxfly.github.io/canvas/guide/world, /physics |
+| Entities, components, parents and children, physics | https://noxfly.github.io/canvas/guide/world, /physics |
 | Cheat sheet of pitfalls | https://noxfly.github.io/canvas/guide/cheatsheet |
 | API reference | https://noxfly.github.io/canvas/api/ |
 | Runnable examples | https://noxfly.github.io/canvas/examples/ |
