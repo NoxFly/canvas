@@ -10,7 +10,10 @@
 // anywhere to drop one there: it falls to the ground. Drag a character to carry it (it kicks its legs and faces where it goes), release
 // to drop it. Delete removes the one under the pointer, C clears the stage. All the pointer logic is interaction(world): each character
 // is made interactive with a cursor, and a drag moves it by the event's dx and dy, in world units, whatever the zoom.
-import { createSketch } from "@noxfly/canvas";
+// cameraControls() moves the view: a press on a character is claimed by interaction(), so dragging the empty space pans, the wheel
+// zooms around the pointer, F frames the stage again (camera.fit).
+import { createSketch, Rect } from "@noxfly/canvas";
+import { cameraControls } from "@noxfly/canvas/controls";
 import { Interactive, interaction } from "@noxfly/canvas/interaction";
 import { createScene } from "@noxfly/canvas/scene";
 import { CLASSES, gait, SIDE_VIEW } from "../../shared/characters.js";
@@ -19,6 +22,9 @@ const GROUND = -40;
 const STAND = GROUND + 35;
 const LIMIT = 330;
 const MAX = 40;
+/** What the view frames at start and on F; the view stays inside BOUNDS. */
+const STAGE = new Rect(-360, -136, 720, 340);
+const BOUNDS = new Rect(-700, -240, 1400, 640);
 
 const CARDS = [
     { name: "knight", key: "k", color: "#e8c25a" },
@@ -178,9 +184,12 @@ function cardAt(i, s) {
 
 createSketch({
     background: "#20314a",
-    plugins: [scene, ix],
+    camera: { bounds: BOUNDS },
+    plugins: [scene, ix, cameraControls({ zoom: { min: 0.6, max: 4 } })],
 
     setup(s) {
+        void s.camera.fit(STAGE);
+
         for (const [x, i] of [
             [-170, 0],
             [-20, 3],
@@ -206,9 +215,14 @@ createSketch({
         });
     },
 
+    resizeEnd(_width, _height, s) {
+        void s.camera.fit(STAGE);
+    },
+
     update(_dt, s) {
-        s.camera.zoom = Math.min(s.width / 720, s.height / 340, 2.6);
-        s.camera.y = 34;
+        if (s.input.justPressed("f")) {
+            void s.camera.fit(STAGE, { tween: { duration: 0.5 } });
+        }
 
         CARDS.forEach((card, i) => {
             if (s.input.justPressed(card.key)) {
@@ -229,9 +243,11 @@ createSketch({
 
     drawHud(g, s) {
         g.noStroke().textAlign("left", "top");
-        g.fill("#0d141ccc").rect(14, 14, 250, 62, 8);
+        g.fill("#0d141ccc").rect(14, 14, 340, 80, 8);
         g.fill("#d6e6f5").textSize(14).text(`${states.size} / ${MAX} characters`, 28, 24);
-        g.fill("#8fb2cf").textSize(12).text("click: place · drag: carry · Delete: remove · C: clear", 28, 48);
+        g.fill("#8fb2cf")
+            .textSize(12)
+            .text("click: place · drag: carry or pan · wheel: zoom · F: frame\nDelete: remove · C: clear", 28, 48);
 
         CARDS.forEach((card, i) => {
             const r = cardAt(i, s);

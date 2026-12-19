@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Camera, Input, type InputOptions } from "../../src/index";
+import { Camera, Input, type InputOptions, type SketchPinchEvent, type SketchPointerEvent } from "../../src/index";
 
 let canvas: HTMLCanvasElement;
 let camera: Camera;
@@ -331,5 +331,103 @@ describe("Input: gamepads", () => {
         input.poll();
         expect(input.gamepad(0)).toBeNull();
         vi.unstubAllGlobals();
+    });
+});
+
+describe("Input: claims", () => {
+    it("reserves a pressed pointer for one owner until its release", () => {
+        make();
+        expect(input.claim(1, "a")).toBe(false);
+        pointer("pointerdown", 50, 40, { buttons: 1 });
+        expect(input.claim(1, "a")).toBe(true);
+        expect(input.claim(1, "a")).toBe(true);
+        expect(input.claim(1, "b")).toBe(false);
+        expect(input.owner(1)).toBe("a");
+        const seen: unknown[] = [];
+
+        input.on("click", (e: SketchPointerEvent) => {
+            seen.push(input.owner(e.pointerId));
+        });
+
+        pointer("pointerup", 50, 40);
+        // still claimed while the release is sent, free after
+        expect(seen).toEqual(["a"]);
+        expect(input.owner(1)).toBeNull();
+    });
+
+    it("frees the claims when the window loses the focus", () => {
+        make();
+        pointer("pointerdown", 50, 40, { buttons: 1 });
+        input.claim(1, "a");
+        window.dispatchEvent(new Event("blur"));
+        expect(input.owner(1)).toBeNull();
+    });
+});
+
+describe("Input: pinch", () => {
+    function finger(type: string, id: number, x: number, y: number): void {
+        pointer(type, x, y, { pointerId: id, pointerType: "touch", isPrimary: id === 1, buttons: 1 });
+    }
+
+    function pinches(): SketchPinchEvent[] {
+        const events: SketchPinchEvent[] = [];
+
+        input.on("pinch", (e: SketchPinchEvent) => {
+            events.push(e);
+        });
+
+        return events;
+    }
+
+    it("starts with the second finger, tells the scale, turn and move of the middle, ends with a lift", () => {
+        make();
+        const events = pinches();
+        finger("pointerdown", 1, 80, 50);
+        expect(events).toEqual([]);
+        finger("pointerdown", 2, 120, 50);
+        expect(events.map(e => e.phase)).toEqual(["start"]);
+        expect([events[0]?.x, events[0]?.y, events[0]?.camera]).toEqual([100, 50, camera]);
+        expect(events[0]?.world.toArray()).toEqual([0, 0]);
+        // the second finger moves 20 px away: distance 40 → 60, the middle moves 10 px
+        finger("pointermove", 2, 140, 50);
+        const spread = events[1] as SketchPinchEvent;
+        expect(spread.phase).toBe("move");
+        expect(spread.scale).toBeCloseTo(1.5);
+        expect(spread.rotation).toBeCloseTo(0);
+        expect([spread.dx, spread.dy]).toEqual([10, 0]);
+        // the pair turns a quarter anticlockwise on screen: the second finger above the first
+        finger("pointermove", 2, 80, -10);
+        const turn = events[2] as SketchPinchEvent;
+        expect(turn.rotation).toBeCloseTo(Math.PI / 2);
+        expect(turn.scale).toBeCloseTo(1);
+        finger("pointerup", 1, 80, 50);
+        expect(events.map(e => e.phase)).toEqual(["start", "move", "move", "end"]);
+        expect(events[3]?.pointerIds).toEqual([1, 2]);
+    });
+
+    it("leaves out the mouse and the claimed fingers, and ends when a finger gets claimed", () => {
+        make();
+        const events = pinches();
+        pointer("pointerdown", 20, 20, { buttons: 1 });
+        finger("pointerdown", 2, 120, 50);
+        expect(events).toEqual([]);
+        input.claim(2, "stick");
+        finger("pointerdown", 3, 150, 50);
+        expect(events).toEqual([]);
+        finger("pointerdown", 4, 160, 50);
+        expect(events.map(e => e.phase)).toEqual(["start"]);
+        input.claim(4, "button");
+        expect(events.map(e => e.phase)).toEqual(["start", "end"]);
+    });
+
+    it("lets a third finger take over the lifted one", () => {
+        make();
+        const events = pinches();
+        finger("pointerdown", 1, 80, 50);
+        finger("pointerdown", 2, 120, 50);
+        finger("pointerdown", 3, 150, 50);
+        finger("pointerup", 1, 80, 50);
+        expect(events.map(e => e.phase)).toEqual(["start", "end", "start"]);
+        expect(events[2]?.pointerIds).toEqual([2, 3]);
     });
 });

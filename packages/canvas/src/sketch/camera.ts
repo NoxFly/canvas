@@ -44,6 +44,19 @@ export interface FollowOptions {
     smoothing?: number;
     /** World offset added to the target. */
     offset?: Vec2Like;
+    /**
+     * Screen pixels, centered on where the target is shown: the target moves inside without moving
+     * the camera, which only catches up once it gets out (the classic platformer camera).
+     */
+    deadzone?: { width: number; height: number } | null;
+}
+
+/** Settings of {@link Camera.fit}. */
+export interface FitOptions {
+    /** Screen pixels kept free around the area. Default 0. */
+    padding?: number;
+    /** Animated, as {@link Camera.moveTo}; right away without it. */
+    tween?: CameraTween;
 }
 
 /** Settings of the animated moves ({@link Camera.moveTo}, {@link Camera.zoomTo}, {@link Camera.rotateTo}). */
@@ -94,6 +107,7 @@ export class Camera {
     #target: Vec2Like | null = null;
     #smoothing = 0;
     readonly #offset = new Vec2();
+    #deadzone: { width: number; height: number } | null = null;
     readonly #tweens = new Map<TweenKey, Tween>();
     #shakeIntensity = 0;
     #shakeDuration = 0;
@@ -102,6 +116,7 @@ export class Camera {
     #shakeY = 0;
 
     readonly #matrix = new Mat3();
+    readonly #delta = new Vec2();
     readonly #inverse = new Mat3();
 
     public constructor({
@@ -186,8 +201,9 @@ export class Camera {
         if (target && !this.#tweens.has("x") && !this.#tweens.has("y")) {
             const k = this.#smoothing > 0 ? 1 - Math.exp(-dt / this.#smoothing) : 1;
             const p = this.position;
-            p.x += (target.x + this.#offset.x - p.x) * k;
-            p.y += (target.y + this.#offset.y - p.y) * k;
+            const gap = this.#outsideDeadzone(target.x + this.#offset.x - p.x, target.y + this.#offset.y - p.y);
+            p.x += gap.x * k;
+            p.y += gap.y * k;
         }
 
         if (this.#shakeLeft > 0) {
@@ -210,11 +226,49 @@ export class Camera {
     // ── control ──────────────────────────────────────────────────────────
 
     /** Follows `target` (read on every update, so a moving vector works); `null` stops following. */
-    public follow(target: Vec2Like | null, { smoothing = 0, offset }: FollowOptions = {}): this {
+    public follow(target: Vec2Like | null, { smoothing = 0, offset, deadzone = null }: FollowOptions = {}): this {
         this.#target = target;
         this.#smoothing = smoothing;
         this.#offset.set(offset ?? { x: 0, y: 0 });
+        this.#deadzone = deadzone;
         return this;
+    }
+
+    /**
+     * Frames a world area: the zoom that shows all of it in the viewport (minus `padding`), whatever
+     * the rotation, centered on it. Resolves at the end of the animation, right away without `tween`.
+     */
+    public fit(area: RectLike, { padding = 0, tween }: FitOptions = {}): Promise<void> {
+        const view = this.screenViewport();
+        const cos = Math.abs(Math.cos(this.rotation));
+        const sin = Math.abs(Math.sin(this.rotation));
+        // size of the area along the screen axes, at zoom 1
+        const width = area.width * cos + area.height * sin;
+        const height = area.width * sin + area.height * cos;
+        const zoomX = width > 0 ? Math.max(view.width - padding * 2, 1) / width : Number.POSITIVE_INFINITY;
+        const zoomY = height > 0 ? Math.max(view.height - padding * 2, 1) / height : Number.POSITIVE_INFINITY;
+        const fitted = Math.min(zoomX, zoomY);
+        const zoom = Number.isFinite(fitted) ? fitted : this.zoom;
+        // the camera position sits at the anchor of the viewport: offset it so that the area center is in the middle
+        let anchorX = 0;
+        let anchorY = 0;
+
+        if (this.#anchor !== "center") {
+            anchorX = view.width / 2;
+            anchorY = this.#anchor === "top-left" ? view.height / 2 : -view.height / 2;
+        }
+
+        const offset = this.#screenToWorldDelta(anchorX, anchorY, zoom);
+        const x = area.x + area.width / 2 - offset.x;
+        const y = area.y + area.height / 2 - offset.y;
+
+        if (tween) {
+            return Promise.all([this.moveTo(x, y, tween), this.zoomTo(zoom, tween)]).then(() => undefined);
+        }
+
+        this.position.set(x, y);
+        this.zoom = zoom;
+        return Promise.resolve();
     }
 
     /** Animated move; resolves at the end (or right away when replaced by another move). */
@@ -351,6 +405,37 @@ export class Camera {
         return new Promise(resolve => {
             this.#tweens.set(key, { from: this.#get(key), to, elapsed: 0, duration, easing, done: resolve });
         });
+    }
+
+    /** Screen movement (CSS pixels, Y down) → world movement, through the rotation and `zoom`. */
+    #screenToWorldDelta(dx: number, dy: number, zoom: number): Vec2 {
+        const cos = Math.cos(this.rotation);
+        const sin = Math.sin(this.rotation);
+        const sy = this.#yUp ? -dy : dy;
+        const x = (dx * cos - sy * sin) / zoom;
+        const y = (dx * sin + sy * cos) / zoom;
+        return this.#delta.set(x, y);
+    }
+
+    /** Part of a world gap to the target outside the deadzone (all of it without a deadzone). */
+    #outsideDeadzone(dx: number, dy: number): Vec2 {
+        const zone = this.#deadzone;
+
+        if (!zone) {
+            return this.#delta.set(dx, dy);
+        }
+
+        // the gap on screen, then what sticks out of the zone, back to the world
+        const cos = Math.cos(this.rotation);
+        const sin = Math.sin(this.rotation);
+        const screenX = (dx * cos + dy * sin) * this.zoom;
+        const along = (dy * cos - dx * sin) * this.zoom;
+        const screenY = this.#yUp ? -along : along;
+        const halfWidth = zone.width / 2;
+        const halfHeight = zone.height / 2;
+        const outX = screenX - Math.min(Math.max(screenX, -halfWidth), halfWidth);
+        const outY = screenY - Math.min(Math.max(screenY, -halfHeight), halfHeight);
+        return this.#screenToWorldDelta(outX, outY, this.zoom);
     }
 
     #clampToBounds(bounds: Rect): void {

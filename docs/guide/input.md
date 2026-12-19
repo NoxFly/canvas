@@ -182,6 +182,7 @@ draw(g, alpha, camera, s) {
 | `dragStart`, `drag`, `dragEnd` | `dragstart`, `drag`, `dragend` | Once the pointer moved 4 CSS pixels from the press, then on each move, then on release |
 | `swipe` | `swipe` | A fast stroke, on release |
 | `wheel` | `wheel` | The wheel turns over the canvas |
+| `pinch` | `pinch` | Two fingers pressed, then each time one moves, then when one is lifted |
 | `keyDown`, `keyUp` | `keydown`, `keyup` | See above |
 
 A pointer event has `x`, `y` (screen), `world`, `camera` (the camera under the pointer), `pointerId`, `pointerType`, `button`, `buttons` and the browser event in `original`. A drag event adds `startX`, `startY` (where the press was) and `dx`, `dy`: the movement since the previous drag event, in screen pixels (Y down). The canvas captures the pointer on press, so a drag goes on outside it.
@@ -229,7 +230,36 @@ sketch.input.on("wheel", e => {
 });
 ```
 
-The [Camera](./camera.md) guide shows how to zoom around the pointer and pan by dragging.
+The [Camera](./camera.md) guide shows how to zoom around the pointer and pan by dragging; `cameraControls()` does it for you (see [Controls](./controls.md#camera-controls)).
+
+## Pinch
+
+Two fingers (or pens) pressed on the canvas make a pinch. Its event gives `phase` (`"start"`, `"move"` each time a finger moves, `"end"` when one is lifted), `x`, `y` (the middle of the fingers, screen), `world`, `camera` (under the middle when the pinch began), and since the previous pinch event: `scale` (the distance ratio, above 1 when the fingers part), `rotation` (radians, anticlockwise on screen) and `dx`, `dy` (the movement of the middle). `pointerIds` names the two fingers. The fingers still send their own pointer and drag events.
+
+```js
+// ES module: grow a picture with two fingers
+sketch.input.on("pinch", e => {
+    picture.scale *= e.scale;
+    picture.rotation += e.rotation; // anticlockwise on screen, like the angles of a Y-up world
+});
+```
+
+A third finger is left out; when one of the two is lifted, it takes its place in a new pinch.
+
+## Claiming a pointer
+
+Several plugins may listen to the same press: an entity drag, a selection rectangle, a camera pan. `input.claim(pointerId, owner)` reserves a pressed pointer until its release; `input.owner(pointerId)` tells who has it (`null` for nobody). `claim` returns `false` when the pointer is not pressed or another owner has it. A claimed finger makes no pinch.
+
+`interaction(world)` claims a press on an entity, `selection(world)` a left press, and `cameraControls()` never pans with a claimed pointer: dragging an entity moves it, dragging the empty space moves the view. Claim in a `pointerdown` listener, before the drag starts:
+
+```js
+// ES module: a joystick area of your own in the bottom-left corner
+sketch.input.on("pointerdown", e => {
+    if (e.x < 200 && e.y > sketch.height - 200) {
+        sketch.input.claim(e.pointerId, "joystick");
+    }
+});
+```
 
 ## Gamepads
 

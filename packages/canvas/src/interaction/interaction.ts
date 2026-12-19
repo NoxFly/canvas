@@ -252,12 +252,22 @@ export class Interaction implements Plugin {
     };
 
     readonly #onDown = (e: SketchPointerEvent): void => {
+        const input = this.#sketch?.input;
+        const owner = input?.owner(e.pointerId) ?? null;
+
+        // a pointer another plugin holds (touch controls…) is not for the entities
+        if (owner !== null && owner !== this) {
+            return;
+        }
+
         const target = this.#targetAt(e.x, e.y, e.camera);
         const at = this.#pointing(e);
         this.#press = target ? { target, camera: e.camera, x: e.world.x, y: e.world.y } : null;
         this.#hoverOver(target, at);
 
         if (target) {
+            // the press is ours until released: camera controls do not pan with it
+            input?.claim(e.pointerId, this);
             this.#send("pointerdown", lineOf(target), at);
         }
     };

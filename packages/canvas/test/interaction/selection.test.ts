@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Camera, Input } from "../../src/index";
+import { Camera, Input, type SketchPointerEvent } from "../../src/index";
 import { boundsOf, type SelectionOptions, selection } from "../../src/interaction/index";
 import { createScene } from "../../src/scene/index";
 import type { Sketch } from "../../src/sketch/sketch";
@@ -100,13 +100,45 @@ describe("selection", () => {
     it("selects the actor, not the part under the pointer, unless asked", () => {
         const scene = createScene();
         const hero = scene.actor("hero", { parts: { body: { shape: square }, head: { shape: square, y: 20 } } });
-        const sel = install(scene.world);
+        const sel = selection(scene.world);
+        const uninstall = sel.install({ canvas, input, camera } as unknown as Sketch);
         click(0, 20);
         expect(sel.selected).toEqual([hero]);
-        sel.clear();
+        // one selection per pointer: the first claims it
+        uninstall();
         const parts = install(scene.world, { parts: true, name: "parts" });
         click(0, 20);
         expect(parts.selected).toEqual([hero.part("head")]);
+    });
+
+    it("claims the pointer it presses with, and leaves a pointer claimed by another plugin", () => {
+        const world = createWorld();
+        const box = world.spawn({ shape: square });
+        const sel = install(world);
+        const owners: unknown[] = [];
+
+        input.on("pointerdown", (e: SketchPointerEvent) => {
+            owners.push(input.owner(e.pointerId));
+        });
+
+        click(0, 0);
+        // claimed during the press, released with it
+        expect(owners).toEqual([sel]);
+        expect(input.owner(1)).toBeNull();
+        expect(sel.selected).toEqual([box]);
+    });
+
+    it("leaves a pointer claimed by another plugin", () => {
+        const world = createWorld();
+        world.spawn({ shape: square });
+
+        input.on("pointerdown", (e: SketchPointerEvent) => {
+            input.claim(e.pointerId, "touch");
+        });
+
+        const sel = install(world);
+        click(0, 0);
+        expect(sel.selected).toEqual([]);
     });
 
     it("skips what the filter refuses and takes what is behind", () => {

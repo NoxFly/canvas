@@ -62,6 +62,11 @@ const notions = [
     ["text", "Text", "textFont, textSize, textAlign, measureText and multi-line text."],
     ["transforms", "Transforms", "translate, rotate and scale, nested with push() and pop()."],
     ["camera", "Camera", "Zoom around the mouse, pan, eased moves, rotation, shake and bounds; exact screenToWorld."],
+    [
+        "camera-controls",
+        "Camera controls",
+        "cameraControls(): pan with inertia, smooth zoom around the pointer, pinch, rotation and keys with nothing to code; camera.fit() frames an area.",
+    ],
     ["vectors", "Vectors", "Vec2 operations: add, rotate, normalize, dot, cross, perp, and swizzles."],
     ["matrices", "Matrices", "Mat3: a scene graph of composed transforms, and picking with the inverse matrix."],
     [
@@ -204,7 +209,11 @@ const complete = [
     ],
     ["metaballs", "Metaballs", "Marching squares on a metaball field: smooth blobs that merge."],
     ["double-pendulum", "Double pendulum", "A chaotic double pendulum and the trail of its tip."],
-    ["solar-system", "Solar system", "Orbiting planets and moons. The camera follows a planet: click to switch."],
+    [
+        "solar-system",
+        "Solar system",
+        "Orbiting planets and moons. The camera follows a planet: click to switch; drag pans (which stops the follow), the wheel zooms.",
+    ],
     ["snake", "Snake", "The snake game. Arrow keys to turn, space to restart."],
     ["fractal-tree", "Fractal tree", "A recursive tree swaying in the wind. The mouse sets the branch angle."],
     ["mandelbrot", "Mandelbrot", "The Mandelbrot set computed into pixels. Click to zoom in, right click to zoom out."],
@@ -221,7 +230,7 @@ const complete = [
     [
         "split-screen",
         "Split screen",
-        "One sketch, one camera per player and a minimap. ZQSD-WASD / arrows / IJKL / numpad, 2 / 4 players, M.",
+        "One sketch, one camera per player and a minimap. ZQSD-WASD / arrows / IJKL / numpad, wheel: zoom a view, 2 / 4 players, M.",
     ],
     [
         "remap",
@@ -301,7 +310,7 @@ const complete = [
     [
         "sandbox",
         "Sandbox: place and carry characters",
-        "A stage built with interaction(world): pick a class in the bar (click or its key), click to drop a character that falls to the ground, drag one to carry it, Delete removes the one under the pointer, C clears the stage.",
+        "A stage built with interaction(world): pick a class in the bar (click or its key), click to drop a character that falls to the ground, drag one to carry it, Delete removes the one under the pointer, C clears the stage. cameraControls() pans with the empty space and zooms, F frames the stage.",
     ],
     [
         "slingshot",

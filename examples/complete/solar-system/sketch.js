@@ -7,9 +7,10 @@
  */
 
 // A small solar system: each body orbits its parent at its own period (anticlockwise), moons included.
-// The camera follows the selected body (camera.follow), the wheel zooms.
-// Click to follow the next body.
-import { clamp, createSketch, Random, random, TAU, Vec2 } from "@noxfly/canvas";
+// The camera follows the selected body (camera.follow); cameraControls() adds the rest: drag to pan (which stops the follow),
+// wheel or pinch to zoom around the pointer. Click to follow the next body.
+import { createSketch, Random, random, TAU, Vec2 } from "@noxfly/canvas";
+import { cameraControls } from "@noxfly/canvas/controls";
 
 // radius px, orbit px, period s, color, moons
 const SYSTEM = {
@@ -76,6 +77,7 @@ const stars = Array.from({ length: 600 }, () => [rng.float(-1500, 1500), rng.flo
 
 createSketch({
     background: "#05060a",
+    plugins: [cameraControls({ zoom: { min: 0.3, max: 8 } })],
 
     setup(s) {
         // the camera reads the followed vector on every frame
@@ -84,11 +86,6 @@ createSketch({
         s.input.on("click", () => {
             selected = (selected + 1) % bodies.length;
             s.camera.follow(bodies[selected].pos);
-        });
-
-        s.input.on("wheel", e => {
-            const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
-            s.camera.zoom = clamp(s.camera.zoom * factor, 0.3, 8);
         });
     },
 
@@ -154,6 +151,6 @@ createSketch({
         g.noStroke().fill("#ddd").textFont("sans-serif").textSize(16).textAlign("left");
         g.text(bodies[selected].name, 16, 30);
         g.fill("#888").textFont("monospace").textSize(13);
-        g.text(`zoom ×${s.camera.zoom.toFixed(2)} · click: next body · wheel: zoom`, 16, 50);
+        g.text(`zoom ×${s.camera.zoom.toFixed(2)} · click: next body · drag: pan · wheel: zoom`, 16, 50);
     },
 });
