@@ -13,6 +13,10 @@ Every sketch owns an `Input` (`sketch.input`, or the `input` global in global mo
 
 Both work in global mode and in ES module. In global mode, the main controls are globals (`isKeyDown`, `justPressed`, `justReleased`, `keyLabel`) and the events are hooks you define (`click`, `drag`…). In ES module, everything is on `sketch.input`.
 
+::: tip
+For a game, name **actions** instead of keys: `actionMap({ jump: ["Space", "PadSouth"] })` binds the keyboard, the mouse and the gamepads at once, lets the player remap them and labels them for the device in use. See [Controls](./controls).
+:::
+
 ## Keys: by position or by character
 
 A key can be named two ways, whatever the keyboard layout:
@@ -251,6 +255,8 @@ update(dt, s) {
     }
 },
 ```
+
+`axes` apply the deadzone to each axis alone; `rawAxes` gives the values as the browser reads them, for a radial deadzone of your own (the [action map](./controls#gamepads-and-deadzone) has one).
 
 Browsers expose a gamepad only once one of its buttons has been pressed on the page.
 

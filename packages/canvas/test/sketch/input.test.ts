@@ -102,11 +102,13 @@ describe("Input: keyboard", () => {
         key("keydown", "Digit1", "&");
         key("keydown", "KeyQ", "A", { shiftKey: true });
         key("keydown", "Semicolon", ".", { shiftKey: true });
-        expect(["KeyW", "KeyQ", "Digit1", "Semicolon"].map(c => input.keyLabel(c))).toEqual([
+        key("keydown", "Space", " ");
+        expect(["KeyW", "KeyQ", "Digit1", "Semicolon", "Space"].map(c => input.keyLabel(c))).toEqual([
             "Z",
             "A",
             "1",
             "Semicolon",
+            "Space",
         ]);
     });
 
@@ -317,6 +319,7 @@ describe("Input: gamepads", () => {
         input.poll();
         const state = input.gamepad(0);
         expect(state?.axes).toEqual([0, -0.8]);
+        expect(state?.rawAxes).toEqual([0.1, -0.8]);
         expect(state?.buttons).toEqual([1, 0.2]);
         expect([state?.isDown(0), state?.justPressed(0)]).toEqual([true, true]);
         input.consume();

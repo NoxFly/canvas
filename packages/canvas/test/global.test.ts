@@ -7,6 +7,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as controls from "../src/controls/index";
 import type { Sketch } from "../src/index";
 import * as L from "../src/index";
 import { ctxLog, record } from "./helpers/env";
@@ -95,6 +96,8 @@ describe("global mode", () => {
         expect(g.Color).toBe(L.Color);
         expect(g.Vec2).toBe(L.Vec2);
         expect(g.createSketch).toBe(L.createSketch);
+        expect(g.actionMap).toBe(controls.actionMap);
+        expect(g.WASD).toBe(controls.WASD);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {

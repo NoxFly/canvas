@@ -9,10 +9,11 @@
 // Split screen in ONE sketch: one camera per player (each follows its player), plus a minimap
 // camera drawn over them. draw() runs once per camera, clipped to its viewport; drawCameraHud()
 // writes each player's score in its own viewport.
-// Movement keys go by position (WASD is ZQSD on an AZERTY keyboard: input.keyLabel() names them),
-// shortcuts by character. P1: WASD · P2: arrows · P3: IJKL · P4: numpad 8456 (or gamepads 1 to 4)
+// Each player has its own action map: its keys (by position: WASD is ZQSD on an AZERTY keyboard) and its own gamepad
+// (`gamepad: index`), mixed into one "move" vector. P1: WASD · P2: arrows · P3: IJKL · P4: numpad 8456 (or gamepads 1 to 4)
 // 2 / 4: two or four players · M: minimap
 import { circleRect, createSketch, Random, Rect } from "@noxfly/canvas";
+import { actionMap, DPAD, LEFT_STICK, vector } from "@noxfly/canvas/controls";
 
 const WORLD = new Rect(-1500, -1000, 3000, 2000);
 const RADIUS = 18;
@@ -26,7 +27,11 @@ const PLAYERS = [
 ].map((p, i) => {
     const x = -200 + (i % 2) * 400;
     const y = -150 + Math.floor(i / 2) * 300;
-    return { ...p, x, y, px: x, py: y, vx: 0, vy: 0, score: 0, at: { x, y } };
+    const [left, right, down, up] = p.keys;
+    const keys = { up: [up], down: [down], left: [left], right: [right] };
+    // one map per player: its keys, and the stick and pad of its own gamepad
+    const actions = actionMap({ move: vector(keys, LEFT_STICK, DPAD) }, { name: p.name, gamepad: i });
+    return { ...p, actions, x, y, px: x, py: y, vx: 0, vy: 0, score: 0, at: { x, y } };
 });
 
 const obstacles = [];
@@ -63,6 +68,7 @@ let minimapOn = true;
 const sketch = createSketch({
     background: "#0d0d0d",
     camera: { name: "P1", bounds: WORLD },
+    plugins: PLAYERS.map(p => p.actions),
 
     update(dt, s) {
         const { input } = s;
@@ -86,13 +92,10 @@ const sketch = createSketch({
         const minY = WORLD.y + RADIUS;
         const maxY = WORLD.maxY - RADIUS;
 
-        PLAYERS.slice(0, count).forEach((p, i) => {
-            const pad = input.gamepad(i);
-            const [left, right, down, up] = p.keys;
-            const ax = input.axis(left, right) + (pad?.axes[0] ?? 0);
-            const ay = input.axis(down, up) - (pad?.axes[1] ?? 0);
-            p.vx += (ax * 2400 - p.vx * 5) * dt;
-            p.vy += (ay * 2400 - p.vy * 5) * dt;
+        PLAYERS.slice(0, count).forEach(p => {
+            const move = p.actions.vector("move");
+            p.vx += (move.x * 2400 - p.vx * 5) * dt;
+            p.vy += (move.y * 2400 - p.vy * 5) * dt;
             p.px = p.x;
             p.py = p.y;
             const nextX = p.x + p.vx * dt;
@@ -215,15 +218,8 @@ const sketch = createSketch({
     drawHud(g, s) {
         g.noStroke().fill("#aaa").textSize(13).textFont("monospace").textAlign("center", "bottom");
 
-        // keys listed up, left, down, right, in the user's layout
-        const label = p => {
-            const keys = [3, 0, 2, 1].map(i => s.input.keyLabel(p.keys[i]));
-            // single characters read well side by side: "WASD", but "↑ ← ↓ →" needs spaces
-            const separator = keys.every(k => k.length === 1) ? "" : " ";
-            return keys.join(separator);
-        };
-
-        const players = PLAYERS.map(p => `${p.name} ${label(p)}`).join(" · ");
+        // each map names its keys in the user's layout, or its gamepad once used
+        const players = PLAYERS.map(p => `${p.name} ${p.actions.label("move")}`).join(" · ");
         g.text(`${players} · 2 / 4: players · M: minimap`, s.width / 2, s.height - 10);
     },
 });
