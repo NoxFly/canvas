@@ -1,6 +1,6 @@
 # Interaction
 
-`@noxfly/canvas/interaction` tells **what is under a point** and makes entities **answer to the pointer**. It works on a bare [world](./world), without a [scene](./scene): `pick` is a function, `interaction(world)` a plugin of the sketch.
+`@noxfly/canvas/interaction` tells **what is under a point**, makes entities **answer to the pointer**, and **selects and moves** them. It works on a bare [world](./world), without a [scene](./scene): `pick` is a function, `interaction(world)` a plugin of the sketch.
 
 ## Picking
 
@@ -42,3 +42,24 @@ The event has `target` (the entity under the pointer: a part of an actor), `curr
 - **Cursor**: `Interactive.cursor` is set on the canvas while the pointer is over the entity (or during its drag), and put back after.
 - `ix.once(entity, type, fn)`, `ix.off(entity, type, fn)`; `ix.on` returns the function that removes the listener. Listeners live in the component: they go with the entity.
 - With several cameras, the camera under the pointer is the one that tests. The target is tested again after each step, so that an entity that moves under a still pointer is entered.
+
+## Selection
+
+`selection(world)` selects and moves entities with the mouse, the way an editor does. It is a plugin that reads the pointer itself: it does not need `interaction(world)`.
+
+```js
+import { selection } from "@noxfly/canvas/interaction";
+
+const sel = selection(world, { snap: { grid: 16, entities: true }, filter: e => e !== ground });
+createSketch({ plugins: [world, sel] });
+
+sel.on("change", list => console.log(list.length));
+sel.select(hero);                      // or sel.select([a, b], { add: true }), sel.deselect(a), sel.clear()
+```
+
+- **Click** selects what is under the pointer (an actor as a whole, not its parts, unless `parts: true`); **Shift+click** adds it or removes it; a click on empty space clears the selection.
+- **Drag on empty space** draws a rectangle (in screen pixels, so it works with a turned camera) and selects what it touches; with Shift, it adds to the selection.
+- **Drag on an entity** moves the whole selection, in world units whatever the zoom (a press on an entity that is not selected selects it first). `sel.on("move", fn)` tells when a drag ends.
+- **Snapping** (`snap`, changeable at any time with `sel.snap = …`): `grid` puts the entity under the pointer on the lines of a grid; `entities: true` lines the edges and the center of the selection up with those of the other entities (pink guide lines), when closer than `distance` screen pixels (8 by default).
+- `filter(entity)` keeps a ground or a backdrop out of the selection: what it refuses counts as empty space, and the entity behind is taken. Destroyed entities leave the selection by themselves.
+- The selection is outlined (a box with corners, in `color`); `boundsOf(entity)` gives that box, in the world, for an entity and its parts. There are no handles to turn or scale: they come with an editor.

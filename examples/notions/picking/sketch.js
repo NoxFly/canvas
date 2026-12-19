@@ -57,7 +57,7 @@ shape("triangle", {
     },
     fill: "#9b5de5",
 });
-const hero = scene.spawn(human, { name: "hero", x: 0, y: 2.5 });
+scene.spawn(human, { name: "hero", x: 0, y: 2.5 });
 
 /** What to call an entity: a part of an actor by its path. */
 function label(entity) {

@@ -7,10 +7,11 @@
  */
 
 import { ShapeKind } from "../render/renderer";
-import { Collider, ColliderKind, Shape, Sprite, Transform } from "../world/builtins";
+import { Collider, ColliderKind, Shape, Transform } from "../world/builtins";
 import type { Entity } from "../world/entity";
 import { Parent, Scale } from "../world/hierarchy";
 import type { World } from "../world/world";
+import { spriteBox } from "./bounds";
 import { type HitShape, Interactive } from "./interactive";
 
 /** Settings of {@link pick} and {@link pickAll}. */
@@ -165,26 +166,9 @@ function contains(world: World, e: number, px: number, py: number): boolean {
     return inSprite(world, e, lx, ly);
 }
 
-/** The frame of the sprite as a rectangle held by its anchor (Y up: the anchor is measured from the top). */
 function inSprite(world: World, e: number, lx: number, ly: number): boolean {
-    if (!world.has(e, Sprite)) {
-        return false;
-    }
-
-    const sprite = world.fields(Sprite);
-    const sheet = sprite.sheet[e];
-
-    if (!sheet) {
-        return false;
-    }
-
-    const frame = sheet.frame(sprite.frame[e] ?? 0);
-    const scale = sprite.scale[e] as number;
-    const width = (sprite.width[e] as number) || (frame.sourceWidth ?? frame.width) * scale;
-    const height = (sprite.height[e] as number) || (frame.sourceHeight ?? frame.height) * scale;
-    const ax = sprite.anchorX[e] as number;
-    const ay = sprite.anchorY[e] as number;
-    return lx >= -width * ax && lx <= width * (1 - ax) && ly >= -height * (1 - ay) && ly <= height * ay;
+    const box = spriteBox(world, e);
+    return box !== null && lx >= box[0] && lx <= box[2] && ly >= box[1] && ly <= box[3];
 }
 
 /** Every entity under a world point, topmost first. */
