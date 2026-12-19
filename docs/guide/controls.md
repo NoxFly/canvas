@@ -1,12 +1,14 @@
 ---
-description: "Named actions for @noxfly/canvas: one table binds the keyboard, the mouse and the gamepads to jump, fire or move, with remapping, saving and labels for the device in use."
+description: "Named actions and camera controls for @noxfly/canvas: one table binds the keyboard, the mouse and the gamepads to jump, fire or move, with remapping, saving and labels; pan, zoom and rotate the view with the mouse, fingers and keys."
 ---
 
 # Controls
 
 `@noxfly/canvas/controls` lets a game read **actions** instead of keys: `jump` instead of `Space || KeyW || ArrowUp || gamepad button 0`. One table binds each action to its keys, mouse buttons and gamepad sources; the player can change them, the game saves them, and the labels follow the device in use (`Space` on the keyboard, `A` on an Xbox pad, `✕` on a PlayStation one).
 
-It reads the sketch's [input](./input), which stays available for everything else.
+It also moves the camera for you: `cameraControls()` pans, zooms and rotates the view with the mouse, the fingers and the keys (see [Camera controls](#camera-controls)).
+
+Both read the sketch's [input](./input), which stays available for everything else.
 
 ## An action map
 
@@ -135,15 +137,43 @@ actions.load(JSON.parse(localStorage.getItem("controls") ?? "{}"));
 
 Several maps can live in a sketch: one per player, or one for the menus. `actions.enabled = false` makes every action of a map read 0; enabling it again makes no `justPressed` for the keys still held. A map is read in `update`: a sketch without `update` still evaluates it at each step, but edges are only meant for `update`.
 
+## Camera controls
+
+`cameraControls(options)` is the 2D counterpart of the `MapControls` of Three.js: a plugin that moves the cameras, with nothing else to code.
+
+```js
+// ES module
+import { createSketch } from "@noxfly/canvas";
+import { cameraControls } from "@noxfly/canvas/controls";
+
+const controls = cameraControls({ rotate: true, keys: true });
+createSketch({ plugins: [controls] });
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `pan` | on | Drag to move the view; it glides on release. `{ buttons: [0, 1, 2], inertia: 0.15 }`: the mouse buttons that pan, the time constant of the glide in seconds (0 stops at once) |
+| `zoom` | on | Wheel and pinch, around the pointer: the world point under it stays there. `{ min: 0.1, max: 10, speed: 1, smooth: 0.08 }`: `smooth` is the time constant of the wheel zoom (0 zooms at once) |
+| `rotate` | off | Right drag (around the press point) and two-finger turn. `{ button: 2, speed: 0.01 }`: radians per pixel of horizontal drag |
+| `keys` | off | Arrows pan, `+` and `-` zoom (by character). `{ panSpeed: 600, zoomSpeed: 1.5 }`: screen pixels per second, zoom factor `e^zoomSpeed` per second |
+| `cameras` | `null` | The cameras moved: `null` for the camera under the pointer, a list to leave out a minimap |
+
+Each option takes `true`, `false` or an object of settings. The settings stay live: `controls.pan.enabled = false`, `controls.zoom.max = 4`, `controls.cameras = [left, right]`. `controls.enabled = false` stops everything, and `controls.stop()` the glides and zooms under way. The wheel is listened to only when `zoom` is on at the start: otherwise the page still scrolls over the canvas.
+
+- A pan stops `camera.follow`; zooming does not. A zoom set by someone else (`zoomTo`, `fit`) stops the smooth wheel zoom.
+- `camera.bounds` still applies: the glide stops on the edge.
+- A pointer claimed by another plugin never pans (see [Claiming a pointer](./input.md#claiming-a-pointer)). With `interaction(world)`, dragging an entity moves it and dragging the empty space moves the view; with `selection(world)`, the left button selects, so the view pans with the middle or right button.
+- The glide and the smooth zoom advance at each update step.
+
 ## Global mode
 
-In global mode, `actionMap`, `vector`, `axis` and the groups are globals. Pass the map to `createCanvas`:
+In global mode, `actionMap`, `vector`, `axis`, the groups and `cameraControls` are globals. Pass the plugins to `createCanvas`:
 
 ```js
 const actions = actionMap({ jump: ["Space", "PadSouth"], move: vector(WASD, ARROWS, LEFT_STICK) });
 
 function setup() {
-    createCanvas(null, null, { plugins: [actions] });
+    createCanvas(null, null, { plugins: [actions, cameraControls()] });
 }
 
 function update(dt) {
@@ -157,3 +187,5 @@ function update(dt) {
 - [Actions](https://noxfly.github.io/canvas/examples/#actions): one map, keyboard and gamepad, labels that follow the device.
 - [Remap](https://noxfly.github.io/canvas/examples/#remap): a controls menu with `listen()`, saved in the browser.
 - [Platformer](https://noxfly.github.io/canvas/examples/#platformer) and [Split screen](https://noxfly.github.io/canvas/examples/#split-screen) (one map per player).
+- [Camera controls](https://noxfly.github.io/canvas/examples/#camera-controls): pan, zoom, pinch, rotation and keys with nothing to code.
+- [Sandbox](https://noxfly.github.io/canvas/examples/#sandbox) (camera controls next to `interaction`) and [Solar system](https://noxfly.github.io/canvas/examples/#solar-system) (a pan stops the follow).

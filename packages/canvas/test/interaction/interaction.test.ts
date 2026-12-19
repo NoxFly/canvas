@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Camera, Input } from "../../src/index";
+import { Camera, Input, type SketchPointerEvent } from "../../src/index";
 import { type InteractionEvent, type InteractionEventType, interaction } from "../../src/interaction/index";
 import { createScene } from "../../src/scene/index";
 import type { Sketch } from "../../src/sketch/sketch";
@@ -207,5 +207,39 @@ describe("interaction: pointer events", () => {
         expect(canvas.style.cursor).toBe("grab");
         ix.dispose();
         expect(canvas.style.cursor).toBe("");
+    });
+});
+
+describe("interaction: pointer claims", () => {
+    it("claims a pointer pressed on an entity until its release, not one pressed on the empty space", () => {
+        const world = createWorld();
+        const box = world.spawn({ shape: square });
+        const ix = install(world);
+        ix.interactive(box);
+        const owners: unknown[] = [];
+
+        input.on("pointerdown", (e: SketchPointerEvent) => {
+            owners.push(input.owner(e.pointerId));
+        });
+
+        click(0, 0);
+        click(60, 0);
+        expect(owners).toEqual([ix, null]);
+        expect(input.owner(1)).toBeNull();
+    });
+
+    it("leaves a pointer claimed by another plugin", () => {
+        const world = createWorld();
+        const box = world.spawn({ shape: square });
+
+        input.on("pointerdown", (e: SketchPointerEvent) => {
+            input.claim(e.pointerId, "touch");
+        });
+
+        const ix = install(world);
+        const log: string[] = [];
+        record(ix, box, ["pointerdown", "click"], log);
+        click(0, 0);
+        expect(log).toEqual([]);
     });
 });

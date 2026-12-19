@@ -21,7 +21,7 @@ import * as controlsModule from "./controls/index";
  * - The other hooks are looked up by name: `drawHud`, `drawCameraHud`, `loading(g, sketch, done)` (a loading
  *   screen: `window.loading = loadingScreen(assets)`), `resize`, `resizeEnd`, then
  *   the events `keyDown`, `keyUp`, `pointerDown`, `pointerUp`, `pointerMove`, `click`, `dragStart`,
- *   `drag`, `dragEnd`, `wheel`, `swipe`. An event hook may be defined at any time (in `setup` too);
+ *   `drag`, `dragEnd`, `wheel`, `swipe`, `pinch`. An event hook may be defined at any time (in `setup` too);
  *   `wheel` must exist once `setup` has finished: the page scroll is blocked over the canvas only
  *   when it does.
  */
@@ -268,6 +268,7 @@ const EVENTS: [string, keyof InputEventMap][] = [
     ["dragEnd", "dragend"],
     ["wheel", "wheel"],
     ["swipe", "swipe"],
+    ["pinch", "pinch"],
 ];
 
 function start(): void {

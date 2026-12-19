@@ -57,6 +57,39 @@ export interface SketchWheelEvent {
     original: WheelEvent;
 }
 
+export type PinchPhase = "start" | "move" | "end";
+
+/** Two fingers (or pens) pressed on the canvas, not claimed (see {@link Input.claim}). */
+export interface SketchPinchEvent {
+    /** Middle of the two pointers, canvas CSS pixels. */
+    x: number;
+    y: number;
+    world: Vec2;
+    /** Camera under the middle when the pinch began. */
+    camera: Camera;
+    /** Distance ratio since the previous pinch event: above 1 when the fingers part. */
+    scale: number;
+    /** Angle turned since the previous pinch event, radians, anticlockwise on screen. */
+    rotation: number;
+    /** Movement of the middle since the previous pinch event, CSS pixels. */
+    dx: number;
+    dy: number;
+    phase: PinchPhase;
+    pointerIds: readonly [number, number];
+    /** `null` when the pinch ends because the window lost the focus. */
+    original: PointerEvent | null;
+}
+
+interface Pinch {
+    readonly a: PointerState;
+    readonly b: PointerState;
+    readonly camera: Camera;
+    x: number;
+    y: number;
+    distance: number;
+    angle: number;
+}
+
 /** Events of {@link Input.on}. */
 export interface InputEventMap {
     pointerdown: SketchPointerEvent;
@@ -69,6 +102,8 @@ export interface InputEventMap {
     dragend: SketchDragEvent;
     swipe: SketchSwipeEvent;
     wheel: SketchWheelEvent;
+    /** Two unclaimed pointers pressed: `phase` start, move (each time one moves), end. */
+    pinch: SketchPinchEvent;
     keydown: KeyboardEvent;
     keyup: KeyboardEvent;
 }
@@ -280,6 +315,8 @@ export class Input {
     /** Character of each code in the user's layout: from the Keyboard Layout Map API, then from the keys typed. */
     readonly #layout = new Map<string, string>();
     readonly #pointers = new Map<number, PointerState>();
+    readonly #owners = new Map<number, object | string>();
+    #pinch: Pinch | null = null;
     readonly #gamepads: GamepadState[] = [];
     readonly #listeners = new Map<keyof InputEventMap, Set<(event: never) => void>>();
     readonly #cleanup: (() => void)[] = [];
@@ -408,6 +445,33 @@ export class Input {
         return this.#pointers;
     }
 
+    /**
+     * Reserves a pressed pointer until its release, so that other plugins leave it alone: an entity
+     * dragged by `interaction` does not pan the camera, a claimed finger makes no pinch.
+     * Returns `false` when the pointer is not pressed or has another owner.
+     */
+    public claim(pointerId: number, owner: object | string): boolean {
+        const current = this.#owners.get(pointerId);
+
+        if (current !== undefined || !this.#pointers.get(pointerId)?.down) {
+            return current === owner;
+        }
+
+        this.#owners.set(pointerId, owner);
+        const pinch = this.#pinch;
+
+        if (pinch && (pinch.a.id === pointerId || pinch.b.id === pointerId)) {
+            this.#endPinch(null);
+        }
+
+        return true;
+    }
+
+    /** Owner of a pressed pointer (see {@link claim}), `null` when none. */
+    public owner(pointerId: number): object | string | null {
+        return this.#owners.get(pointerId) ?? null;
+    }
+
     /** Gamepad `index`, or `null` when none is plugged there. */
     public gamepad(index = 0): GamepadState | null {
         const state = this.#gamepads[index];
@@ -465,6 +529,8 @@ export class Input {
         this.#listeners.clear();
         this.#down.clear();
         this.#pointers.clear();
+        this.#owners.clear();
+        this.#pinch = null;
     }
 
     // ── handlers ─────────────────────────────────────────────────────────
@@ -608,6 +674,7 @@ export class Input {
         }
 
         this.#emit("pointerdown", this.#pointerEvent(state, e));
+        this.#startPinch(e);
     };
 
     readonly #onPointerMove = (e: PointerEvent): void => {
@@ -616,6 +683,7 @@ export class Input {
         const py = state?.y ?? 0;
         const current = this.#pointer(e);
         this.#emit("pointermove", this.#pointerEvent(current, e));
+        this.#movePinch(current, e);
 
         if (!current.down) {
             return;
@@ -644,6 +712,11 @@ export class Input {
         const state = this.#pointer(e);
         const wasDown = state.down;
         state.down = false;
+        const pinch = this.#pinch;
+
+        if (pinch && (pinch.a === state || pinch.b === state)) {
+            this.#endPinch(e);
+        }
 
         if (e.pointerType === "mouse") {
             this.#release(`Mouse${e.button}`);
@@ -680,6 +753,10 @@ export class Input {
 
             this.#emit("swipe", { direction, distance, duration, original: e });
         }
+
+        this.#owners.delete(e.pointerId);
+        // a third finger may take over the one lifted
+        this.#startPinch(e);
     };
 
     readonly #onPointerLeave = (e: PointerEvent): void => {
@@ -775,5 +852,94 @@ export class Input {
             state.down = false;
             state.dragging = false;
         }
+
+        this.#endPinch(null);
+        this.#owners.clear();
     };
+
+    // ── pinch ────────────────────────────────────────────────────────────
+
+    #startPinch(e: PointerEvent): void {
+        if (this.#pinch) {
+            return;
+        }
+
+        const pair: PointerState[] = [];
+
+        for (const state of this.#pointers.values()) {
+            if (state.down && state.type !== "mouse" && !this.#owners.has(state.id)) {
+                pair.push(state);
+            }
+        }
+
+        const [a, b] = pair;
+
+        if (!a || !b) {
+            return;
+        }
+
+        const x = (a.x + b.x) / 2;
+        const y = (a.y + b.y) / 2;
+        const camera = this.#host.cameraAt(x, y) ?? this.#host.camera;
+        const distance = Math.hypot(b.x - a.x, b.y - a.y);
+        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        this.#pinch = { a, b, camera, x, y, distance, angle };
+        this.#emitPinch("start", 1, 0, 0, 0, e);
+    }
+
+    #movePinch(state: PointerState, e: PointerEvent): void {
+        const p = this.#pinch;
+
+        if (!p || (p.a !== state && p.b !== state)) {
+            return;
+        }
+
+        const { a, b } = p;
+        const x = (a.x + b.x) / 2;
+        const y = (a.y + b.y) / 2;
+        const distance = Math.hypot(b.x - a.x, b.y - a.y);
+        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        const scale = p.distance > 0 ? distance / p.distance : 1;
+        // the screen Y goes down: an anticlockwise turn lowers the angle; wrapped to [-π, π]
+        const turn = p.angle - angle;
+        const rotation = Math.atan2(Math.sin(turn), Math.cos(turn));
+        const dx = x - p.x;
+        const dy = y - p.y;
+        p.x = x;
+        p.y = y;
+        p.distance = distance;
+        p.angle = angle;
+        this.#emitPinch("move", scale, rotation, dx, dy, e);
+    }
+
+    #endPinch(e: PointerEvent | null): void {
+        if (this.#pinch) {
+            this.#emitPinch("end", 1, 0, 0, 0, e);
+            this.#pinch = null;
+        }
+    }
+
+    #emitPinch(
+        phase: PinchPhase,
+        scale: number,
+        rotation: number,
+        dx: number,
+        dy: number,
+        e: PointerEvent | null,
+    ): void {
+        const { a, b, camera, x, y } = this.#pinch as Pinch;
+        this.#emit("pinch", {
+            x,
+            y,
+            world: camera.screenToWorld(x, y),
+            camera,
+            scale,
+            rotation,
+            dx,
+            dy,
+            phase,
+            pointerIds: [a.id, b.id],
+            original: e,
+        });
+    }
 }

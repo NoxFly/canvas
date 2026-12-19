@@ -9,7 +9,7 @@
 import { Rect } from "../core/geometry/rect";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import type { SketchDragEvent, SketchPointerEvent } from "../sketch/input";
+import type { Input, SketchDragEvent, SketchPointerEvent } from "../sketch/input";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
 import { Shape, Transform } from "../world/builtins";
@@ -111,6 +111,7 @@ export class Selection implements Plugin {
     readonly #guides: { axis: "x" | "y"; value: number }[] = [];
     #press: Press | null = null;
     #marquee: Rect | null = null;
+    #input: Input | null = null;
 
     public constructor(world: World, options: SelectionOptions = {}) {
         this.world = world;
@@ -226,11 +227,19 @@ export class Selection implements Plugin {
     // ── the pointer ──────────────────────────────────────────────────────
 
     readonly #onDown = (e: SketchPointerEvent): void => {
-        if (e.button !== 0) {
+        const owner = this.#input?.owner(e.pointerId) ?? null;
+
+        if (e.button !== 0 || (owner !== null && owner !== this)) {
             return;
         }
 
         const hit = this.#hitAt(e.world.x, e.world.y);
+
+        // the press is ours until released: camera controls do not pan with it
+        if (hit || this.#options.marquee !== false) {
+            this.#input?.claim(e.pointerId, this);
+        }
+
         const additive = e.original?.shiftKey === true;
         const wasSelected = hit !== null && this.has(hit);
 
@@ -449,6 +458,7 @@ export class Selection implements Plugin {
     /** @internal */
     public install(sketch: Sketch): () => void {
         const input = sketch.input;
+        this.#input = input;
         const offs = [
             input.on("pointerdown", this.#onDown),
             input.on("click", this.#onClick),

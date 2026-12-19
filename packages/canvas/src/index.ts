@@ -177,7 +177,7 @@ export type {
     SpriteSheetExtras,
 } from "./render/sprite";
 export { SpriteAnimation, SpriteSheet } from "./render/sprite";
-export type { CameraAnchor, CameraOptions, CameraTween, FollowOptions } from "./sketch/camera";
+export type { CameraAnchor, CameraOptions, CameraTween, FitOptions, FollowOptions } from "./sketch/camera";
 export { Camera } from "./sketch/camera";
 export type { ErrorOutcome, ErrorPolicy } from "./sketch/error-policy";
 export type { FrameLoopOptions, FrameTick } from "./sketch/frame-loop";
@@ -186,7 +186,9 @@ export type {
     InputEventMap,
     InputHost,
     InputOptions,
+    PinchPhase,
     SketchDragEvent,
+    SketchPinchEvent,
     SketchPointerEvent,
     SketchSwipeEvent,
     SketchWheelEvent,

@@ -11,9 +11,11 @@
 // writes each player's score in its own viewport.
 // Each player has its own action map: its keys (by position: WASD is ZQSD on an AZERTY keyboard) and its own gamepad
 // (`gamepad: index`), mixed into one "move" vector. P1: WASD · P2: arrows · P3: IJKL · P4: numpad 8456 (or gamepads 1 to 4)
+// The wheel zooms the view under the mouse: cameraControls() limited to the player cameras (the minimap stays as is),
+// without pan since the cameras follow their player. The minimap frames the world with camera.fit().
 // 2 / 4: two or four players · M: minimap
 import { circleRect, createSketch, Random, Rect } from "@noxfly/canvas";
-import { actionMap, DPAD, LEFT_STICK, vector } from "@noxfly/canvas/controls";
+import { actionMap, cameraControls, DPAD, LEFT_STICK, vector } from "@noxfly/canvas/controls";
 
 const WORLD = new Rect(-1500, -1000, 3000, 2000);
 const RADIUS = 18;
@@ -133,9 +135,8 @@ const sketch = createSketch({
             p.at.y = p.y;
         });
 
-        const fitX = (s.width * 0.22) / WORLD.width;
-        const fitY = (s.height * 0.22) / WORLD.height;
-        minimap.zoom = Math.min(fitX, fitY);
+        // the whole world in the minimap, whatever the canvas size
+        void minimap.fit(WORLD);
     },
 
     draw(g, alpha, camera) {
@@ -220,7 +221,7 @@ const sketch = createSketch({
 
         // each map names its keys in the user's layout, or its gamepad once used
         const players = PLAYERS.map(p => `${p.name} ${p.actions.label("move")}`).join(" · ");
-        g.text(`${players} · 2 / 4: players · M: minimap`, s.width / 2, s.height - 10);
+        g.text(`${players} · wheel: zoom · 2 / 4: players · M: minimap`, s.width / 2, s.height - 10);
     },
 });
 
@@ -235,6 +236,8 @@ const minimap = sketch.addCamera({ name: "minimap", background: "rgba(0, 0, 0, 0
 cameras.forEach((c, i) => {
     c.follow(PLAYERS[i].at, { smoothing: 0.12 });
 });
+
+sketch.use(cameraControls({ pan: false, cameras, zoom: { min: 0.5, max: 3 } }));
 
 const VIEWPORTS = {
     2: [

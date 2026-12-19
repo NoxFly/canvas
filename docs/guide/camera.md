@@ -1,10 +1,10 @@
 ---
-description: "Move, zoom and rotate the camera of a @noxfly/canvas sketch, convert between screen and world coordinates, follow a target, shake and bound the view."
+description: "Move, zoom and rotate the camera of a @noxfly/canvas sketch, convert between screen and world coordinates, pan and zoom with the mouse and fingers, frame an area, follow a target, shake and bound the view."
 ---
 
 # Camera
 
-The camera decides which part of the world `draw` shows: its position, zoom and rotation. Every sketch has a main camera (`sketch.camera`, or the `camera` global in global mode); this guide covers moving it, converting between screen and world coordinates, eased moves, follow, shake and bounds.
+The camera decides which part of the world `draw` shows: its position, zoom and rotation. Every sketch has a main camera (`sketch.camera`, or the `camera` global in global mode); this guide covers moving it, converting between screen and world coordinates, pan and zoom controls, eased moves, framing, follow, shake and bounds.
 
 ## The world seen by the camera
 
@@ -64,7 +64,21 @@ drawHud(g, s) {
 
 Both take an optional last `out` vector to write into, instead of creating one.
 
-## Pan and zoom around the pointer
+## Camera controls
+
+`cameraControls()`, from `@noxfly/canvas/controls`, moves the view with nothing to code: drag to pan (it glides on release), wheel or pinch to zoom around the pointer, and on demand right drag or two fingers to rotate, arrows and `+` / `-` on the keyboard. It leaves alone the pointers claimed by `interaction` and `selection`, stops the follow when the user pans, and stays inside `camera.bounds`.
+
+```js
+// ES module
+import { createSketch } from "@noxfly/canvas";
+import { cameraControls } from "@noxfly/canvas/controls";
+
+createSketch({ plugins: [cameraControls({ zoom: { min: 0.5, max: 4 }, rotate: true })] });
+```
+
+Its settings are in the [Controls](./controls.md#camera-controls) guide.
+
+## Pan and zoom by hand
 
 To pan by dragging, move the camera by the world distance the pointer covered. To zoom around the pointer, change the zoom, then move the camera so that the world point under the pointer stays under it. Both use `e.camera`, the camera under the pointer.
 
@@ -117,11 +131,30 @@ async function resetView() {
 }
 ```
 
-A new move of the same kind replaces the running one, whose promise resolves right away. `camera.animating` is true while an animation runs; `camera.stop()` stops the animations (their promises resolve), the follow and the shake.
+A new move of the same kind replaces the running one, whose promise resolves right away. `cameraControls` gives way to them: a zoom set by someone else stops its smooth wheel zoom.
+
+## Framing an area
+
+`camera.fit(area, { padding, tween })` zooms so that a world rectangle fills the viewport, minus `padding` screen pixels on each side, and centers the camera on it, whatever the rotation and the sketch `origin`. With `tween` it animates like `moveTo`; it returns a promise either way.
+
+```js
+// ES module: show the whole level, then the room the player enters
+void sketch.camera.fit(level.bounds, { padding: 20 });
+void sketch.camera.fit(room, { padding: 40, tween: { duration: 0.6 } });
+```
+
+A follow keeps its target in the middle: call `camera.follow(null)` before framing something else. `camera.animating` is true while an animation runs; `camera.stop()` stops the animations (their promises resolve), the follow and the shake.
 
 ## Following a target
 
 `camera.follow(target, options)` keeps the camera on any `{ x, y }`, read on every frame, so a vector the simulation moves works. `smoothing` is a time constant in seconds: 0 (default) sticks to the target, 0.3 lags smoothly behind it. `offset` is a world offset added to the target. `follow(null)` stops following.
+
+`deadzone` is a rectangle in screen pixels, centered where the target is shown: the target moves inside without moving the camera, which only catches up once it gets out (the classic platformer camera). It is measured on screen, so it keeps its size whatever the zoom and rotation.
+
+```js
+// ES module: the player walks freely in the middle 160 × 100 pixels
+sketch.camera.follow(player.position, { deadzone: { width: 160, height: 100 }, smoothing: 0.1 });
+```
 
 ```js
 // ES module
@@ -201,7 +234,9 @@ right.follow(player2.position);
 
 ## Examples
 
-- [Camera](https://noxfly.github.io/canvas/examples/#camera): zoom around the mouse, pan, eased moves, rotation, shake and bounds.
-- [Solar system](https://noxfly.github.io/canvas/examples/#solar-system): the camera follows a planet, the wheel zooms.
+- [Camera](https://noxfly.github.io/canvas/examples/#camera): zoom around the mouse, pan, eased moves, rotation, shake and bounds, by hand.
+- [Camera controls](https://noxfly.github.io/canvas/examples/#camera-controls): `cameraControls()` and `camera.fit()`.
+- [Solar system](https://noxfly.github.io/canvas/examples/#solar-system): the camera follows a planet; drag pans, the wheel zooms.
+- [Sandbox](https://noxfly.github.io/canvas/examples/#sandbox): camera controls next to entity drags.
 - [Platformer](https://noxfly.github.io/canvas/examples/#platformer): smoothed follow of an interpolated player, inside bounds.
-- [Split screen](https://noxfly.github.io/canvas/examples/#split-screen): one camera per player, and a minimap.
+- [Split screen](https://noxfly.github.io/canvas/examples/#split-screen): one camera per player with its own wheel zoom, and a minimap framed by `fit`.
