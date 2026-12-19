@@ -78,6 +78,7 @@ export default defineConfig([
             assets: "src/assets/index.ts",
             tilemap: "src/tilemap/index.ts",
             scene: "src/scene/index.ts",
+            interaction: "src/interaction/index.ts",
         },
         format: "esm",
         dts: true,
