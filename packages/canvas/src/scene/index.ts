@@ -11,6 +11,8 @@
  * of its own, in a hierarchy), skins, and prefabs described as data. Without side effects.
  */
 export { Actor } from "./actor";
+export type { BillboardDraw, BillboardOptions } from "./billboard";
+export { Billboard } from "./billboard";
 export type { ActorHelperOptions, AxesHelperOptions, GridHelperOptions } from "./helpers";
 export {
     ActorHelper,

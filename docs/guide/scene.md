@@ -145,3 +145,29 @@ scene.helpers.remove(grid);
 | `ColliderHelper` | the colliders of the world: circles and boxes, sensors dashed, static ones in another color |
 
 They are drawn after the world, per camera, in the order they were added. To make your own, extend `Helper` and write `draw(g, camera, scene)` in world space: use `1 / camera.zoom` as the size of a pixel.
+
+## Billboards
+
+A billboard is a drawing **hung on an entity but made in screen space**: it follows the entity through the world, and is drawn over it in pixels (Y down, like a HUD), whatever the zoom and the turn of the camera. A name, a health bar, a speech bubble.
+
+```js
+scene.billboard(hero, {
+    anchor: { x: 0, y: 44 },        // where it hangs, in the space of the hero: above the head
+    offset: { x: 0, y: -14 },       // then 14 pixels up on the screen
+    draw(g, billboard, camera) {    // the origin is the anchor moved by the offset
+        g.fill("#10161dd9").rect(-36, -34, 72, 34, 5);
+        g.fill("white").textSize(13).textAlign("center", "middle").text("Hero", 0, -23);
+    },
+});
+```
+
+| Option | Default | |
+| --- | --- | --- |
+| `ignoreZoom` | `true` | keeps its size in pixels (its `offset` too); `false`: scaled by the camera zoom, like the world |
+| `ignoreRotation` | `true` | stays upright; `false`: turns with the camera and with the entity |
+| `layer` | `0` | order among billboards, higher on top |
+| `reach` | `200` | radius in pixels of what it draws: skipped when this far out of the view |
+
+- It is an entity, child of the target (`scene.billboard()` returns it): it is destroyed with the target, and hidden while the target is (`entity.visible = false`). `billboard.get(Billboard).visible = 0` hides only the billboard.
+- It has no shape: the world does not draw it. The scene draws them in one pass after the world, **after the lights** (a name stays readable in the dark), for each camera, clipped to its viewport.
+- The pass runs in the `drawHud` hook of the scene: they are over what the sketch draws in `drawCameraHud`, under what it draws in `drawHud`.
