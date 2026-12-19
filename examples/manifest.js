@@ -156,6 +156,16 @@ const notions = [
         "scene.billboard(actor, { anchor, offset, draw }): a name plate and a health bar that follow the characters but keep their size in pixels while the view zooms, and stay upright when the camera turns (R). The speech bubble of the mage is the opposite: it scales and turns with the scene.",
     ],
     [
+        "picking",
+        "Picking: what is under the pointer",
+        "pick(world, x, y) and pickAll(): the entity under a point, topmost first as it is drawn, a part of an actor before the actor. Tested in the space of each entity: rotated and scaled circles, rectangles, polygons and the parts of a character.",
+    ],
+    [
+        "interaction",
+        "Interaction: events and cursor",
+        'interaction(world): ix.on(entity, "click", listener) for pointerenter, pointerleave, click and drag events. They go up from a part to its actor until stopPropagation(), a drag keeps its target, and the cursor follows Interactive.cursor. The log shows target → listener.',
+    ],
+    [
         "scenes",
         "Scenes: go, dip",
         "defineScene() and createSceneManager(): one scene at a time, each creating and destroying what it holds. go() changes it behind a dip() of color. Click or space for the next one.",
@@ -272,6 +282,11 @@ const complete = [
         "puppet",
         "Puppet: a knight of parts",
         "The human and its four classes on the physics of a scene: legs and arms swing from their pivots (walk, jump, attack), C changes the class, S the skin tone, the facing flips the whole actor. Arrows, Space, click.",
+    ],
+    [
+        "sandbox",
+        "Sandbox: place and carry characters",
+        "A stage built with interaction(world): pick a class in the bar (click or its key), click to drop a character that falls to the ground, drag one to carry it, Delete removes the one under the pointer, C clears the stage.",
     ],
     [
         "slingshot",

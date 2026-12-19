@@ -82,6 +82,10 @@
             "types": "./dist/scene.d.ts",
             "import": "./dist/scene.js"
         },
+        "./interaction": {
+            "types": "./dist/interaction.d.ts",
+            "import": "./dist/interaction.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

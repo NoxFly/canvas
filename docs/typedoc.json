@@ -6,7 +6,8 @@
         "../packages/canvas/src/world/index.ts",
         "../packages/canvas/src/assets/index.ts",
         "../packages/canvas/src/tilemap/index.ts",
-        "../packages/canvas/src/scene/index.ts"
+        "../packages/canvas/src/scene/index.ts",
+        "../packages/canvas/src/interaction/index.ts"
     ],
     "tsconfig": "../packages/canvas/tsconfig.json",
     "out": ".vitepress/dist-api",
