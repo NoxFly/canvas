@@ -151,6 +151,11 @@ const notions = [
         "scene.helpers.add(new GridHelper()): a grid, axes, the parts and pivots of an actor, colliders, a light and a second camera drawn over the world, at a constant width on the screen while the view zooms. G, A, H, C, L, V turn them on and off.",
     ],
     [
+        "billboard",
+        "Billboards: plates in screen space",
+        "scene.billboard(actor, { anchor, offset, draw }): a name plate and a health bar that follow the characters but keep their size in pixels while the view zooms, and stay upright when the camera turns (R). The speech bubble of the mage is the opposite: it scales and turns with the scene.",
+    ],
+    [
         "scenes",
         "Scenes: go, dip",
         "defineScene() and createSceneManager(): one scene at a time, each creating and destroying what it holds. go() changes it behind a dip() of color. Click or space for the next one.",

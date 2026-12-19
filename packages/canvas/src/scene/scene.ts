@@ -18,6 +18,7 @@ import { createPhysics, Physics, type PhysicsOptions } from "../world/physics";
 import type { SpawnOptions, System, SystemOptions } from "../world/world";
 import { createWorld, type World } from "../world/world";
 import { Actor, type ActorShared } from "./actor";
+import { type BillboardOptions, BillboardPass, spawnBillboard } from "./billboard";
 import { Helpers } from "./helpers";
 import {
     type ActorSpec,
@@ -82,6 +83,8 @@ export class Scene implements Plugin {
     readonly #names = new Map<string, Actor>();
     readonly #tags = new Map<string, Actor[]>();
     readonly #removers: (() => void)[] = [];
+    readonly #billboards: Entity[] = [];
+    #pass: BillboardPass | null = null;
     #counter = 0;
 
     public constructor(options: SceneOptions = {}) {
@@ -174,6 +177,18 @@ export class Scene implements Plugin {
         return (this.#tags.get(tag) ?? []).filter(actor => actor.alive);
     }
 
+    /**
+     * Hangs a billboard on an entity (an actor, a part): something drawn in screen space at the place of the entity, over the
+     * world and its lights, at a constant size by default (a name, a health bar, a speech bubble). It follows the target
+     * and is destroyed with it. Returns its entity: `entity.get(Billboard).visible = 0` hides it.
+     */
+    public billboard(target: Entity, options: BillboardOptions): Entity {
+        const entity = spawnBillboard(this.world, target, options);
+        this.#billboards.push(entity);
+        this.#pass ??= new BillboardPass(this.world);
+        return entity;
+    }
+
     /** Adds a system to the world of the scene; it leaves with the scene. Returns a function that removes it. */
     public addSystem(system: System, options?: SystemOptions): () => void {
         const remove = this.world.addSystem(system, options);
@@ -244,6 +259,14 @@ export class Scene implements Plugin {
     }
 
     /** @internal */
+    public drawHud(g: Graphics, sketch: Sketch): void {
+        if (this.#pass) {
+            const alpha = this.world.paused ? 1 : sketch.ticker.alpha;
+            this.#pass.draw(g, sketch.cameras, alpha, sketch.width, sketch.height);
+        }
+    }
+
+    /** @internal */
     public install(sketch: Sketch): (() => void) | undefined {
         this.sketch = sketch;
         const added: string[] = [];
@@ -295,6 +318,12 @@ export class Scene implements Plugin {
         this.#names.clear();
         this.#tags.clear();
         this.helpers.clear();
+
+        for (const entity of this.#billboards.splice(0)) {
+            if (entity.alive) {
+                entity.destroy();
+            }
+        }
 
         for (const remove of this.#removers.splice(0)) {
             remove();
