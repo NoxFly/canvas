@@ -120,3 +120,28 @@ game.pop();                                                       // takes it aw
 - All three return a promise, resolved when the change and its transition are done; calls made meanwhile wait their turn. `game.busy`, `game.current`, `game.stack` and `game.scene` tell where it is.
 - `preload` takes a manifest like [`loadAssets`](./assets); files already loaded (by another scene) are not fetched again. If they are not there yet, a loading screen (`createSceneManager({ loading: { text, minTime } })`, `false` for none) shows the progress and fades once the scene exists.
 - `dip(duration, color)` is the only transition for now: the screen is covered with the color during half of `duration`, the scene changes, and the color fades during the other half. Nothing is updated during a change.
+
+## Helpers
+
+Helpers are drawings over the world to **see** what was placed. They make no entity and change nothing; their lines keep the same width on the screen at any zoom.
+
+```js
+import { ActorHelper, ColliderHelper, GridHelper } from "@noxfly/canvas/scene";
+
+const grid = scene.helpers.add(new GridHelper({ step: 32 }));
+scene.helpers.add(new ColliderHelper());
+scene.helpers.add(new ActorHelper(hero));
+grid.visible = false;                 // hidden, and free
+scene.helpers.remove(grid);
+```
+
+| Helper | Shows |
+| --- | --- |
+| `GridHelper` | a grid (the step doubles while the lines would be closer than 8 pixels), a stronger line every `major` lines, the two axes of the world |
+| `AxesHelper` | the X axis (red) and the Y axis (green), at the origin or on an entity (`target`), turned with it |
+| `ActorHelper` | the box around all the parts of an actor, a mark on the pivot of each part, a line from each part to its parent, its axes |
+| `CameraHelper` | the view of each camera of the sketch, except the one being drawn (a rotated rectangle) |
+| `LightHelper` | the center, the reach and the cone of each light (`lights`, or the scene's) |
+| `ColliderHelper` | the colliders of the world: circles and boxes, sensors dashed, static ones in another color |
+
+They are drawn after the world, per camera, in the order they were added. To make your own, extend `Helper` and write `draw(g, camera, scene)` in world space: use `1 / camera.zoom` as the size of a pixel.

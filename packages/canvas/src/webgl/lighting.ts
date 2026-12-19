@@ -285,7 +285,9 @@ export class Lighting implements Plugin {
     }
 
     public beforeDraw(_g: Graphics, camera: Camera, sketch: Sketch): void {
-        if (!this.#renderer) {
+        // the effect runs once per frame, over the image of every camera: the lights are placed for the main camera, whatever
+        // the cameras drawn after it (an inset, a minimap) see
+        if (!this.#renderer || camera !== sketch.camera) {
             return;
         }
 

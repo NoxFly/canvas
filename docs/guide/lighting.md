@@ -62,7 +62,7 @@ The shadows are hard. Their cost is a test per pixel, light and occluder: keep t
 
 ## With the camera
 
-The lights are given in world units and follow the camera: its position, its zoom (the reach scales with it) and its Y axis. With a *rotated* camera the boxes are drawn as segments (a box is no longer aligned with the screen), which makes their inside shadowed. With several cameras (split screen) the last one drawn sets the lights: use one lit camera.
+The lights are given in world units and follow the camera: its position, its zoom (the reach scales with it) and its Y axis. With a *rotated* camera the boxes are drawn as segments (a box is no longer aligned with the screen), which makes their inside shadowed. With several cameras the **main** one sets the lights (the effect runs once over the whole picture): the others show them as the main camera sees them, so light a scene seen by one camera.
 
 ## Combined with other effects
 
