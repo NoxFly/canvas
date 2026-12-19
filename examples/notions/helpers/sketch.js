@@ -26,8 +26,10 @@ const lights = lighting({ ambient: 0.9 });
 const lantern = lights.add({ x: 90, y: 20, radius: 110, color: "#ffc971", intensity: 1.2 });
 
 // a close-up camera, on the head of the human, in a frame at the top right
+// the colliders are only for the ColliderHelper here: without `occlude: false`, the lights would take them for walls and cast shadows
 const scene = createScene({
     lights,
+    occlude: false,
     cameras: [{ name: "close-up", x: -50, y: 22, zoom: 4.5, viewport: { x: 0.72, y: 0.04, width: 0.24, height: 0.3 } }],
 });
 const { world } = scene;
