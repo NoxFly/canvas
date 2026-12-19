@@ -146,6 +146,11 @@ const notions = [
         "definePrefab(): a human described once, as data, and declined into classes with extends (knight, archer, assassin, mage). Each class adds its gear to the parts of the human; two actors per class with different skin tones.",
     ],
     [
+        "helpers",
+        "Helpers: see what was placed",
+        "scene.helpers.add(new GridHelper()): a grid, axes, the parts and pivots of an actor, colliders, a light and a second camera drawn over the world, at a constant width on the screen while the view zooms. G, A, H, C, L, V turn them on and off.",
+    ],
+    [
         "scenes",
         "Scenes: go, dip",
         "defineScene() and createSceneManager(): one scene at a time, each creating and destroying what it holds. go() changes it behind a dip() of color. Click or space for the next one.",

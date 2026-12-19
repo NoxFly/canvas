@@ -8,6 +8,7 @@
 
 import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import type { Graphics } from "../render/graphics";
 import type { Camera, CameraOptions } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
@@ -17,6 +18,7 @@ import { createPhysics, Physics, type PhysicsOptions } from "../world/physics";
 import type { SpawnOptions, System, SystemOptions } from "../world/world";
 import { createWorld, type World } from "../world/world";
 import { Actor, type ActorShared } from "./actor";
+import { Helpers } from "./helpers";
 import {
     type ActorSpec,
     behaviorNamed,
@@ -69,6 +71,8 @@ export class Scene implements Plugin {
     public readonly world: World;
     public readonly physics: Physics | null;
     public readonly lights: Lighting | null;
+    /** Aids drawn over the world to see what was placed (a grid, the pivots of an actor, the colliders…). */
+    public readonly helpers = new Helpers();
     /** The sketch it is used by, once installed. */
     public sketch: Sketch | null = null;
 
@@ -235,6 +239,11 @@ export class Scene implements Plugin {
     // ── plugin ───────────────────────────────────────────────────────────
 
     /** @internal */
+    public afterDraw(g: Graphics, camera: Camera): void {
+        this.helpers.draw(g, camera, this);
+    }
+
+    /** @internal */
     public install(sketch: Sketch): (() => void) | undefined {
         this.sketch = sketch;
         const added: string[] = [];
@@ -285,6 +294,7 @@ export class Scene implements Plugin {
         this.#roots.length = 0;
         this.#names.clear();
         this.#tags.clear();
+        this.helpers.clear();
 
         for (const remove of this.#removers.splice(0)) {
             remove();

@@ -33,10 +33,10 @@ function setup(options: Parameters<typeof lighting>[0] = {}): Setup {
     canvas.height = 100;
     const renderer = new WebglRenderer(canvas, fake.gl);
     const lights = lighting(options);
-    const sketch = { renderer, pixelRatio: 1 } as unknown as Sketch;
-    lights.install(sketch);
     const camera = new Camera();
     camera.setScreen(200, 100, true, "center");
+    const sketch = { renderer, pixelRatio: 1, camera } as unknown as Sketch;
+    lights.install(sketch);
 
     return {
         fake,
@@ -51,6 +51,23 @@ function setup(options: Parameters<typeof lighting>[0] = {}): Setup {
         },
     };
 }
+
+describe("lighting() with several cameras", () => {
+    it("places the lights for the main camera, not for the ones drawn after it", () => {
+        const { fake, lights, camera, renderer } = setup();
+        lights.add({ x: 10, y: 0, radius: 50 });
+        const inset = new Camera({ zoom: 4 });
+        inset.setScreen(200, 100, true, "center");
+        const sketch = { renderer, pixelRatio: 1, camera } as unknown as Sketch;
+        renderer.beginFrame();
+        lights.beforeDraw({} as Graphics, camera, sketch);
+        lights.beforeDraw({} as Graphics, inset, sketch);
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        // the light is at x = 100 + 10 pixels from the left, at the zoom of the main camera
+        expect(sent(fake, "uLights")[0]).toBeCloseTo(110, 5);
+    });
+});
 
 /** The values of an array of vec4 sent by the last frame, from its first call. */
 function sent(fake: FakeGl, name: string): number[] {

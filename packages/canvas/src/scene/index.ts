@@ -11,6 +11,17 @@
  * of its own, in a hierarchy), skins, and prefabs described as data. Without side effects.
  */
 export { Actor } from "./actor";
+export type { ActorHelperOptions, AxesHelperOptions, GridHelperOptions } from "./helpers";
+export {
+    ActorHelper,
+    AxesHelper,
+    CameraHelper,
+    ColliderHelper,
+    GridHelper,
+    Helper,
+    Helpers,
+    LightHelper,
+} from "./helpers";
 export type {
     GoOptions,
     PushOptions,
