@@ -13,7 +13,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice`, `RenderTexture` |
 | `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…), parents and children |
 | `@noxfly/canvas/scene` | `createScene`, actors made of parts, skins, prefabs (`definePrefab`), `defineScene` and `createSceneManager` (`go`, `push`, `pop`, `dip`), helpers (`GridHelper`, `ColliderHelper`…), billboards (`scene.billboard`) |
-| `@noxfly/canvas/interaction` | `pick`, `pickAll`, `interaction(world)`: `ix.on(entity, "click" / "drag"…)`, `Interactive` (cursor, hit area, priority), bubbling up the actors |
+| `@noxfly/canvas/interaction` | `pick`, `pickAll`, `interaction(world)`: `ix.on(entity, "click" / "drag"…)`, `Interactive` (cursor, hit area, priority), bubbling up the actors; `selection(world)`: click, Shift, rectangle, move with grid and entity snapping, `boundsOf` |
 | `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader`, `importSvg`, `loadSvg`, `spawnSvg` |
 | `@noxfly/canvas/tilemap` | `Tilemap`, `Tileset`, `TileLayer`, `tileColliders`, `spawnTileColliders`, `loadTiled`, `loadLdtk`, `spawnObjects` |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |

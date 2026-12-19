@@ -166,6 +166,11 @@ const notions = [
         'interaction(world): ix.on(entity, "click", listener) for pointerenter, pointerleave, click and drag events. They go up from a part to its actor until stopPropagation(), a drag keeps its target, and the cursor follows Interactive.cursor. The log shows target → listener.',
     ],
     [
+        "selection",
+        "Selection: click, rectangle, move",
+        "selection(world): a click selects, Shift adds or removes, a drag on empty space draws a rectangle, a drag on the selection moves it, sticking to a grid and to the edges of the other entities (pink guides). Actors are selected as a whole. G and E turn the snapping on and off.",
+    ],
+    [
         "scenes",
         "Scenes: go, dip",
         "defineScene() and createSceneManager(): one scene at a time, each creating and destroying what it holds. go() changes it behind a dip() of color. Click or space for the next one.",
