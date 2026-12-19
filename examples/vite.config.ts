@@ -68,6 +68,7 @@ export default defineConfig({
             { find: /^@noxfly\/canvas\/tilemap$/, replacement: src("tilemap/index.ts") },
             { find: /^@noxfly\/canvas\/scene$/, replacement: src("scene/index.ts") },
             { find: /^@noxfly\/canvas\/interaction$/, replacement: src("interaction/index.ts") },
+            { find: /^@noxfly\/canvas\/controls$/, replacement: src("controls/index.ts") },
             { find: /^@noxfly\/canvas\/global\.webgl$/, replacement: src("global-webgl.ts") },
             { find: /^@noxfly\/canvas$/, replacement: src("index.ts") },
         ],

@@ -86,6 +86,10 @@
             "types": "./dist/interaction.d.ts",
             "import": "./dist/interaction.js"
         },
+        "./controls": {
+            "types": "./dist/controls.d.ts",
+            "import": "./dist/controls.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

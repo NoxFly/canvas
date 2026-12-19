@@ -13,8 +13,10 @@
 // - crates are dynamic: the player pushes them; coins and the flag are sensors whose mask only
 //   holds the player's collision layer, so that only the player picks them up (onCollisionStart),
 //   not the crates or the platforms.
-// The camera follows the player. Move with the keys shown on screen, R restarts, F3 shows the colliders.
+// The camera follows the player. The game reads actions (run, jump, restart): keys or a gamepad, labelled for the device in
+// use. Move with the keys shown on screen, R restarts, F3 shows the colliders.
 import { createSketch, debugPlugin, Rect } from "@noxfly/canvas";
+import { actionMap, axis } from "@noxfly/canvas/controls";
 import { createPhysics, createWorld, Transform } from "@noxfly/canvas/world";
 
 // # ground · = moving platform (horizontal) · | moving platform (vertical) · B crate · o coin · P start · F flag
@@ -46,6 +48,14 @@ const JUMP = 720;
 
 const world = createWorld();
 const physics = createPhysics(world, { gravity: { x: 0, y: GRAVITY } });
+const actions = actionMap({
+    run: axis(
+        ["KeyA", "ArrowLeft", "PadLeftStickLeft", "PadLeft"],
+        ["KeyD", "ArrowRight", "PadLeftStickRight", "PadRight"],
+    ),
+    jump: ["Space", "KeyW", "ArrowUp", "PadSouth"],
+    restart: ["r", "PadStart"],
+});
 
 let player;
 let start;
@@ -233,7 +243,7 @@ function carrier() {
 
 createSketch({
     background: "#87b5d9",
-    plugins: [debugPlugin({ visible: false, stats: false, guides: false }), world],
+    plugins: [debugPlugin({ visible: false, stats: false, guides: false }), actions, world],
 
     setup(s) {
         sketch = s;
@@ -242,10 +252,8 @@ createSketch({
         s.camera.bounds = new Rect(0, -T * 4, COLS * T, ROWS * T + T * 8);
     },
 
-    update(dt, s) {
-        const { input } = s;
-
-        if (input.justPressed("r")) {
+    update(dt) {
+        if (actions.justPressed("restart")) {
             build();
         }
 
@@ -255,9 +263,7 @@ createSketch({
 
         state.time += dt;
 
-        const right = input.isDown("KeyD") || input.isDown("ArrowRight");
-        const left = input.isDown("KeyA") || input.isDown("ArrowLeft");
-        const dir = Number(right) - Number(left);
+        const dir = actions.axis("run");
         const onGround = grounded();
         const ride = onGround ? carrier() : 0;
         const target = dir * RUN + ride;
@@ -266,16 +272,12 @@ createSketch({
         const response = Math.min(1, accel * dt);
         player.vx += (target - player.vx) * response;
 
-        const jump = input.justPressed("Space") || input.justPressed("KeyW") || input.justPressed("ArrowUp");
-
-        if (jump && onGround) {
+        if (actions.justPressed("jump") && onGround) {
             player.vy = JUMP;
         }
 
         // release early: a shorter jump
-        const holding = input.isDown("Space") || input.isDown("KeyW") || input.isDown("ArrowUp");
-
-        if (!holding && player.vy > 0) {
+        if (!actions.isDown("jump") && player.vy > 0) {
             player.vy *= 1 - Math.min(1, 10 * dt);
         }
 
@@ -286,13 +288,13 @@ createSketch({
     },
 
     drawHud(g, s) {
-        const { input } = s;
         g.noStroke().fill("#0d1b2a").textSize(16).textAlign("left", "top");
         g.text(`coins ${state.coins} / ${state.total} · ${state.time.toFixed(1)} s`, 12, 12);
         g.fill("#1b263b").textSize(13);
-        const runKeys = `${input.keyLabel("KeyA")} ${input.keyLabel("KeyD")}`;
-        const jumpKey = input.keyLabel("KeyW");
-        g.text(`${runKeys} or ← →: run · ${jumpKey}, ↑ or space: jump · R: restart · F3: colliders`, 12, 34);
+        const help =
+            `${actions.label("run")}: run · ${actions.label("jump")}: jump · ${actions.label("restart")}: restart`
+            + " · F3: colliders";
+        g.text(help, 12, 34);
 
         if (state.won) {
             g.textAlign("center", "middle").textSize(34).fill("#0d1b2a");

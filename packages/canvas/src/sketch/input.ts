@@ -142,6 +142,8 @@ export class GamepadState {
     public connected = false;
     /** Axis values in [-1, 1], deadzone applied. */
     public readonly axes: number[] = [];
+    /** Axis values as the browser gives them, without the deadzone: for a radial deadzone of your own. */
+    public readonly rawAxes: number[] = [];
     /** Button values in [0, 1]. */
     public readonly buttons: number[] = [];
     readonly #down = new Set<number>();
@@ -179,9 +181,11 @@ export class GamepadState {
 
         this.id = pad.id;
         this.axes.length = pad.axes.length;
+        this.rawAxes.length = pad.axes.length;
 
         pad.axes.forEach((value, i) => {
             this.axes[i] = Math.abs(value) < deadzone ? 0 : value;
+            this.rawAxes[i] = value;
         });
 
         this.buttons.length = pad.buttons.length;
@@ -476,7 +480,7 @@ export class Input {
             const map = await keyboard.getLayoutMap();
 
             for (const [code, key] of map) {
-                if (!this.#layout.has(code)) {
+                if (!this.#layout.has(code) && key.trim() !== "") {
                     this.#layout.set(code, normalizeKey(key));
                 }
             }
@@ -728,8 +732,10 @@ export class Input {
     readonly #onKeyDown = (e: KeyboardEvent): void => {
         const key = e.key ? normalizeKey(e.key) : "";
 
-        // learn the layout from plain presses (Shift changes the symbols, not the letters)
-        if (key.length === 1 && e.code && !e.altKey && !e.ctrlKey && (!e.shiftKey || /\p{L}/u.test(key))) {
+        // learn the layout from plain presses (Shift changes the symbols, not the letters); a space is not a label
+        const printable = key.length === 1 && key.trim() !== "";
+
+        if (printable && e.code && !e.altKey && !e.ctrlKey && (!e.shiftKey || /\p{L}/u.test(key))) {
             this.#layout.set(e.code, key);
         }
 

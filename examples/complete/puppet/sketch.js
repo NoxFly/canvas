@@ -9,8 +9,10 @@
 // Puppet: the characters of shared/characters.js (a human and four classes made of parts) on the physics of a scene. Only the
 // root has a body: the head, the arms, the legs and the gear are entities of their own, children of it, that the code swings from
 // their pivots (a walk, a jump pose, an attack). Each part has its layer inside the actor, and the facing flips the whole actor
-// with a negative scale. C changes the class (the same position and speed, another prefab), S the skin tone.
+// with a negative scale. C changes the class (the same position and speed, another prefab), S the skin tone. The keys and the
+// gamepad drive the same actions.
 import { createSketch } from "@noxfly/canvas";
+import { actionMap, axis } from "@noxfly/canvas/controls";
 import { createScene } from "@noxfly/canvas/scene";
 import { CLASSES, circle, gait, rect, SIDE_VIEW } from "../../shared/characters.js";
 
@@ -21,6 +23,16 @@ const NAMES = Object.keys(CLASSES);
 const SKINS = ["default", "pale", "tan", "dark"];
 
 const scene = createScene({ gravity: { x: 0, y: -1700 } });
+const actions = actionMap({
+    run: axis(
+        ["KeyA", "ArrowLeft", "PadLeftStickLeft", "PadLeft"],
+        ["KeyD", "ArrowRight", "PadLeftStickRight", "PadRight"],
+    ),
+    jump: ["Space", "KeyW", "ArrowUp", "PadSouth"],
+    attack: ["Mouse0", "PadWest"],
+    nextClass: ["c", "PadNorth"],
+    nextSkin: ["s", "PadEast"],
+});
 const world = scene.world;
 
 // a stage: ground, platforms, crates and clouds
@@ -105,18 +117,17 @@ let slash = -1;
 
 createSketch({
     background: "#87b5d9",
-    plugins: [scene],
+    plugins: [actions, scene],
 
     setup(s) {
         s.camera.follow(hero, { smoothing: 0.12, offset: { x: 0, y: 40 } });
     },
 
     update(dt, s) {
-        const { input } = s;
         s.camera.zoom = Math.min(s.width / 420, s.height / 250, 3);
 
-        if (input.justPressed("c") || input.justPressed("s")) {
-            if (input.justPressed("c")) {
+        if (actions.justPressed("nextClass") || actions.justPressed("nextSkin")) {
+            if (actions.justPressed("nextClass")) {
                 classIndex = (classIndex + 1) % NAMES.length;
             } else {
                 skinIndex = (skinIndex + 1) % SKINS.length;
@@ -128,12 +139,10 @@ createSketch({
 
         // the body: velocity set by the keys, quick on the ground, a bit floaty in the air
         const grounded = scene.physics.contactsOf(hero).some(c => c.normalY < -0.5);
-        const dir =
-            Number(input.isDown("KeyD") || input.isDown("ArrowRight"))
-            - Number(input.isDown("KeyA") || input.isDown("ArrowLeft"));
+        const dir = actions.axis("run");
         hero.vx += (dir * RUN - hero.vx) * Math.min(1, (grounded ? 18 : 7) * dt);
 
-        if (grounded && (input.justPressed("Space") || input.justPressed("KeyW") || input.justPressed("ArrowUp"))) {
+        if (grounded && actions.justPressed("jump")) {
             hero.vy = JUMP;
         }
 
@@ -142,7 +151,7 @@ createSketch({
             hero.vx = hero.vy = 0;
         }
 
-        if (input.justPressed("Mouse0") && slash < 0) {
+        if (actions.justPressed("attack") && slash < 0) {
             slash = 0;
         }
 
@@ -196,16 +205,14 @@ createSketch({
         }
     },
 
-    drawHud(g, s) {
-        const { input } = s;
+    drawHud(g) {
         g.noStroke().fill("#0d1b2a").textSize(16).textAlign("left", "top");
         g.text(`${NAMES[classIndex]}, skin: ${hero.skin}`, 12, 12);
         g.fill("#1b263b").textSize(13);
-        const run = `${input.keyLabel("KeyA")} ${input.keyLabel("KeyD")} or ← →`;
-        g.text(
-            `${run}: run · ${input.keyLabel("KeyW")}, ↑ or space: jump · click: attack · C: class · S: skin`,
-            12,
-            34,
-        );
+        const label = name => actions.label(name);
+        const help =
+            `${label("run")}: run · ${label("jump")}: jump · ${label("attack")}: attack · `
+            + `${label("nextClass")}: class · ${label("nextSkin")}: skin`;
+        g.text(help, 12, 34);
     },
 });

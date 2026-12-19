@@ -54,6 +54,11 @@ const notions = [
         "Input",
         "sketch.input: key polling with edges per update step, pointers, drag, swipe, wheel and gamepads.",
     ],
+    [
+        "actions",
+        "Actions",
+        "actionMap(): named actions from keys, mouse and gamepads: a vector, a button, an axis, an analog trigger, and labels that follow the device.",
+    ],
     ["text", "Text", "textFont, textSize, textAlign, measureText and multi-line text."],
     ["transforms", "Transforms", "translate, rotate and scale, nested with push() and pop()."],
     ["camera", "Camera", "Zoom around the mouse, pan, eased moves, rotation, shake and bounds; exact screenToWorld."],
@@ -217,6 +222,11 @@ const complete = [
         "split-screen",
         "Split screen",
         "One sketch, one camera per player and a minimap. ZQSD-WASD / arrows / IJKL / numpad, 2 / 4 players, M.",
+    ],
+    [
+        "remap",
+        "Remap",
+        "A controls menu over a small stage: actions.listen() takes the next key, mouse or gamepad button, a taken source swaps rows, the choice is saved in the browser, and the prompts follow the device.",
     ],
     [
         "shared-world",

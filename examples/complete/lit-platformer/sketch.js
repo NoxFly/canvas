@@ -10,8 +10,10 @@
 // crates and the platforms are patterns drawn at startup (a pattern is a paint, continuous from one shape to the
 // next); `lighting()` multiplies the picture by the light: a dim ambient, the lantern of the player, a flashlight
 // toward the mouse, the nearest coins that glow, and the flag. The static colliders of the world cast the shadows.
-// The camera follows the player. Move with the keys shown on screen, L turns the lights on and off, R restarts.
+// The camera follows the player. The game reads actions, from keys or a gamepad (see the platformer). Move with the keys shown
+// on screen, L turns the lights on and off, R restarts.
 import { createSketch, Pattern, Rect } from "@noxfly/canvas";
+import { actionMap, axis } from "@noxfly/canvas/controls";
 import { lighting, webgl } from "@noxfly/canvas/webgl";
 import { createPhysics, createWorld, Transform } from "@noxfly/canvas/world";
 
@@ -115,6 +117,15 @@ const flagLamp = lights.add({ x: 0, y: 0, radius: 260, color: "#ff6b6b", intensi
 const coinLights = [];
 let coins = [];
 const physics = createPhysics(world, { gravity: { x: 0, y: GRAVITY } });
+const actions = actionMap({
+    run: axis(
+        ["KeyA", "ArrowLeft", "PadLeftStickLeft", "PadLeft"],
+        ["KeyD", "ArrowRight", "PadLeftStickRight", "PadRight"],
+    ),
+    jump: ["Space", "KeyW", "ArrowUp", "PadSouth"],
+    lights: ["l", "PadNorth"],
+    restart: ["r", "PadStart"],
+});
 
 let player;
 let start;
@@ -348,7 +359,7 @@ function followLights(s) {
 createSketch({
     renderer: webgl(),
     background: "#0b1020",
-    plugins: [world, lights],
+    plugins: [actions, world, lights],
 
     setup(s) {
         sketch = s;
@@ -358,15 +369,13 @@ createSketch({
     },
 
     update(dt, s) {
-        const { input } = s;
-
-        if (input.justPressed("r")) {
+        if (actions.justPressed("restart")) {
             build();
         }
 
         followLights(s);
 
-        if (input.justPressed("l")) {
+        if (actions.justPressed("lights")) {
             lights.enabled = !lights.enabled;
         }
 
@@ -376,9 +385,7 @@ createSketch({
 
         state.time += dt;
 
-        const right = input.isDown("KeyD") || input.isDown("ArrowRight");
-        const left = input.isDown("KeyA") || input.isDown("ArrowLeft");
-        const dir = Number(right) - Number(left);
+        const dir = actions.axis("run");
         const onGround = grounded();
         const ride = onGround ? carrier() : 0;
         const target = dir * RUN + ride;
@@ -387,16 +394,12 @@ createSketch({
         const response = Math.min(1, accel * dt);
         player.vx += (target - player.vx) * response;
 
-        const jump = input.justPressed("Space") || input.justPressed("KeyW") || input.justPressed("ArrowUp");
-
-        if (jump && onGround) {
+        if (actions.justPressed("jump") && onGround) {
             player.vy = JUMP;
         }
 
         // release early: a shorter jump
-        const holding = input.isDown("Space") || input.isDown("KeyW") || input.isDown("ArrowUp");
-
-        if (!holding && player.vy > 0) {
+        if (!actions.isDown("jump") && player.vy > 0) {
             player.vy *= 1 - Math.min(1, 10 * dt);
         }
 
@@ -407,13 +410,13 @@ createSketch({
     },
 
     drawHud(g, s) {
-        const { input } = s;
         g.noStroke().fill("#e6edf3").textSize(16).textAlign("left", "top");
         g.text(`coins ${state.coins} / ${state.total} · ${state.time.toFixed(1)} s`, 12, 12);
         g.fill("#9fb0c3").textSize(13);
-        const runKeys = `${input.keyLabel("KeyA")} ${input.keyLabel("KeyD")}`;
-        const jumpKey = input.keyLabel("KeyW");
-        g.text(`${runKeys} or ← →: run · ${jumpKey}, ↑ or space: jump · L: lights · R: restart`, 12, 34);
+        const help =
+            `${actions.label("run")}: run · ${actions.label("jump")}: jump · ${actions.label("lights")}: lights · `
+            + `${actions.label("restart")}: restart`;
+        g.text(help, 12, 34);
 
         if (state.won) {
             g.textAlign("center", "middle").textSize(34).fill("#e6edf3");
