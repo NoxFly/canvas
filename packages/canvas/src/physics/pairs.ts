@@ -6,6 +6,8 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { MAX_POINTS } from "./solver";
+
 /** What a step leaves for the next one (warm starting, events): a structured-cloneable copy. */
 export interface ContactsState {
     count: number;
@@ -17,11 +19,30 @@ export interface ContactsState {
     px: Float64Array;
     py: Float64Array;
     sensor: Uint8Array;
+    points: Uint8Array;
+    id: Uint16Array;
     normalImpulse: Float64Array;
     tangentImpulse: Float64Array;
 }
 
-const SAVED = ["a", "b", "nx", "ny", "depth", "px", "py", "sensor", "normalImpulse", "tangentImpulse"] as const;
+/** Arrays of one number per pair. */
+const PAIR_FIELDS = ["a", "b", "ia", "ib", "nx", "ny", "depth", "px", "py", "sensor", "points", "before", "after"];
+/** Arrays of one number per manifold point (`MAX_POINTS` per pair). */
+const POINT_FIELDS = ["id", "x", "y", "separation", "normalImpulse", "tangentImpulse"];
+const SAVED = [
+    "a",
+    "b",
+    "nx",
+    "ny",
+    "depth",
+    "px",
+    "py",
+    "sensor",
+    "points",
+    "id",
+    "normalImpulse",
+    "tangentImpulse",
+] as const;
 
 function pairHash(a: number, b: number): number {
     const h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77);
@@ -31,7 +52,8 @@ function pairHash(a: number, b: number): number {
 
 /**
  * @internal Contacts of a step, as typed arrays, with an open-addressing table from a pair of entities to its
- * contact: the pairs are found again from step to step without allocating.
+ * contact: the pairs are found again from step to step without allocating. A contact is a manifold of one or two
+ * points: point `i` of contact `k` is at `k * MAX_POINTS + i` in the point arrays.
  */
 export class Contacts {
     public count = 0;
@@ -42,21 +64,29 @@ export class Contacts {
     /** Dense indices of a and b in the collider list of the step. */
     public ia = new Uint32Array(64);
     public ib = new Uint32Array(64);
+    /** Normal of the manifold, from a to b. */
     public nx = new Float64Array(64);
     public ny = new Float64Array(64);
+    /** Deepest penetration of the points (negative: still apart), and the deepest point. */
     public depth = new Float64Array(64);
     public px = new Float64Array(64);
     public py = new Float64Array(64);
-    /** Position of b relative to a when detected: the separation is updated as the bodies move. */
-    public rx = new Float64Array(64);
-    public ry = new Float64Array(64);
     public sensor = new Uint8Array(64);
-    public normalImpulse = new Float64Array(64);
-    public tangentImpulse = new Float64Array(64);
+    /** Points of the manifold: 1 or 2. */
+    public points = new Uint8Array(64);
     /** The same pair's contact in the previous step, or -1. */
     public before = new Int32Array(64);
     /** The same pair's contact in the next step, or -1. */
     public after = new Int32Array(64);
+    /** Feature key of each point (the edges or vertices that made it): warm starting follows it from step to step. */
+    public id = new Uint16Array(64 * MAX_POINTS);
+    /** World position of each point, halfway between the two surfaces, and its separation. */
+    public x = new Float64Array(64 * MAX_POINTS);
+    public y = new Float64Array(64 * MAX_POINTS);
+    public separation = new Float64Array(64 * MAX_POINTS);
+    /** Impulses accumulated by each point during the step. */
+    public normalImpulse = new Float64Array(64 * MAX_POINTS);
+    public tangentImpulse = new Float64Array(64 * MAX_POINTS);
 
     public clear(): void {
         this.#slots.fill(0);
@@ -69,7 +99,8 @@ export class Contacts {
         const state = { count: n } as Record<string, unknown>;
 
         for (const name of SAVED) {
-            state[name] = this[name].slice(0, n);
+            const length = POINT_FIELDS.includes(name) ? n * MAX_POINTS : n;
+            state[name] = this[name].slice(0, length);
         }
 
         return state as unknown as ContactsState;
@@ -148,28 +179,19 @@ export class Contacts {
     #grow(size: number): void {
         const self = this as unknown as Record<string, Float64Array | Uint32Array | Uint8Array>;
 
-        for (const name of [
-            "a",
-            "b",
-            "ia",
-            "ib",
-            "nx",
-            "ny",
-            "depth",
-            "px",
-            "py",
-            "rx",
-            "ry",
-            "sensor",
-            "normalImpulse",
-            "tangentImpulse",
-            "before",
-            "after",
-        ]) {
+        const resize = (name: string, length: number): void => {
             const old = self[name] as Float64Array;
-            const next = new (old.constructor as new (n: number) => Float64Array)(size);
+            const next = new (old.constructor as new (n: number) => Float64Array)(length);
             next.set(old);
             self[name] = next;
+        };
+
+        for (const name of PAIR_FIELDS) {
+            resize(name, size);
+        }
+
+        for (const name of POINT_FIELDS) {
+            resize(name, size * MAX_POINTS);
         }
     }
 }

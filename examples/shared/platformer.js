@@ -76,7 +76,8 @@ export function createHero(world, physics, sheet, x, y) {
     const entity = world.spawn({
         x,
         y,
-        body: { friction: 0, restitution: 0 },
+        // lockRotation: a character stays upright, whatever it hits or stands on the edge of
+        body: { friction: 0, restitution: 0, lockRotation: true },
         collider: { type: "box", width: 10, height: 24, layer: PLAYER },
         onDraw: g => {
             // the feet are the bottom of the box

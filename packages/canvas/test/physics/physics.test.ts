@@ -9,7 +9,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { Camera, Random } from "../../src/index";
 import { createPhysics, type Physics } from "../../src/physics/index";
-import { Body, BodyType, Collider, createWorld, type Entity, Transform, type World } from "../../src/world/index";
+import {
+    Body,
+    BodyType,
+    Collider,
+    type Contact,
+    createWorld,
+    type Entity,
+    Transform,
+    type World,
+} from "../../src/world/index";
 import { createGraphics, fakeCtx, record } from "../helpers/env";
 
 const DT = 1 / 60;
@@ -360,6 +369,157 @@ describe("collisions", () => {
         world.step(DT);
         expect(physics.stats.contacts).toBe(expected);
         expect(physics.stats.colliders).toBe(401);
+    });
+});
+
+describe("rotation", () => {
+    it("tips a box over an edge, and keeps a locked one on it", () => {
+        const { world } = setup();
+        // a ledge from -200 to 0, boxes with their center of mass 5 past each edge
+        world.spawn({ x: -100, y: 0, shape: { type: "rect", width: 200, height: 20 }, body: "static" });
+        const box = world.spawn({ x: 5, y: 25, shape: { type: "rect", width: 30, height: 30 }, body: "dynamic" });
+        const locked = world.spawn({
+            x: -205,
+            y: 25,
+            shape: { type: "rect", width: 30, height: 30 },
+            body: { lockRotation: true },
+        });
+        run(world, 2);
+        // it turned clockwise round the edge, then fell
+        expect(box.rotation).toBeLessThan(-0.5);
+        expect(box.y).toBeLessThan(0);
+        // the same overhang, locked: it stays upright, on the ledge
+        expect(locked.rotation).toBe(0);
+        expect(locked.angularVelocity).toBe(0);
+        expect(locked.y).toBeGreaterThan(24.5);
+    });
+
+    it("rolls a wheel without slipping: v = -ωr", () => {
+        const { world } = setup();
+        ground(world);
+        const wheel = world.spawn({
+            y: 30,
+            velocity: { x: 100, y: 0 },
+            shape: { type: "circle", radius: 20 },
+            body: { friction: 0.8 },
+        });
+        run(world, 1);
+        expect(wheel.vx).toBeGreaterThan(50);
+        // clockwise in a Y-up world
+        const slip = wheel.vx + wheel.angularVelocity * 20;
+        expect(slip).toBeCloseTo(0, 1);
+        expect(wheel.rotation).toBeLessThan(-2);
+    });
+
+    it("turns a body pushed away from its center of mass", () => {
+        const { world } = setup(0);
+        const box = world.spawn({ x: 10, y: 20, shape: { type: "rect", width: 4, height: 2 }, body: { mass: 3 } });
+        const inertia = (3 * (4 * 4 + 2 * 2)) / 12;
+        expect(box.inertia).toBeCloseTo(inertia);
+        // 6 upwards on the right edge, 2 from the center: anticlockwise
+        const spin = (2 * 6) / inertia;
+        box.applyImpulse(0, 6, { x: 12, y: 20 });
+        expect(box.vy).toBeCloseTo(2);
+        expect(box.angularVelocity).toBeCloseTo(spin);
+        box.applyAngularImpulse(-inertia);
+        expect(box.angularVelocity).toBeCloseTo(spin - 1);
+        box.angularVelocity = 0;
+        // 1 rad/s after one step of 1/60 s
+        const torque = inertia * 60;
+        box.applyTorque(torque);
+        world.step(DT);
+        expect(box.angularVelocity).toBeCloseTo(1);
+        world.step(DT);
+        expect(box.angularVelocity).toBeCloseTo(1);
+        box.lockRotation = true;
+        box.applyImpulse(0, 6, { x: 12, y: 20 });
+        expect(box.angularVelocity).toBe(0);
+    });
+
+    it("keeps the angular momentum of bodies in free flight", () => {
+        const { world } = setup(0);
+        const bodies = [
+            world.spawn({
+                x: -50,
+                velocity: { x: 30, y: 10 },
+                angularVelocity: 2,
+                shape: { type: "rect", width: 10, height: 20 },
+                body: "dynamic",
+            }),
+            world.spawn({
+                x: 80,
+                y: 40,
+                velocity: { x: -5, y: 0 },
+                angularVelocity: -7,
+                shape: { type: "circle", radius: 6 },
+                body: "dynamic",
+            }),
+        ];
+
+        function momentum(): number {
+            let total = 0;
+
+            for (const body of bodies) {
+                total += body.inertia * body.angularVelocity + body.mass * (body.x * body.vy - body.y * body.vx);
+            }
+
+            return total;
+        }
+
+        const before = momentum();
+        run(world, 2);
+        expect(momentum()).toBeCloseTo(before, 6);
+        expect(bodies[0]?.rotation).toBeCloseTo(4, 6);
+        expect(bodies[1]?.angularVelocity).toBe(-7);
+    });
+
+    it("collides with turned boxes as they are drawn", () => {
+        const { world, physics } = setup();
+        // a ramp rising to the right, and a box turned by its collider
+        const slope = 0.4;
+        world.spawn({ rotation: slope, shape: { type: "rect", width: 400, height: 10 }, body: "static" });
+        const ball = world.spawn({ x: 50, y: 60, shape: { type: "circle", radius: 5 }, body: { friction: 0 } });
+        const post = world.spawn({ x: 300, collider: { type: "box", width: 10, height: 100, angle: Math.PI / 2 } });
+        const crate = world.spawn({
+            x: 300,
+            y: 30,
+            shape: { type: "rect", width: 20, height: 20 },
+            body: "dynamic",
+        });
+        run(world, 1);
+        // the ball slid down the ramp, on its surface: 5 + 5 from its middle line
+        expect(ball.vx).toBeLessThan(-20);
+        const distance = ball.y * Math.cos(slope) - ball.x * Math.sin(slope);
+        expect(distance).toBeGreaterThan(9.5);
+        expect(distance).toBeLessThan(10.2);
+        // the post lies flat, 10 high: the crate rests on it
+        expect(crate.y).toBeGreaterThan(14.5);
+        expect(crate.y).toBeLessThan(15.2);
+        expect(Math.abs(crate.rotation)).toBeLessThan(1e-3);
+        expect(physics.contactsOf(crate)[0]?.other).toBe(post);
+    });
+
+    it("gives two points to a box flat on another", () => {
+        const { world, physics } = setup();
+        ground(world);
+        const onStart = vi.fn();
+        world.spawn({
+            y: 25,
+            shape: { type: "rect", width: 30, height: 30 },
+            body: "dynamic",
+            onCollisionStart: onStart,
+        });
+        world.step(DT);
+        let points = 0;
+
+        physics.forEachContact((contact: { pointCount: number }) => {
+            points += contact.pointCount;
+        });
+
+        expect(points).toBe(2);
+        const contact = onStart.mock.calls[0]?.[1] as Contact;
+        const corners = contact.points.map((p: { x: number }) => Math.abs(p.x));
+        expect(corners).toEqual([15, 15]);
     });
 });
 

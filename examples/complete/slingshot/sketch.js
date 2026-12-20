@@ -9,6 +9,7 @@
 // Slingshot: pull the ball back and let go, to knock the pigs off their towers.
 // - everything that falls is a dynamic body (planks, stone blocks, pigs, the ball): density, friction and restitution give wood,
 //   stone and a bouncy ball their own weight and grip, and the towers stand by the solver alone (substeps, stacking);
+// - the pieces turn: hit off-center, a plank spins, a pillar tips over its edge and the roof it held slides off;
 // - the ground is a static body; the sling and the aiming dots are plain drawing, the ball is an entity only once it flies;
 // - a pig pops when something hits it fast enough: onCollisionStart gets the other body, so the impact speed is the difference
 //   of their velocities (a pig that falls from a high plank hits the ground fast too).

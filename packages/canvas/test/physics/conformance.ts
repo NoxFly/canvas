@@ -46,13 +46,13 @@ function ball(world: World, x: number, y: number, radius: number, sensor = false
 function saveMotion(world: World): Float64Array[] {
     const t = world.fields(Transform);
     const v = world.fields(Velocity);
-    return [t.x, t.y, v.x, v.y].map((column: ArrayLike<number>) => Float64Array.from(column));
+    return [t.x, t.y, t.rotation, v.x, v.y, v.angular].map((column: ArrayLike<number>) => Float64Array.from(column));
 }
 
 function loadMotion(world: World, saved: Float64Array[]): void {
     const t = world.fields(Transform);
     const v = world.fields(Velocity);
-    const columns = [t.x, t.y, v.x, v.y];
+    const columns = [t.x, t.y, t.rotation, v.x, v.y, v.angular];
 
     columns.forEach((column: { set(values: ArrayLike<number>): void }, i: number) => {
         column.set(saved[i] as Float64Array);
@@ -263,6 +263,9 @@ export function conformance(name: string, create: EngineFactory): void {
             for (let i = 0; i < 6; i++) {
                 ball(world, (i % 3) * 9 - 9, 20 + i * 9, 4);
             }
+
+            // a box: two-point manifolds, and a body that turns where the engine has rotation
+            world.spawn({ x: 30, y: 12, body: "dynamic", collider: { type: "box", width: 8, height: 8 } });
 
             steps(world, 40);
             const motion = saveMotion(world);

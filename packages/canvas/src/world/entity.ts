@@ -439,8 +439,7 @@ export class Entity {
 
         b.type[i] = bodyType;
         b.invMass[i] = type === "dynamic" ? 1 / (b.mass[i] as number) : 0;
-        const inertia = b.inertia[i] as number;
-        b.invInertia[i] = type === "dynamic" && inertia > 0 ? 1 / inertia : 0;
+        this.#updateInvInertia();
 
         if (type === "static") {
             this.vx = this.vy = 0;
@@ -458,11 +457,10 @@ export class Entity {
         const previous = b.mass[i] as number;
         const scale = previous > 0 ? value / previous : 1;
         const dynamic = b.type[i] === BodyType.Dynamic;
-        const inertia = (b.inertia[i] as number) * scale;
         b.mass[i] = value;
         b.invMass[i] = dynamic ? 1 / value : 0;
-        b.inertia[i] = inertia;
-        b.invInertia[i] = dynamic && inertia > 0 ? 1 / inertia : 0;
+        b.inertia[i] = (b.inertia[i] as number) * scale;
+        this.#updateInvInertia();
 
         if (this.world.has(i, Collider)) {
             const c = this.world.fields(Collider);
@@ -500,19 +498,76 @@ export class Entity {
         this.#body().gravityScale[this.index] = value;
     }
 
-    /** Adds a force (mass × units per second²) for the next step. */
-    public applyForce(x: number, y: number): this {
+    /** Never turns (characters that must stay upright): its inverse inertia is 0, its angular velocity is cleared. */
+    public get lockRotation(): boolean {
+        return this.#read(Body, "lockRotation", 0) === 1;
+    }
+
+    public set lockRotation(value: boolean) {
+        this.#body().lockRotation[this.index] = value ? 1 : 0;
+        this.#updateInvInertia();
+
+        if (value) {
+            this.angularVelocity = 0;
+        }
+    }
+
+    /** Angular velocity lost per second, 0 for none. */
+    public get angularDamping(): number {
+        return this.#read(Body, "angularDamping", 0);
+    }
+
+    public set angularDamping(value: number) {
+        this.#body().angularDamping[this.index] = value;
+    }
+
+    /**
+     * Adds a force (mass × units per second²) for the next step. At a `point` of the world away from the center of
+     * mass, it also turns the body.
+     */
+    public applyForce(x: number, y: number, point?: Vec2Like): this {
         const b = this.#body();
-        b.forceX[this.index] = (b.forceX[this.index] as number) + x;
-        b.forceY[this.index] = (b.forceY[this.index] as number) + y;
+        const i = this.index;
+        b.forceX[i] = (b.forceX[i] as number) + x;
+        b.forceY[i] = (b.forceY[i] as number) + y;
+
+        if (point) {
+            const torque = this.#moment(point, x, y);
+            b.torque[i] = (b.torque[i] as number) + torque;
+        }
+
         return this;
     }
 
-    /** Changes the velocity at once by impulse / mass (dynamic bodies only). */
-    public applyImpulse(x: number, y: number): this {
-        const inv = this.#body().invMass[this.index] as number;
+    /**
+     * Changes the velocity at once by impulse / mass (dynamic bodies only). At a `point` of the world away from the
+     * center of mass, it also changes the angular velocity.
+     */
+    public applyImpulse(x: number, y: number, point?: Vec2Like): this {
+        const b = this.#body();
+        const inv = b.invMass[this.index] as number;
         this.vx += x * inv;
         this.vy += y * inv;
+
+        if (point) {
+            const angular = this.#moment(point, x, y) * (b.invInertia[this.index] as number);
+            this.angularVelocity += angular;
+        }
+
+        return this;
+    }
+
+    /** Adds a torque (mass × units² per second², positive anticlockwise in a Y-up world) for the next step. */
+    public applyTorque(torque: number): this {
+        const b = this.#body();
+        b.torque[this.index] = (b.torque[this.index] as number) + torque;
+        return this;
+    }
+
+    /** Changes the angular velocity at once by impulse / inertia (dynamic bodies that turn only). */
+    public applyAngularImpulse(impulse: number): this {
+        const inv = this.#body().invInertia[this.index] as number;
+        this.angularVelocity += impulse * inv;
         return this;
     }
 
@@ -642,6 +697,31 @@ export class Entity {
         }
 
         return this.world.fields(Body);
+    }
+
+    /** The moment of the vector (x, y) applied at a point of the world, about the center of mass. */
+    #moment(point: Vec2Like, x: number, y: number): number {
+        const b = this.world.fields(Body);
+        const i = this.index;
+        const angle = this.rotation;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const localX = b.centerX[i] as number;
+        const localY = b.centerY[i] as number;
+        const centerX = this.x + localX * cos - localY * sin;
+        const centerY = this.y + localX * sin + localY * cos;
+        const rx = point.x - centerX;
+        const ry = point.y - centerY;
+        return rx * y - ry * x;
+    }
+
+    /** Inverse inertia from the type, the inertia and `lockRotation`. */
+    #updateInvInertia(): void {
+        const b = this.world.fields(Body);
+        const i = this.index;
+        const inertia = b.inertia[i] as number;
+        const turns = b.type[i] === BodyType.Dynamic && inertia > 0 && b.lockRotation[i] !== 1;
+        b.invInertia[i] = turns ? 1 / inertia : 0;
     }
 
     #collider(): Columns<typeof Collider.schema> {

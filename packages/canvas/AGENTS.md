@@ -86,6 +86,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 - **v2 is a rewrite**: the v1 API differs (units, axes, names). Ignore v1 snippets found online; see https://noxfly.github.io/canvas/guide/migrating-from-v1.
 - **Shaders in files**: `shader({ fragment })` refuses an `#include` line left in the code: resolve `#include <fbm>` with `resolveIncludes()` (`@noxfly/canvas/shaders`), load `#include "./x.glsl"` with `loadAssets()`. An effect pattern aligned on the screen uses `uOrigin + uv * uResolution`.
 - **Saving**: a component is found by its **name** in a file: keep names unique and stable (`aliases` for a rename, `version` + `migrate` for a change of meaning). Functions in components are saved by name only: name them with `registerRef` / `registerBehavior`, or they are left out (with a warning). Tag with `Transient` the entities your code makes again by itself. A paint of `/shaders` is found by name after its first call, or `registerShaders(...)`.
+- **Physics bodies turn**: the built-in engine turns boxes and circles (inertia from the collider, torque, `applyForce` / `applyImpulse(x, y, point)` away from the center of mass, `applyTorque`, `Collider.angle`). A character driven by the keys needs `body: { lockRotation: true }`, or it tips over the first edge.
 
 ## Where to read more
 

@@ -70,9 +70,10 @@ for (let i = 0; i < 9; i++) {
     });
 }
 
-// the box of the physics: the parts are only for drawing (from the soles to the top of the head)
+// the box of the physics: the parts are only for drawing (from the soles to the top of the head); lockRotation keeps
+// it upright, the crates do turn
 const physical = {
-    body: { friction: 0.2 },
+    body: { friction: 0.2, lockRotation: true },
     collider: { type: "box", width: 26, height: 73, offset: { x: 0, y: 1.5 } },
 };
 

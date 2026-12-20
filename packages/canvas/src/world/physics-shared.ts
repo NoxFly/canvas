@@ -183,6 +183,7 @@ export function integratePoints(world: World, points: Query, gravity: Vec2Like, 
             v.y[e] = vy;
             b.forceX[e] = 0;
             b.forceY[e] = 0;
+            b.torque[e] = 0;
         }
 
         let x = (t.x[e] as number) + (v.x[e] as number) * dt;
@@ -290,12 +291,22 @@ export class CollisionDispatcher {
         return list.length > 0 || onA !== undefined || onB !== undefined;
     }
 
-    /** Fires `collisionStart` (or `collisionEnd`) for the colliders `a` and `b`; the normal goes from a to b. */
+    /**
+     * Fires `collisionStart` (or `collisionEnd`) for the colliders `a` and `b`; the normal goes from a to b. Without
+     * `points`, the manifold is the deepest point alone.
+     */
     public collision(
         start: boolean,
         a: number,
         b: number,
-        contact: { normalX: number; normalY: number; depth: number; x: number; y: number },
+        contact: {
+            normalX: number;
+            normalY: number;
+            depth: number;
+            x: number;
+            y: number;
+            points?: readonly { x: number; y: number; depth: number }[];
+        },
         bodyA = a,
         bodyB = b,
     ): void {
@@ -314,11 +325,12 @@ export class CollisionDispatcher {
         const ba = world.entity(bodyA);
         const bb = world.entity(bodyB);
         const { normalX: nx, normalY: ny, depth, x, y } = contact;
+        const points = contact.points ?? [{ x, y, depth }];
 
         const make = (sign: number, body: Entity, otherBody: Entity): Contact => {
             // + 0 turns -0 into 0
             const normal = { x: nx * sign + 0, y: ny * sign + 0 };
-            return { normal, depth, point: { x, y }, points: [{ x, y, depth }], body, otherBody };
+            return { normal, depth, point: { x, y }, points, body, otherBody };
         };
 
         if (onA && world.isAlive(a) && world.isAlive(b)) {
