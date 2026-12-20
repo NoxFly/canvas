@@ -168,6 +168,20 @@ function segmentMass(ax: number, ay: number, bx: number, by: number, out: MassPr
     out.centerY = (ay + by) / 2;
 }
 
+/** The middle of the box around a flat list of points, along x (`axis` 0) or y (1). */
+function chainMiddle(points: Float64Array | undefined, axis: number): number {
+    let low = Infinity;
+    let high = -Infinity;
+    const list = points ?? new Float64Array(0);
+
+    for (let i = axis; i < list.length; i += 2) {
+        low = Math.min(low, list[i] as number);
+        high = Math.max(high, list[i] as number);
+    }
+
+    return low <= high ? (low + high) / 2 : 0;
+}
+
 /** A capsule: a box of the core's length and two half disks (Box2D's b2ComputeCapsuleMass). */
 function capsuleMass(radius: number, length: number, density: number, out: MassProperties): void {
     const rr = radius * radius;
@@ -339,6 +353,12 @@ function colliderMass(world: World, e: number, out: MassProperties): void {
             break;
         case ColliderKind.Segment:
             segmentMass(points?.[0] ?? 0, points?.[1] ?? 0, points?.[2] ?? 0, points?.[3] ?? 0, out);
+            break;
+        case ColliderKind.Chain:
+            // no area either: the middle of its box as its center
+            segmentMass(0, 0, 0, 0, out);
+            out.centerX = chainMiddle(points, 0);
+            out.centerY = chainMiddle(points, 1);
             break;
         default:
             shapeMass({ type: "circle", radius: c.radius[e] as number }, density, out);

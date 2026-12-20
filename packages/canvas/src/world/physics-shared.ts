@@ -8,15 +8,16 @@
 
 /**
  * @internal What every physics engine needs and does the same way, so that they behave alike: the walls of `bounds`,
- * the bodies without a collider (points), the collision events, the checks of what an engine supports, and the debug
- * drawing (`drawOutline`, also used by `ColliderHelper`). Not exported by `@noxfly/canvas/world`: imported by the engines.
+ * the bodies without a collider (points), the collision events, the checks of what an engine supports, the rule of the
+ * one-way colliders, and the debug drawing (`drawOutline`, also used by `ColliderHelper`). Not exported by
+ * `@noxfly/canvas/world`: imported by the engines.
  */
 import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import { Body, BodyType, Collider, type Contact, Transform, Transient, Velocity } from "./builtins";
-import { colliderOutline, colliderPose, createOutline, outlineAabb } from "./collider-geometry";
+import { Body, BodyType, Collider, type Contact, OneWay, Transform, Transient, Velocity } from "./builtins";
+import { chainSegmentCount, colliderOutline, colliderPose, createOutline, outlineAabb } from "./collider-geometry";
 import type { Entity } from "./entity";
 import type { ConvexOutline } from "./gjk";
 import { type ColliderFrame, colliderBody } from "./mass";
@@ -28,6 +29,7 @@ import type {
     PhysicsDebug,
     PhysicsEngine,
     PhysicsEvents,
+    PhysicsFeatures,
     PhysicsSettings,
 } from "./physics-engine";
 import type { Query } from "./query";
@@ -291,6 +293,91 @@ export function checkLayers(world: World, colliders: Query, bits: number, kind: 
     }
 }
 
+/** The names of `ColliderKind`, as `features.shapes` lists them. */
+const SHAPE_NAMES = ["", "circle", "box", "polygon", "capsule", "segment", "chain"] as const;
+
+/**
+ * Throws, at the first step, for what a collider needs and the engine does not have: a shape out of `features.shapes`,
+ * a `OneWay` without `features.oneWay`; rather than a collider silently left out or solid both ways.
+ */
+export function checkColliders(world: World, colliders: Query, features: PhysicsFeatures, kind: string): void {
+    const shapes = world.fields(Collider).kind;
+
+    for (let i = 0; i < colliders.count; i++) {
+        const e = colliders.entities[i] as number;
+        const name = SHAPE_NAMES[shapes[e] as number] ?? "";
+
+        if (!features.shapes.includes(name as PhysicsFeatures["shapes"][number])) {
+            throw new Error(
+                `Physics (${kind}): entity ${e} is a "${name}" collider, this engine does not handle it (features.shapes)`,
+            );
+        }
+
+        if (!features.oneWay && world.has(e, OneWay)) {
+            throw new Error(
+                `Physics (${kind}): entity ${e} is a OneWay collider, this engine does not handle them (features.oneWay)`,
+            );
+        }
+    }
+}
+
+const oneWayPose: { x: number; y: number; rotation: number } = { x: 0, y: 0, rotation: 0 };
+
+/**
+ * The outward normal of the solid side of a `OneWay` collider, in the world (it turns with its body and its
+ * `angle`), and its margin; false when it has no `OneWay`.
+ */
+export function oneWayOf(world: World, e: number, out: { normalX: number; normalY: number; margin: number }): boolean {
+    if (!world.has(e, OneWay)) {
+        return false;
+    }
+
+    const o = world.fields(OneWay);
+    const { rotation } = colliderPose(world, e, oneWayPose);
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const nx = o.normalX[e] as number;
+    const ny = o.normalY[e] as number;
+    out.normalX = nx * cos - ny * sin;
+    out.normalY = nx * sin + ny * cos;
+    out.margin = o.margin[e] as number;
+    return true;
+}
+
+/**
+ * The rule of the one-way colliders (the same for every engine and for the queries): a body comes from the solid
+ * side of a platform of normal n when its lowest point along n is not under the platform's highest one by more than
+ * `margin`: `support(body, −n) · n ≥ support(platform, n) · n − margin`. Geometric, through the supports: right at
+ * the corners of a thick box, for a capsule, for a body that turns.
+ */
+export function oneWayAllows(
+    platform: ConvexOutline,
+    normalX: number,
+    normalY: number,
+    body: ConvexOutline,
+    margin: number,
+): boolean {
+    const top = outlineExtent(platform, normalX, normalY);
+    const bottom = -outlineExtent(body, -normalX, -normalY);
+    return bottom >= top - margin;
+}
+
+/** How far an outline reaches along (dx, dy), unit: the largest dot product of its points, plus its radius. */
+export function outlineExtent(outline: ConvexOutline, dx: number, dy: number): number {
+    const points = outline.points;
+    let best = -Infinity;
+
+    for (let i = 0; i < outline.count; i++) {
+        const dot = (points[i * 2] as number) * dx + (points[i * 2 + 1] as number) * dy;
+
+        if (dot > best) {
+            best = dot;
+        }
+    }
+
+    return best + outline.radius;
+}
+
 /** The approximate contact of a sensor: from center to center, no depth, the point halfway. */
 export function approximateContact(
     world: World,
@@ -482,6 +569,7 @@ export function createImpulseData(): ImpulseData {
 const debugOutline = createOutline();
 const debugFrame: ColliderFrame = { x: 0, y: 0, rotation: 0 };
 const debugBox = new Rect();
+const debugOneWay = { normalX: 0, normalY: 1, margin: 0 };
 
 /**
  * The debug drawing of an engine, through the collider geometry and `forEachContact`: colliders (dynamic green,
@@ -519,7 +607,9 @@ export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEng
 
             const angle = (t.rotation[body] as number) + debugFrame.rotation;
             g.stroke(color);
-            drawOutline(g, colliderOutline(world, e, debugOutline), angle);
+            const outline = colliderOutline(world, e, debugOutline);
+            drawOutline(g, outline, angle);
+            drawSolidSide(g, outline, oneWayOf(world, e, debugOneWay) ? debugOneWay : null, px);
         }
     }
 
@@ -568,12 +658,73 @@ export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEng
     }
 }
 
-/** Draws an outline: a circle with its radius line toward `angle`, a capsule, a segment or a polygon. */
+/**
+ * Draws the solid side of a collider: an arrow along the normal of a one-way one (`oneWay`, from the middle of its
+ * box), a tick on the solid side of each segment of a chain. `unit`: one screen pixel in world units.
+ */
+export function drawSolidSide(
+    g: Graphics,
+    outline: ConvexOutline,
+    oneWay: { normalX: number; normalY: number } | null,
+    unit: number,
+): void {
+    const points = outline.points;
+    const segments = chainSegmentCount(outline);
+
+    for (let i = 0; i < segments; i++) {
+        const j = i + 1 < outline.count ? i + 1 : 0;
+        const ax = points[i * 2] as number;
+        const ay = points[i * 2 + 1] as number;
+        const ex = (points[j * 2] as number) - ax;
+        const ey = (points[j * 2 + 1] as number) - ay;
+        const length = Math.hypot(ex, ey) || 1;
+        const middleX = ax + ex / 2;
+        const middleY = ay + ey / 2;
+        // the left of the way it runs
+        const tipX = middleX - (ey / length) * 6 * unit;
+        const tipY = middleY + (ex / length) * 6 * unit;
+        g.line(middleX, middleY, tipX, tipY);
+    }
+
+    if (!oneWay) {
+        return;
+    }
+
+    const box = outlineAabb(outline, debugBox);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const nx = oneWay.normalX;
+    const ny = oneWay.normalY;
+    const tipX = x + nx * 14 * unit;
+    const tipY = y + ny * 14 * unit;
+    // the head: two strokes back from the tip, 30° off the normal
+    const backX = -nx * 5 * unit;
+    const backY = -ny * 5 * unit;
+    const sideX = -ny * 3 * unit;
+    const sideY = nx * 3 * unit;
+    g.line(x, y, tipX, tipY);
+    g.line(tipX, tipY, tipX + backX + sideX, tipY + backY + sideY);
+    g.line(tipX, tipY, tipX + backX - sideX, tipY + backY - sideY);
+}
+
+/** Draws an outline: a circle with its radius line toward `angle`, a capsule, a segment, a chain or a polygon. */
 export function drawOutline(g: Graphics, outline: ConvexOutline, angle = Number.NaN): void {
     const points = outline.points;
     const r = outline.radius;
     const x0 = points[0] as number;
     const y0 = points[1] as number;
+
+    if (outline.chain) {
+        const line = points.subarray(0, outline.count * 2);
+
+        if (outline.chain === 2) {
+            g.polygon(line);
+        } else {
+            g.polyline(line);
+        }
+
+        return;
+    }
 
     if (outline.count === 1) {
         g.circle(x0, y0, r);

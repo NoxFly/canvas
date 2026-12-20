@@ -9,7 +9,7 @@
 // A level made in Tiled, loaded as the editor exported it: level.tmj, its tileset tiles.tsj and its picture tiles.png.
 // loadTiled() reads the three files and gives back { tilemap, tilesets, objects, properties }:
 // - the tile layers (the ground is base64 + zlib, the others CSV) with their parallax, tint and opacity;
-// - the tileset's own data: the tiles that are solid become the physics boxes (spawnTileColliders), the animation of the
+// - the tileset's own data: the tiles that are solid become the physics chains (spawnTileColliders), the animation of the
 //   water and the torches plays by itself, and a tile of class "water" is what the hero swims in;
 // - the objects of the object layer are data, not entities: spawnObjects() makes an entity of each by its class, with the
 //   function given for it: the start is a point, the coins have a value, a checkpoint remembers where you fell from, the

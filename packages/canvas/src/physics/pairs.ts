@@ -13,6 +13,9 @@ export interface ContactsState {
     count: number;
     a: Uint32Array;
     b: Uint32Array;
+    /** Missing in the snapshots made before the chains: 0 everywhere. */
+    part?: Uint32Array;
+    flags?: Uint8Array;
     nx: Float64Array;
     ny: Float64Array;
     depth: Float64Array;
@@ -34,6 +37,8 @@ export interface ContactsState {
 const PAIR_FIELDS = [
     "a",
     "b",
+    "part",
+    "flags",
     "ia",
     "ib",
     "nx",
@@ -56,6 +61,8 @@ const POINT_FIELDS = ["id", "x", "y", "separation", "normalImpulse", "tangentImp
 const SAVED = [
     "a",
     "b",
+    "part",
+    "flags",
     "nx",
     "ny",
     "depth",
@@ -73,8 +80,8 @@ const SAVED = [
     "approach",
 ] as const;
 
-function pairHash(a: number, b: number): number {
-    const h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77);
+function pairHash(a: number, b: number, part: number): number {
+    const h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77) ^ Math.imul(part, 0xc2b2ae3d);
     const mixed = h ^ (h >>> 15);
     return mixed >>> 0;
 }
@@ -82,7 +89,8 @@ function pairHash(a: number, b: number): number {
 /**
  * @internal Contacts of a step, as typed arrays, with an open-addressing table from a pair of entities to its
  * contact: the pairs are found again from step to step without allocating. A contact is a manifold of one or two
- * points: point `i` of contact `k` is at `k * MAX_POINTS + i` in the point arrays.
+ * points: point `i` of contact `k` is at `k * MAX_POINTS + i` in the point arrays. A pair of a chain has one
+ * contact per segment it touches: its key holds the segment (`part`).
  */
 export class Contacts {
     public count = 0;
@@ -90,6 +98,10 @@ export class Contacts {
     #slots = new Int32Array(128);
     public a = new Uint32Array(64);
     public b = new Uint32Array(64);
+    /** The segment of a chain the contact is with, plus 1; 0 for any other shape. */
+    public part = new Uint32Array(64);
+    /** What the colliders of the pair ask for (one-way, hooks, surface speed, chain): bits of the engine. */
+    public flags = new Uint8Array(64);
     /** Dense indices of a and b in the collider list of the step. */
     public ia = new Uint32Array(64);
     public ib = new Uint32Array(64);
@@ -150,16 +162,20 @@ export class Contacts {
         this.clear();
 
         for (let k = 0; k < state.count; k++) {
-            this.add(state.a[k] as number, state.b[k] as number);
+            this.add(state.a[k] as number, state.b[k] as number, state.part?.[k] ?? 0);
         }
 
         for (const name of SAVED) {
-            (this[name] as Float64Array).set(state[name] as Float64Array);
+            const saved = state[name];
+
+            if (saved) {
+                (this[name] as Float64Array).set(saved);
+            }
         }
     }
 
-    /** A new contact for the pair (a, b), which must not have one yet. */
-    public add(a: number, b: number): number {
+    /** A new contact for the pair (a, b) and the segment `part` of a chain (0: none), which must not have one yet. */
+    public add(a: number, b: number, part = 0): number {
         if (this.count === this.a.length) {
             this.#grow(this.a.length * 2);
         }
@@ -167,6 +183,8 @@ export class Contacts {
         const k = this.count++;
         this.a[k] = a;
         this.b[k] = b;
+        this.part[k] = part;
+        this.flags[k] = 0;
 
         if (this.count * 2 > this.#slots.length) {
             this.#rehash(this.#slots.length * 2);
@@ -177,19 +195,19 @@ export class Contacts {
         return k;
     }
 
-    /** The contact of the pair (a, b), or -1. */
-    public find(a: number, b: number): number {
+    /** The contact of the pair (a, b) and the segment `part` of a chain (0: none), or -1. */
+    public find(a: number, b: number, part = 0): number {
         const slots = this.#slots;
         const mask = slots.length - 1;
 
-        for (let h = pairHash(a, b) & mask; ; h = (h + 1) & mask) {
+        for (let h = pairHash(a, b, part) & mask; ; h = (h + 1) & mask) {
             const s = slots[h] as number;
 
             if (s === 0) {
                 return -1;
             }
 
-            if (this.a[s - 1] === a && this.b[s - 1] === b) {
+            if (this.a[s - 1] === a && this.b[s - 1] === b && this.part[s - 1] === part) {
                 return s - 1;
             }
         }
@@ -198,7 +216,7 @@ export class Contacts {
     #insert(k: number): void {
         const slots = this.#slots;
         const mask = slots.length - 1;
-        let h = pairHash(this.a[k] as number, this.b[k] as number) & mask;
+        let h = pairHash(this.a[k] as number, this.b[k] as number, this.part[k] as number) & mask;
 
         while (slots[h] !== 0) {
             h = (h + 1) & mask;

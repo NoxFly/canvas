@@ -27,6 +27,7 @@ import {
     type CollisionCallback,
     type EntityDraw,
     type EntityUpdate,
+    OneWay,
     Shape,
     ShapeKind,
     type ShapeSpec,
@@ -908,11 +909,25 @@ export class World implements Plugin {
         } else if (geometry?.type === "segment") {
             this.#placeColliderPoints(values, [geometry.a, geometry.b]);
             values.kind = ColliderKind.Segment;
+        } else if (geometry?.type === "chain") {
+            const loop = geometry.loop === true;
+            const least = loop ? 3 : 2;
+            const points = distinctPoints(geometry.points, loop);
+
+            if (points.length < least) {
+                throw new Error(
+                    `World.setCollider: a ${loop ? "loop" : "chain"} needs ${least} distinct points at least, not ${points.length}`,
+                );
+            }
+
+            this.#placeColliderPoints(values, points);
+            values.kind = ColliderKind.Chain;
+            values.loop = loop ? 1 : 0;
         } else if (geometry) {
             // JavaScript callers: a type of a later version, or a typo, rather than a box of NaN
             const type = String((geometry as { type: unknown }).type);
             throw new Error(
-                `World.setCollider: unknown collider type "${type}" (supported: "circle", "box", "polygon", "capsule", "segment")`,
+                `World.setCollider: unknown collider type "${type}" (supported: "circle", "box", "polygon", "capsule", "segment", "chain")`,
             );
         } else {
             throw new Error(
@@ -932,10 +947,22 @@ export class World implements Plugin {
             values.mask = spec.mask;
         }
 
+        if (spec.hooks !== undefined) {
+            values.hooks = spec.hooks;
+        }
+
+        if (spec.tangentSpeed !== undefined) {
+            values.tangentSpeed = spec.tangentSpeed;
+        }
+
         this.add(index, Collider, values);
 
         if (values.points === undefined) {
             this.fields(Collider).points[index] = undefined;
+        }
+
+        if (spec.oneWay !== undefined) {
+            this.#setOneWay(index, spec.oneWay);
         }
 
         const body = this.#bodyAbove(index);
@@ -945,6 +972,47 @@ export class World implements Plugin {
         }
 
         return this;
+    }
+
+    /**
+     * Adds `OneWay` to a collider, or removes it (`false`). `true` takes the side up, or for a segment the left of
+     * a→b (up when a is left of b).
+     */
+    #setOneWay(index: number, oneWay: NonNullable<ColliderSpec["oneWay"]>): void {
+        if (oneWay === false) {
+            if (this.has(index, OneWay)) {
+                this.remove(index, OneWay);
+            }
+
+            return;
+        }
+
+        const settings = oneWay === true ? {} : oneWay;
+        let normal = settings.normal;
+        const c = this.fields(Collider);
+        const points = c.points[index];
+
+        if (!normal && c.kind[index] === ColliderKind.Segment && points) {
+            // the left of a→b
+            normal = {
+                x: -((points[3] as number) - (points[1] as number)),
+                y: (points[2] as number) - (points[0] as number),
+            };
+        }
+
+        const values: Partial<Values<typeof OneWay.schema>> = { normalX: 0, normalY: 1 };
+
+        if (normal) {
+            const length = Math.hypot(normal.x, normal.y) || 1;
+            values.normalX = normal.x / length;
+            values.normalY = normal.y / length;
+        }
+
+        if (settings.margin !== undefined) {
+            values.margin = settings.margin;
+        }
+
+        this.add(index, OneWay, values);
     }
 
     /** The points of a polygon or a segment collider, and its size: the box around them, the farthest one. */
@@ -1604,4 +1672,33 @@ export class World implements Plugin {
  */
 export function createWorld(options: WorldOptions = {}): World {
     return new World(options);
+}
+
+/** The points of a chain without the ones that repeat the point before them (and, in a loop, the first one). */
+function distinctPoints(points: readonly Vec2Like[], loop: boolean): Vec2Like[] {
+    const out: Vec2Like[] = [];
+
+    for (const point of points) {
+        const last = out[out.length - 1];
+
+        if (!last || Math.abs(point.x - last.x) > 1e-9 || Math.abs(point.y - last.y) > 1e-9) {
+            out.push(point);
+        }
+    }
+
+    const first = out[0];
+    const last = out[out.length - 1];
+
+    if (
+        loop
+        && out.length > 1
+        && first
+        && last
+        && Math.abs(first.x - last.x) <= 1e-9
+        && Math.abs(first.y - last.y) <= 1e-9
+    ) {
+        out.pop();
+    }
+
+    return out;
 }

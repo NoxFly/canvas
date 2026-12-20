@@ -190,6 +190,11 @@ export const Body = defineComponent(
          * `contactImpulse` listeners; the lower threshold of the two bodies counts. Infinity (default): never.
          */
         impulseThreshold: "f32",
+        /**
+         * Seconds during which the `OneWay` colliders let this body through (`entity.dropThrough()`); counted down to 0
+         * by the engine.
+         */
+        dropThrough: "f32",
     },
     {
         type: BodyType.Dynamic,
@@ -214,6 +219,19 @@ export const ColliderKind = {
     Capsule: 4,
     /** A line from `points[0, 1]` to `points[2, 3]`, no thickness (slopes, ground). */
     Segment: 5,
+    /**
+     * Segments joined end to end through `points` (closed when `loop` is 1), solid on one side only: the left of the
+     * way they run. A body slides from one to the next without catching on the joints (ghost vertices).
+     */
+    Chain: 6,
+} as const;
+
+/** Bits of `Collider.hooks`: which of `physics.hooks` the pairs of this collider go through (either side asks). */
+export const ContactHooks = {
+    /** `physics.hooks.filterPair`: the game decides at each step whether the pair may touch. */
+    Filter: 1,
+    /** `physics.hooks.preSolve`: the game sees and changes each contact before it is solved. */
+    Modify: 2,
 } as const;
 
 export type ColliderKind = (typeof ColliderKind)[keyof typeof ColliderKind];
@@ -261,8 +279,8 @@ export const Collider = defineComponent(
         angle: "f32",
         /**
          * Polygon: its vertices, convex, anticlockwise in a Y-up world, `[x0, y0, x1, y1…]`, 8 at most; segment: its
-         * two ends. In the collider's own space (before `offset` and `angle`). Replace the array to change it: an
-         * engine does not see a change in place.
+         * two ends; chain: its vertices in order. In the collider's own space (before `offset` and `angle`). Replace the
+         * array to change it: an engine does not see a change in place.
          */
         points: "ref" as Ref<Float64Array>,
         /** Mass per square unit, for the mass properties of the body. Default 0.001. */
@@ -274,6 +292,15 @@ export const Collider = defineComponent(
         onEnd: "ref" as Ref<CollisionCallback>,
         /** After the step, when a contact passed the threshold of `Body.impulseThreshold` (`features.impulses`). */
         onImpulse: "ref" as Ref<ImpulseCallback>,
+        /** `ContactHooks` bits: the pairs of this collider go through `physics.hooks` (0: never, the default). */
+        hooks: "u8",
+        /**
+         * Speed of the surface along its outline (conveyor belt), units/s; positive is clockwise, like a wheel rolling
+         * to the right: the top moves to +x. Default 0.
+         */
+        tangentSpeed: "f32",
+        /** Chain: 1 when the last vertex joins the first one. */
+        loop: "u8",
     },
     { kind: ColliderKind.Circle, layer: 1, mask: 0xffffffff, density: 0.001 },
 );
@@ -314,6 +341,11 @@ export type ColliderSpec = (
     | { type: "capsule"; radius: number; height: number }
     /** A line without thickness, from `a` to `b`. */
     | { type: "segment"; a: Vec2Like; b: Vec2Like }
+    /**
+     * Segments joined end to end (2 points at least, 3 for a loop), solid on the left of the way they run: list a
+     * ground from left to right, a loop clockwise around a solid area. Static or kinematic bodies; no mass.
+     */
+    | { type: "chain"; points: readonly Vec2Like[]; loop?: boolean }
     | { type?: undefined }
 ) & {
     /** Offset on the body, in its space (it turns with the body). */
@@ -327,4 +359,32 @@ export type ColliderSpec = (
     sensor?: boolean;
     /** When a contact passes the threshold of `Body.impulseThreshold`, after the step. */
     onImpulse?: ImpulseCallback;
+    /**
+     * Solid from one side only (a platform jumped through from below): `true` (the side up, a segment's left of a→b)
+     * or the outward normal of the solid side in the collider's space, and how deep a body may be and still land.
+     * Adds or removes the `OneWay` component.
+     */
+    oneWay?: boolean | { normal?: Vec2Like; margin?: number };
+    /** `ContactHooks` bits: the pairs of this collider go through `physics.hooks`. Default 0. */
+    hooks?: number;
+    /** Speed of the surface along its outline (conveyor belt), units/s, positive clockwise. Default 0. */
+    tangentSpeed?: number;
 };
+
+/**
+ * On a collider: solid from one side only (platforms jumped through from below, by the sides). A body is judged to
+ * come from the solid side when its lowest point along the normal is not under the top of the collider by more than
+ * `margin`; a pair stays solid once it is (a body resting on it never sinks through), and passes while the body
+ * drops through (`Body.dropThrough`). A sensor ignores it. See `features.oneWay`.
+ */
+export const OneWay = defineComponent(
+    "OneWay",
+    {
+        /** Outward normal of the solid side, in the collider's own space (it turns with the body). Default up. */
+        normalX: "f32",
+        normalY: "f32",
+        /** How deep (units) a body may already be and still be judged to come from the solid side. Default 4. */
+        margin: "f32",
+    },
+    { normalX: 0, normalY: 1, margin: 4 },
+);

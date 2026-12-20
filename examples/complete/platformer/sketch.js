@@ -9,7 +9,10 @@
 // Platformer: a level of static, kinematic and dynamic bodies, read from a text map.
 // - the player is a dynamic box without friction: its velocity is set from the keys, and it may
 //   jump when one of its contacts (physics.contactsOf) has a normal pointing down, onto ground;
-// - moving platforms are kinematic: they move by their velocity and carry the player;
+// - moving platforms are kinematic: they move by their velocity and carry the player; like the walkways, they are
+//   one-way (`collider: { oneWay: true }`): jump up through them, press down to drop through (`dropThrough()`);
+// - the conveyor belt is a static box with a `tangentSpeed`: its top runs and carries the crates (the player, who
+//   has no friction, adds the belt's speed to its own);
 // - crates are dynamic: the player pushes them; coins and the flag are sensors whose mask only
 //   holds the player's collision layer, so that only the player picks them up (onCollisionStart),
 //   not the crates or the platforms.
@@ -21,7 +24,8 @@ import { actionMap, axis, touchControls } from "@noxfly/canvas/controls";
 import { createPhysics } from "@noxfly/canvas/physics";
 import { createWorld, Transform } from "@noxfly/canvas/world";
 
-// # ground · = moving platform (horizontal) · | moving platform (vertical) · B crate · o coin · P start · F flag
+// # ground · - one-way walkway · > conveyor belt · = moving platform (horizontal) · | moving platform (vertical) · B crate
+// · o coin · P start · F flag
 const LEVEL = [
     "                                                                                    ",
     "                                                                       o o o        ",
@@ -30,10 +34,10 @@ const LEVEL = [
     "                                                                                 ## ",
     "                        o             #####    o                                 ## ",
     "                                                     =                     o     ## ",
-    "                ####         o                                                   ## ",
+    "                ####         o          ------                                   ## ",
     "        o o                ####                                       ###        ## ",
-    "                                          B                     o                ## ",
-    "  P            B        B             #######        ###      ####               ## ",
+    "      ------                              B                     o                ## ",
+    "  P            B        B             #######        ###      >>>>               ## ",
     "#########   #########  ######   ###########################          ##############",
     "#########   #########  ######   ###########################          ##############",
     "#########   #########  ######   ###########################          ##############",
@@ -47,6 +51,7 @@ const PICKUP = 4;
 const GRAVITY = -1900;
 const RUN = 280;
 const JUMP = 720;
+const BELT = 120;
 
 const world = createWorld();
 const physics = createPhysics(world, { gravity: { x: 0, y: GRAVITY } });
@@ -57,12 +62,14 @@ const actions = actionMap({
     ),
     jump: ["Space", "KeyW", "ArrowUp", "PadSouth"],
     restart: ["r", "PadStart"],
+    down: ["KeyS", "ArrowDown", "PadLeftStickDown", "PadDown"],
 });
 // the stick drives the "run" axis with its horizontal part
 const touch = touchControls(actions, {
     stick: { action: "run" },
     buttons: [
         { action: "jump", label: "A" },
+        { action: "down", label: "▼" },
         { action: "restart", label: "R", x: -48, y: 48, radius: 24 },
     ],
     style: { color: "#1b263b" },
@@ -71,6 +78,8 @@ const touch = touchControls(actions, {
 let player;
 let start;
 let state;
+/** The conveyor belts, to ride them. */
+const belts = new Set();
 
 function at(row, col) {
     const x = col * T + T / 2;
@@ -80,6 +89,7 @@ function at(row, col) {
 
 function build() {
     world.clear();
+    belts.clear();
     state = { coins: 0, total: 0, time: 0, won: false };
 
     LEVEL.forEach((line, row) => {
@@ -108,6 +118,43 @@ function build() {
                 fill,
                 body: "static",
             });
+            col = end;
+        }
+
+        // walkways and belts: one body per run, no seam inside
+        for (let col = 0; col < COLS; col++) {
+            const char = line[col];
+
+            if (char !== "-" && char !== ">") {
+                continue;
+            }
+
+            let end = col;
+
+            while (line[end + 1] === char) {
+                end++;
+            }
+
+            const left = at(row, col);
+            const w = (end - col + 1) * T;
+            const x = left.x - T / 2 + w / 2;
+
+            if (char === "-") {
+                // a thin plank along the top of its cells
+                world.spawn({
+                    x,
+                    y: left.y + T / 2 - 6,
+                    shape: { type: "rect", width: w, height: 12 },
+                    fill: "#c9a66b",
+                    stroke: "#8a6a3b",
+                    lineWidth: 2,
+                    body: "static",
+                    collider: { oneWay: true },
+                });
+            } else {
+                belts.add(spawnBelt(x, left.y, w).index);
+            }
+
             col = end;
         }
 
@@ -172,6 +219,7 @@ function build() {
                         shape: { type: "rect", width: T * 3, height: 14 },
                         fill: "#4cc9f0",
                         body: "kinematic",
+                        collider: { oneWay: true },
                         onUpdate: e => {
                             const speed = Math.cos(world.time * 1.1 + phase) * 110;
 
@@ -237,6 +285,27 @@ function lerpOf(axis) {
     return interpolated;
 }
 
+/** A conveyor belt: its top runs to the right at BELT units/s; the stripes move with it. */
+function spawnBelt(x, y, w) {
+    return world.spawn({
+        x,
+        y,
+        body: "static",
+        collider: { type: "box", width: w, height: T, tangentSpeed: BELT },
+        onDraw: g => {
+            g.noStroke()
+                .fill("#2b2d42")
+                .rect(-w / 2, -T / 2, w, T, 8);
+            g.fill("#ffd166");
+            const shift = (world.time * BELT) % 24;
+
+            for (let s = -w / 2 + shift; s < w / 2 - 8; s += 24) {
+                g.triangle(s, T / 2 - 4, s, T / 2 - 14, s + 8, T / 2 - 9);
+            }
+        },
+    });
+}
+
 /** Standing on something: a contact whose normal (from the player to the other) points down. */
 function grounded() {
     return physics.contactsOf(player).some(c => c.normalY < -0.5);
@@ -251,6 +320,12 @@ function carrier() {
     }
 
     return c.other.vx;
+}
+
+/** Speed of the belt the player stands on: the player has no friction, it adds it to its own. */
+function belt() {
+    const on = physics.contactsOf(player).some(c => c.normalY < -0.5 && belts.has(c.other.index));
+    return on ? BELT : 0;
 }
 
 createSketch({
@@ -277,7 +352,7 @@ createSketch({
 
         const dir = actions.axis("run");
         const onGround = grounded();
-        const ride = onGround ? carrier() : 0;
+        const ride = onGround ? carrier() + belt() : 0;
         const target = dir * RUN + ride;
         // quick on the ground, a bit floaty in the air
         const accel = onGround ? 18 : 7;
@@ -286,6 +361,11 @@ createSketch({
 
         if (actions.justPressed("jump") && onGround) {
             player.vy = JUMP;
+        }
+
+        // down: through the one-way walkway or platform it stands on
+        if (actions.justPressed("down") && onGround) {
+            player.dropThrough();
         }
 
         // release early: a shorter jump
@@ -304,8 +384,8 @@ createSketch({
         g.text(`coins ${state.coins} / ${state.total} · ${state.time.toFixed(1)} s`, 12, 12);
         g.fill("#1b263b").textSize(13);
         const help =
-            `${actions.label("run")}: run · ${actions.label("jump")}: jump · ${actions.label("restart")}: restart`
-            + " · F3: colliders";
+            `${actions.label("run")}: run · ${actions.label("jump")}: jump · ${actions.label("down")}: down`
+            + ` · ${actions.label("restart")}: restart · F3: colliders`;
         g.text(help, 12, 34);
 
         if (state.won) {

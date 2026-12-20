@@ -9,7 +9,8 @@
 /**
  * @internal The queries of a physics engine (points, areas, shapes, rays, casts, closest points), by the collider
  * geometry: a pass over the colliders with a rejection by bounding box, then the exact test. Any engine can use it;
- * the results come in the order of the colliders, the same from run to run.
+ * the results come in the order of the colliders, the same from run to run. A chain is tested segment by segment, and
+ * stops rays and casts from its solid side only; a `OneWay` collider too, by the rule of the engines (option `oneWay`).
  */
 import type { RectLike } from "../core/geometry/rect";
 import { Rect } from "../core/geometry/rect";
@@ -17,7 +18,10 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { Body, BodyType, Collider } from "./builtins";
 import {
     type CastResult,
+    type ConvexOutline,
     castShape,
+    chainSegment,
+    chainSegmentCount,
     closestPointOnShape,
     colliderOutline,
     createOutline,
@@ -42,6 +46,7 @@ import type {
     RaycastOptions,
     ShapeGeometry,
 } from "./physics-engine";
+import { oneWayAllows, oneWayOf } from "./physics-shared";
 import type { Query } from "./query";
 import type { World } from "./world";
 
@@ -81,10 +86,16 @@ export class ColliderQueries {
     /** The nearest hit of the current raycast or cast, and the hit of a pass. */
     readonly #best: Found = { index: -1, fraction: 0, x: 0, y: 0, normalX: 0, normalY: 0 };
     readonly #found: Found = { index: 0, fraction: 0, x: 0, y: 0, normalX: 0, normalY: 0 };
+    readonly #segment = createOutline();
+    readonly #point = createOutline();
+    readonly #oneWay = { normalX: 0, normalY: 1, margin: 0 };
+    /** Whether `OneWay` colliders stop rays and casts from one side only (the engine has `features.oneWay`). */
+    readonly #oneWayRule: boolean;
 
-    public constructor(world: World, colliders: Query) {
+    public constructor(world: World, colliders: Query, oneWay = false) {
         this.#world = world;
         this.#colliders = colliders;
+        this.#oneWayRule = oneWay;
     }
 
     public entitiesAt(x: number, y: number, out: Entity[] = [], filter: QueryFilter = {}): Entity[] {
@@ -119,12 +130,55 @@ export class ColliderQueries {
                 return;
             }
 
-            if (shapeDistance(query, outline, this.#distance) <= 0) {
+            if (this.#overlaps(query, outline)) {
                 out.push(this.#world.entity(e));
             }
         });
 
         return out;
+    }
+
+    /** Whether a query outline overlaps a collider's: any segment of a chain. */
+    #overlaps(query: ConvexOutline, outline: ConvexOutline): boolean {
+        const segments = chainSegmentCount(outline);
+
+        if (segments === 0) {
+            return shapeDistance(query, outline, this.#distance) <= 0;
+        }
+
+        for (let i = 0; i < segments; i++) {
+            if (shapeDistance(query, chainSegment(outline, i, this.#segment), this.#distance) <= 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a ray or a cast moving by (dx, dy) may stop on a `OneWay` collider (`platform`: its outline, or one
+     * segment of it): met from its solid side, moving against its normal, and not started beyond its margin (the rule
+     * of the engines, on `start`: the query shape where it starts). Always true for the other colliders.
+     */
+    #oneWayLets(
+        e: number,
+        platform: ConvexOutline,
+        start: ConvexOutline,
+        dx: number,
+        dy: number,
+        rule: boolean,
+    ): boolean {
+        const one = this.#oneWay;
+
+        if (!rule || !oneWayOf(this.#world, e, one)) {
+            return true;
+        }
+
+        if (dx * one.normalX + dy * one.normalY >= 0) {
+            return false;
+        }
+
+        return oneWayAllows(platform, one.normalX, one.normalY, start, one.margin);
     }
 
     public raycast(from: Vec2Like, to: Vec2Like, options: RaycastOptions = {}, out?: RaycastHit): RaycastHit | null {
@@ -184,17 +238,12 @@ export class ColliderQueries {
         const swept = start.set(minX, minY, sweptWidth, sweptHeight);
         const best = this.#best;
         best.index = -1;
+        const rule = this.#oneWayRule && options.oneWay !== false;
 
-        this.#each(options, (e: number) => {
-            const outline = colliderOutline(this.#world, e, this.#outline);
-
-            if (!outlineAabb(outline, this.#box).intersects(swept)) {
-                return;
-            }
-
+        const keep = (e: number, platform: ConvexOutline): void => {
             const cast = this.#cast;
 
-            if (!castShape(query, dx, dy, outline, cast)) {
+            if (!castShape(query, dx, dy, platform, cast) || !this.#oneWayLets(e, platform, query, dx, dy, rule)) {
                 return;
             }
 
@@ -205,6 +254,39 @@ export class ColliderQueries {
                 best.y = cast.y;
                 best.normalX = cast.normalX;
                 best.normalY = cast.normalY;
+            }
+        };
+
+        this.#each(options, (e: number) => {
+            const outline = colliderOutline(this.#world, e, this.#outline);
+
+            if (!outlineAabb(outline, this.#box).intersects(swept)) {
+                return;
+            }
+
+            const segments = chainSegmentCount(outline);
+
+            if (segments === 0) {
+                keep(e, outline);
+                return;
+            }
+
+            // a chain: its segments whose solid side faces the start of the shape, when it moves against them
+            const centerX = at.x;
+            const centerY = at.y;
+
+            for (let i = 0; i < segments; i++) {
+                const segment = chainSegment(outline, i, this.#segment);
+                const p = segment.points;
+                const ex = (p[2] as number) - (p[0] as number);
+                const ey = (p[3] as number) - (p[1] as number);
+                // the left of a→b: (-ey, ex)
+                const offset = ex * (centerY - (p[1] as number)) - ey * (centerX - (p[0] as number));
+                const toward = ex * dy - ey * dx;
+
+                if (offset > 0 && toward < 0) {
+                    keep(e, segment);
+                }
             }
         });
 
@@ -267,6 +349,10 @@ export class ColliderQueries {
     /** Every ray hit, unsorted. */
     #ray(from: Vec2Like, to: Vec2Like, options: RaycastOptions, visit: (found: Found) => void): void {
         const solid = options.solid ?? true;
+        const rule = this.#oneWayRule && options.oneWay !== false;
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const start = reserveOne(this.#point, from.x, from.y);
         const minX = Math.min(from.x, to.x);
         const minY = Math.min(from.y, to.y);
         const width = Math.abs(to.x - from.x);
@@ -282,7 +368,7 @@ export class ColliderQueries {
                 return;
             }
 
-            if (raycastShape(outline, from, to, hit, solid)) {
+            if (raycastShape(outline, from, to, hit, solid) && this.#oneWayLets(e, outline, start, dx, dy, rule)) {
                 found.index = e;
                 found.fraction = hit.fraction;
                 found.x = hit.x;
@@ -378,4 +464,14 @@ export class ColliderQueries {
             visit(e);
         }
     }
+}
+
+/** `out` as an outline of one point (a ray's start). */
+function reserveOne(out: ConvexOutline, x: number, y: number): ConvexOutline {
+    out.points[0] = x;
+    out.points[1] = y;
+    out.count = 1;
+    out.radius = 0;
+    out.chain = 0;
+    return out;
 }

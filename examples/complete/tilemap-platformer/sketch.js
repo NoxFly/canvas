@@ -7,15 +7,18 @@
  */
 
 // A platformer on a tilemap: the ground of the world is a tile layer, and its solid tiles become the physics bodies.
-// - spawnTileColliders() reads the layer and merges the solid cells into the fewest boxes: a hundred tiles of ground
-//   are a few boxes, and the hero never catches on the seam between two of them (M: one box per tile, to see it; C: show them);
+// - spawnTileColliders() reads the layer and goes around each area of solid tiles with one chain: a hundred tiles of
+//   ground are a few chains, and the hero slides over the joints between tiles (M: one box per tile instead, where it
+//   may catch on a seam; C: show the colliders);
+// - the planks in the air are one-way (option oneWay of spawnTileColliders): jump up through them, down to drop;
 // - the hero is a dynamic box with a SpriteAnimator (idle, run, jump from a character sheet), the coins are sensors;
 // - the lakes are a layer drawn in front of the hero, with some opacity: in them the hero swims;
 // - the layers behind (sky, mountains with parallax, ground, decor, torches) are drawn, then the entities, then the water.
-// arrows / ZQSD (by position): run · space, up, Z: jump (swim) · E: zoom · M: merge colliders · C: colliders · R: new world
+// arrows / ZQSD (by position): run · space, up, Z: jump (swim) · down, S: drop · E: zoom · M: chains or boxes · C: colliders
+// · R: new world
 import { createSketch } from "@noxfly/canvas";
 import { createPhysics } from "@noxfly/canvas/physics";
-import { spawnTileColliders, tileColliders } from "@noxfly/canvas/tilemap";
+import { oneWayTileSegments, spawnTileColliders, tileColliders, tileContours } from "@noxfly/canvas/tilemap";
 import { createWorld } from "@noxfly/canvas/world";
 import { createHero, followCamera, GRAVITY, loadHeroSheet, spawnCoin } from "../../shared/platformer.js";
 import { drawSky, generateWorld, makeMap, TILE } from "../../shared/tileset.js";
@@ -32,9 +35,12 @@ let heroSheet = null;
 let hero = null;
 let start = { x: 0, y: 0 };
 let seed = 4;
-let merge = true;
+let chains = true;
 let showColliders = false;
-let colliders = [];
+/** What C draws: the chains (closed loops of points) or the boxes, and the one-way planks. */
+let outlines = [];
+let boxes = [];
+let planks = [];
 let bodies = [];
 let solidTiles = 0;
 let zoom = 3;
@@ -54,8 +60,17 @@ function spawnColliders() {
         }
     });
 
-    colliders = tileColliders(ground, { merge });
-    bodies = spawnTileColliders(world, ground, { merge });
+    // the planks of the platforms are one-way, never joined with the ground
+    const options = { oneWay: (_id, column, row) => onPlatform(column, row) };
+    outlines = chains ? tileContours(ground, options) : [];
+    boxes = chains ? [] : tileColliders(ground, { ...options, merge: false });
+    planks = oneWayTileSegments(ground, options);
+    bodies = spawnTileColliders(world, ground, { ...options, merge: false, shape: chains ? "chain" : "box" });
+}
+
+/** Whether a cell is one of the planks in the air. */
+function onPlatform(column, row) {
+    return level.platforms.some(p => p.row === row && column >= p.column && column < p.column + p.length);
 }
 
 function addCoin(column, row) {
@@ -114,7 +129,7 @@ createSketch({
         }
 
         if (input.justPressed("m")) {
-            merge = !merge;
+            chains = !chains;
 
             for (const body of bodies) {
                 body.destroy();
@@ -156,12 +171,22 @@ createSketch({
             const view = g.visibleBounds();
             g.noFill()
                 .stroke("#ff3b6b")
-                .strokeWeight(1 / zoom);
+                .strokeWeight(2 / zoom);
 
-            for (const box of colliders) {
+            for (const box of boxes) {
                 if (box.intersects(view)) {
                     g.rect(box.x, box.y, box.width, box.height);
                 }
+            }
+
+            for (const loop of outlines) {
+                g.polygon(loop);
+            }
+
+            g.stroke("#ffd166");
+
+            for (const plank of planks) {
+                g.line(plank.a.x, plank.a.y, plank.b.x, plank.b.y);
             }
         }
     },
@@ -172,18 +197,16 @@ createSketch({
         g.fill("#ffffff").textSize(16).textAlign("left", "top");
         g.text(`coins ${coins} / ${total}`, 16, 14);
         g.fill("#d6e6f5").textSize(13);
-        g.text(
-            `${solidTiles} solid tiles → ${colliders.length} collider boxes (${merge ? "merged" : "one per tile"})`,
-            16,
-            38,
-        );
+        const shapes = chains ? `${outlines.length} chain${outlines.length > 1 ? "s" : ""}` : `${boxes.length} boxes`;
+        g.text(`${solidTiles} solid tiles → ${shapes} + ${planks.length} one-way planks`, 16, 38);
         g.text(`${images} images per frame · ${s.fps.toFixed(0)} fps`, 16, 58);
 
         const keys = `${input.keyLabel("KeyA")}${input.keyLabel("KeyD")}`;
         const jumpKey = input.keyLabel("KeyW");
+        const downKey = input.keyLabel("KeyS");
         g.fill("#ffffff").textAlign("left", "bottom").textSize(13);
         g.text(
-            `${keys} / arrows: run · ${jumpKey}, up, space: jump (swim) · E: zoom · M: merge · C: colliders · R: new world`,
+            `${keys} / arrows: run · ${jumpKey}, up, space: jump (swim) · ${downKey}, down: drop · E: zoom · M: chains or boxes · C: colliders · R: new world`,
             12,
             s.height - 12,
         );

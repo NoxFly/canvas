@@ -15,7 +15,7 @@ import type { Camera } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
 import { Body, BodyType, Collider, Transform } from "../world/builtins";
-import { colliderOutline, createOutline, outlineAabb } from "../world/collider-geometry";
+import { chainSegmentCount, colliderOutline, createOutline, outlineAabb } from "../world/collider-geometry";
 import { type ColliderFrame, colliderBody } from "../world/mass";
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
@@ -796,6 +796,30 @@ export class Lighting implements Plugin {
             const points = outline.points;
 
             if (!outlineAabb(outline, this.#box).intersects(this.#reach)) {
+                continue;
+            }
+
+            if (outline.chain) {
+                // a chain: loose segments, the area it goes around need not be convex
+                const segments = chainSegmentCount(outline);
+                this.#beginRun(false);
+
+                for (let k = 0; k < segments; k++) {
+                    const j = k + 1 < outline.count ? k + 1 : 0;
+                    const ax = points[k * 2] as number;
+                    const ay = points[k * 2 + 1] as number;
+                    this.#addSegment(
+                        ax,
+                        ay,
+                        points[j * 2] as number,
+                        points[j * 2 + 1] as number,
+                        camera,
+                        ratio,
+                        height,
+                    );
+                }
+
+                this.#endRun();
                 continue;
             }
 

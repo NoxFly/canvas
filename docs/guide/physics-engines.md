@@ -48,7 +48,7 @@ What goes beyond this core is announced by `engine.features`, so that a game, an
 | Feature | Built-in | Meaning |
 | --- | --- | --- |
 | `rotation` | `true` | bodies turn, boxes turn with their body |
-| `shapes` | `["circle", "box", "polygon", "capsule", "segment"]` | collider shapes handled |
+| `shapes` | `["circle", "box", "polygon", "capsule", "segment", "chain"]` | collider shapes handled; another one throws a clear error at the next step |
 | `compound` | `true` | colliders on children without a body (see [Compound bodies](./physics.md#compound-bodies)) |
 | `sleeping` | `false` | resting bodies fall asleep (`wake()`, `sleep()`) |
 | `ccd` | `false` | continuous collision detection (`Body.ccd`) |
@@ -57,7 +57,9 @@ What goes beyond this core is announced by `engine.features`, so that a game, an
 | `determinism` | `"local"` | same inputs, same engine, same results |
 | `sensorContacts` | `"exact"` | a sensor gets the true contact; `"approximate"`: from center to center, no depth |
 | `impulses` | `true` | impulses in the contacts, `contactImpulse` and `Collider.onImpulse` (without it: impulses at 0, no event) |
-| `oneWay`, `hooks`, `tangentSpeed` | `false` | one-way platforms, contact hooks, conveyor belts |
+| `oneWay` | `true` | `OneWay` colliders and `Body.dropThrough` (without it: a `OneWay` collider throws at the next step) |
+| `hooks` | `true` | `physics.hooks.filterPair` and `preSolve` for the colliders flagged in `Collider.hooks` |
+| `tangentSpeed` | `true` | `Collider.tangentSpeed`: conveyor belts |
 | `layerBits` | `32` | collision categories handled: a `layer` beyond them throws at the next step |
 
 Keep to the first 16 collision categories for code that must run under any engine.
@@ -97,5 +99,7 @@ class MyEngine implements PhysicsEngine {
     // on, contactsOf, forEachContact, the queries, reset, toJSON, configure…
 }
 ```
+
+**Hooks and workers**: `physics.hooks` is code called during the step, on the thread that runs the simulation. An engine in a worker calls the hooks that the worker's own module sets: nothing crosses to the main thread, which only sees the components (`Collider.hooks`, `Collider.tangentSpeed`, `OneWay`, `Body.dropThrough` are numbers, saved and copied like the others). Call them once per step, not per substep, in a stable order.
 
 `query.observe({ added, removed })` tells when entities start and stop matching a query: an engine that keeps its own bodies (a shadow copy) creates and frees them there. The repository's tests run a conformance suite on every engine, the built-in one and a fake one (integration and overlap detection, no solver), which skips what `features` does not announce.

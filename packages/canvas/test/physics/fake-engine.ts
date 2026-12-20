@@ -43,6 +43,7 @@ import {
     approximateContact,
     BoundsWalls,
     CollisionDispatcher,
+    checkColliders,
     checkCompound,
     checkLayers,
     commonSettings,
@@ -138,6 +139,7 @@ export class FakePhysics implements PhysicsEngine {
         this.#walls.update(this.bounds);
         checkLayers(this.world, this.#colliders, this.features.layerBits, this.kind);
         checkCompound(this.world, this.#parts, this.kind);
+        checkColliders(this.world, this.#colliders, this.features, this.kind);
         integratePoints(this.world, this.#bodies, this.gravity, this.bounds, dt);
         const previous = this.#contacts;
         this.#contacts = this.#detect();

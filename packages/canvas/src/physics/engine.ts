@@ -11,7 +11,7 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import { Body, BodyType, Collider, ColliderKind, Transform, Velocity } from "../world/builtins";
+import { Body, BodyType, Collider, ColliderKind, ContactHooks, OneWay, Transform, Velocity } from "../world/builtins";
 import type { Columns } from "../world/component";
 import type { Entity } from "../world/entity";
 import { Parent } from "../world/hierarchy-components";
@@ -51,6 +51,8 @@ import {
 } from "../world/physics-shared";
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
+import { collideChainCircle, collideChainPolygon, placeChainSegment, SEGMENT_SIZE } from "./chain-shape";
+import { CHAIN, ContactEdit, FILTER, MODIFY, MOVING, ONE_WAY } from "./contact-hooks";
 import {
     boxPolygon,
     collideCircles,
@@ -130,7 +132,7 @@ const OWN_SETTINGS = ["substeps", "cellSize", "slop", "contactHertz", "contactDa
 /** What the built-in engine supports, today. */
 const FEATURES: PhysicsFeatures = {
     rotation: true,
-    shapes: ["circle", "box", "polygon", "capsule", "segment"],
+    shapes: ["circle", "box", "polygon", "capsule", "segment", "chain"],
     compound: true,
     sleeping: false,
     ccd: false,
@@ -140,9 +142,9 @@ const FEATURES: PhysicsFeatures = {
     determinism: "local",
     sensorContacts: "exact",
     impulses: true,
-    oneWay: false,
-    hooks: false,
-    tangentSpeed: false,
+    oneWay: true,
+    hooks: true,
+    tangentSpeed: true,
     layerBits: 32,
 };
 
@@ -162,7 +164,7 @@ const BOUNCE_THRESHOLD = 30;
 const TOUCH = 0.01;
 
 // a collider's record: its shape placed in the world at the start of the step
-const GS = 12;
+const GS = 14;
 /** Center of the shape. */
 const G_X = 0;
 const G_Y = 1;
@@ -181,6 +183,10 @@ const G_MASK = 9;
 const G_REACH = 10;
 /** Rounding of the shape: a circle's or a capsule's radius, 0 otherwise. */
 const G_RADIUS = 11;
+/** What the collider asks for: bits `ONE_WAY`, `FILTER`, `MODIFY`, `MOVING`, `CHAIN`. */
+const G_FLAGS = 12;
+/** The segment of a chain, plus 1; 0 for any other shape. */
+const G_PART = 13;
 /** The points of a polygon or segment collider that has none. */
 const NO_POINTS = new Float64Array(0);
 
@@ -303,6 +309,19 @@ export class Physics implements PhysicsEngine {
     readonly #v: Columns<typeof Velocity.schema>;
     readonly #b: Columns<typeof Body.schema>;
     readonly #c: Columns<typeof Collider.schema>;
+    readonly #oneWay: Columns<typeof OneWay.schema>;
+    /** Segments of the chains, `SEGMENT_SIZE` numbers by shape record (`chain-shape.ts`), and a chain's points placed. */
+    #chain = new Float64Array(64 * SEGMENT_SIZE);
+    #chainPoints = new Float64Array(64);
+    /** Body records that `OneWay` lets through this step (`Body.dropThrough`). */
+    #dropping = new Uint8Array(64);
+    /** The contact given to `hooks.preSolve`. */
+    readonly #edit = new ContactEdit();
+    /** Chain pairs by entity pair (their segments are contacts apart): a touching contact, for the events. */
+    readonly #chainNow = new Map<number, number>();
+    readonly #chainBefore = new Map<number, number>();
+    readonly #chainImpulse = new Map<number, number>();
+    readonly #chainTotal = new Map<number, number>();
 
     public constructor(world: World, options: PhysicsOptions = {}) {
         this.world = world;
@@ -324,13 +343,14 @@ export class Physics implements PhysicsEngine {
         this.#v = world.fields(Velocity);
         this.#b = world.fields(Body);
         this.#c = world.fields(Collider);
+        this.#oneWay = world.fields(OneWay);
         this.#bodies = world.query([Transform, Velocity, Body]);
         this.#colliders = world.query([Transform, Velocity, Body, Collider]);
         this.#parts = world.query([Transform, Collider, Parent], { none: [Body] });
         this.#all = world.query([Transform, Collider]);
         this.#points = world.query([Transform, Velocity, Body], { none: [Collider] });
         this.#events = new CollisionDispatcher(world);
-        this.#queries = new ColliderQueries(world, this.#all);
+        this.#queries = new ColliderQueries(world, this.#all, true);
         this.#walls = new BoundsWalls(world);
         this.#undo.push(world.addSystem(dt => this.step(dt), { phase: "physics" }));
         this.#undo.push(
@@ -610,6 +630,7 @@ export class Physics implements PhysicsEngine {
         this.#records = 0;
         this.#extent = 0;
         let n2 = 0;
+        let colliders = 0;
         const frame = this.#frame;
 
         for (let i = 0; i < own.count; i++) {
@@ -623,8 +644,8 @@ export class Physics implements PhysicsEngine {
             frame.x = this.#c.offsetX[e] as number;
             frame.y = this.#c.offsetY[e] as number;
             frame.rotation = this.#c.angle[e] as number;
-            this.#addShape(n2, e, record, frame);
-            n2++;
+            n2 += this.#addShape(n2, e, record, frame);
+            colliders++;
         }
 
         // the parts of compound bodies: children without a body, carried by an ancestor's
@@ -646,8 +667,8 @@ export class Physics implements PhysicsEngine {
             const turn = this.#t.rotation[body] as number;
             this.#pose[record * 4 + 2] = Math.cos(turn);
             this.#pose[record * 4 + 3] = Math.sin(turn);
-            this.#addShape(n2, e, record, frame);
-            n2++;
+            n2 += this.#addShape(n2, e, record, frame);
+            colliders++;
         }
 
         const minX = this.#minX;
@@ -671,7 +692,7 @@ export class Physics implements PhysicsEngine {
             }
         }
 
-        this.stats.colliders = n2;
+        this.stats.colliders = colliders;
 
         const swap = this.#previous;
         this.#previous = this.#contacts;
@@ -925,6 +946,13 @@ export class Physics implements PhysicsEngine {
         s[o + ALPHA] = alpha;
         s[o + DAMPING] = damping;
         s[o + ANGULAR_DAMPING] = angularDamping;
+        const drop = b.dropThrough[e] as number;
+        this.#dropping[r] = drop > 0 ? 1 : 0;
+
+        if (drop > 0) {
+            b.dropThrough[e] = Math.max(drop - h, 0);
+        }
+
         this.#type[r] = type;
         this.#body[r] = e;
         const pose = this.#pose;
@@ -938,15 +966,13 @@ export class Physics implements PhysicsEngine {
     /**
      * The record of collider `e` (at `k`), carried by body record `r` at `frame` (the place of its shape on the body):
      * its shape placed in the world, and its box swept over the step (its move, and how far it may turn, for the
-     * speculative contacts).
+     * speculative contacts). A chain takes one record per segment, from `k` on; returns the records taken.
      */
-    #addShape(k: number, e: number, r: number, frame: ColliderFrame): void {
+    #addShape(k: number, e: number, r: number, frame: ColliderFrame): number {
         const c = this.#c;
         const g = this.#g;
         const s = this.#s;
         const pose = this.#pose;
-        const h = this.#h;
-        const pad = this.#margin / 2;
         const o = r * STRIDE;
         const px = pose[r * 4] as number;
         const py = pose[r * 4 + 1] as number;
@@ -964,6 +990,12 @@ export class Physics implements PhysicsEngine {
             const turn = (this.#t.rotation[this.#body[r] as number] as number) + frame.rotation;
             shapeCos = Math.cos(turn);
             shapeSin = Math.sin(turn);
+        }
+
+        const flags = this.#flagsOf(e);
+
+        if (kind === ColliderKind.Chain) {
+            return this.#addChain(k, e, r, shapeX, shapeY, shapeCos, shapeSin, flags);
         }
 
         const centerX = s[o + X] as number;
@@ -1037,18 +1069,138 @@ export class Physics implements PhysicsEngine {
         g[og + G_MASK] = c.mask[e] as number;
         g[og + G_REACH] = reach;
         g[og + G_RADIUS] = kind === ColliderKind.Polygon || kind === ColliderKind.Segment ? 0 : radius;
+        g[og + G_FLAGS] = flags;
+        g[og + G_PART] = 0;
         this.#entity[k] = e;
         this.#bodyOf[k] = r;
         this.#extent += Math.max(hiX - loX, hiY - loY);
+        this.#sweep(k, r, shapeX + loX, shapeY + loY, shapeX + hiX, shapeY + hiY, reach);
+        return 1;
+    }
+
+    /**
+     * The records of a chain collider (`e`, placed at shapeX, shapeY, turned by cos, sin): one per segment from `k` on,
+     * each with its two ghost vertices in `#chain`; returns their number.
+     */
+    #addChain(
+        k: number,
+        e: number,
+        r: number,
+        shapeX: number,
+        shapeY: number,
+        cos: number,
+        sin: number,
+        flags: number,
+    ): number {
+        const local = this.#c.points[e] ?? NO_POINTS;
+        const count = local.length / 2;
+        const loop = this.#c.loop[e] === 1 && count >= 3;
+        const segments = loop ? count : count - 1;
+
+        if (segments < 1) {
+            return 0;
+        }
+
+        this.#reserve(k + segments);
+
+        if (this.#chainPoints.length < local.length) {
+            this.#chainPoints = new Float64Array(local.length);
+        }
+
+        const placed = this.#chainPoints;
+        const s = this.#s;
+        const o = r * STRIDE;
+        const centerX = s[o + X] as number;
+        const centerY = s[o + Y] as number;
+
+        for (let i = 0; i < count; i++) {
+            const lx = local[i * 2] as number;
+            const ly = local[i * 2 + 1] as number;
+            placed[i * 2] = shapeX + lx * cos - ly * sin;
+            placed[i * 2 + 1] = shapeY + lx * sin + ly * cos;
+        }
+
+        const g = this.#g;
+        const chain = this.#chain;
+
+        for (let i = 0; i < segments; i++) {
+            const at = (k + i) * SEGMENT_SIZE;
+            placeChainSegment(placed, count, loop, i, chain, at);
+            const x1 = chain[at] as number;
+            const y1 = chain[at + 1] as number;
+            const x2 = chain[at + 2] as number;
+            const y2 = chain[at + 3] as number;
+            const reach1 = Math.sqrt((x1 - centerX) ** 2 + (y1 - centerY) ** 2);
+            const reach2 = Math.sqrt((x2 - centerX) ** 2 + (y2 - centerY) ** 2);
+            const og = (k + i) * GS;
+            g[og + G_X] = (x1 + x2) / 2;
+            g[og + G_Y] = (y1 + y2) / 2;
+            g[og + G_COS] = cos;
+            g[og + G_SIN] = sin;
+            g[og + G_HW] = 0;
+            g[og + G_HH] = 0;
+            g[og + G_KIND] = ColliderKind.Chain;
+            g[og + G_SENSOR] = this.#c.sensor[e] as number;
+            g[og + G_LAYER] = this.#c.layer[e] as number;
+            g[og + G_MASK] = this.#c.mask[e] as number;
+            g[og + G_REACH] = Math.max(reach1, reach2);
+            g[og + G_RADIUS] = 0;
+            g[og + G_FLAGS] = flags | CHAIN;
+            g[og + G_PART] = i + 1;
+            this.#entity[k + i] = e;
+            this.#bodyOf[k + i] = r;
+            const loX = Math.min(x1, x2);
+            const loY = Math.min(y1, y2);
+            const hiX = Math.max(x1, x2);
+            const hiY = Math.max(y1, y2);
+            this.#extent += Math.max(hiX - loX, hiY - loY);
+            this.#sweep(k + i, r, loX, loY, hiX, hiY, Math.max(reach1, reach2));
+        }
+
+        return segments;
+    }
+
+    /** The box of shape record `k` (from its world box), grown by half the speculative distance and swept over the step. */
+    #sweep(k: number, r: number, loX: number, loY: number, hiX: number, hiY: number, reach: number): void {
+        const s = this.#s;
+        const h = this.#h;
+        const o = r * STRIDE;
+        const pad = this.#margin / 2;
         const vx = s[o + VX] as number;
         const vy = s[o + VY] as number;
         const dx = (vx + (s[o + AX] as number) * h) * h;
         const dy = (vy + (s[o + AY] as number) * h) * h;
         const spin = Math.min(Math.abs(s[o + W] as number) * h, Math.PI) * reach;
-        this.#minX[k] = shapeX + loX - pad - spin + Math.min(dx, 0);
-        this.#minY[k] = shapeY + loY - pad - spin + Math.min(dy, 0);
-        this.#maxX[k] = shapeX + hiX + pad + spin + Math.max(dx, 0);
-        this.#maxY[k] = shapeY + hiY + pad + spin + Math.max(dy, 0);
+        this.#minX[k] = loX - pad - spin + Math.min(dx, 0);
+        this.#minY[k] = loY - pad - spin + Math.min(dy, 0);
+        this.#maxX[k] = hiX + pad + spin + Math.max(dx, 0);
+        this.#maxY[k] = hiY + pad + spin + Math.max(dy, 0);
+    }
+
+    /** What collider `e` asks of the step: `OneWay` (not on a sensor), its hooks, a moving surface. */
+    #flagsOf(e: number): number {
+        const c = this.#c;
+        let flags = 0;
+
+        if (c.sensor[e] !== 1 && this.world.has(e, OneWay)) {
+            flags |= ONE_WAY;
+        }
+
+        const hooks = c.hooks[e] as number;
+
+        if (hooks & ContactHooks.Filter) {
+            flags |= FILTER;
+        }
+
+        if (hooks & ContactHooks.Modify) {
+            flags |= MODIFY;
+        }
+
+        if (c.tangentSpeed[e] !== 0) {
+            flags |= MOVING;
+        }
+
+        return flags;
     }
 
     /** Tests a pair of colliders (by record) and records its manifold. */
@@ -1108,9 +1260,24 @@ export class Physics implements PhysicsEngine {
             gb = i * GS;
         }
 
+        const flags = (g[ga + G_FLAGS] as number) | (g[gb + G_FLAGS] as number);
+        // a chain's segment: the other shape is never one (chains and segments do not meet)
+        const part = Math.max(g[ga + G_PART] as number, g[gb + G_PART] as number);
+        const filter = this.hooks.filterPair;
+
+        if (flags & FILTER && filter && !filter(ea, eb)) {
+            return;
+        }
+
+        const sensor = g[ga + G_SENSOR] || g[gb + G_SENSOR] ? 1 : 0;
+
+        // a sensor sees what overlaps it, platforms included
+        if (flags & ONE_WAY && !sensor && !this.#oneWayKeeps(ea, eb, part, ga, gb, ia, ib)) {
+            return;
+        }
+
         const oa = ia * STRIDE;
         const ob = ib * STRIDE;
-        const sensor = g[ga + G_SENSOR] || g[gb + G_SENSOR] ? 1 : 0;
         const h = this.#h;
         const margin = this.#margin;
         const vax = s[oa + VX] as number;
@@ -1170,7 +1337,8 @@ export class Physics implements PhysicsEngine {
         }
 
         const c = this.#contacts;
-        const k = c.add(ea, eb);
+        const k = c.add(ea, eb, part);
+        c.flags[k] = flags;
         c.ia[k] = ia;
         c.ib[k] = ib;
         c.nx[k] = nx;
@@ -1210,9 +1378,146 @@ export class Physics implements PhysicsEngine {
             return;
         }
 
+        const kindA = g[ga + G_KIND] as number;
+        const kindB = g[gb + G_KIND] as number;
+
+        if (kindA === ColliderKind.Chain || kindB === ColliderKind.Chain) {
+            this.#collideChain(kindA === ColliderKind.Chain ? ga : gb, kindA === ColliderKind.Chain ? gb : ga, reach);
+
+            // from the segment to the other shape: turned to go from a to b
+            if (kindB === ColliderKind.Chain) {
+                this.#manifold.normalX = -this.#manifold.normalX;
+                this.#manifold.normalY = -this.#manifold.normalY;
+            }
+
+            return;
+        }
+
         const polygonA = this.#polygon(ga, this.#polygonA);
         const polygonB = this.#polygon(gb, this.#polygonB);
         collideShapes(polygonA, polygonB, this.slop, reach, this.#manifold);
+    }
+
+    /** The manifold of a chain's segment (record `gs`) and another shape (`go`), from the segment: none with a segment. */
+    #collideChain(gs: number, go: number, reach: number): void {
+        const g = this.#g;
+        const m = this.#manifold;
+        const kind = g[go + G_KIND] as number;
+        const at = (gs / GS) * SEGMENT_SIZE;
+
+        if (kind === ColliderKind.Segment || kind === ColliderKind.Chain) {
+            m.count = 0;
+            return;
+        }
+
+        if (kind === ColliderKind.Circle) {
+            const x = g[go + G_X] as number;
+            const y = g[go + G_Y] as number;
+            collideChainCircle(this.#chain, at, x, y, g[go + G_RADIUS] as number, reach, m);
+            return;
+        }
+
+        const polygon = this.#polygon(go, this.#polygonB);
+        collideChainPolygon(this.#chain, at, polygon, this.slop, reach, m);
+    }
+
+    /**
+     * Whether a pair with a `OneWay` collider gets its contact this step (records `ga`, `gb` of colliders `ea`, `eb`,
+     * carried by body records `ia`, `ib`): never while the body drops through (`Body.dropThrough`); always while it
+     * had one at the last step (a body resting on the platform stays on it, however loaded); else when the body is
+     * past the platform's solid side, within its margin, and does not move away from it (a body that jumps through
+     * gets no contact, nor any event, as it leaves the top).
+     */
+    #oneWayKeeps(ea: number, eb: number, part: number, ga: number, gb: number, ia: number, ib: number): boolean {
+        const g = this.#g;
+        const passA = (g[ga + G_FLAGS] as number) & ONE_WAY && this.#dropping[ib] === 1;
+        const passB = (g[gb + G_FLAGS] as number) & ONE_WAY && this.#dropping[ia] === 1;
+
+        if (passA || passB) {
+            return false;
+        }
+
+        if (this.#previous.find(ea, eb, part) >= 0) {
+            return true;
+        }
+
+        if ((g[ga + G_FLAGS] as number) & ONE_WAY && !this.#oneWayAllows(ea, ga, gb, ia, ib)) {
+            return false;
+        }
+
+        return !((g[gb + G_FLAGS] as number) & ONE_WAY && !this.#oneWayAllows(eb, gb, ga, ib, ia));
+    }
+
+    /**
+     * The rule of `OneWay` (`oneWayAllows`) for the platform `platform` (shape record `gp`, body record `rp`) and the
+     * shape of record `gb` (body record `rb`), which must not move away from the solid side.
+     */
+    #oneWayAllows(platform: number, gp: number, gb: number, rp: number, rb: number): boolean {
+        const g = this.#g;
+        const ow = this.#oneWay;
+        const lx = ow.normalX[platform] as number;
+        const ly = ow.normalY[platform] as number;
+        const cos = g[gp + G_COS] as number;
+        const sin = g[gp + G_SIN] as number;
+        const nx = lx * cos - ly * sin;
+        const ny = lx * sin + ly * cos;
+        const s = this.#s;
+        const op = rp * STRIDE;
+        const ob = rb * STRIDE;
+        const awayX = (s[ob + VX] as number) - (s[op + VX] as number);
+        const awayY = (s[ob + VY] as number) - (s[op + VY] as number);
+
+        if (awayX * nx + awayY * ny > 0) {
+            return false;
+        }
+
+        const top = this.#support(gp, nx, ny);
+        const bottom = -this.#support(gb, -nx, -ny);
+        return bottom >= top - (ow.margin[platform] as number);
+    }
+
+    /** The farthest a shape (record `at`) reaches along (dx, dy): the largest dot product of its points. */
+    #support(at: number, dx: number, dy: number): number {
+        const g = this.#g;
+        const kind = g[at + G_KIND] as number;
+        const x = g[at + G_X] as number;
+        const y = g[at + G_Y] as number;
+        const cos = g[at + G_COS] as number;
+        const sin = g[at + G_SIN] as number;
+        const center = x * dx + y * dy;
+
+        if (kind === ColliderKind.Circle) {
+            return center + (g[at + G_RADIUS] as number);
+        }
+
+        if (kind === ColliderKind.Box) {
+            const along = Math.abs((g[at + G_HW] as number) * (cos * dx + sin * dy));
+            const across = Math.abs((g[at + G_HH] as number) * (cos * dy - sin * dx));
+            return center + along + across;
+        }
+
+        if (kind === ColliderKind.Capsule) {
+            const core = Math.abs((g[at + G_HH] as number) * (cos * dy - sin * dx));
+            return center + core + (g[at + G_RADIUS] as number);
+        }
+
+        if (kind === ColliderKind.Chain) {
+            const chain = this.#chain;
+            const o = (at / GS) * SEGMENT_SIZE;
+            const first = (chain[o] as number) * dx + (chain[o + 1] as number) * dy;
+            const second = (chain[o + 2] as number) * dx + (chain[o + 3] as number) * dy;
+            return Math.max(first, second);
+        }
+
+        const polygon = this.#polygon(at, this.#polygonA);
+        const v = polygon.vertices;
+        let best = -Infinity;
+
+        for (let i = 0; i < polygon.count; i++) {
+            best = Math.max(best, (v[i * 2] as number) * dx + (v[i * 2 + 1] as number) * dy);
+        }
+
+        return polygon.count > 0 ? best : center;
     }
 
     /**
@@ -1255,13 +1560,16 @@ export class Physics implements PhysicsEngine {
     /**
      * Finds each contact's pair in the last step, then builds the solver's constraints, packed side by side: one per
      * manifold that pushes (sensors aside), warm started from the impulses of that pair, friction and restitution
-     * mixed from the bodies.
+     * mixed from the bodies, the speed of their surfaces summed; then `hooks.preSolve` may change them, or leave the
+     * contact out of this step.
      */
     #prepare(): void {
         const c = this.#contacts;
         const prev = this.#previous;
         const s = this.#s;
         const b = this.#b;
+        const surface = this.#c.tangentSpeed;
+        const preSolve = this.hooks.preSolve;
 
         if (this.#k.length < c.count * CS) {
             const capacity = 2 ** Math.ceil(Math.log2(c.count));
@@ -1275,7 +1583,7 @@ export class Physics implements PhysicsEngine {
         for (let k = 0; k < c.count; k++) {
             const a = c.a[k] as number;
             const bb = c.b[k] as number;
-            const was = prev.find(a, bb);
+            const was = prev.find(a, bb, c.part[k] as number);
             c.before[k] = was;
 
             if (was >= 0) {
@@ -1301,19 +1609,81 @@ export class Physics implements PhysicsEngine {
             // the bodies that carry the two colliders (themselves, unless compound)
             const bodyA = this.#body[c.ia[k] as number] as number;
             const bodyB = this.#body[c.ib[k] as number] as number;
-            const friction = Math.sqrt((b.friction[bodyA] as number) * (b.friction[bodyB] as number));
+            const flags = c.flags[k] as number;
+            let friction = Math.sqrt((b.friction[bodyA] as number) * (b.friction[bodyB] as number));
+            let restitution = Math.max(b.restitution[bodyA] as number, b.restitution[bodyB] as number);
+            let tangentSpeed = 0;
+
+            if (flags & MOVING) {
+                tangentSpeed = (surface[a] as number) + (surface[bb] as number);
+            }
+
+            if (flags & MODIFY && preSolve) {
+                const edit = this.#edit;
+                edit.point(c, k, bodyA, bodyB);
+                edit.approachSpeed = this.#approachSpeed(c, k);
+                edit.friction = friction;
+                edit.restitution = restitution;
+                edit.tangentSpeed = tangentSpeed;
+                preSolve(edit);
+
+                if (!edit.enabled) {
+                    continue;
+                }
+
+                friction = Math.max(edit.friction, 0);
+                restitution = Math.max(edit.restitution, 0);
+                tangentSpeed = edit.tangentSpeed;
+            }
+
             // restitution only on impact: bouncing a contact already resting would feed the jitter of
             // piles back as energy
             const resting = warm && (prev.depth[was] as number) >= -TOUCH;
-            const restitution = resting ? 0 : Math.max(b.restitution[bodyA] as number, b.restitution[bodyB] as number);
+
+            if (resting) {
+                restitution = 0;
+            }
+
             const known = warm ? was : -1;
 
-            if (prepareConstraint(q, m, s, c, k, prev, known, friction, restitution)) {
+            if (prepareConstraint(q, m, s, c, k, prev, known, friction, restitution, tangentSpeed)) {
                 m++;
             }
         }
 
         this.#m = m;
+    }
+
+    /** How fast the points of contact `k` close before the step, units/s: 0 when they part. */
+    #approachSpeed(c: Contacts, k: number): number {
+        const s = this.#s;
+        const oa = (c.ia[k] as number) * STRIDE;
+        const ob = (c.ib[k] as number) * STRIDE;
+        const nx = c.nx[k] as number;
+        const ny = c.ny[k] as number;
+        let fastest = 0;
+
+        for (let p = 0; p < (c.points[k] as number); p++) {
+            const x = c.x[k * MAX_POINTS + p] as number;
+            const y = c.y[k * MAX_POINTS + p] as number;
+            const rax = x - (s[oa + X] as number);
+            const ray = y - (s[oa + Y] as number);
+            const rbx = x - (s[ob + X] as number);
+            const rby = y - (s[ob + Y] as number);
+            const dvx =
+                (s[ob + VX] as number)
+                - (s[ob + W] as number) * rby
+                - (s[oa + VX] as number)
+                + (s[oa + W] as number) * ray;
+            const dvy =
+                (s[ob + VY] as number)
+                + (s[ob + W] as number) * rbx
+                - (s[oa + VY] as number)
+                - (s[oa + W] as number) * rax;
+            fastest = Math.max(fastest, -(dvx * nx + dvy * ny));
+        }
+
+        return fastest;
     }
 
     /**
@@ -1389,7 +1759,10 @@ export class Physics implements PhysicsEngine {
         }
     }
 
-    /** collisionStart for the new pairs, collisionEnd for the gone ones; none after `reset()`. */
+    /**
+     * collisionStart for the new pairs, collisionEnd for the gone ones; none after `reset()`. A chain and a body are one
+     * pair, whatever the segments they touch: a body that slides from one segment to the next gets no event.
+     */
     #fireEvents(): void {
         const c = this.#contacts;
         const prev = this.#previous;
@@ -1427,11 +1800,23 @@ export class Physics implements PhysicsEngine {
             events.collision(start, a, b, contact, this.#carrier(a), this.#carrier(b));
         };
 
+        const chains = this.#chainNow;
+        const chainsBefore = this.#chainBefore;
+        this.#touchingChains(c, chains);
+        this.#touchingChains(prev, chainsBefore);
+        const span = this.world.capacity;
+
         // a speculative contact (still apart) is not a collision yet
         for (let k = 0; k < c.count; k++) {
             const was = c.before[k] as number;
 
-            if (this.#touching(c, k) && !(was >= 0 && this.#touching(prev, was))) {
+            if ((c.flags[k] as number) & CHAIN) {
+                const key = (c.a[k] as number) * span + (c.b[k] as number);
+
+                if (chains.get(key) === k && !chainsBefore.has(key)) {
+                    fire(c, k, true);
+                }
+            } else if (this.#touching(c, k) && !(was >= 0 && this.#touching(prev, was))) {
                 fire(c, k, true);
             }
         }
@@ -1439,12 +1824,36 @@ export class Physics implements PhysicsEngine {
         for (let k = 0; k < prev.count; k++) {
             const now = prev.after[k] as number;
 
-            if (this.#touching(prev, k) && !(now >= 0 && this.#touching(c, now))) {
+            if ((prev.flags[k] as number) & CHAIN) {
+                const key = (prev.a[k] as number) * span + (prev.b[k] as number);
+
+                if (chainsBefore.get(key) === k && !chains.has(key)) {
+                    fire(prev, k, false);
+                }
+            } else if (this.#touching(prev, k) && !(now >= 0 && this.#touching(c, now))) {
                 fire(prev, k, false);
             }
         }
 
         this.#fireImpulses();
+    }
+
+    /** The touching pairs of a chain in `set`, by entity pair: their first touching contact. */
+    #touchingChains(set: Contacts, out: Map<number, number>): void {
+        const span = this.world.capacity;
+        out.clear();
+
+        for (let k = 0; k < set.count; k++) {
+            if (!((set.flags[k] as number) & CHAIN) || !this.#touching(set, k)) {
+                continue;
+            }
+
+            const key = (set.a[k] as number) * span + (set.b[k] as number);
+
+            if (!out.has(key)) {
+                out.set(key, k);
+            }
+        }
     }
 
     /**
@@ -1456,17 +1865,48 @@ export class Physics implements PhysicsEngine {
         const events = this.#events;
         const threshold = this.#b.impulseThreshold;
         const data = this.#impulse;
+        const strongest = this.#chainImpulse;
+        const sums = this.#chainTotal;
+        const span = this.world.capacity;
+        strongest.clear();
+        sums.clear();
+
+        // a chain and a body are one pair: the impulses of its segments summed, at the point of the strongest
+        for (let k = 0; k < c.count; k++) {
+            if (!((c.flags[k] as number) & CHAIN)) {
+                continue;
+            }
+
+            const key = (c.a[k] as number) * span + (c.b[k] as number);
+            const best = strongest.get(key);
+            const total = c.normalTotal[k] as number;
+            sums.set(key, (sums.get(key) ?? 0) + total);
+
+            if (best === undefined || total > (c.normalTotal[best] as number)) {
+                strongest.set(key, k);
+            }
+        }
 
         for (let k = 0; k < c.count; k++) {
-            const total = c.normalTotal[k] as number;
+            let total = c.normalTotal[k] as number;
+            const a = c.a[k] as number;
+            const b = c.b[k] as number;
+
+            if ((c.flags[k] as number) & CHAIN) {
+                const key = a * span + b;
+
+                if (strongest.get(key) !== k) {
+                    continue;
+                }
+
+                total = sums.get(key) ?? total;
+            }
 
             // a sensor, or a contact that did not push
             if (total <= 0) {
                 continue;
             }
 
-            const a = c.a[k] as number;
-            const b = c.b[k] as number;
             const limit = Math.min(threshold[a] as number, threshold[b] as number);
 
             if (total < limit || !events.wantsImpulse(a, b)) {
@@ -1511,28 +1951,31 @@ export class Physics implements PhysicsEngine {
         return depth < -TOUCH ? 0 : depth;
     }
 
+    /** Room for `n` shape records (and as many body records), the ones already made kept: a chain adds records. */
     #reserve(n: number): void {
         if (this.#entity.length >= n) {
             return;
         }
 
         const size = 2 ** Math.ceil(Math.log2(n));
-        this.#entity = new Uint32Array(size);
-        this.#minX = new Float64Array(size);
-        this.#minY = new Float64Array(size);
-        this.#maxX = new Float64Array(size);
-        this.#maxY = new Float64Array(size);
+        this.#entity = grown(this.#entity, size);
+        this.#minX = grown(this.#minX, size);
+        this.#minY = grown(this.#minY, size);
+        this.#maxX = grown(this.#maxX, size);
+        this.#maxY = grown(this.#maxY, size);
         this.#cx0 = new Int32Array(size);
         this.#cy0 = new Int32Array(size);
         this.#cx1 = new Int32Array(size);
         this.#cy1 = new Int32Array(size);
         this.#isBig = new Uint8Array(size);
-        this.#type = new Uint8Array(size);
-        this.#body = new Uint32Array(size);
-        this.#bodyOf = new Int32Array(size);
-        this.#pose = new Float64Array(size * 4);
-        this.#s = new Float64Array(size * STRIDE);
-        this.#g = new Float64Array(size * GS);
+        this.#type = grown(this.#type, size);
+        this.#body = grown(this.#body, size);
+        this.#bodyOf = grown(this.#bodyOf, size);
+        this.#dropping = grown(this.#dropping, size);
+        this.#pose = grown(this.#pose, size * 4);
+        this.#s = grown(this.#s, size * STRIDE);
+        this.#g = grown(this.#g, size * GS);
+        this.#chain = grown(this.#chain, size * SEGMENT_SIZE);
     }
 
     /** Room for the body record of every entity slot. */
@@ -1544,6 +1987,13 @@ export class Physics implements PhysicsEngine {
         this.#slotOf = new Int32Array(capacity);
         this.#stampOf = new Uint32Array(capacity);
     }
+}
+
+/** A longer copy of a typed array. */
+function grown<T extends Float64Array | Int32Array | Uint32Array | Uint8Array>(array: T, length: number): T {
+    const next = new (array.constructor as new (n: number) => T)(length);
+    next.set(array);
+    return next;
 }
 
 /**

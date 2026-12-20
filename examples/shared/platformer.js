@@ -57,7 +57,7 @@ export function spawnCoin(world, x, y, onPick) {
     return coin;
 }
 
-/** The hero: runs, jumps, swims; the animator picks idle, run or jump from what the game tells it. */
+/** The hero: runs, jumps, swims, drops through one-way planks; the animator picks idle, run or jump from what the game tells it. */
 export function createHero(world, physics, sheet, x, y) {
     const animator = new SpriteAnimator({
         start: "idle",
@@ -121,6 +121,9 @@ export function createHero(world, physics, sheet, x, y) {
                 entity.vy = JUMP * 0.85;
             } else if (jump && onGround) {
                 entity.vy = JUMP;
+            } else if ((input.justPressed("KeyS") || input.justPressed("ArrowDown")) && onGround) {
+                // down (by position: S on QWERTY and AZERTY): through the one-way planks it stands on
+                entity.dropThrough();
             } else if (!holding && entity.vy > 0) {
                 // let go early: a shorter jump
                 entity.vy *= 1 - Math.min(1, 10 * dt);

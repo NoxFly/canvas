@@ -537,6 +537,15 @@ export class Entity {
     }
 
     /**
+     * Lets the body through the `OneWay` colliders for `seconds` (down from a platform: "down" pressed while standing
+     * on it); 0 stops it. A thick platform needs longer. Seconds left: `Body.dropThrough`.
+     */
+    public dropThrough(seconds = 0.25): this {
+        this.#body().dropThrough[this.index] = Math.max(seconds, 0);
+        return this;
+    }
+
+    /**
      * Adds a force (mass × units per second²) for the next step. At a `point` of the world away from the center of
      * mass, it also turns the body.
      */

@@ -8,7 +8,7 @@
 
 export type { NormalCell, NormalsSource } from "../render/normal-map";
 export type { SpawnTileCollidersOptions, TileCollidersOptions } from "./colliders";
-export { spawnTileColliders, tileColliders } from "./colliders";
+export { oneWayTileSegments, spawnTileColliders, tileColliders, tileContours } from "./colliders";
 /**
  * `@noxfly/canvas/tilemap`: tilesets, maps of tile layers stored by chunks, drawn in both renderers (animated
  * tiles, parallax layers), the colliders of their solid tiles, and the import of Tiled (`.tmj`) and LDtk maps with

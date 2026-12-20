@@ -12,7 +12,7 @@
 // - the tile layers and the auto-layer are drawn as LDtk computed them (the editor's rules ran: the grass, the dirt, the
 //   stone, the water); the hills are a tile layer with an opacity;
 // - the IntGrid layer of collisions is a hidden layer whose ids are the values of its cells: 1 is ground, 2 is water, 3 is
-//   planks. spawnTileColliders() takes it with the values that are solid, and merges them into a few boxes;
+//   planks. spawnTileColliders() takes it with the values that are solid, and goes around them with a few chains;
 // - the entities are data: spawnObjects() makes the coins, the doors (their fields say which room, and where you arrive)
 //   and the places you spawn at. A coin picked up stays picked up when you come back: the iid is its identity.
 // arrows / ZQSD (by position): run · space, up, Z: jump (swim) · E: zoom · R: restart · walk into a door to change room
