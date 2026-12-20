@@ -11,6 +11,7 @@
 import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { importSvg } from "@noxfly/canvas/assets";
 import { emitter } from "@noxfly/canvas/particles";
+import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
 import { textBlock, textTemplate } from "@noxfly/canvas/text";
 import {
@@ -837,6 +838,21 @@ export const scenes = [
             g.push().translate(0, -95).scale(1.5);
             g.fill("#1abc9c").text(textBlock("[b]Scaled[/b] block, centered", { size: 10, align: "center" }), 0, 0);
             g.pop();
+        },
+    },
+    {
+        name: "navigation-debug",
+        draw(g) {
+            // a grid of costs and walls, and a smoothed path across it: drawing only
+            const grid = NavGrid.fromRows(
+                ["..........", "..###.....", "..#...33..", "..#...33..", "......#...", "..44..#...", ".......#.."],
+                { cellSize: 26 },
+            );
+            const from = grid.cellToWorld(0, 6);
+            const to = grid.cellToWorld(9, 0);
+            drawNavGrid(g, grid);
+            drawPath(g, findPath(grid, from, to), { color: "#4cc9f0", width: 2 });
+            drawPath(g, findPath(grid, from, to, { smooth: true }), { width: 3 });
         },
     },
 ];

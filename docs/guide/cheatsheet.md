@@ -24,6 +24,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/save` | `saveWorld` / `loadWorld` (a World as plain JSON), `migrateSave` and numbered `migrations`, `registerRef` and `registerCodec` for the values held in components, `registerAfterLoad`, `EntityId` |
 | `@noxfly/canvas/particles` | `createParticles` (plugin: `add(config, { x, y })`, `burst(config, x, y)`), `emitter` (driven by hand), `defineEmitter` (named descriptions), emitters described as JSON (rate, bursts, curves over the life, forces, `softness`, `blend`) |
 | `@noxfly/canvas/text` | `textBlock` (wrapping, alignments, ellipsis, padding and background, markup `[b]` `[color=…]`, drawn by `g.text(block, x, y)`), `parseMarkup`, `textTemplate` (slots filled from `values`), `registerTextFormat` |
+| `@noxfly/canvas/pathfinding` | `NavGrid` (`fromRows`, `fromTilemap` + `syncWith`, costs, `clearance`, `lineOfSight`, `changedSince`), `findPath` and `PathSearch` (A\*, `step(budget)`, `smooth`, `radius`, `nearest`), `NavGraph`, `distanceField`, `drawNavGrid`, `drawPath`, `NavGridHelper`, `PathHelper` |
 
 ## Skeleton
 
@@ -79,6 +80,7 @@ Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x
 | Effects of `/shaders` | They go in `webgl({ effects })`, like `bloom()`. Their sizes are in pixels of the canvas (smaller on a dense screen). `fog()` and `vhs()` are for the whole screen only (`scope: "screen"`). See [Shader library](./shader-library#effects). |
 | Particles | Angles in radians, `direction: Math.PI / 2` (default) is up. Setting `e.x` / `e.y` jumps; `e.moveTo(x, y)` spreads the particles along the way (a trail). The `p` of `onUpdate(p)` is a cursor: do not keep it. See [Particles](./particles). |
 | Breakable object | Read the impulse of the hit, not a speed: `body: { impulseThreshold: 60 }` and `collider: { onImpulse: (other, hit) => shatter() }` (or `physics.on("contactImpulse")`). It fires after the step, never in `collisionStart`; the default threshold `Infinity` never fires. See [Physics](./physics#contact-impulses). |
+| Pathfinding | A `NavGrid` is Y up like the world, its rows run **down** the screen; `origin` defaults to `"center"`. A cost is at least 1, `Infinity` blocks. `findPath` does not smooth unless `smooth: true`; a goal in a wall gives `null` unless `nearest: true`. Call `grid.syncWith(map)` after changing a tile map. See [Pathfinding](./pathfinding). |
 
 ## For AI coding agents
 

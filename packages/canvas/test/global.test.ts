@@ -11,6 +11,7 @@ import * as controls from "../src/controls/index";
 import type { Sketch } from "../src/index";
 import * as L from "../src/index";
 import * as particles from "../src/particles/index";
+import * as pathfinding from "../src/pathfinding/index";
 import * as text from "../src/text/index";
 import { ctxLog, record } from "./helpers/env";
 
@@ -106,6 +107,8 @@ describe("global mode", () => {
         expect(g.textTemplate).toBe(text.textTemplate);
         // the DOM class Text stays
         expect(g.Text).toBe(window.Text);
+        expect(g.findPath).toBe(pathfinding.findPath);
+        expect(g.NavGrid).toBe(pathfinding.NavGrid);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {

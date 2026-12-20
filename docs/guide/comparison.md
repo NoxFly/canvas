@@ -55,3 +55,4 @@ Not promised, and in no fixed order, but on the roadmap. Each piece would be an 
 - **A graphical scene editor**, a separate application built with the library itself.
 - **Later**: visual scripting, drawing and simulating in workers, and WebGPU compute for simulations of a million particles or more.
 - **Text**: [text blocks](./text) (wrapping, alignments, ellipsis, markup, templates with values) are there; bitmap fonts, SDF / MSDF fonts sharp at any zoom, per-character effects, a typewriter and labels in the World are next.
+- **Pathfinding and steering**: [grids of costs, A\* and waypoint graphs](./pathfinding) are there (`NavGrid`, `findPath`, `PathSearch`, `NavGraph`, `distanceField`); steering behaviours and flocks, agents of the World that walk their path and replan, flow fields for crowds and Jump Point Search are next.
