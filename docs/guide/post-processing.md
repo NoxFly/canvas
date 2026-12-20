@@ -43,6 +43,8 @@ Everything drawn before `drawHud` goes through the effects: the cameras, their b
 | `pixelate()` | big square pixels | `size` in px (`uSize`) |
 | `crt()` | curved glass, scanlines, a mask of dots | `scanlines`, `curvature`, `lineHeight` (`uScanlines`, `uCurvature`, `uLineHeight`) |
 
+More looks are ready in the [shader library](./shader-library#effects): `sobel`, `fog`, `vhs`, `gameBoy`, `dither`, `halftone`, `kaleidoscope`, `heatHaze`, `motionBlur`, given to `webgl({ effects })` the same way.
+
 Sizes are in pixels of the canvas (device pixels, so they look smaller on a high-density screen). The options of an effect are its **uniforms**, which you can change while it runs:
 
 ```js

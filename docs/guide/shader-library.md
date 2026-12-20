@@ -1,10 +1,10 @@
 ---
-description: "Ready-made shader paints (stripes, noise, grids, fire, lava, water, plasma, planets, shields), reusable GLSL chunks (noise, SDF, palettes) and shaders in .frag files with #include, from @noxfly/canvas/shaders."
+description: "Ready-made shader paints (stripes, noise, grids, fire, lava, water, plasma, planets, shields), effects (sobel, fog, VHS, Game Boy, dithering, halftone), reusable GLSL chunks (noise, SDF, palettes) and shaders in .frag files with #include, from @noxfly/canvas/shaders."
 ---
 
 # Shader library
 
-`@noxfly/canvas/shaders` gives ready-made [shader](./shaders) paints and chunks of GLSL to build your own. Each entry is a function that returns an ordinary `Shader`: fill a shape with it like with a color, change its uniforms while it runs, and keep its `fallback` color for Canvas2D. Only what you import is bundled: a sketch that imports `stripes` pays for `stripes` alone.
+`@noxfly/canvas/shaders` gives ready-made [shader](./shaders) paints, [effects](#effects) and chunks of GLSL to build your own. Each entry is a function that returns an ordinary `Shader`: fill a shape with it like with a color, change its uniforms while it runs, and keep its `fallback` color for Canvas2D. Only what you import is bundled: a sketch that imports `stripes` pays for `stripes` alone.
 
 ```js
 import { createSketch } from "@noxfly/canvas";
@@ -134,6 +134,48 @@ createSketch({
 - `dissolve` reads its image as a `sampler2D` uniform (`uImage`): any loaded image, canvas or video. Canvas2D cannot run it: its fallback is transparent, draw the image yourself there.
 - `hexShield` and `aurora` are translucent: draw them over what they cover, an additive `blendMode("lighter")` makes them glow.
 
+## Effects
+
+Looks for the whole picture, given to the WebGL renderer like the effects of [post-processing](./post-processing): each call returns an ordinary `Effect`, with typed uniforms, that `enabled` turns on and off. Canvas2D ignores them.
+
+```js
+import { createSketch } from "@noxfly/canvas";
+import { gameBoy, sobel, vhs } from "@noxfly/canvas/shaders";
+import { bloom, webgl } from "@noxfly/canvas/webgl";
+
+const looks = [sobel({ color: "neon" }), vhs({ glitch: 0.3 }), gameBoy({ size: 4 })];
+
+createSketch({
+    renderer: webgl({ effects: [bloom(), ...looks] }),
+
+    setup() {
+        looks.forEach((look, i) => {
+            look.enabled = i === 0; // one at a time
+        });
+    },
+});
+
+looks[1].uniforms.uGlitch = 0.8; // typed
+```
+
+| Entry | What it is | Options (uniforms) | Where | Cost |
+| --- | --- | --- | --- | --- |
+| [`sobel()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=sobel) | the edges of what is drawn, over a dimmed image | `color` (or `"neon"`: a rainbow that drifts), `strength`, `keep` (share of the image kept) | anywhere | light |
+| [`fog()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=fog) | banks of fog that drift, thicker below; what is in it blurs | `color`, `density`, `height` (share of the screen), `scale`, `speed` | whole screen | medium |
+| [`vhs()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=vhs) | a video tape: bands that jump, colors split, grain, scanlines | `glitch`, `noise`, `speed` | whole screen | light |
+| [`gameBoy()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=gameBoy) | four tints of green, dithered, big pixels | `size`, `palette` (4 colors: `uColorA` to `uColorD`), `dither` | anywhere | light |
+| [`dither()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=dither) | an ordered dithering (Bayer) to a few levels per channel, or to a palette | `levels`, `matrix: 2 \| 4 \| 8`, `size`, `palette` (2 to 16 colors, picked by brightness) | anywhere | light |
+| [`halftone()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=halftone) | a screen of printing dots | `size`, `angle`, `mode: "mono" \| "cmyk"`, `ink`, `paper` | anywhere | light / medium |
+| [`kaleidoscope()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=kaleidoscope) | mirrors in sectors around a center | `segments`, `angle`, `center` (0 to 1 across the image) | anywhere | light |
+| [`heatHaze()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=heatHaze) | the air shimmers, the ripples rising | `strength`, `scale`, `speed` | anywhere | light |
+| [`motionBlur()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=motionBlur) | a blur along a direction, as of a fast move | `direction: [x, y]` (reach on each side, `y` up), `samples` | anywhere | light / medium |
+
+- Sizes are in pixels of the canvas, as for the other effects: on a screen of high density, set them from `sketch.pixelRatio` to keep the same look.
+- The patterns (big pixels, dots, bands, grain, ripples) are tied to the pixels of the canvas, not to the image: they do not slide when the camera moves an object under them.
+- `matrix`, `mode`, `samples`, the number of colors of `palette` and `color: "neon"` are fixed at creation: another value is another program. Two instances with the same of them share their program.
+- They keep the alpha of the picture. **Anywhere** means that they can filter a single object too: they have the shape of a `FilterSource`, the type of the filters of one object (`name` is `"shaders/sobel"`; `margin` says how far they reach out of the object: one CSS pixel for `sobel`, `strength` for `heatHaze`, `direction` for `motionBlur`). `fog` and `vhs` have `scope: "screen"`: they only make sense on the whole screen.
+- `motionBlur` follows a move when you give it one, each frame: the move of the camera in world units, times `camera.zoom` and `sketch.pixelRatio`, is its `uDirection`.
+
 ## GLSL chunks
 
 The chunks are strings of GLSL to join to your own code with `glsl(...parts)`. Each one is wrapped in `#ifndef` guards and holds what it needs: `glsl(FBM, VALUE_NOISE, code)` defines nothing twice.
@@ -212,4 +254,4 @@ With `fetch`, the same: `resolveIncludes(await (await fetch("marble.frag")).text
 
 ## Examples
 
-*Shader library* shows `stripes()`, `noiseField()` and `flowGradient()` side by side, then `fire()`, `water()` and `hexShield()` on their shapes. The [*Shader gallery*](https://noxfly.github.io/canvas/examples/#shader-gallery) draws every paint on one WebGL2 canvas: a click opens one with sliders and color pickers made from the types of its uniforms, and copies the call with the current settings; `?entry=fire` opens an entry directly. *GLSL chunks* builds three shaders from `VALUE_NOISE`, `FBM`, and a `.frag` file that includes a chunk and a file of its own.
+*Shader library* shows `stripes()`, `noiseField()` and `flowGradient()` side by side, then `fire()`, `water()` and `hexShield()` on their shapes. *Effect library* draws the same little scene under `sobel()`, `halftone()` and `gameBoy()`. The [*Shader gallery*](https://noxfly.github.io/canvas/examples/#shader-gallery) draws every paint on one WebGL2 canvas: a click opens one with sliders and color pickers made from the types of its uniforms, and copies the call with the current settings; its tab *Effects* puts each effect on a reference scene; `?entry=fire` or `?entry=vhs` opens an entry directly. *GLSL chunks* builds three shaders from `VALUE_NOISE`, `FBM`, and a `.frag` file that includes a chunk and a file of its own.

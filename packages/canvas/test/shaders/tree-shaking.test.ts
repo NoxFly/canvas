@@ -27,6 +27,9 @@ const ENTRY_BUDGET = 1800;
  * The entries that take chunks of GLSL go past the target: their ceiling. `FBM` weighs about 1 kB, `HASH` and `HEX`
  * 0.5 kB; the balls (`lava`, `plasma`, `planet`) add `SPHERE`. Naming an entry for saving (the import of
  * `registerRef` and its call, save PR 9a) adds about 35 B to each: `fire` and `hexShield` went past 2300 by 6 and 17 B.
+ * The effects are measured without the class `Effect`, which a sketch with effects already has from
+ * `@noxfly/canvas/webgl`; `fog` takes `FBM`. `gameBoy` and `dither` (Bayer matrix written as a constant, reading by
+ * blocks) were at 1.76 and 1.79 kB before the naming for saving, which takes them past 1800.
  */
 const CEILINGS: Readonly<Record<string, number>> = {
     noiseField: 2300,
@@ -39,6 +42,9 @@ const CEILINGS: Readonly<Record<string, number>> = {
     plasma: 2600,
     nebula: 2600,
     planet: 2600,
+    fog: 2300,
+    gameBoy: 1850,
+    dither: 1850,
 };
 
 /** The code of a bundle that imports `names` from `/shaders`. */
@@ -98,6 +104,15 @@ describe("tree-shaking of @noxfly/canvas/shaders", () => {
         expect(code).not.toContain("NOX_HEX");
     });
 
+    it("keeps only sobel when only sobel is imported, and none of the paints", async () => {
+        const code = await bundleOf("sobel");
+        expect(code).toContain("shaders/sobel");
+        expect(code).not.toContain("shaders/vhs");
+        expect(code).not.toContain("shaders/stripes");
+        expect(code).not.toContain("shaders/fire");
+        expect(code).not.toContain("NOX_HASH");
+    });
+
     it.each([
         "stripes",
         "noiseField",
@@ -117,6 +132,15 @@ describe("tree-shaking of @noxfly/canvas/shaders", () => {
         "foil",
         "dissolve",
         "hexShield",
+        "sobel",
+        "fog",
+        "vhs",
+        "gameBoy",
+        "dither",
+        "halftone",
+        "kaleidoscope",
+        "heatHaze",
+        "motionBlur",
     ])("makes %s alone smaller than its target", async (name: string) => {
         const code = await bundleOf(name);
         const size = gzipSync(code).length;

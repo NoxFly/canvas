@@ -8,29 +8,42 @@
 
 // Shader gallery: every paint of @noxfly/canvas/shaders on one WebGL2 canvas. A click opens an entry in a large view
 // with its settings, made from the types of its uniforms (a number is a slider, an [r, g, b] a color picker); "Copy
-// the code" gives the call with the current settings. `?entry=fire` opens an entry directly. Canvas2D paints the
-// fallback colors. Click a thumbnail · Escape: back · hexShield: click to hit · foil: move the pointer
+// the code" gives the call with the current settings. The tab "Effects" puts the effects of the library, one at a
+// time, on a reference scene (the characters of shared/characters.js by a campfire). `?entry=fire` or `?entry=vhs`
+// opens an entry directly. Canvas2D paints the fallback colors and has no effects.
+// Click a thumbnail · Escape: back · hexShield: click to hit · foil: move the pointer
 import { createSketch } from "@noxfly/canvas";
+import { createScene } from "@noxfly/canvas/scene";
 import {
     aurora,
     checker,
     dissolve,
+    dither,
     dots,
     fire,
     flowGradient,
+    fog,
     foil,
+    gameBoy,
     grid,
+    halftone,
+    heatHaze,
     hexShield,
+    kaleidoscope,
     lava,
+    motionBlur,
     nebula,
     noiseField,
     planet,
     plasma,
     portal,
     radialGlow,
+    sobel,
     stripes,
+    vhs,
     water,
 } from "@noxfly/canvas/shaders";
+import { CLASSES } from "../../shared/characters.js";
 
 /** The picture that `dissolve` burns: drawn once on a canvas of the page. */
 function emblem() {
@@ -79,6 +92,16 @@ const RANGES = {
     uProgress: [0, 1, 0.01],
     uEdgeWidth: [0, 0.3, 0.005],
     uLight: [-1, 1, 0.01],
+    uKeep: [0, 1, 0.01],
+    uDensity: [0, 1, 0.01],
+    uHeight: [0.1, 1.5, 0.01],
+    uGlitch: [0, 1, 0.01],
+    uNoise: [0, 1, 0.01],
+    uDither: [0, 1, 0.01],
+    uLevels: [2, 8, 1],
+    uSegments: [2, 16, 1],
+    uCenter: [0, 1, 0.01],
+    uDirection: [-60, 60, 1],
 };
 
 /**
@@ -133,14 +156,54 @@ const ENTRIES = [
     { name: "hexShield", make: hexShield, shape: "circle", hidden: ["uHit", "uHitAge"] },
 ];
 
-for (const entry of ENTRIES) {
+/**
+ * The effects, on the reference scene: one at a time, the others are off. Their settings are made the same way; `colors`
+ * names the option of the four tints of gameBoy.
+ */
+const LOOKS = [
+    {
+        name: "sobel",
+        make: sobel,
+        structural: { color: ["white", "neon"] },
+        // the neon has colors of its own: uColor only tints it
+        unused: choice => (choice.color === "neon" ? ["uColor"] : []),
+        ranges: { uStrength: [0, 6, 0.05] },
+    },
+    { name: "fog", make: fog, ranges: { uScale: [60, 800, 10], uSpeed: [0, 6, 0.1] } },
+    { name: "vhs", make: vhs },
+    { name: "gameBoy", make: gameBoy, colors: "palette", ranges: { uSize: [1, 16, 1] } },
+    { name: "dither", make: dither, structural: { matrix: [4, 2, 8] }, ranges: { uSize: [1, 12, 1] } },
+    { name: "halftone", make: halftone, structural: { mode: ["mono", "cmyk"] }, ranges: { uSize: [3, 30, 0.5] } },
+    { name: "kaleidoscope", make: kaleidoscope },
+    { name: "heatHaze", make: heatHaze, ranges: { uStrength: [0, 20, 0.5], uScale: [8, 160, 1] } },
+    { name: "motionBlur", make: motionBlur, structural: { samples: [12, 6, 24] } },
+];
+
+for (const entry of [...ENTRIES, ...LOOKS]) {
     entry.choice = Object.fromEntries(Object.entries(entry.structural ?? {}).map(([key, values]) => [key, values[0]]));
     entry.paint = entry.make({ ...entry.choice });
     // the uniforms moved by hand: the gallery stops driving them
     entry.touched = new Set();
 }
 
-const PANEL = 340;
+for (const look of LOOKS) {
+    look.effect = true;
+    look.paint.enabled = false;
+}
+
+// The reference scene of the effects: the four classes in a meadow. Its world is drawn by the sketch, on the tab of
+// the effects only, over a backdrop.
+const scene = createScene();
+scene.world.render = false;
+
+["knight", "archer", "assassin", "mage"].forEach((name, i) => {
+    scene.spawn(CLASSES[name], { x: -150 + i * 72, y: 0, skin: ["default", "tan", "dark", "pale"][i] });
+});
+
+const campfire = fire({ turbulence: 1.2 });
+
+/** Below this width, the panel is at the bottom of the page (see gallery.css), not on the right. */
+const NARROW = 700;
 const ui = {
     panel: document.querySelector("#panel"),
     title: document.querySelector("#title"),
@@ -150,6 +213,8 @@ const ui = {
     copy: document.querySelector("#copy"),
     back: document.querySelector("#back"),
     banner: document.querySelector("#banner"),
+    looks: document.querySelector("#looks"),
+    tabs: [...document.querySelectorAll("#tabs button")],
 };
 const HINTS = {
     hexShield: "Click the shield to hit it: the example sets uHit and counts uHitAge up from 0.",
@@ -157,7 +222,19 @@ const HINTS = {
     dissolve: "uProgress moves by itself until you take its slider.",
     fire: "The bottom of the rectangle is the base of the flame.",
     water: "The surface is the top of the shape; the waves follow the world.",
+    kaleidoscope:
+        "uCenter is in uv of the canvas (under the panel too): here on the characters. uAngle turns by itself until you take its slider.",
+    motionBlur: "uDirection is the reach on each side, in pixels of the canvas, y up.",
 };
+
+/** What an effect says of where it can be used. */
+function scopeHint(look) {
+    if (look.scope === "screen") {
+        return 'webgl({ effects }) only: scope "screen".';
+    }
+
+    return 'Full screen here; a filter of one object too: scope "any".';
+}
 
 /** The entry open in the large view, or null for the grid. */
 let open = null;
@@ -165,6 +242,8 @@ let hover = -1;
 let hitAt = -10;
 let time = 0;
 let onWebgl = false;
+/** The renderer, to swap an effect made again with another structural option. */
+let renderer = null;
 
 // ── the settings panel ───────────────────────────────────────────────────
 
@@ -290,7 +369,14 @@ function remake(entry, choice) {
     entry.choice = { ...entry.choice, ...choice };
     const after = defaultsOf(entry);
     const kept = edited.filter(name => same(before[name], after[name]));
+    const old = entry.paint;
     entry.paint = entry.make({ ...optionsFor(entry, kept), ...entry.choice });
+
+    if (entry.effect) {
+        renderer?.removeEffect?.(old);
+        renderer?.addEffect?.(entry.paint);
+    }
+
     buildControls();
     writeCode();
 }
@@ -327,7 +413,7 @@ function optionsFor(entry, names) {
     const options = {};
 
     if (colors.some(name => names.includes(name))) {
-        options.colors = colors.map(name => hexOf(uniforms[name]));
+        options[entry.colors ?? "colors"] = colors.map(name => hexOf(uniforms[name]));
     }
 
     for (const name of names.filter(name => shown(name) && !colors.includes(name))) {
@@ -375,11 +461,28 @@ ui.copy.addEventListener("click", async () => {
 function openEntry(entry) {
     open = entry;
     ui.panel.hidden = !entry;
+    ui.looks.hidden = !entry?.effect;
     const params = new URLSearchParams(location.search);
+
+    for (const look of LOOKS) {
+        look.paint.enabled = look === entry;
+    }
+
+    ui.tabs.forEach((tab, i) => {
+        tab.classList.toggle("on", i === (entry?.effect ? 1 : 0));
+    });
+
+    for (const chip of ui.looks.children) {
+        chip.classList.toggle("on", chip.textContent === entry?.name);
+    }
+
+    if (entry?.name === "kaleidoscope" && !entry.touched.has("uCenter")) {
+        centerMirrors(entry, innerWidth, innerHeight);
+    }
 
     if (entry) {
         ui.title.textContent = `${entry.name}()`;
-        ui.hint.textContent = HINTS[entry.name] ?? "";
+        ui.hint.textContent = HINTS[entry.name] ?? (entry.effect ? scopeHint(entry.paint) : "");
         params.set("entry", entry.name);
         buildControls();
         writeCode();
@@ -393,9 +496,20 @@ function openEntry(entry) {
 
 ui.back.addEventListener("click", () => openEntry(null));
 
+for (const look of LOOKS) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = look.name;
+    chip.addEventListener("click", () => openEntry(look));
+    ui.looks.append(chip);
+}
+
+ui.tabs[0].addEventListener("click", () => openEntry(null));
+ui.tabs[1].addEventListener("click", () => openEntry(open?.effect ? open : LOOKS[0]));
+
 /** The cells of the grid: as large as the canvas allows for all the entries. */
 function layout(width, height) {
-    const top = 56;
+    const top = width < NARROW ? 100 : 56;
     let best = { columns: 1, size: 0 };
 
     for (let columns = 1; columns <= ENTRIES.length; columns++) {
@@ -419,9 +533,20 @@ function layout(width, height) {
 }
 
 /** The view of the open entry: left of the panel. */
+/** What the panel leaves of the canvas: its size and its center, in the space of the canvas (Y up). */
+function freeArea(width, height) {
+    if (width < NARROW) {
+        const free = height - ui.panel.offsetHeight;
+        return { x: 0, y: height / 2 - free / 2, width, height: free };
+    }
+
+    const free = width - ui.panel.offsetWidth;
+    return { x: -width / 2 + free / 2, y: 0, width: free, height };
+}
+
 function bigView(width, height) {
-    const free = width - PANEL;
-    return { x: -width / 2 + free / 2, y: 0, size: Math.min(free, height) * 0.86 };
+    const free = freeArea(width, height);
+    return { x: free.x, y: free.y, size: Math.min(free.width, free.height) * 0.86 };
 }
 
 /** Draws an entry in a square of `size` around (x, y), on the shape it is made for. */
@@ -496,6 +621,77 @@ function drawBehind(g, entry, x, y, size) {
     );
 }
 
+/** The camera on the reference scene: in the middle of what the panel leaves free. */
+function aimCamera(s) {
+    if (!open?.effect) {
+        s.camera.zoom = 1;
+        s.camera.x = 0;
+        s.camera.y = 0;
+        return;
+    }
+
+    const view = referenceView(s.width, s.height);
+    s.camera.zoom = view.zoom;
+    s.camera.x = view.x;
+    s.camera.y = view.y;
+}
+
+/** The camera on the reference scene: zoom and position, so that it fills what the panel leaves free. */
+function referenceView(width, height) {
+    const free = freeArea(width, height);
+    const zoom = Math.min(free.width / 520, free.height / 330);
+    return { zoom, x: -free.x / zoom, y: 60 - free.y / zoom };
+}
+
+/** Puts the mirrors of the kaleidoscope on the heads of the characters: from the world to uv of the canvas (Y up). */
+function centerMirrors(look, width, height) {
+    const view = referenceView(width, height);
+    const x = (-40 - view.x) * view.zoom + width / 2;
+    const y = (25 - view.y) * view.zoom + height / 2;
+    look.paint.uniforms.uCenter = [x / width, y / height];
+}
+
+/** The reference scene: a sky with a sun and clouds, hills, a tree, the four classes and a campfire. */
+function drawReference(g, alpha) {
+    const w = 4000;
+    g.noStroke();
+    g.fill(
+        g.linearGradient(0, 200, 0, -40, [
+            [0, "#4f9fe0"],
+            [1, "#ffe0a8"],
+        ]),
+    ).rect(-w / 2, -40, w, w);
+    g.fill("#fff4c4").circle(130, 150, 28);
+    g.fill("rgba(255, 244, 196, 0.25)").circle(130, 150, 44);
+
+    for (let i = 0; i < 4; i++) {
+        const x = ((time * 6 + i * 170) % 760) - 380;
+        const y = 120 + (i % 2) * 40;
+        g.fill("#ffffff")
+            .ellipse(x, y, 34, 11)
+            .ellipse(x + 16, y + 7, 20, 11)
+            .ellipse(x - 14, y + 5, 16, 9);
+    }
+
+    g.fill("#8fbf7a").ellipse(-180, -40, 220, 70).ellipse(160, -40, 260, 60);
+    g.fill("#5b9a4f").ellipse(20, -46, 300, 44);
+    g.fill("#3e7a3a").rect(-w / 2, -w - 35, w, w);
+    g.fill("#c9a66b").rect(-w / 2, -48, w, 8);
+    g.fill("#6b4423").rect(-236, -35, 12, 70);
+    g.fill("#2d6a3e").circle(-230, 48, 30).circle(-250, 30, 22).circle(-210, 30, 22);
+    scene.world.draw(g, alpha);
+    // the campfire: two logs and a flame (a paint of the library)
+    g.fill("#5a3a22").rect(150, -38, 46, 7, 3).rect(156, -33, 34, 6, 3);
+
+    if (onWebgl) {
+        g.fill(campfire).rect(152, -36, 42, 70);
+    } else {
+        // the fallback of fire is a flat color: Canvas2D gets a drawn flame
+        g.fill("#ff7a1c").polygon([158, -32, 173, 24, 188, -32]);
+        g.fill("#ffd838").polygon([165, -32, 173, 2, 181, -32]);
+    }
+}
+
 /** The uniforms the gallery drives: foil tilts, the dissolve burns and comes back, the shield takes hits. */
 function animate(s) {
     const thumb = (entry, name) => entry.name === name && open !== entry;
@@ -521,6 +717,12 @@ function animate(s) {
     if (!burn.touched.has("uProgress")) {
         burn.paint.uniforms.uProgress = 0.5 - Math.cos(time * 0.6) * 0.5;
     }
+
+    const mirrors = LOOKS.find(look => look.name === "kaleidoscope");
+
+    if (!mirrors.touched.has("uAngle")) {
+        mirrors.paint.uniforms.uAngle = (time * 0.15) % (Math.PI * 2);
+    }
 }
 
 const params = new URLSearchParams(location.search);
@@ -531,7 +733,17 @@ createSketch({
     setup(s) {
         onWebgl = s.renderer.kind === "webgl";
         ui.banner.hidden = onWebgl;
-        openEntry(ENTRIES.find(entry => entry.name === params.get("entry")) ?? null);
+
+        if (onWebgl) {
+            renderer = s.renderer;
+
+            for (const look of LOOKS) {
+                renderer.addEffect(look.paint);
+            }
+        }
+
+        const all = [...ENTRIES, ...LOOKS];
+        openEntry(all.find(entry => entry.name === params.get("entry")) ?? null);
 
         s.input.on("click", e => {
             if (!open) {
@@ -546,6 +758,10 @@ createSketch({
             const view = bigView(s.width, s.height);
             const u = (e.world.x - view.x) / view.size + 0.5;
             const v = (e.world.y - view.y) / view.size + 0.5;
+
+            if (open.effect) {
+                return;
+            }
 
             if (open.name === "hexShield" && Math.hypot(u - 0.5, v - 0.5) < 0.46) {
                 // in the shape: from 0 to 1 across the circle
@@ -570,10 +786,16 @@ createSketch({
         }
 
         s.canvas.style.cursor = !open && hover >= 0 ? "pointer" : "default";
+        aimCamera(s);
         animate(s);
     },
 
-    draw(g) {
+    draw(g, alpha) {
+        if (open?.effect) {
+            drawReference(g, alpha);
+            return;
+        }
+
         if (open) {
             const view = bigView(g.width, g.height);
             drawEntry(g, open, view.x, view.y, view.size);
@@ -595,10 +817,21 @@ createSketch({
     },
 
     drawHud(g, s) {
+        if (open?.effect) {
+            // the reference scene is bright: the text needs a background
+            g.noStroke().fill("rgba(12, 16, 24, 0.82)").rect(6, 6, 360, 50, 8);
+        }
+
         g.noStroke().fill("#e6edf3").textSize(17).textAlign("left", "top");
         g.text(open ? `${open.name}()` : `@noxfly/canvas/shaders: ${ENTRIES.length} paints`, 14, 14);
         g.fill("#8b98a8").textSize(13);
         const help = open ? "Escape: back to all the paints" : "click a paint to tune it";
-        g.text(`${s.renderer.kind === "webgl" ? "WebGL2" : "Canvas2D: fallback colors"} · ${help}`, 14, 36);
+        let kind = s.renderer.kind === "webgl" ? "WebGL2" : "Canvas2D: fallback colors";
+
+        if (open?.effect && s.renderer.kind !== "webgl") {
+            kind = "Canvas2D: no effects";
+        }
+
+        g.text(`${kind} · ${help}`, 14, 36);
     },
 });

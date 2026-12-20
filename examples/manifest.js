@@ -220,6 +220,11 @@ const notions = [
         "Physics: rotation",
         "Bodies turn: a box tips over the edge of a ledge, a wheel rolls down a slope without slipping (speed = ω × radius), a box with lockRotation slides off a ledge upright. R to start again.",
     ],
+    [
+        "effect-library",
+        "Effect library",
+        'Ready-made effects of @noxfly/canvas/shaders, given to webgl({ effects }): the same little scene under sobel({ color: "neon" }), halftone() and gameBoy(). WebGL2.',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -380,7 +385,7 @@ const complete = [
     [
         "shader-gallery",
         "Shader gallery",
-        "Every paint of @noxfly/canvas/shaders (patterns and materials: fire, lava, water, plasma, planet…) on one WebGL2 canvas. Click one to tune its uniforms and copy the call; ?entry=fire opens it directly.",
+        "Every paint of @noxfly/canvas/shaders (patterns and materials: fire, lava, water, plasma, planet…) on one WebGL2 canvas, and its effects (sobel, fog, VHS, halftone…) one at a time on a reference scene. Click one to tune its uniforms and copy the call; ?entry=fire opens it directly.",
     ],
     [
         "dominoes",
