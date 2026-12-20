@@ -1,0 +1,212 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/* The settings over the right of the canvas, the views at the top, the banner of Canvas2D and the drop zone. */
+#panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 340px;
+    box-sizing: border-box;
+    padding: 14px 18px;
+    overflow-y: auto;
+    background: rgb(16 21 31 / 94%);
+    border-left: 1px solid #263042;
+    color: #d6e0ec;
+    font:
+        13px / 1.4 system-ui,
+        sans-serif;
+}
+
+/* Lit, normals or image: at the top, in the middle of the view. */
+#views {
+    position: fixed;
+    top: 12px;
+    left: calc(50% - 170px);
+    display: flex;
+    transform: translateX(-50%);
+    border: 1px solid #3a4558;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#views button {
+    padding: 6px 14px;
+    border: 0;
+    background: rgb(16 21 31 / 90%);
+    color: #aebdd0;
+    font:
+        13px system-ui,
+        sans-serif;
+    cursor: pointer;
+}
+
+#views button.on {
+    background: #2c3a52;
+    color: #fff;
+}
+
+#panel h2 {
+    margin: 0 0 4px;
+    font:
+        600 18px ui-monospace,
+        monospace;
+    color: #fff;
+}
+
+#panel h3 {
+    margin: 14px 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #7f8da0;
+}
+
+#panel .hint,
+#status {
+    margin: 0 0 10px;
+    color: #8b98a8;
+}
+
+#status {
+    margin: 12px 0 0;
+}
+
+.controls label {
+    display: grid;
+    grid-template-columns: 84px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+}
+
+.controls label[hidden] {
+    display: none;
+}
+
+.controls span {
+    font-family: ui-monospace, monospace;
+    color: #aebdd0;
+}
+
+.controls input[type="range"],
+.controls select {
+    width: 100%;
+}
+
+.controls output {
+    font-family: ui-monospace, monospace;
+    text-align: right;
+    color: #8b98a8;
+}
+
+#samples,
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0;
+}
+
+#panel button {
+    padding: 6px 12px;
+    border: 1px solid #3a4558;
+    border-radius: 6px;
+    background: #1c2433;
+    color: #e6edf3;
+    font: inherit;
+    cursor: pointer;
+}
+
+#panel button:hover {
+    background: #263042;
+}
+
+#panel #samples button {
+    padding: 4px 10px;
+    color: #aebdd0;
+}
+
+#panel #samples button.on {
+    background: #2c3a52;
+    color: #fff;
+}
+
+#panel pre {
+    margin: 10px 0 8px;
+    padding: 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: #0a0e15;
+    border: 1px solid #263042;
+    border-radius: 6px;
+    font:
+        12px / 1.5 ui-monospace,
+        monospace;
+    color: #f0c05a;
+}
+
+#banner {
+    position: fixed;
+    left: calc(50% - 170px);
+    bottom: 14px;
+    transform: translateX(-50%);
+    max-width: 420px;
+    margin: 0;
+    padding: 8px 14px;
+    border-radius: 6px;
+    background: #3a2a10;
+    border: 1px solid #8a6420;
+    color: #ffd98a;
+    font:
+        13px system-ui,
+        sans-serif;
+}
+
+#drop {
+    position: fixed;
+    inset: 12px;
+    display: grid;
+    place-items: center;
+    border: 3px dashed #6c8bd0;
+    border-radius: 14px;
+    background: rgb(20 30 50 / 70%);
+    color: #e6edf3;
+    font:
+        600 22px system-ui,
+        sans-serif;
+    pointer-events: none;
+}
+
+#banner[hidden],
+#drop[hidden] {
+    display: none;
+}
+
+/* A phone: the panel at the bottom, under the view. */
+@media (max-width: 699px) {
+    #panel {
+        top: auto;
+        left: 0;
+        width: auto;
+        height: 46vh;
+        border-left: 0;
+        border-top: 1px solid #263042;
+    }
+
+    #views,
+    #banner {
+        left: 50%;
+    }
+
+    #banner {
+        bottom: calc(46vh + 10px);
+    }
+}
