@@ -56,7 +56,7 @@ What goes beyond this core is announced by `engine.features`, so that a game, an
 | `snapshots` | `true` | `snapshot()` / `restore()` give an exact state, for replays |
 | `determinism` | `"local"` | same inputs, same engine, same results |
 | `sensorContacts` | `"exact"` | a sensor gets the true contact; `"approximate"`: from center to center, no depth |
-| `impulses` | `false` | impulses in the contacts and the `contactImpulse` event |
+| `impulses` | `true` | impulses in the contacts, `contactImpulse` and `Collider.onImpulse` (without it: impulses at 0, no event) |
 | `oneWay`, `hooks`, `tangentSpeed` | `false` | one-way platforms, contact hooks, conveyor belts |
 | `layerBits` | `32` | collision categories handled: a `layer` beyond them throws at the next step |
 

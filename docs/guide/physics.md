@@ -78,7 +78,7 @@ The settings (`BodyOptions`):
 | `angularDamping` | `0` | angular velocity lost per second |
 | `lockRotation` | `false` | never turns (characters): see [Rotation](#rotation) |
 
-On the `Entity`: `bodyType` (`null` without a body; writable), `mass`, `inertia` (read only), `restitution`, `friction`, `gravityScale`, `angularDamping`, `lockRotation`, and the velocity `vx`, `vy`, `angularVelocity`. `applyForce(x, y, point?)` adds a force (mass × units/s²) for the next step only; `applyImpulse(x, y, point?)` changes the velocity at once by impulse / mass, so it only affects dynamic bodies. Given a `point` of the world away from the center of mass, both also turn the body; `applyTorque(torque)` and `applyAngularImpulse(impulse)` only turn it.
+On the `Entity`: `bodyType` (`null` without a body; writable), `mass`, `inertia` (read only), `restitution`, `friction`, `gravityScale`, `angularDamping`, `lockRotation`, `impulseThreshold` (see [Contact impulses](#contact-impulses)), and the velocity `vx`, `vy`, `angularVelocity`. `applyForce(x, y, point?)` adds a force (mass × units/s²) for the next step only; `applyImpulse(x, y, point?)` changes the velocity at once by impulse / mass, so it only affects dynamic bodies. Given a `point` of the world away from the center of mass, both also turn the body; `applyTorque(torque)` and `applyAngularImpulse(impulse)` only turn it.
 
 ```js
 world.spawn({
@@ -122,7 +122,10 @@ By default, the collider follows the shape: a `circle` gives a circle, a `rect` 
 - `offset`: `{ x, y }` from the entity's position, in the body's space: it turns with the body;
 - `angle`: a box turned on its body, in radians (a slanted part of a static decor, for instance);
 - `layer` and `mask`: see [Layers and masks](#layers-and-masks);
-- `sensor`: see [Sensors](#sensors).
+- `sensor`: see [Sensors](#sensors);
+- `onImpulse`: see [Contact impulses](#contact-impulses).
+
+Without `type`, the collider keeps the shape's geometry and takes the other settings: `collider: { sensor: true }`, `collider: { onImpulse }`. A type the engine does not know (a `polygon` collider, before polygon colliders) throws a clear error, rather than giving a collider of `NaN`.
 
 A `collider` without `body` makes a static body. `world.setCollider(index, spec)` changes the collider of an existing entity, and `world.setBody(index, options)` makes it a body or changes the settings given; both compute the mass and the inertia again.
 
@@ -185,11 +188,49 @@ coin.onCollisionStart(() => {
 
 `physics.on("collisionStart" | "collisionEnd", (a, b, contact) => …)` listens to every pair; the normal goes from `a` to `b`. It returns a function that stops listening.
 
-A `Contact` has `normal` (`{ x, y }`), `depth` (penetration), `point` (the deepest), `points` (with their depth) and `body` / `otherBody` (the bodies of the two colliders). The callbacks of the two colliders run first, then the listeners of `physics.on`. `collisionStart` fires once, at the step a pair starts touching, and `collisionEnd` once when it stops; bodies that are only about to meet do not count. The events fire at the end of the physics step, inside the world's step: destroying an entity from a callback is safe.
+A `Contact` has `normal` (`{ x, y }`), `depth` (penetration), `point` (the deepest), `points` (with their depth) and `body` / `otherBody` (the bodies of the two colliders). The callbacks of the two colliders run first, then the listeners of `physics.on`. `collisionStart` fires once, at the step a pair starts touching, and `collisionEnd` once when it stops; bodies that are only about to meet do not count, but a fast body that reaches another one and bounces off it within a step does, at that step. The events fire at the end of the physics step, inside the world's step: destroying an entity from a callback is safe.
+
+## Contact impulses
+
+An impulse says how hard a contact pushed during the last step: the momentum the solver passed through it, in mass × units/s (`impulse / mass` is the change of velocity it gave). It measures a shock better than a speed, because it weighs both bodies: a fast marble against a rock and a slow rock against a marble do not hit alike. Use it for damage, breakable objects, the volume of a sound, the size of impact sparks. It is only known **after** the solver ran: `collisionStart` never has it.
+
+Every contact of `contactsOf` and `forEachContact` has three numbers, summed over its points:
+
+- `normalImpulse`: everything the contact pushed during the step, over its substeps and its bounce. About m·g·dt for a body at rest (its weight over the step), much more for a hit;
+- `tangentImpulse`: the same for friction, signed along the tangent (the normal turned clockwise);
+- `maxNormalImpulse`: the largest impulse one point gave in one substep, the peak of a shock.
+
+A body with an `impulseThreshold` (default `Infinity`: never) makes its contacts fire `Collider.onImpulse` and the `contactImpulse` listeners, after the collision events, when their `normalImpulse` reaches it. The lower threshold of the two bodies counts: a wall keeps `Infinity`, the vase decides. A pair fires at most once per step; a sensor never.
+
+```js
+// a vase breaks on a hard knock, not when it rolls
+const vase = world.spawn({
+    shape: { type: "rect", width: 24, height: 40 },
+    fill: "#7fd1ff",
+    body: { impulseThreshold: 60 },
+    collider: { onImpulse: (other, hit) => shatter(vase, hit) },
+});
+
+// sparks the size of the shock, anywhere
+physics.on("contactImpulse", (a, b, hit) => {
+    sparks(hit.x, hit.y, Math.min(40, hit.maxNormalImpulse / 20));
+});
+
+// the mean force a crate bears over the step
+let load = 0;
+
+for (const c of physics.contactsOf(crate)) {
+    load += c.normalImpulse / dt;
+}
+```
+
+`onImpulse(other, hit)` gets the normal from its own collider to the other one; a `contactImpulse` listener `(a, b, hit)` gets it from `a` to `b`. `hit` has `normalX`, `normalY`, `x`, `y` (the point that pushed the most), the three impulses, `approachSpeed` (the closing speed before the step, units/s, for a threshold in speed) and `body` / `otherBody`. It is one reused object: copy what you keep. `entity.impulseThreshold` reads and changes the threshold. With masses from the default density (0.001 per square unit), a 40 × 40 crate weighs 1.6: about 26 at rest under a gravity of 980 at 60 steps/s, several hundreds when it lands from a few body heights; print `hit.normalImpulse` once to pick a threshold.
+
+The threshold is saved with the body; the impulses and the callbacks are not (the impulses are results of the last step, the callbacks are code: name them with `registerRef` to save them). Under an engine without `features.impulses`, the impulses are 0 and nothing fires.
 
 ## Contacts and picking
 
-`physics.contactsOf(entity)` gives the contacts of an entity at the last step, as `{ other, normalX, normalY, depth, pointX, pointY, body, otherBody }` with the normal from the entity to `other` (and impulses, 0 until the engine has `features.impulses`). `physics.forEachContact(visit)` goes through every contact with one reused object. With gravity down, a contact whose normal points down means the entity stands on something:
+`physics.contactsOf(entity)` gives the contacts of an entity at the last step, as `{ other, normalX, normalY, depth, pointX, pointY, body, otherBody, normalImpulse, tangentImpulse, maxNormalImpulse }` with the normal from the entity to `other` (the impulses: see [Contact impulses](#contact-impulses)). `physics.forEachContact(visit)` goes through every contact with one reused object. With gravity down, a contact whose normal points down means the entity stands on something:
 
 ```js
 const JUMP = 720;
@@ -270,6 +311,7 @@ When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay
 | `contacts` | `true` | the contact points and normals |
 | `velocities` | `false` | the velocity of the dynamic bodies, as the distance covered in 0.1 s |
 | `aabbs` | `false` | the bounding boxes of the colliders |
+| `impulses` | `false` | the contact normals thicker with the impulse of the last step |
 
 `physics.stats` gives `bodies`, `colliders` (walls included), `contacts` (touching ones), `sleeping` and `time` (duration of the last step, in ms), as every engine does; the built-in one adds `candidates` (pairs found by the broadphase) and `islands`, and `physics.lastCellSize` is the grid cell of the last broadphase.
 
@@ -285,4 +327,4 @@ Set velocities in `onUpdate` or in an `update` system: they apply in the same st
 
 When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts). `physics.destroy()` removes the physics from its world.
 
-Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Physics: impulses](https://noxfly.github.io/canvas/examples/#physics-impulse), [Slingshot](https://noxfly.github.io/canvas/examples/#slingshot), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

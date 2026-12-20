@@ -11,8 +11,10 @@
 //   stone and a bouncy ball their own weight and grip, and the towers stand by the solver alone (substeps, stacking);
 // - the pieces turn: hit off-center, a plank spins, a pillar tips over its edge and the roof it held slides off;
 // - the ground is a static body; the sling and the aiming dots are plain drawing, the ball is an entity only once it flies;
-// - a pig pops when something hits it fast enough: onCollisionStart gets the other body, so the impact speed is the difference
-//   of their velocities (a pig that falls from a high plank hits the ground fast too).
+// - the hits are read from their impulse (mass × units/s, after the step), which weighs both bodies: a pig pops and a
+//   glass block shatters into shards when a contact pushes past their impulseThreshold (Collider.onImpulse), a stone
+//   throws sparks and wood dust as big as the shock (physics.on("contactImpulse"), maxNormalImpulse); the score counts
+//   the glass and the pigs.
 // drag the ball back from the sling and release · R: this level again · N: next level, once cleared
 import { createSketch, random } from "@noxfly/canvas";
 import { createPhysics } from "@noxfly/canvas/physics";
@@ -24,13 +26,30 @@ const MAX_PULL = 105;
 const POWER = 10;
 const GRAVITY = 900;
 const BALLS = 4;
-const POP_SPEED = 200;
+/** Impulses (mass × units/s) from which a pig pops and glass breaks: a plank that falls on them does it, a stack does not. */
+const POPS_AT = 150;
+const BREAKS_AT = 110;
 
-const world = createWorld({ capacity: 512 });
-createPhysics(world, { gravity: { x: 0, y: -GRAVITY } });
+const world = createWorld({ capacity: 1024 });
+const physics = createPhysics(world, { gravity: { x: 0, y: -GRAVITY } });
 
-const WOOD = { fill: "#c98a4b", stroke: "#8a5a2b", body: { density: 0.0008, friction: 0.8, restitution: 0.05 } };
-const STONE = { fill: "#9aa4b1", stroke: "#6b7684", body: { density: 0.0024, friction: 0.9, restitution: 0.02 } };
+// wood and stone never break: their threshold only makes the dust and the sparks
+const WOOD = {
+    fill: "#c98a4b",
+    stroke: "#8a5a2b",
+    body: { density: 0.0008, friction: 0.8, restitution: 0.05, impulseThreshold: 260 },
+};
+const STONE = {
+    fill: "#9aa4b1",
+    stroke: "#6b7684",
+    body: { density: 0.0024, friction: 0.9, restitution: 0.02, impulseThreshold: 260 },
+};
+const GLASS = {
+    fill: "#bfeaf5",
+    stroke: "#5fb3c9",
+    alpha: 0.8,
+    body: { density: 0.0012, friction: 0.4, restitution: 0.05, impulseThreshold: BREAKS_AT },
+};
 
 let level = 0;
 let phase = "aim";
@@ -41,13 +60,45 @@ let flight = 0;
 let settled = 0;
 let dragging = false;
 let pull = { x: 0, y: 0 };
+let score = 0;
+/** Pigs and glass hit hard enough in the last step, handled after it. */
 const popping = new Set();
+const breaking = new Set();
+/** Indices of the stone blocks, that throw sparks; the others throw dust. */
+const stones = new Set();
+const sparks = [];
 
 // ── the levels ─────────────────────────────────────────────────────────────────────────────────────
 
 function piece(kind, x, y, width, height) {
     // a hair above what it rests on, so that nothing starts inside anything
-    return world.spawn({ ...kind, x, y: y + 0.4, shape: { type: "rect", width, height }, lineWidth: 2 });
+    const glass = kind === GLASS;
+    const e = world.spawn({
+        ...kind,
+        x,
+        y: y + 0.4,
+        shape: { type: "rect", width, height },
+        lineWidth: 2,
+        // glass: the collider of the shape, with a callback; a knock past its threshold shatters it
+        collider: glass ? { onImpulse: () => world.time > settled && breaking.add(e) } : undefined,
+        onDraw: glass ? g => drawGlint(g, width, height) : undefined,
+    });
+
+    if (kind === STONE) {
+        stones.add(e.index);
+    }
+
+    return e;
+}
+
+/** The shine of a glass block, in its own space. */
+function drawGlint(g, width, height) {
+    const side = Math.min(width, height);
+    const x0 = -width / 2 + 4;
+    const y0 = height / 2 - 4;
+    g.stroke("#ffffff").strokeWeight(2).alpha(0.75);
+    g.line(x0, y0, x0 + side * 0.45, y0 - side * 0.45);
+    g.alpha(1);
 }
 
 function pig(x, y) {
@@ -59,7 +110,9 @@ function pig(x, y) {
         fill: "#7ccf5b",
         stroke: "#3f8a2e",
         lineWidth: 2,
-        body: { density: 0.0009, friction: 0.5, restitution: 0.1 },
+        body: { density: 0.0009, friction: 0.5, restitution: 0.1, impulseThreshold: POPS_AT },
+        // a hard knock: whatever hit it, it fell, or something fell on it
+        collider: { onImpulse: () => world.time > settled && popping.add(e) },
         onDraw(g) {
             g.noStroke().fill("#a6e58a").ellipse(0, -3, 9, 7);
             g.fill("#3f8a2e").circle(-3, -3, 1.6).circle(3, -3, 1.6);
@@ -69,14 +122,6 @@ function pig(x, y) {
                 g.fill("#1d2b1d").circle(side * 6.5 + 0.8, 5.5, 2);
             }
         },
-    });
-
-    e.onCollisionStart(other => {
-        const speed = Math.hypot(e.vx - other.vx, e.vy - other.vy);
-
-        if (world.time > settled && speed > POP_SPEED) {
-            popping.add(e);
-        }
     });
 
     pigs++;
@@ -94,24 +139,30 @@ const LEVELS = [
             pig(x, GROUND + 17);
             piece(WOOD, x - 26, GROUND + 114, 14, 60);
             piece(WOOD, x + 26, GROUND + 114, 14, 60);
-            piece(WOOD, x, GROUND + 151, 80, 14);
+            piece(GLASS, x, GROUND + 151, 80, 14);
             pig(x, GROUND + 175);
+            // a glass pile beside it
+            piece(GLASS, x + 92, GROUND + 15, 30, 30);
+            piece(GLASS, x + 92, GROUND + 45, 30, 30);
+            piece(GLASS, x + 92, GROUND + 75, 30, 30);
+            piece(STONE, x + 92, GROUND + 105, 30, 30);
         },
     },
     {
         name: "Three roofs",
         build(x) {
             for (const dx of [-80, 0, 80]) {
-                piece(WOOD, x + dx, GROUND + 40, 14, 80);
+                piece(dx === 0 ? GLASS : WOOD, x + dx, GROUND + 40, 14, 80);
             }
 
-            piece(WOOD, x - 40, GROUND + 87, 100, 12);
-            piece(WOOD, x + 40, GROUND + 87, 100, 12);
+            // the two roofs meet on the middle pillar, side by side: overlapping, they would push each other off
+            piece(WOOD, x - 44, GROUND + 87, 86, 12);
+            piece(WOOD, x + 44, GROUND + 87, 86, 12);
             pig(x - 40, GROUND + 17);
             pig(x + 40, GROUND + 17);
-            pig(x - 40, GROUND + 112);
-            piece(STONE, x + 40, GROUND + 107, 36, 28);
-            piece(WOOD, x, GROUND + 130, 16, 24);
+            pig(x - 44, GROUND + 110);
+            piece(STONE, x + 44, GROUND + 107, 36, 28);
+            piece(GLASS, x + 44, GROUND + 133, 20, 24);
         },
     },
     {
@@ -121,14 +172,16 @@ const LEVELS = [
                 piece(STONE, x + dx, GROUND + 15, 56, 30);
             }
 
-            piece(WOOD, x - 90, GROUND + 60, 14, 60);
-            piece(WOOD, x + 90, GROUND + 60, 14, 60);
+            piece(GLASS, x - 90, GROUND + 60, 14, 60);
+            piece(GLASS, x + 90, GROUND + 60, 14, 60);
             piece(WOOD, x, GROUND + 96, 210, 12);
             pig(x - 30, GROUND + 47);
             pig(x + 30, GROUND + 47);
             pig(x, GROUND + 119);
             piece(STONE, x - 50, GROUND + 116, 30, 30);
             piece(STONE, x + 50, GROUND + 116, 30, 30);
+            piece(GLASS, x - 50, GROUND + 146, 22, 30);
+            piece(GLASS, x + 50, GROUND + 146, 22, 30);
         },
     },
 ];
@@ -136,7 +189,11 @@ const LEVELS = [
 function build() {
     world.clear();
     pigs = 0;
+    score = 0;
     popping.clear();
+    breaking.clear();
+    stones.clear();
+    sparks.length = 0;
     ball = null;
     ammo = BALLS;
     phase = "aim";
@@ -185,7 +242,73 @@ function pop(e) {
     puff(e.x, e.y, "#ffffff", 5);
     e.destroy();
     pigs--;
+    score += 500;
 }
+
+/** A glass block shatters: shards that fly, bounce on everything, and fade. */
+function shatter(e) {
+    if (!e.alive) {
+        return;
+    }
+
+    const { width, height } = e.shape;
+    const count = Math.round(6 + (width * height) / 90);
+
+    for (let i = 0; i < count; i++) {
+        const size = random(3, 7);
+        // a point of the block, turned with it
+        const u = random(-0.5, 0.5) * width;
+        const v = random(-0.5, 0.5) * height;
+        const cos = Math.cos(e.rotation);
+        const sin = Math.sin(e.rotation);
+        world.spawn({
+            x: e.x + u * cos - v * sin,
+            y: e.y + u * sin + v * cos,
+            rotation: random(0, Math.PI),
+            velocity: { x: e.vx * 0.5 + random(-200, 200), y: e.vy * 0.5 + random(40, 260) },
+            angularVelocity: random(-12, 12),
+            shape: { type: "rect", width: size * 0.7, height: size * 1.5 },
+            fill: random() < 0.5 ? "#d8f4fb" : "#9fd9e8",
+            alpha: 0.9,
+            layer: 2,
+            body: { density: 0.002, friction: 0.3, restitution: 0.3 },
+            onUpdate(shard, dt) {
+                shard.alpha -= dt * 0.45;
+
+                if (shard.alpha <= 0) {
+                    shard.destroy();
+                }
+            },
+        });
+    }
+
+    e.destroy();
+    score += 100;
+}
+
+// stone sparks and wood dust: as many and as fast as the peak of the shock
+physics.on("contactImpulse", (a, b, hit) => {
+    if (world.time < settled) {
+        return;
+    }
+
+    const stone = stones.has(a.index) || stones.has(b.index);
+    const strength = Math.min(1, hit.maxNormalImpulse / 900);
+    const count = Math.round(3 + strength * (stone ? 26 : 10));
+
+    for (let i = 0; i < count; i++) {
+        const angle = Math.atan2(hit.normalY, hit.normalX) + random(-1.4, 1.4) + (random() < 0.5 ? Math.PI : 0);
+        const speed = random(60, 120 + strength * 380);
+        sparks.push({
+            x: hit.x,
+            y: hit.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 1,
+            spark: stone,
+        });
+    }
+});
 
 function launch() {
     const length = Math.hypot(pull.x, pull.y);
@@ -249,7 +372,27 @@ createSketch({
             pop(e);
         }
 
+        for (const e of breaking) {
+            shatter(e);
+        }
+
         popping.clear();
+        breaking.clear();
+
+        for (const spark of sparks) {
+            spark.vy -= GRAVITY * (spark.spark ? 0.5 : 0.1) * dt;
+            spark.vx *= spark.spark ? 1 : 0.94;
+            spark.vy *= spark.spark ? 1 : 0.94;
+            spark.x += spark.vx * dt;
+            spark.y += spark.vy * dt;
+            spark.life -= dt * (spark.spark ? 1.6 : 1.3);
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+            if (sparks[i].life <= 0 || sparks[i].y < GROUND) {
+                sparks.splice(i, 1);
+            }
+        }
 
         if (pigs === 0 && phase !== "won") {
             phase = "won";
@@ -336,6 +479,28 @@ createSketch({
 
         world.draw(g, alpha);
 
+        // sparks of the stone (bright, short), dust of the wood (soft, slow)
+        g.noStroke();
+
+        for (const spark of sparks) {
+            if (spark.spark) {
+                // a streak along its motion
+                const tailX = spark.x - spark.vx * 0.025;
+                const tailY = spark.y - spark.vy * 0.025;
+                g.stroke("#ffe08a")
+                    .strokeWeight(1 + spark.life * 2)
+                    .alpha(spark.life)
+                    .line(tailX, tailY, spark.x, spark.y)
+                    .noStroke();
+            } else {
+                g.fill("#d9b48a")
+                    .alpha(spark.life * 0.6)
+                    .circle(spark.x, spark.y, 5 - spark.life * 2);
+            }
+        }
+
+        g.alpha(1);
+
         // the grass over the edge of the ground
         g.noStroke()
             .fill("#5fae4a")
@@ -393,7 +558,11 @@ createSketch({
         g.text(`Level ${level + 1} · ${LEVELS[level].name}`, 16, 14);
         g.fill("#2f5675")
             .textSize(14)
-            .text(`${pigs} pig${pigs === 1 ? "" : "s"} left · ${ammo} ball${ammo === 1 ? "" : "s"}`, 16, 40);
+            .text(
+                `${pigs} pig${pigs === 1 ? "" : "s"} left · ${ammo} ball${ammo === 1 ? "" : "s"} · score ${score}`,
+                16,
+                40,
+            );
         g.textAlign("center", "bottom").text(
             "drag the ball back and release · R: restart · N: next level",
             s.width / 2,

@@ -23,10 +23,34 @@ export interface ContactsState {
     id: Uint16Array;
     normalImpulse: Float64Array;
     tangentImpulse: Float64Array;
+    normalTotal: Float64Array;
+    tangentTotal: Float64Array;
+    normalPeak: Float64Array;
+    strongest: Uint8Array;
+    approach: Float64Array;
 }
 
 /** Arrays of one number per pair. */
-const PAIR_FIELDS = ["a", "b", "ia", "ib", "nx", "ny", "depth", "px", "py", "sensor", "points", "before", "after"];
+const PAIR_FIELDS = [
+    "a",
+    "b",
+    "ia",
+    "ib",
+    "nx",
+    "ny",
+    "depth",
+    "px",
+    "py",
+    "sensor",
+    "points",
+    "before",
+    "after",
+    "normalTotal",
+    "tangentTotal",
+    "normalPeak",
+    "strongest",
+    "approach",
+];
 /** Arrays of one number per manifold point (`MAX_POINTS` per pair). */
 const POINT_FIELDS = ["id", "x", "y", "separation", "normalImpulse", "tangentImpulse"];
 const SAVED = [
@@ -42,6 +66,11 @@ const SAVED = [
     "id",
     "normalImpulse",
     "tangentImpulse",
+    "normalTotal",
+    "tangentTotal",
+    "normalPeak",
+    "strongest",
+    "approach",
 ] as const;
 
 function pairHash(a: number, b: number): number {
@@ -87,6 +116,16 @@ export class Contacts {
     /** Impulses accumulated by each point during the step. */
     public normalImpulse = new Float64Array(64 * MAX_POINTS);
     public tangentImpulse = new Float64Array(64 * MAX_POINTS);
+    /**
+     * What the manifold passed during the step, for the game (`EntityContact`, `ContactView`, `contactImpulse`): the
+     * normal and tangent impulses summed over its points and substeps, the largest a point applied in a substep, the
+     * point that passed the most, and the fastest approach of its points before the step. 0 for a sensor.
+     */
+    public normalTotal = new Float64Array(64);
+    public tangentTotal = new Float64Array(64);
+    public normalPeak = new Float64Array(64);
+    public strongest = new Uint8Array(64);
+    public approach = new Float64Array(64);
 
     public clear(): void {
         this.#slots.fill(0);

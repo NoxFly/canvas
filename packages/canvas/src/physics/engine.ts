@@ -41,6 +41,7 @@ import {
     CollisionDispatcher,
     commonSettings,
     createContactView,
+    createImpulseData,
     debugDefaults,
     drawPhysicsDebug,
     integratePoints,
@@ -134,7 +135,7 @@ const FEATURES: PhysicsFeatures = {
     snapshots: true,
     determinism: "local",
     sensorContacts: "exact",
-    impulses: false,
+    impulses: true,
     oneWay: false,
     hooks: false,
     tangentSpeed: false,
@@ -218,6 +219,7 @@ export class Physics implements PhysicsEngine {
     readonly #walls: BoundsWalls;
     readonly #undo: (() => void)[] = [];
     readonly #view = createContactView();
+    readonly #impulse = createImpulseData();
     /** Resting bodies fall asleep (setting `sleep`, once the engine has `features.sleeping`). */
     #sleep: boolean;
     /** After `reset()`: the next step takes the touching pairs as already touching. */
@@ -340,14 +342,14 @@ export class Physics implements PhysicsEngine {
                 other: otherEntity,
                 normalX,
                 normalY,
-                depth: c.depth[k] as number,
+                depth: this.#depth(c, k),
                 pointX: c.px[k] as number,
                 pointY: c.py[k] as number,
                 body: self,
                 otherBody: otherEntity,
-                normalImpulse: 0,
-                tangentImpulse: 0,
-                maxNormalImpulse: 0,
+                normalImpulse: c.normalTotal[k] as number,
+                tangentImpulse: c.tangentTotal[k] as number,
+                maxNormalImpulse: c.normalPeak[k] as number,
             });
         }
 
@@ -372,12 +374,12 @@ export class Physics implements PhysicsEngine {
             view.y = c.py[k] as number;
             view.normalX = c.nx[k] as number;
             view.normalY = c.ny[k] as number;
-            view.depth = c.depth[k] as number;
+            view.depth = this.#depth(c, k);
             view.sensor = c.sensor[k] === 1;
             view.pointCount = c.points[k] as number;
-            view.normalImpulse = 0;
-            view.tangentImpulse = 0;
-            view.maxNormalImpulse = 0;
+            view.normalImpulse = c.normalTotal[k] as number;
+            view.tangentImpulse = c.tangentTotal[k] as number;
+            view.maxNormalImpulse = c.normalPeak[k] as number;
             visit(view);
         }
     }
@@ -1117,6 +1119,12 @@ export class Physics implements PhysicsEngine {
                 c.tangentImpulse[k * MAX_POINTS + p] = 0;
             }
 
+            // what the pair passes: left at 0 for a sensor, or a pair that nothing moves
+            c.normalTotal[k] = 0;
+            c.tangentTotal[k] = 0;
+            c.normalPeak[k] = 0;
+            c.approach[k] = 0;
+
             if (c.sensor[k]) {
                 continue;
             }
@@ -1125,7 +1133,7 @@ export class Physics implements PhysicsEngine {
             const friction = Math.sqrt((b.friction[a] as number) * (b.friction[bb] as number));
             // restitution only on impact: bouncing a contact already resting would feed the jitter of
             // piles back as energy
-            const resting = warm && this.#touching(prev, was);
+            const resting = warm && (prev.depth[was] as number) >= -TOUCH;
             const restitution = resting ? 0 : Math.max(b.restitution[a] as number, b.restitution[bb] as number);
             const known = warm ? was : -1;
 
@@ -1240,7 +1248,7 @@ export class Physics implements PhysicsEngine {
             const contact = {
                 normalX: set.nx[k] as number,
                 normalY: set.ny[k] as number,
-                depth: set.depth[k] as number,
+                depth: this.#depth(set, k),
                 x: set.px[k] as number,
                 y: set.py[k] as number,
                 points,
@@ -1264,11 +1272,62 @@ export class Physics implements PhysicsEngine {
                 fire(prev, k, false);
             }
         }
+
+        this.#fireImpulses();
     }
 
-    /** Whether a contact is an actual touch, not a speculative one. */
+    /**
+     * `Collider.onImpulse` and `contactImpulse` for the pairs whose normal impulse of the step reaches the lower
+     * `Body.impulseThreshold` of their two bodies (Infinity by default: never); at most one call per pair.
+     */
+    #fireImpulses(): void {
+        const c = this.#contacts;
+        const events = this.#events;
+        const threshold = this.#b.impulseThreshold;
+        const data = this.#impulse;
+
+        for (let k = 0; k < c.count; k++) {
+            const total = c.normalTotal[k] as number;
+
+            // a sensor, or a contact that did not push
+            if (total <= 0) {
+                continue;
+            }
+
+            const a = c.a[k] as number;
+            const b = c.b[k] as number;
+            const limit = Math.min(threshold[a] as number, threshold[b] as number);
+
+            if (total < limit || !events.wantsImpulse(a, b)) {
+                continue;
+            }
+
+            const at = k * MAX_POINTS + (c.strongest[k] as number);
+            data.normalX = c.nx[k] as number;
+            data.normalY = c.ny[k] as number;
+            data.x = c.x[at] as number;
+            data.y = c.y[at] as number;
+            data.normalImpulse = total;
+            data.tangentImpulse = c.tangentTotal[k] as number;
+            data.maxNormalImpulse = c.normalPeak[k] as number;
+            data.approachSpeed = c.approach[k] as number;
+            events.impulse(a, b, data);
+        }
+    }
+
+    /**
+     * Whether a contact is an actual touch: touching when detected, or still apart then but met during the step (the
+     * solver pushed through it: a fast body that hits and bounces within the step). A speculative contact that never
+     * pushed is not one.
+     */
     #touching(set: Contacts, k: number): boolean {
-        return (set.depth[k] as number) >= -TOUCH;
+        return (set.depth[k] as number) >= -TOUCH || (set.normalTotal[k] as number) > 0;
+    }
+
+    /** Depth of a touching contact: 0 for one that was still apart when detected. */
+    #depth(set: Contacts, k: number): number {
+        const depth = set.depth[k] as number;
+        return depth < -TOUCH ? 0 : depth;
     }
 
     #reserve(n: number): void {

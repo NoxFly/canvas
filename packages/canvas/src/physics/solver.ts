@@ -45,8 +45,8 @@ export const TURN = 14;
 /** Points of a manifold, at most: point `i` of contact `k` is at `k * MAX_POINTS + i` in the point arrays. */
 export const MAX_POINTS = 2;
 
-// a contact constraint: one per manifold, 36 numbers (two points)
-export const CS = 36;
+// a contact constraint: one per manifold, 42 numbers (two points)
+export const CS = 42;
 /** Record offsets of the two bodies. */
 export const K_A = 0;
 export const K_B = 1;
@@ -67,7 +67,7 @@ export const K_K22 = 11;
 export const K_BLOCK = 12;
 /** Where the points start, `PS` numbers each. */
 export const K_POINT = 14;
-export const PS = 11;
+export const PS = 14;
 /** Arms from each center of mass to the point, at the start of the step. */
 export const P_RAX = 0;
 export const P_RAY = 1;
@@ -84,6 +84,13 @@ export const P_TANGENT = 8;
 export const P_MAX = 9;
 /** Normal velocity before the step (negative: approaching), for the restitution. */
 export const P_APPROACH = 10;
+/**
+ * What the point passed during the step: the sum of the impulses each substep applied (its warm start, solve and
+ * relax passes together, the accumulated impulse once relaxed), the bounce included; and the largest of them.
+ */
+export const P_TOTAL = 11;
+export const P_TOTAL_TANGENT = 12;
+export const P_PEAK = 13;
 
 /** Most rotation of a body in a substep (Box2D): faster spins are slowed down, they would not be seen anyway. */
 const MAX_TURN: number = 0.25 * Math.PI;
@@ -211,6 +218,9 @@ export function prepareConstraint(
         q[point + P_NORMAL] = 0;
         q[point + P_TANGENT] = 0;
         q[point + P_MAX] = 0;
+        q[point + P_TOTAL] = 0;
+        q[point + P_TOTAL_TANGENT] = 0;
+        q[point + P_PEAK] = 0;
         const dvx = vbx - wb * rby - (vax - wa * ray);
         const dvy = vby + wb * rbx - (vay + wa * rax);
         q[point + P_APPROACH] = dvx * nx + dvy * ny;
@@ -236,19 +246,44 @@ export function prepareConstraint(
     return true;
 }
 
-/** The impulses go back to the contacts, for the warm starting of the next step. */
+/**
+ * The impulses go back to the contacts: those of each point for the warm starting of the next step, and what the
+ * manifold passed during the step (sums over its points, the largest, its point, the approach speed), for the game.
+ */
 export function storeImpulses(q: Float64Array, constraints: number, c: Contacts): void {
     const end = constraints * CS;
 
     for (let o = 0; o < end; o += CS) {
         const k = q[o + K_CONTACT] as number;
         const count = q[o + K_POINTS] as number;
+        let normal = 0;
+        let tangent = 0;
+        let peak = 0;
+        let strongest = 0;
+        let strongestTotal = -1;
+        let approach = 0;
 
         for (let p = 0; p < count; p++) {
             const point = o + K_POINT + p * PS;
+            const total = q[point + P_TOTAL] as number;
             c.normalImpulse[k * MAX_POINTS + p] = q[point + P_NORMAL] as number;
             c.tangentImpulse[k * MAX_POINTS + p] = q[point + P_TANGENT] as number;
+            normal += total;
+            tangent += q[point + P_TOTAL_TANGENT] as number;
+            peak = Math.max(peak, q[point + P_PEAK] as number);
+            approach = Math.max(approach, -(q[point + P_APPROACH] as number));
+
+            if (total > strongestTotal) {
+                strongestTotal = total;
+                strongest = p;
+            }
         }
+
+        c.normalTotal[k] = normal;
+        c.tangentTotal[k] = tangent;
+        c.normalPeak[k] = peak;
+        c.strongest[k] = strongest;
+        c.approach[k] = approach;
     }
 }
 
@@ -470,6 +505,17 @@ export function solveContacts(q: Float64Array, constraints: number, s: Float64Ar
             const totalT = Math.max(-limit, Math.min(limit, unclampedT));
             const dt = totalT - oldT;
             q[p + P_TANGENT] = totalT;
+
+            if (!useBias) {
+                // the last pass of the substep: what the point applied in it, warm start included
+                q[p + P_TOTAL] = (q[p + P_TOTAL] as number) + total;
+                q[p + P_TOTAL_TANGENT] = (q[p + P_TOTAL_TANGENT] as number) + totalT;
+
+                if (total > (q[p + P_PEAK] as number)) {
+                    q[p + P_PEAK] = total;
+                }
+            }
+
             const tx = ny * dt;
             const ty = -nx * dt;
             s[oa + VX] = vax - tx * mA;
@@ -616,12 +662,23 @@ export function solveContacts(q: Float64Array, constraints: number, s: Float64Ar
             const dvx = vbx - wb * rby - (vax - wa * ray);
             const dvy = vby + wb * rbx - (vay + wa * rax);
             const vt = dvx * tx + dvy * ty;
-            const limit = friction * (q[p + P_NORMAL] as number);
+            const normal = q[p + P_NORMAL] as number;
+            const limit = friction * normal;
             const old = q[p + P_TANGENT] as number;
             const unclamped = old - vt * (q[p + P_TANGENT_MASS] as number);
             const total = Math.max(-limit, Math.min(limit, unclamped));
             q[p + P_TANGENT] = total;
             const dt = total - old;
+
+            if (!useBias) {
+                q[p + P_TOTAL] = (q[p + P_TOTAL] as number) + normal;
+                q[p + P_TOTAL_TANGENT] = (q[p + P_TOTAL_TANGENT] as number) + total;
+
+                if (normal > (q[p + P_PEAK] as number)) {
+                    q[p + P_PEAK] = normal;
+                }
+            }
+
             const px = tx * dt;
             const py = ty * dt;
             vax -= px * mA;
@@ -638,6 +695,18 @@ export function solveContacts(q: Float64Array, constraints: number, s: Float64Ar
         s[ob + VX] = vbx;
         s[ob + VY] = vby;
         s[ob + W] = wb;
+    }
+}
+
+/**
+ * The bounce of point `p` adds `dn` to what it applied in the last substep: to the total, and to its peak if that
+ * substep is now the strongest.
+ */
+function bounced(q: Float64Array, p: number, dn: number): void {
+    q[p + P_TOTAL] = (q[p + P_TOTAL] as number) + dn;
+
+    if ((q[p + P_NORMAL] as number) > (q[p + P_PEAK] as number)) {
+        q[p + P_PEAK] = q[p + P_NORMAL] as number;
     }
 }
 
@@ -703,6 +772,8 @@ export function restitute(q: Float64Array, constraints: number, s: Float64Array,
                 const d1 = block.x1 - a1;
                 q[p0 + P_NORMAL] = block.x0;
                 q[p1 + P_NORMAL] = block.x1;
+                bounced(q, p0, d0);
+                bounced(q, p1, d1);
                 const px = nx * (d0 + d1);
                 const py = ny * (d0 + d1);
                 const torqueA = (rax0 * ny - ray0 * nx) * d0 + (rax1 * ny - ray1 * nx) * d1;
@@ -737,6 +808,7 @@ export function restitute(q: Float64Array, constraints: number, s: Float64Array,
             const total = Math.max(unclamped, 0);
             q[p + P_NORMAL] = total;
             const dn = total - old;
+            bounced(q, p, dn);
             const px = nx * dn;
             const py = ny * dn;
             s[oa + VX] = (s[oa + VX] as number) - px * mA;
