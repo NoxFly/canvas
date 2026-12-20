@@ -7,6 +7,9 @@
  */
 
 import * as assets from "./assets/index";
+import { captureOf, type SaveOptions } from "./capture/capture";
+import { withExtension } from "./capture/download";
+import * as captureModule from "./capture/index";
 import * as controlsModule from "./controls/index";
 /**
  * Global mode (p5-like), for a classic `<script>` (IIFE build) or `import '@noxfly/canvas/global'`.
@@ -14,8 +17,8 @@ import * as controlsModule from "./controls/index";
  * - Every export of the library becomes a global (`Vec2`, `Color`, `random`, `createSketch`…),
  *   `@noxfly/canvas/world` (`createWorld`, `Transform`…) `@noxfly/canvas/assets` (`loadAssets`…) `@noxfly/canvas/tilemap` (`Tilemap`…), `@noxfly/canvas/scene` (`createScene`…)
  *   `@noxfly/canvas/controls` (`actionMap`…), `@noxfly/canvas/physics` (`createPhysics`), `@noxfly/canvas/text`
- *   (`textBlock`, `textTemplate`…), `@noxfly/canvas/pathfinding` (`NavGrid`, `findPath`…) and `@noxfly/canvas/steering`
- *   (`Crowd`, `seek`, `flock`…) included.
+ *   (`textBlock`, `textTemplate`…), `@noxfly/canvas/pathfinding` (`NavGrid`, `findPath`…), `@noxfly/canvas/steering`
+ *   (`Crowd`, `seek`, `flock`…) and `@noxfly/canvas/capture` (`capture`, `download`…) included.
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
@@ -113,6 +116,7 @@ for (const [name, value] of [
     ...Object.entries(pathfindingModule),
     ...Object.entries(tweenModule),
     ...Object.entries(steeringModule),
+    ...Object.entries(captureModule),
 ]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }
@@ -262,6 +266,11 @@ const controls = {
     use(plugin: Plugin): void {
         withSketch(s => s.use(plugin));
     },
+    /** Downloads a picture of the next frame: `.png` unless `name` ends with `.jpg` or `.webp` (see `capture().save`). */
+    saveCanvas: (name = "canvas", options?: SaveOptions): Promise<void> =>
+        captureOf(current()).save(withExtension(name, "png"), options),
+    /** Downloads the frame as it is now, as an SVG document. */
+    saveSvg: (name = "canvas"): Promise<void> => captureOf(current()).save(withExtension(name, "svg")),
 };
 
 for (const [name, value] of Object.entries(controls)) {

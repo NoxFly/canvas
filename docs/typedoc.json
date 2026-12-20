@@ -17,7 +17,8 @@
         "../packages/canvas/src/text/index.ts",
         "../packages/canvas/src/pathfinding/index.ts",
         "../packages/canvas/src/tween/index.ts",
-        "../packages/canvas/src/steering/index.ts"
+        "../packages/canvas/src/steering/index.ts",
+        "../packages/canvas/src/capture/index.ts"
     ],
     "tsconfig": "../packages/canvas/tsconfig.json",
     "out": ".vitepress/dist-api",

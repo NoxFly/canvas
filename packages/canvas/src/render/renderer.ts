@@ -40,7 +40,7 @@ export interface ImageCrop {
     readonly height: number;
 }
 
-export type RendererKind = "2d" | "webgl";
+export type RendererKind = "2d" | "webgl" | "svg";
 
 /** Creates the renderer of a canvas: called once by the `Surface`, before its first resize. */
 export type RendererFactory = (canvas: AnyCanvas) => Renderer;

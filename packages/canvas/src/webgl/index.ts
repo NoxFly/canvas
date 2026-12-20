@@ -64,7 +64,10 @@ export interface WebglOptions {
     antialias?: boolean;
     /** What to do without WebGL2: `'2d'` draws with Canvas2D and warns (default), `'throw'` throws. */
     fallback?: "2d" | "throw";
-    /** Keeps the image between frames, to read it with `canvas.toDataURL()`. Slower. Default `false`. */
+    /**
+     * Keeps the image between frames. Slower. Default `false`. Not needed to capture the canvas: `capture()` of
+     * `@noxfly/canvas/capture`, or a plugin's `afterFrame` hook, reads it right after the frame, in the same task.
+     */
     preserveDrawingBuffer?: boolean;
     powerPreference?: WebGLPowerPreference;
     /**

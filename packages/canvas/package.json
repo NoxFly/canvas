@@ -122,6 +122,10 @@
             "types": "./dist/steering.d.ts",
             "import": "./dist/steering.js"
         },
+        "./capture": {
+            "types": "./dist/capture.d.ts",
+            "import": "./dist/capture.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

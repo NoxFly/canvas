@@ -387,6 +387,11 @@ export class Sketch {
         return this;
     }
 
+    /** What the pixel ratio was set to (option or `setPixelRatio`): a number, or `'auto'` (follows the device). */
+    public get pixelRatioSetting(): number | "auto" {
+        return this.#surface.pixelRatioSetting;
+    }
+
     // ── cameras ──────────────────────────────────────────────────────────
 
     /** Adds a camera, drawn after the others: split screen, minimap, zoom… */
@@ -603,6 +608,31 @@ export class Sketch {
         return this;
     }
 
+    /**
+     * Draws the current frame with another renderer, at the canvas size (CSS pixels × `pixelRatio`): the background,
+     * the cameras, `draw`, the HUD and the plugins, as they are now (nothing is stepped). An SVG export, a thumbnail
+     * in a 2D canvas… The renderer is resized first. Call it outside the drawing callbacks.
+     */
+    public renderTo(renderer: Renderer, pixelRatio = 1): this {
+        const pixelWidth = Math.max(1, Math.round(this.width * pixelRatio));
+        const pixelHeight = Math.max(1, Math.round(this.height * pixelRatio));
+        renderer.resize(pixelWidth, pixelHeight);
+
+        if (!renderer.beginFrame()) {
+            return this;
+        }
+
+        const g = new Graphics(renderer).setViewport(this.width, this.height, pixelRatio);
+
+        try {
+            this.#drawFrame(g, this.ticker.alpha, 0, pixelRatio);
+        } finally {
+            renderer.endFrame();
+        }
+
+        return this;
+    }
+
     /** Stops, removes the listeners and the canvas the sketch created. */
     public destroy(): void {
         if (this.#destroyed) {
@@ -681,9 +711,7 @@ export class Sketch {
     }
 
     /** Runs a drawing hook of every plugin, each in its own push / pop. */
-    #drawHooks(run: (plugin: Plugin) => (() => void) | undefined): boolean {
-        const g = this.graphics;
-
+    #drawHooks(g: Graphics, run: (plugin: Plugin) => (() => void) | undefined): boolean {
         for (const { plugin } of this.#plugins) {
             const call = run(plugin);
 
@@ -726,18 +754,28 @@ export class Sketch {
 
         try {
             if (this.#updateHooks("beforeFrame", alpha)) {
-                this.#drawFrame(alpha, frameTime);
+                this.#drawFrame(this.graphics, alpha, frameTime, this.pixelRatio);
+                this.#frameCount++;
             }
         } finally {
             this.renderer.endFrame();
             this.#drawTime = performance.now() - start;
         }
+
+        // the image is finished and still readable in this task, even from WebGL without `preserveDrawingBuffer`
+        for (const { plugin } of this.#plugins) {
+            const fn = plugin.afterFrame;
+
+            if (this.#error === null && fn && !this.#guard("plugin", () => fn.call(plugin, this))) {
+                return;
+            }
+        }
     }
 
-    #drawFrame(alpha: number, frameTime: number): void {
-        const g = this.graphics;
+    /** One frame through `g` (the sketch's graphics, or another renderer's for `renderTo`), `ratio` pixels per CSS pixel. */
+    #drawFrame(g: Graphics, alpha: number, frameTime: number, ratio: number): void {
+        const renderer = g.renderer;
         const { draw, drawCameraHud, drawHud } = this.#options;
-        const ratio = this.pixelRatio;
 
         if (this.#background === null) {
             g.clear();
@@ -754,7 +792,7 @@ export class Sketch {
             g.push().setBaseTransform(screenTransform, false);
 
             if (!full) {
-                this.renderer.clipRect(vp.x, vp.y, vp.width, vp.height);
+                renderer.clipRect(vp.x, vp.y, vp.width, vp.height);
             }
 
             if (camera.background !== null) {
@@ -769,7 +807,7 @@ export class Sketch {
             const worldTransform = this.#matrix.identity().scale(ratio).multiply(camera.viewMatrix(this.#view));
             g.push().setBaseTransform(worldTransform, this.#yUp);
             let ok =
-                this.#drawHooks(p => p.beforeDraw && ((): void => p.beforeDraw?.(g, camera, this)))
+                this.#drawHooks(g, p => p.beforeDraw && ((): void => p.beforeDraw?.(g, camera, this)))
                 && (!draw
                     || this.#guard("draw", () => {
                         const depth = g.stackDepth;
@@ -777,7 +815,7 @@ export class Sketch {
                         draw(g, alpha, camera, this);
                         g.popTo(depth);
                     }))
-                && this.#drawHooks(p => p.afterDraw && ((): void => p.afterDraw?.(g, camera, this)));
+                && this.#drawHooks(g, p => p.afterDraw && ((): void => p.afterDraw?.(g, camera, this)));
             g.popTo(1);
 
             if (ok && drawCameraHud) {
@@ -789,18 +827,17 @@ export class Sketch {
             g.popTo(0);
 
             if (!ok) {
-                this.#frameCount++;
                 return;
             }
         }
 
         // the effects of the renderer apply to what is drawn so far: the HUD is drawn over their result
-        this.renderer.endScene?.();
+        renderer.endScene?.();
         const hudTransform = this.#matrix.identity().scale(ratio);
         g.push().setBaseTransform(hudTransform, false);
 
         if (!drawHud || this.#guard("drawHud", () => drawHud(g, this))) {
-            this.#drawHooks(p => p.drawHud && ((): void => p.drawHud?.(g, this)));
+            this.#drawHooks(g, p => p.drawHud && ((): void => p.drawHud?.(g, this)));
         }
 
         const loading = this.#options.loading;
@@ -812,7 +849,6 @@ export class Sketch {
         }
 
         g.popTo(0);
-        this.#frameCount++;
     }
 
     /** Runs a drawing callback; returns whether the frame may go on. */

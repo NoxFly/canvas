@@ -16,7 +16,8 @@ import type { Sketch } from "./sketch";
  * - `beforeUpdate` → `update` → `afterUpdate`, at each simulation step;
  * - `beforeFrame`, once per frame, before the cameras move and anything is drawn;
  * - per camera, in world space: `beforeDraw` → `draw` → `afterDraw`;
- * - in screen space, after the sketch's `drawHud`: `drawHud`.
+ * - in screen space, after the sketch's `drawHud`: `drawHud`;
+ * - `afterFrame`, once the frame is finished.
  *
  * Each drawing hook gets its own `push()` / `pop()`: a plugin cannot leak styles or transforms.
  * Errors follow the sketch's `onError` policy, with the phase `'plugin'`.
@@ -38,6 +39,12 @@ export interface Plugin {
     beforeDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
     afterDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
     drawHud?(g: Graphics, sketch: Sketch): void;
+    /**
+     * Once per rendered frame (`redraw()` included), right after the renderer has finished it: the canvas holds the
+     * whole image (effects and HUD included) and can be read in this task, WebGL too (`toBlob`, `drawImage`).
+     * Not called when the frame was skipped (lost WebGL context, an error that stopped the sketch).
+     */
+    afterFrame?(sketch: Sketch): void;
     resize?(width: number, height: number, sketch: Sketch): void;
     /** Once the size has stopped changing (see `SketchOptions.resizeEndDelay`). */
     resizeEnd?(width: number, height: number, sketch: Sketch): void;

@@ -6,7 +6,8 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as captureModule from "../src/capture/index";
 import * as controls from "../src/controls/index";
 import type { Sketch } from "../src/index";
 import * as L from "../src/index";
@@ -115,6 +116,8 @@ describe("global mode", () => {
         expect(g.component).toBe(tween.component);
         expect(g.Crowd).toBe(steering.Crowd);
         expect(g.seek).toBe(steering.seek);
+        expect(g.capture).toBe(captureModule.capture);
+        expect(g.download).toBe(captureModule.download);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {
@@ -211,5 +214,30 @@ describe("global mode", () => {
         expect([g.width, g.height]).toEqual([300, 200]);
         expect(record(() => frame(1000 / 30))).toContainEqual(["fillStyle=", L.Color.rgb(10, 20, 30).toCss()]);
         div.remove();
+    });
+
+    it("saves the canvas and an SVG of the default sketch, adding the capture plugin once", async () => {
+        const names: string[] = [];
+        vi.stubGlobal("URL", { createObjectURL: (): string => "blob:test", revokeObjectURL: (): void => undefined });
+
+        vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement): void {
+            names.push(this.download);
+        });
+
+        vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done: BlobCallback): void => {
+            done(new Blob(["png"], { type: "image/png" }));
+        });
+
+        const save = g.saveCanvas as (name?: string) => Promise<void>;
+        const saveSvg = g.saveSvg as (name?: string) => Promise<void>;
+        const saved = save("shot");
+        frame(1000 / 30);
+        await saved;
+        await saveSvg("art");
+        expect(names).toEqual(["shot.png", "art.svg"]);
+        const plugins = (g.sketch as Sketch).plugins.filter((p: { name: string }) => p.name.startsWith("capture"));
+        expect(plugins).toHaveLength(1);
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
 });
