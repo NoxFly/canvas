@@ -405,7 +405,7 @@ export class Entity {
         }
     }
 
-    // ── physics (see createPhysics) ──────────────────────────────────────
+    // ── physics (see createPhysics of @noxfly/canvas/physics) ────────────
 
     /** `null` without a `Body`. */
     public get bodyType(): "static" | "dynamic" | "kinematic" | null {
@@ -439,6 +439,8 @@ export class Entity {
 
         b.type[i] = bodyType;
         b.invMass[i] = type === "dynamic" ? 1 / (b.mass[i] as number) : 0;
+        const inertia = b.inertia[i] as number;
+        b.invInertia[i] = type === "dynamic" && inertia > 0 ? 1 / inertia : 0;
 
         if (type === "static") {
             this.vx = this.vy = 0;
@@ -449,11 +451,28 @@ export class Entity {
         return this.#read(Body, "mass", 0);
     }
 
+    /** Setting it scales the inertia and the density of the collider with it. */
     public set mass(value: number) {
         const b = this.#body();
         const i = this.index;
+        const previous = b.mass[i] as number;
+        const scale = previous > 0 ? value / previous : 1;
+        const dynamic = b.type[i] === BodyType.Dynamic;
+        const inertia = (b.inertia[i] as number) * scale;
         b.mass[i] = value;
-        b.invMass[i] = b.type[i] === BodyType.Dynamic ? 1 / value : 0;
+        b.invMass[i] = dynamic ? 1 / value : 0;
+        b.inertia[i] = inertia;
+        b.invInertia[i] = dynamic && inertia > 0 ? 1 / inertia : 0;
+
+        if (this.world.has(i, Collider)) {
+            const c = this.world.fields(Collider);
+            c.density[i] = (c.density[i] as number) * scale;
+        }
+    }
+
+    /** Rotational inertia about the center of mass, computed by the world from the collider (0 without `Body`). */
+    public get inertia(): number {
+        return this.#read(Body, "inertia", 0);
     }
 
     /** Bounciness, 0–1. */

@@ -90,6 +90,10 @@
             "types": "./dist/controls.d.ts",
             "import": "./dist/controls.js"
         },
+        "./physics": {
+            "types": "./dist/physics.d.ts",
+            "import": "./dist/physics.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

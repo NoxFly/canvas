@@ -30,12 +30,13 @@ Without a bundler, load the global build from jsDelivr with a classic `<script>`
 v2 is not released yet: this URL works once 2.0.0 is published on npm. Until then, `@1` on jsDelivr serves v1, whose API differs (see [Migrating from v1](./migrating-from-v1.md)).
 :::
 
-The package has three entry points:
+The main entry points:
 
 | Entry | Content |
 | --- | --- |
 | `@noxfly/canvas` | ES module: every class and function, no side effect, no global. |
-| `@noxfly/canvas/world` | ES module: the entities, components and physics (`createWorld`, `createPhysics`…). |
+| `@noxfly/canvas/world` | ES module: the entities and components (`createWorld`…). |
+| `@noxfly/canvas/physics` | ES module: the built-in 2D physics engine (`createPhysics`). |
 | `@noxfly/canvas/global` | Global mode: the same build as the `<script>` above, imported for its side effects. |
 
 ## Two modes
@@ -156,7 +157,7 @@ Gallery: [Several sketches](https://noxfly.github.io/canvas/examples/#multi-sket
 
 ## The world subpath
 
-`@noxfly/canvas/world` holds the entity system and the 2D physics, as a separate ES entry (`import { createWorld } from "@noxfly/canvas/world"`); in global mode they are globals like the rest. See [Entities and components](./world.md).
+`@noxfly/canvas/world` holds the entity system, as a separate ES entry (`import { createWorld } from "@noxfly/canvas/world"`), and `@noxfly/canvas/physics` its 2D physics (`import { createPhysics } from "@noxfly/canvas/physics"`); in global mode they are globals like the rest. See [Entities and components](./world.md) and [Physics](./physics.md).
 
 ## Where to go next
 

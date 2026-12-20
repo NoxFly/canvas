@@ -11,15 +11,46 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import { Body, BodyType, Collider, ColliderKind, type Contact, Transform, Velocity } from "./builtins";
-import type { Columns } from "./component";
-import type { Entity } from "./entity";
-import type { Query } from "./query";
-import type { World } from "./world";
+import { Body, BodyType, Collider, ColliderKind, Transform, Velocity } from "../world/builtins";
+import type { Columns } from "../world/component";
+import type { Entity } from "../world/entity";
+import type {
+    ClosestPointOptions,
+    ContactView,
+    EntityContact,
+    PhysicsDebug,
+    PhysicsEngine,
+    PhysicsEngineOptions,
+    PhysicsEvents,
+    PhysicsFeatures,
+    PhysicsHooks,
+    PhysicsSettings,
+    PhysicsSnapshot,
+    PhysicsStats,
+    Placement,
+    PointProjection,
+    QueryFilter,
+    RaycastHit,
+    RaycastOptions,
+    ShapeGeometry,
+} from "../world/physics-engine";
+import { ColliderQueries } from "../world/physics-queries";
+import {
+    applyCommonSettings,
+    BoundsWalls,
+    CollisionDispatcher,
+    commonSettings,
+    createContactView,
+    debugDefaults,
+    drawPhysicsDebug,
+    integratePoints,
+} from "../world/physics-shared";
+import type { Query } from "../world/query";
+import type { World } from "../world/world";
+import { Contacts, type ContactsState } from "./pairs";
 
-export interface PhysicsOptions {
-    /** Units per second². Default `{ x: 0, y: 0 }`; in a Y-up world, `{ x: 0, y: -980 }` falls down. */
-    gravity?: Vec2Like;
+/** Settings of {@link createPhysics}: the common ones of every engine, and those of the built-in solver. */
+export interface PhysicsOptions extends PhysicsEngineOptions {
     /**
      * Substeps of the solver in a step: the bodies move between them, so that each pass sees the
      * separations it left. More is stiffer, for tall stacks and heavy loads. Default 4.
@@ -27,11 +58,6 @@ export interface PhysicsOptions {
     substeps?: number;
     /** Broadphase grid cell, in units; `'auto'` (default) follows the average collider size. */
     cellSize?: number | "auto";
-    /**
-     * Walls around this area: four static bodies, kept in place (and back after `world.clear()`).
-     * Default `null` (none).
-     */
-    bounds?: RectLike | null;
     /** Penetration left uncorrected, which keeps resting contacts steady. Default 0.05. */
     slop?: number;
     /**
@@ -44,40 +70,42 @@ export interface PhysicsOptions {
     contactDamping?: number;
     /** Fastest speed at which overlapping bodies are pushed apart, units/s. Default 300. */
     pushSpeed?: number;
-    /** What the debug plugin draws. */
-    debug?: Partial<PhysicsDebug>;
 }
 
-/** Overlays drawn while the debug plugin is shown. */
-export interface PhysicsDebug {
-    /** Outlines: dynamic green, static grey, kinematic blue, sensors yellow. Default `true`. */
-    colliders: boolean;
-    /** Velocity of the dynamic bodies, as the distance covered in 0.1 s. Default `false`. */
-    velocities: boolean;
-    /** Contact points and normals. Default `true`. */
-    contacts: boolean;
-    /** Bounding boxes used by the broadphase. Default `false`. */
-    aabbs: boolean;
-}
-
-/** A contact of an entity, seen from it: the normal goes from it to `other`. */
-export interface EntityContact {
-    other: Entity;
-    normalX: number;
-    normalY: number;
-    depth: number;
-}
-
-export type CollisionListener = (a: Entity, b: Entity, contact: Contact) => void;
-
-export interface PhysicsStats {
-    /** Bodies with a collider. */
-    colliders: number;
+/** The common statistics, plus those of the built-in solver. */
+export interface BuiltinPhysicsStats extends PhysicsStats {
     /** Pairs whose boxes overlap (broadphase). */
     candidates: number;
-    contacts: number;
-    /** Duration of the last step, in ms. */
-    time: number;
+    /** Groups of bodies solved together (0 until the bodies sleep by islands). */
+    islands: number;
+}
+
+/** The settings of the built-in engine, by key of `toJSON()` / `configure()`. */
+const OWN_SETTINGS = ["substeps", "cellSize", "slop", "contactHertz", "contactDamping", "pushSpeed"] as const;
+
+/** What the built-in engine supports, today. */
+const FEATURES: PhysicsFeatures = {
+    rotation: false,
+    shapes: ["circle", "box"],
+    compound: false,
+    sleeping: false,
+    ccd: false,
+    joints: [],
+    breakableJoints: false,
+    snapshots: true,
+    determinism: "local",
+    sensorContacts: "exact",
+    impulses: false,
+    oneWay: false,
+    hooks: false,
+    tangentSpeed: false,
+    layerBits: 32,
+};
+
+/** Exact state of the built-in engine, in a snapshot. */
+interface BuiltinState {
+    contacts: ContactsState;
+    silent: boolean;
 }
 
 /** A collider over more grid cells than this is tested against every other one. */
@@ -130,147 +158,22 @@ const K_RESTITUTION = 13;
 const K_APPROACH = 14;
 const K_CONTACT = 15;
 
-function pairHash(a: number, b: number): number {
-    const h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77);
-    const mixed = h ^ (h >>> 15);
-    return mixed >>> 0;
-}
-
 function hash(cx: number, cy: number): number {
     const mixed = Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663);
     return mixed >>> 0;
 }
 
 /**
- * Contacts of a step, as typed arrays, with an open-addressing table from a pair of entities to its
- * contact: the pairs are found again from step to step without allocating.
+ * The built-in physics engine of a {@link World}: circles and axis-aligned boxes, no rotation yet. Each step, in the
+ * world's `physics` phase: a broadphase on a sorted uniform grid and the narrowphase, with speculative contacts for
+ * the bodies about to meet (nothing goes through a wall, however fast); then a soft step solver (sequential impulses
+ * on soft contacts over substeps, with warm starting, friction and a relax pass), and the bounces. Collision events
+ * follow. Implements {@link PhysicsEngine}; created by {@link createPhysics}.
  */
-class Contacts {
-    public count = 0;
-    /** Contact index + 1 by hash of the pair, 0 when empty; its length is a power of 2. */
-    #slots = new Int32Array(128);
-    public a = new Uint32Array(64);
-    public b = new Uint32Array(64);
-    /** Dense indices of a and b in the collider list of the step. */
-    public ia = new Uint32Array(64);
-    public ib = new Uint32Array(64);
-    public nx = new Float64Array(64);
-    public ny = new Float64Array(64);
-    public depth = new Float64Array(64);
-    public px = new Float64Array(64);
-    public py = new Float64Array(64);
-    /** Position of b relative to a when detected: the separation is updated as the bodies move. */
-    public rx = new Float64Array(64);
-    public ry = new Float64Array(64);
-    public sensor = new Uint8Array(64);
-    public normalImpulse = new Float64Array(64);
-    public tangentImpulse = new Float64Array(64);
-    /** The same pair's contact in the previous step, or -1. */
-    public before = new Int32Array(64);
-    /** The same pair's contact in the next step, or -1. */
-    public after = new Int32Array(64);
-
-    public clear(): void {
-        this.#slots.fill(0);
-        this.count = 0;
-    }
-
-    /** A new contact for the pair (a, b), which must not have one yet. */
-    public add(a: number, b: number): number {
-        if (this.count === this.a.length) {
-            this.#grow(this.a.length * 2);
-        }
-
-        const k = this.count++;
-        this.a[k] = a;
-        this.b[k] = b;
-
-        if (this.count * 2 > this.#slots.length) {
-            this.#rehash(this.#slots.length * 2);
-        } else {
-            this.#insert(k);
-        }
-
-        return k;
-    }
-
-    /** The contact of the pair (a, b), or -1. */
-    public find(a: number, b: number): number {
-        const slots = this.#slots;
-        const mask = slots.length - 1;
-
-        for (let h = pairHash(a, b) & mask; ; h = (h + 1) & mask) {
-            const s = slots[h] as number;
-
-            if (s === 0) {
-                return -1;
-            }
-
-            if (this.a[s - 1] === a && this.b[s - 1] === b) {
-                return s - 1;
-            }
-        }
-    }
-
-    #insert(k: number): void {
-        const slots = this.#slots;
-        const mask = slots.length - 1;
-        let h = pairHash(this.a[k] as number, this.b[k] as number) & mask;
-
-        while (slots[h] !== 0) {
-            h = (h + 1) & mask;
-        }
-
-        slots[h] = k + 1;
-    }
-
-    #rehash(size: number): void {
-        this.#slots = new Int32Array(size);
-
-        for (let k = 0; k < this.count; k++) {
-            this.#insert(k);
-        }
-    }
-
-    #grow(size: number): void {
-        const self = this as unknown as Record<string, Float64Array | Uint32Array | Uint8Array>;
-
-        for (const name of [
-            "a",
-            "b",
-            "ia",
-            "ib",
-            "nx",
-            "ny",
-            "depth",
-            "px",
-            "py",
-            "rx",
-            "ry",
-            "sensor",
-            "normalImpulse",
-            "tangentImpulse",
-            "before",
-            "after",
-        ]) {
-            const old = self[name] as Float64Array;
-            const next = new (old.constructor as new (n: number) => Float64Array)(size);
-            next.set(old);
-            self[name] = next;
-        }
-    }
-}
-
-/**
- * Rigid bodies for a {@link World}: circles and axis-aligned boxes, no rotation. Each step, in the
- * world's `physics` phase: a broadphase on a sorted uniform grid and the narrowphase, with
- * speculative contacts for the bodies about to meet (nothing goes through a wall, however fast);
- * then a soft step solver (sequential impulses on soft contacts over substeps, with warm starting,
- * friction and a relax pass), and the bounces. Collision events follow. Created by
- * {@link createPhysics}.
- */
-export class Physics {
+export class Physics implements PhysicsEngine {
     public readonly world: World;
+    public readonly kind = "builtin";
+    public readonly features: PhysicsFeatures = FEATURES;
     public readonly gravity: Vec2;
     public substeps: number;
     public cellSize: number | "auto";
@@ -281,13 +184,29 @@ export class Physics {
     public contactDamping: number;
     public pushSpeed: number;
     public readonly debug: PhysicsDebug;
-    public readonly stats: PhysicsStats = { colliders: 0, candidates: 0, contacts: 0, time: 0 };
+    public readonly stats: BuiltinPhysicsStats = {
+        bodies: 0,
+        colliders: 0,
+        contacts: 0,
+        sleeping: 0,
+        time: 0,
+        candidates: 0,
+        islands: 0,
+    };
+    public hooks: PhysicsHooks = {};
 
     readonly #bodies: Query;
     readonly #colliders: Query;
     readonly #points: Query;
-    readonly #listeners = { collisionStart: [] as CollisionListener[], collisionEnd: [] as CollisionListener[] };
+    readonly #events: CollisionDispatcher;
+    readonly #queries: ColliderQueries;
+    readonly #walls: BoundsWalls;
     readonly #undo: (() => void)[] = [];
+    readonly #view = createContactView();
+    /** Resting bodies fall asleep (setting `sleep`, once the engine has `features.sleeping`). */
+    #sleep: boolean;
+    /** After `reset()`: the next step takes the touching pairs as already touching. */
+    #silent = false;
 
     #contacts = new Contacts();
     #previous = new Contacts();
@@ -323,7 +242,6 @@ export class Physics {
     #itemX = new Int32Array(256);
     #itemY = new Int32Array(256);
     #cell = 64;
-    #walls: Entity[] = [];
     /** Duration of the current step. */
     #h = 1 / 60;
     /** Speculative distance: pairs closer than this get a contact, even at rest. */
@@ -333,21 +251,22 @@ export class Physics {
     readonly #v: Columns<typeof Velocity.schema>;
     readonly #b: Columns<typeof Body.schema>;
     readonly #c: Columns<typeof Collider.schema>;
-    readonly #wallsFor = new Rect(Number.NaN, 0, 0, 0);
 
     public constructor(world: World, options: PhysicsOptions = {}) {
         this.world = world;
+        this.#undo.push(world.attachPhysics(this));
         this.gravity = new Vec2(options.gravity?.x ?? 0, options.gravity?.y ?? 0);
         this.substeps = options.substeps ?? 4;
         this.cellSize = options.cellSize ?? "auto";
         this.bounds = options.bounds
             ? new Rect(options.bounds.x, options.bounds.y, options.bounds.width, options.bounds.height)
             : null;
+        this.#sleep = options.sleep ?? true;
         this.slop = options.slop ?? 0.05;
         this.contactHertz = options.contactHertz ?? 60;
         this.contactDamping = options.contactDamping ?? 10;
         this.pushSpeed = options.pushSpeed ?? 300;
-        this.debug = { colliders: true, velocities: false, contacts: true, aabbs: false, ...options.debug };
+        this.debug = debugDefaults(options.debug);
 
         this.#t = world.fields(Transform);
         this.#v = world.fields(Velocity);
@@ -356,26 +275,21 @@ export class Physics {
         this.#bodies = world.query([Transform, Velocity, Body]);
         this.#colliders = world.query([Transform, Velocity, Body, Collider]);
         this.#points = world.query([Transform, Velocity, Body], { none: [Collider] });
+        this.#events = new CollisionDispatcher(world);
+        this.#queries = new ColliderQueries(world, this.#colliders);
+        this.#walls = new BoundsWalls(world);
         this.#undo.push(world.addSystem(dt => this.step(dt), { phase: "physics" }));
         this.#undo.push(
             world.addDebugOverlay({
                 info: () => [`physics: ${this.stats.contacts} contacts · ${this.stats.time.toFixed(2)} ms`],
-                draw: (g: Graphics, camera: Camera): void => this.#drawDebug(g, camera),
+                draw: (g: Graphics, camera: Camera): void => drawPhysicsDebug(g, camera, this, this.#colliders),
             }),
         );
     }
 
-    /** Listens to collisions between any two colliders; returns a function that stops listening. */
-    public on(event: "collisionStart" | "collisionEnd", listener: CollisionListener): () => void {
-        const list = this.#listeners[event];
-        list.push(listener);
-        return (): void => {
-            const i = list.indexOf(listener);
-
-            if (i >= 0) {
-                list.splice(i, 1);
-            }
-        };
+    /** Listens to an event of every collider; returns a function that stops listening. */
+    public on<K extends keyof PhysicsEvents>(event: K, listener: PhysicsEvents[K]): () => void {
+        return this.#events.on(event, listener);
     }
 
     /** The contacts of an entity at the last step (the normal goes from it to the other one). */
@@ -393,7 +307,7 @@ export class Physics {
 
             const other = a === index ? b : a;
 
-            if (!this.world.isAlive(other)) {
+            if (!this.world.isAlive(other) || !this.world.isAlive(index)) {
                 continue;
             }
 
@@ -401,50 +315,160 @@ export class Physics {
             // + 0 turns -0 into 0
             const normalX = (c.nx[k] as number) * sign + 0;
             const normalY = (c.ny[k] as number) * sign + 0;
+            const self = this.world.entity(index);
+            const otherEntity = this.world.entity(other);
             out.push({
-                other: this.world.entity(other),
+                other: otherEntity,
                 normalX,
                 normalY,
                 depth: c.depth[k] as number,
+                pointX: c.px[k] as number,
+                pointY: c.py[k] as number,
+                body: self,
+                otherBody: otherEntity,
+                normalImpulse: 0,
+                tangentImpulse: 0,
+                maxNormalImpulse: 0,
             });
         }
 
         return out;
     }
 
-    /** The entities whose collider holds the point. */
-    public entitiesAt(x: number, y: number, out: Entity[] = []): Entity[] {
-        const t = this.#t;
-        const c = this.#c;
+    public forEachContact(visit: (contact: ContactView) => void): void {
+        const c = this.#contacts;
+        const view = this.#view;
 
-        for (const e of this.#colliders) {
-            const cx = (t.x[e] as number) + (c.offsetX[e] as number);
-            const cy = (t.y[e] as number) + (c.offsetY[e] as number);
-            const dx = x - cx;
-            const dy = y - cy;
-            let inside: boolean;
+        for (let k = 0; k < c.count; k++) {
+            const a = c.a[k] as number;
+            const b = c.b[k] as number;
 
-            if (c.kind[e] === ColliderKind.Circle) {
-                inside = Math.hypot(dx, dy) <= (c.radius[e] as number);
-            } else {
-                const halfWidth = (c.width[e] as number) / 2;
-                const halfHeight = (c.height[e] as number) / 2;
-                inside = Math.abs(dx) <= halfWidth && Math.abs(dy) <= halfHeight;
+            if (!this.#touching(c, k) || !this.world.isAlive(a) || !this.world.isAlive(b)) {
+                continue;
             }
 
-            if (inside) {
-                out.push(this.world.entity(e));
-            }
+            view.a = a;
+            view.b = b;
+            view.x = c.px[k] as number;
+            view.y = c.py[k] as number;
+            view.normalX = c.nx[k] as number;
+            view.normalY = c.ny[k] as number;
+            view.depth = c.depth[k] as number;
+            view.sensor = c.sensor[k] === 1;
+            view.pointCount = 1;
+            view.normalImpulse = 0;
+            view.tangentImpulse = 0;
+            view.maxNormalImpulse = 0;
+            visit(view);
         }
-
-        return out;
     }
 
-    /** Removes the physics from its world. */
+    public entitiesAt(x: number, y: number, out: Entity[] = [], filter?: QueryFilter): Entity[] {
+        return this.#queries.entitiesAt(x, y, out, filter);
+    }
+
+    public entitiesIn(area: RectLike, out: Entity[] = [], filter?: QueryFilter): Entity[] {
+        return this.#queries.entitiesIn(area, out, filter);
+    }
+
+    public overlap(shape: ShapeGeometry, at: Placement, out: Entity[] = [], filter?: QueryFilter): Entity[] {
+        return this.#queries.overlap(shape, at, out, filter);
+    }
+
+    public raycast(from: Vec2Like, to: Vec2Like, options?: RaycastOptions, out?: RaycastHit): RaycastHit | null {
+        return this.#queries.raycast(from, to, options, out);
+    }
+
+    public raycastAll(from: Vec2Like, to: Vec2Like, options?: RaycastOptions, out?: RaycastHit[]): RaycastHit[] {
+        return this.#queries.raycastAll(from, to, options, out);
+    }
+
+    public shapeCast(
+        shape: ShapeGeometry,
+        at: Placement,
+        to: Vec2Like,
+        options?: RaycastOptions,
+        out?: RaycastHit,
+    ): RaycastHit | null {
+        return this.#queries.shapeCast(shape, at, to, options, out);
+    }
+
+    public closestPoint(
+        x: number,
+        y: number,
+        options?: ClosestPointOptions,
+        out?: PointProjection,
+    ): PointProjection | null {
+        return this.#queries.closestPoint(x, y, options, out);
+    }
+
+    /** Does nothing until the engine has sleeping (`features.sleeping`). */
+    public wake(_entity: Entity | number): void {}
+
+    /** Does nothing until the engine has sleeping (`features.sleeping`). */
+    public sleep(_entity: Entity | number): void {}
+
+    public reset(): void {
+        this.#contacts.clear();
+        this.#previous.clear();
+        this.#silent = true;
+    }
+
+    public toJSON(): PhysicsSettings {
+        const own: Record<string, unknown> = {};
+
+        for (const key of OWN_SETTINGS) {
+            own[key] = this[key];
+        }
+
+        return commonSettings(this, this.#sleep, own);
+    }
+
+    public configure(settings: Partial<PhysicsSettings>): void {
+        const own = applyCommonSettings(this, settings);
+
+        if (typeof settings.sleep === "boolean") {
+            this.#sleep = settings.sleep;
+        }
+
+        if (!own) {
+            return;
+        }
+
+        const values = settings as Record<string, unknown>;
+
+        for (const key of OWN_SETTINGS) {
+            const value = values[key];
+
+            if (typeof value === "number" || (key === "cellSize" && value === "auto")) {
+                (this as Record<string, unknown>)[key] = value;
+            }
+        }
+    }
+
+    public snapshot(): PhysicsSnapshot {
+        const data: BuiltinState = { contacts: this.#contacts.save(), silent: this.#silent };
+        return { engine: this.kind, data };
+    }
+
+    public restore(state: PhysicsSnapshot): void {
+        if (state.engine !== this.kind) {
+            throw new Error(`Physics.restore: a snapshot of the "${state.engine}" engine, not of "${this.kind}"`);
+        }
+
+        const data = state.data as BuiltinState;
+        this.#previous.clear();
+        this.#contacts.load(data.contacts);
+        this.#silent = data.silent;
+    }
+
+    /** Removes the physics from its world: its system, its debug overlay and its walls. */
     public destroy(): void {
         for (const undo of this.#undo.splice(0)) {
             undo();
         }
+
+        this.#walls.destroy();
     }
 
     /** One step; run by the world in its `physics` phase. */
@@ -454,7 +478,7 @@ export class Physics {
         }
 
         const start = performance.now();
-        this.#ensureWalls();
+        this.#walls.update(this.bounds);
         this.#h = dt;
         this.#broadphase();
         this.#prepare();
@@ -474,9 +498,8 @@ export class Physics {
 
         this.#restitute();
         this.#scatter(dt);
-        this.#integrateForces(dt);
-        this.#movePoints(dt);
-        this.#events();
+        integratePoints(this.world, this.#points, this.gravity, this.bounds, dt);
+        this.#fireEvents();
         let touching = 0;
 
         for (let k = 0; k < this.#contacts.count; k++) {
@@ -485,89 +508,17 @@ export class Physics {
             }
         }
 
+        this.stats.bodies = this.#bodies.count;
         this.stats.contacts = touching;
         this.stats.time = performance.now() - start;
     }
 
-    /** Four static boxes around `bounds`, as thick as the area is large: nothing gets through. */
-    #ensureWalls(): void {
-        const bounds = this.bounds;
-        const same =
-            bounds !== null
-            && bounds.x === this.#wallsFor.x
-            && bounds.y === this.#wallsFor.y
-            && bounds.width === this.#wallsFor.width
-            && bounds.height === this.#wallsFor.height;
-
-        if (same && this.#walls.every(wall => wall.alive)) {
-            return;
-        }
-
-        for (const wall of this.#walls) {
-            wall.destroy();
-        }
-
-        this.#walls = [];
-
-        if (!bounds) {
-            this.#wallsFor.set(Number.NaN, 0, 0, 0);
-            return;
-        }
-
-        this.#wallsFor.set(bounds.x, bounds.y, bounds.width, bounds.height);
-        const { x, y, width: w, height: h } = bounds;
-        const t = Math.max(w, h);
-        const body = { type: "static", restitution: 0, friction: 0.2 } as const;
-        const box = (cx: number, cy: number, bw: number, bh: number): Entity =>
-            this.world.spawn({ x: cx, y: cy, body, collider: { type: "box", width: bw, height: bh } });
-        const centerX = x + w / 2;
-        const centerY = y + h / 2;
-        // the side walls also cover the corners
-        const sideHeight = h + 2 * t;
-        this.#walls = [
-            box(x - t / 2, centerY, t, sideHeight),
-            box(x + w + t / 2, centerY, t, sideHeight),
-            box(centerX, y - t / 2, w, t),
-            box(centerX, y + h + t / 2, w, t),
-        ];
+    /** Grid cell used by the last broadphase, in units. */
+    public get lastCellSize(): number {
+        return this.#cell;
     }
 
     // ── steps ────────────────────────────────────────────────────────────
-
-    /** Gravity, forces and damping of the bodies without a collider (the others get them in the solver). */
-    #integrateForces(dt: number): void {
-        const v = this.#v;
-        const b = this.#b;
-        const gx = this.gravity.x;
-        const gy = this.gravity.y;
-        const list = this.#points.entities;
-        const n = this.#points.count;
-
-        for (let i = 0; i < n; i++) {
-            const e = list[i] as number;
-
-            if (b.type[e] !== BodyType.Dynamic) {
-                continue;
-            }
-
-            const inv = b.invMass[e] as number;
-            const gs = b.gravityScale[e] as number;
-            let vx = (v.x[e] as number) + (gx * gs + (b.forceX[e] as number) * inv) * dt;
-            let vy = (v.y[e] as number) + (gy * gs + (b.forceY[e] as number) * inv) * dt;
-            const damping = b.damping[e] as number;
-
-            if (damping > 0) {
-                const f = 1 / (1 + dt * damping);
-                vx *= f;
-                vy *= f;
-            }
-
-            v.x[e] = vx;
-            v.y[e] = vy;
-            b.forceX[e] = 0;
-            b.forceY[e] = 0;
-        }
-    }
 
     /**
      * Copies the state of the colliders into the step's records, then builds a grid over their boxes
@@ -1366,96 +1317,27 @@ export class Physics {
         }
     }
 
-    /**
-     * Bodies without a collider are points: they move, and the dynamic ones are kept inside the
-     * bounds (the walls stop the others).
-     */
-    #movePoints(dt: number): void {
-        const t = this.#t;
-        const v = this.#v;
-        const b = this.#b;
-        const bounds = this.bounds;
-        const x0 = bounds ? bounds.x : -Infinity;
-        const y0 = bounds ? bounds.y : -Infinity;
-        const x1 = bounds ? bounds.x + bounds.width : Infinity;
-        const y1 = bounds ? bounds.y + bounds.height : Infinity;
-        const list = this.#points.entities;
-        const n = this.#points.count;
-
-        for (let i = 0; i < n; i++) {
-            const e = list[i] as number;
-            const type = b.type[e];
-
-            if (type === BodyType.Static) {
-                continue;
-            }
-
-            let x = (t.x[e] as number) + (v.x[e] as number) * dt;
-            let y = (t.y[e] as number) + (v.y[e] as number) * dt;
-            t.rotation[e] = (t.rotation[e] as number) + (v.angular[e] as number) * dt;
-
-            if (type === BodyType.Dynamic) {
-                const bounce = b.restitution[e] as number;
-
-                if (x < x0 || x > x1) {
-                    x = x < x0 ? x0 : x1;
-                    v.x[e] = -(v.x[e] as number) * bounce;
-                }
-
-                if (y < y0 || y > y1) {
-                    y = y < y0 ? y0 : y1;
-                    v.y[e] = -(v.y[e] as number) * bounce;
-                }
-            }
-
-            t.x[e] = x;
-            t.y[e] = y;
-        }
-    }
-
-    /** collisionStart for the new pairs, collisionEnd for the gone ones. */
-    #events(): void {
-        const col = this.#c;
-        const listeners = this.#listeners;
+    /** collisionStart for the new pairs, collisionEnd for the gone ones; none after `reset()`. */
+    #fireEvents(): void {
         const c = this.#contacts;
         const prev = this.#previous;
-        const world = this.world;
+        const events = this.#events;
+        const silent = this.#silent;
+        this.#silent = false;
+        const contact = { normalX: 0, normalY: 0, depth: 0, x: 0, y: 0 };
 
         const fire = (set: Contacts, k: number, start: boolean): void => {
-            const a = set.a[k] as number;
-            const b = set.b[k] as number;
-
-            if (!world.isAlive(a) || !world.isAlive(b)) {
-                return;
-            }
-
-            const onA = start ? col.onStart[a] : col.onEnd[a];
-            const onB = start ? col.onStart[b] : col.onEnd[b];
-            const list = start ? listeners.collisionStart : listeners.collisionEnd;
-
-            if (!onA && !onB && list.length === 0) {
-                return;
-            }
-
-            const ea = world.entity(a);
-            const eb = world.entity(b);
-            const nx = set.nx[k] as number;
-            const ny = set.ny[k] as number;
-            const point = { x: set.px[k] as number, y: set.py[k] as number };
-            const depth = set.depth[k] as number;
-
-            for (const listener of list) {
-                listener(ea, eb, { normal: { x: nx, y: ny }, depth, point });
-            }
-
-            if (onA && world.isAlive(a) && world.isAlive(b)) {
-                onA(eb, { normal: { x: nx, y: ny }, depth, point });
-            }
-
-            if (onB && world.isAlive(a) && world.isAlive(b)) {
-                onB(ea, { normal: { x: 0 - nx, y: 0 - ny }, depth, point });
-            }
+            contact.normalX = set.nx[k] as number;
+            contact.normalY = set.ny[k] as number;
+            contact.depth = set.depth[k] as number;
+            contact.x = set.px[k] as number;
+            contact.y = set.py[k] as number;
+            events.collision(start, set.a[k] as number, set.b[k] as number, contact);
         };
+
+        if (silent) {
+            return;
+        }
 
         // a speculative contact (still apart) is not a collision yet
         for (let k = 0; k < c.count; k++) {
@@ -1500,106 +1382,15 @@ export class Physics {
         this.#s = new Float64Array(size * STRIDE);
         this.#g = new Float64Array(size * STRIDE);
     }
-
-    // ── debug ────────────────────────────────────────────────────────────
-
-    #drawDebug(g: Graphics, camera: Camera): void {
-        const { debug } = this;
-        const world = this.world;
-        const t = world.fields(Transform);
-        const v = world.fields(Velocity);
-        const b = world.fields(Body);
-        const col = world.fields(Collider);
-        const px = 1 / camera.zoom;
-        g.noFill().strokeWeight(px);
-
-        if (debug.colliders) {
-            for (const e of this.#colliders) {
-                const x = (t.x[e] as number) + (col.offsetX[e] as number);
-                const y = (t.y[e] as number) + (col.offsetY[e] as number);
-                // static by default; a sensor shows as such whatever its body type
-                let color = "#9aa5b1";
-
-                if (col.sensor[e]) {
-                    color = "#ffd166";
-                } else if (b.type[e] === BodyType.Dynamic) {
-                    color = "#7bd389";
-                } else if (b.type[e] === BodyType.Kinematic) {
-                    color = "#4cc9f0";
-                }
-
-                g.stroke(color);
-
-                if (col.kind[e] === ColliderKind.Circle) {
-                    const r = col.radius[e] as number;
-                    const angle = t.rotation[e] as number;
-                    const endX = x + Math.cos(angle) * r;
-                    const endY = y + Math.sin(angle) * r;
-                    g.circle(x, y, r).line(x, y, endX, endY);
-                } else {
-                    const w = col.width[e] as number;
-                    const h = col.height[e] as number;
-                    g.rect(x - w / 2, y - h / 2, w, h);
-                }
-            }
-        }
-
-        if (debug.aabbs) {
-            g.stroke("#ffffff40");
-
-            for (let k = 0; k < this.stats.colliders; k++) {
-                const x = this.#minX[k] as number;
-                const y = this.#minY[k] as number;
-                const width = (this.#maxX[k] as number) - x;
-                const height = (this.#maxY[k] as number) - y;
-                g.rect(x, y, width, height);
-            }
-        }
-
-        if (debug.velocities) {
-            g.stroke("#ff9f1c");
-
-            for (const e of this.#bodies) {
-                if (b.type[e] === BodyType.Static) {
-                    continue;
-                }
-
-                const x = t.x[e] as number;
-                const y = t.y[e] as number;
-                const endX = x + (v.x[e] as number) * 0.1;
-                const endY = y + (v.y[e] as number) * 0.1;
-                g.line(x, y, endX, endY);
-            }
-        }
-
-        if (debug.contacts) {
-            const c = this.#contacts;
-            g.stroke("#ff4d6d");
-
-            for (let k = 0; k < c.count; k++) {
-                if (!this.#touching(c, k)) {
-                    continue;
-                }
-
-                const x = c.px[k] as number;
-                const y = c.py[k] as number;
-                const endX = x + (c.nx[k] as number) * 8 * px;
-                const endY = y + (c.ny[k] as number) * 8 * px;
-                g.line(x, y, endX, endY);
-                g.circle(x, y, 2 * px);
-            }
-        }
-    }
-
-    /** Grid cell used by the last broadphase, in units. */
-    public get lastCellSize(): number {
-        return this.#cell;
-    }
 }
 
 /**
- * Adds physics to a world: bodies spawned with `body` / `collider` then fall, bounce and collide.
+ * Adds the built-in physics engine to a world (`world.physics`): bodies spawned with `body` / `collider` then fall,
+ * bounce and collide.
  * ```
+ * import { createWorld } from "@noxfly/canvas/world";
+ * import { createPhysics } from "@noxfly/canvas/physics";
+ *
  * const world = createWorld();
  * const physics = createPhysics(world, { gravity: { x: 0, y: -980 } });
  * world.spawn({ y: 200, shape: { type: "circle", radius: 10 }, body: { restitution: 0.6 } });

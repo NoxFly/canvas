@@ -13,7 +13,7 @@ import * as controlsModule from "./controls/index";
  *
  * - Every export of the library becomes a global (`Vec2`, `Color`, `random`, `createSketch`…),
  *   `@noxfly/canvas/world` (`createWorld`, `Transform`…) `@noxfly/canvas/assets` (`loadAssets`…) `@noxfly/canvas/tilemap` (`Tilemap`…), `@noxfly/canvas/scene` (`createScene`…)
- *   and `@noxfly/canvas/controls` (`actionMap`…) included.
+ *   `@noxfly/canvas/controls` (`actionMap`…) and `@noxfly/canvas/physics` (`createPhysics`) included.
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
@@ -26,6 +26,7 @@ import * as controlsModule from "./controls/index";
  *   when it does.
  */
 import * as lib from "./index";
+import * as physicsModule from "./physics/index";
 import { Canvas2dRenderer } from "./render/canvas2d-renderer";
 import { Graphics } from "./render/graphics";
 import type { PaintValue } from "./render/paint";
@@ -99,6 +100,7 @@ for (const [name, value] of [
     ...Object.entries(tilemap),
     ...Object.entries(scene),
     ...Object.entries(controlsModule),
+    ...Object.entries(physicsModule),
 ]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }

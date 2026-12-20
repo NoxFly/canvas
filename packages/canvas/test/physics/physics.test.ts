@@ -8,17 +8,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { Camera, Random } from "../../src/index";
-import {
-    Body,
-    BodyType,
-    Collider,
-    createPhysics,
-    createWorld,
-    type Entity,
-    type Physics,
-    Transform,
-    type World,
-} from "../../src/world/index";
+import { createPhysics, type Physics } from "../../src/physics/index";
+import { Body, BodyType, Collider, createWorld, type Entity, Transform, type World } from "../../src/world/index";
 import { createGraphics, fakeCtx, record } from "../helpers/env";
 
 const DT = 1 / 60;

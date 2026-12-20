@@ -7,7 +7,8 @@
  */
 
 import { ShapeKind } from "../render/renderer";
-import { Collider, ColliderKind, Shape, Transform } from "../world/builtins";
+import { Collider, Shape, Transform } from "../world/builtins";
+import { containsPoint } from "../world/collider-geometry";
 import type { Entity } from "../world/entity";
 import { Parent, Scale } from "../world/hierarchy";
 import type { World } from "../world/world";
@@ -112,17 +113,9 @@ function contains(world: World, e: number, px: number, py: number): boolean {
     const dx = px - (t.x[e] as number);
     const dy = py - (t.y[e] as number);
 
-    // a box collider does not turn, and is tested without the transform
+    // a collider is tested by the collider geometry, the one of the physics
     if (!hit && kind === ShapeKind.None && world.has(e, Collider)) {
-        const c = world.fields(Collider);
-        const cx = dx - (c.offsetX[e] as number);
-        const cy = dy - (c.offsetY[e] as number);
-
-        if (c.kind[e] === ColliderKind.Circle) {
-            return cx * cx + cy * cy <= (c.radius[e] as number) ** 2;
-        }
-
-        return Math.abs(cx) <= (c.width[e] as number) / 2 && Math.abs(cy) <= (c.height[e] as number) / 2;
+        return containsPoint(world, e, px, py);
     }
 
     if (!hit) {

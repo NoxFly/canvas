@@ -4,15 +4,16 @@ description: "2D rigid-body physics for the @noxfly/canvas world: circles and bo
 
 # Physics
 
-`createPhysics(world)` adds rigid bodies to a [world](./world.md): circles and axis-aligned boxes that fall, bounce, slide, stack and report their collisions. This guide covers bodies, colliders, materials, layers, sensors, collision events, bounds, the debug overlay and how the physics follows the simulation step.
+`createPhysics(world)`, from `@noxfly/canvas/physics`, adds rigid bodies to a [world](./world.md): circles and axis-aligned boxes that fall, bounce, slide, stack and report their collisions. This guide covers bodies, colliders, materials, layers, sensors, collision events, queries, bounds, settings, the debug overlay and how the physics follows the simulation step. The engine sits behind an interface, `PhysicsEngine`: see [Physics engines](./physics-engines.md).
 
 ## Adding physics to a world
 
-`createPhysics(world, options)` returns a `Physics` that runs inside the world's `physics` phase, at each step. Bodies are then spawned with a `body` and, most of the time, a shape whose collider is derived from it.
+`createPhysics(world, options)` returns a `Physics`, the built-in engine, which runs inside the world's `physics` phase, at each step; `world.physics` gives it back, and a world has one engine at most. Bodies are then spawned with a `body` and, most of the time, a shape whose collider is derived from it.
 
 ```js
 import { createSketch, debugPlugin } from "@noxfly/canvas";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
+import { createPhysics } from "@noxfly/canvas/physics";
+import { createWorld } from "@noxfly/canvas/world";
 
 const world = createWorld();
 const physics = createPhysics(world, { gravity: { x: 0, y: -980 } });
@@ -44,6 +45,7 @@ The options, all optional, are also public properties of the `Physics`:
 | --- | --- | --- |
 | `gravity` | `{ x: 0, y: 0 }` | units per second² |
 | `bounds` | `null` | walls around this area (see [Bounds](#bounds)) |
+| `sleep` | `true` | resting bodies fall asleep, once the engine supports it (`features.sleeping`) |
 | `substeps` | `4` | solver substeps per step: more is stiffer, for tall stacks and heavy loads |
 | `cellSize` | `"auto"` | broadphase grid cell in units; `"auto"` follows the average collider size |
 | `slop` | `0.05` | penetration left uncorrected, which keeps resting contacts steady |
@@ -74,7 +76,7 @@ The settings (`BodyOptions`):
 | `gravityScale` | `1` | multiplies the gravity for this body |
 | `damping` | `0` | velocity lost per second (air drag) |
 
-On the `Entity`: `bodyType` (`null` without a body; writable), `mass`, `restitution`, `friction`, `gravityScale`, and the velocity `vx`, `vy`. `applyForce(x, y)` adds a force (mass × units/s²) for the next step only; `applyImpulse(x, y)` changes the velocity at once by impulse / mass, so it only affects dynamic bodies.
+On the `Entity`: `bodyType` (`null` without a body; writable), `mass`, `inertia` (read only), `restitution`, `friction`, `gravityScale`, and the velocity `vx`, `vy`. `applyForce(x, y)` adds a force (mass × units/s²) for the next step only; `applyImpulse(x, y)` changes the velocity at once by impulse / mass, so it only affects dynamic bodies.
 
 ```js
 world.spawn({
@@ -88,6 +90,8 @@ world.spawn({
     },
 });
 ```
+
+The world computes the mass, the inertia and the center of mass of a body from its collider and the collider's `density`, whatever the engine: `massProperties(world, index)` and `shapeMass(shape, density)` of `@noxfly/canvas/world` give them. A `mass` given sets the density that weighs that much; setting `entity.mass` scales the inertia with it.
 
 A body without a collider (no shape, or `collider: false`) is a point: it moves with gravity and forces but collides with nothing, which suits particles. It is still kept inside the [bounds](#bounds).
 
@@ -104,7 +108,7 @@ By default, the collider follows the shape: a `circle` gives a circle, a `rect` 
 - `layer` and `mask`: see [Layers and masks](#layers-and-masks);
 - `sensor`: see [Sensors](#sensors).
 
-A `collider` without `body` makes a static body. `world.setCollider(index, spec)` changes the collider of an existing entity.
+A `collider` without `body` makes a static body. `world.setCollider(index, spec)` changes the collider of an existing entity, and `world.setBody(index, options)` makes it a body or changes the settings given; both compute the mass and the inertia again.
 
 ```js
 const player = world.spawn({
@@ -143,6 +147,8 @@ Here, the coin only sees the player: the other bodies keep the default layer `1`
 
 A collider with `sensor: true` reports its collisions without blocking anything: coins, triggers, goal zones. A pair is only tested when one of the two bodies is dynamic, or when a kinematic body touches a sensor: a sensor without `body` (thus static) sees the dynamic and kinematic bodies, never the static ones.
 
+A sensor gets the same contact as a solid collider would (normal, depth, point): the built-in engine announces it with `features.sensorContacts === "exact"`.
+
 A body can leave and enter a sensor again, and each entry is a new collision: if something must count once, remember it (the Galton board keeps a `Set` of the balls already counted).
 
 ## Collision events
@@ -163,11 +169,11 @@ coin.onCollisionStart(() => {
 
 `physics.on("collisionStart" | "collisionEnd", (a, b, contact) => …)` listens to every pair; the normal goes from `a` to `b`. It returns a function that stops listening.
 
-A `Contact` has `normal` (`{ x, y }`), `depth` (penetration) and `point`. `collisionStart` fires once, at the step a pair starts touching, and `collisionEnd` once when it stops; bodies that are only about to meet do not count. The events fire at the end of the physics step, inside the world's step: destroying an entity from a callback is safe.
+A `Contact` has `normal` (`{ x, y }`), `depth` (penetration), `point` (the deepest), `points` (with their depth) and `body` / `otherBody` (the bodies of the two colliders). The callbacks of the two colliders run first, then the listeners of `physics.on`. `collisionStart` fires once, at the step a pair starts touching, and `collisionEnd` once when it stops; bodies that are only about to meet do not count. The events fire at the end of the physics step, inside the world's step: destroying an entity from a callback is safe.
 
 ## Contacts and picking
 
-`physics.contactsOf(entity)` gives the contacts of an entity at the last step, as `{ other, normalX, normalY, depth }` with the normal from the entity to `other`. With gravity down, a contact whose normal points down means the entity stands on something:
+`physics.contactsOf(entity)` gives the contacts of an entity at the last step, as `{ other, normalX, normalY, depth, pointX, pointY, body, otherBody }` with the normal from the entity to `other` (and impulses, 0 until the engine has `features.impulses`). `physics.forEachContact(visit)` goes through every contact with one reused object. With gravity down, a contact whose normal points down means the entity stands on something:
 
 ```js
 const JUMP = 720;
@@ -196,6 +202,33 @@ createSketch({
 
 `physics.entitiesAt(x, y)` lists the entities whose collider holds a point, for picking with the mouse. Both methods take an optional `out` array, to reuse it.
 
+## Queries
+
+The queries ask what is where, without moving anything. They test the exact shapes, not only their boxes, and all go through the same collider geometry, whatever the engine.
+
+| Query | Returns |
+| --- | --- |
+| `entitiesAt(x, y, out?, filter?)` | the colliders that hold the point |
+| `entitiesIn(rect, out?, filter?)` | the colliders that overlap a rectangle |
+| `overlap(shape, at, out?, filter?)` | the colliders that overlap a shape placed at `{ x, y, rotation? }` |
+| `raycast(from, to, options?, out?)` | the first hit on the segment, or `null` |
+| `raycastAll(from, to, options?, out?)` | every hit, nearest first |
+| `shapeCast(shape, at, to, options?, out?)` | the first hit of a shape moved from `at` to `to` (a thick ray: ground checks, line of sight) |
+| `closestPoint(x, y, options?, out?)` | the closest point of the nearest outline, its `distance` and whether the point is `inside` |
+
+A shape is `{ type: "circle", radius }`, `{ type: "box", width, height }`, `{ type: "capsule", radius, height }`, `{ type: "segment", a, b }` or `{ type: "polygon", points }` (its convex hull). A hit gives `entity`, `body`, the point `x`, `y`, the normal `normalX`, `normalY` (out of the surface), `fraction` (0 at `from`, 1 at `to`) and `distance`. A ray that starts inside a collider hits it at fraction 0; `solid: false` ignores it instead.
+
+The filter, and the options that extend it, keep part of the colliders: `mask` (the category bits seen), `sensors` (`false` by default: **sensors are left out**, `entitiesAt` included), `bodies` (`["dynamic"]`…), `exclude` (an entity or a list, such as the player itself) and `predicate` (a last test).
+
+```js
+const below = { x: player.x, y: player.y - 30 };
+const ground = physics.raycast(player, below, { exclude: player, bodies: ["static", "kinematic"] });
+const light = physics.raycast(lamp, player, { exclude: [lamp, player] }) === null;
+const nearby = physics.overlap({ type: "circle", radius: 80 }, player, [], { sensors: true });
+```
+
+Without an engine, the same geometry is in `@noxfly/canvas/world`: `colliderOutline`, `colliderAabb`, `containsPoint`, `raycastShape`, `closestPointOnShape`, `shapeDistance` (GJK), `castShape` and `support`, on one collider at a time.
+
 ## Bounds
 
 `bounds` (a `Rect` or `{ x, y, width, height }`) puts four static walls around an area, as thick as the area is large: nothing gets through. They are ordinary entities (counted in `world.count`), with a restitution of 0 and a friction of 0.2, and they come back by themselves after `world.clear()`. Bodies without a collider are kept inside too, bouncing with their restitution.
@@ -220,9 +253,13 @@ When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay
 | `colliders` | `true` | the collider outlines |
 | `contacts` | `true` | the contact points and normals |
 | `velocities` | `false` | the velocity of the dynamic bodies, as the distance covered in 0.1 s |
-| `aabbs` | `false` | the bounding boxes used by the broadphase |
+| `aabbs` | `false` | the bounding boxes of the colliders |
 
-`physics.stats` gives `colliders` (bodies with a collider, walls included), `candidates` (pairs found by the broadphase), `contacts` and `time` (duration of the last step, in ms); `physics.lastCellSize` is the grid cell of the last broadphase.
+`physics.stats` gives `bodies`, `colliders` (walls included), `contacts` (touching ones), `sleeping` and `time` (duration of the last step, in ms), as every engine does; the built-in one adds `candidates` (pairs found by the broadphase) and `islands`, and `physics.lastCellSize` is the grid cell of the last broadphase.
+
+## Settings as data, saving
+
+`physics.toJSON()` gives the settings as plain data (`engine`, `gravity`, `bounds`, `sleep`, then `substeps`, `slop`… for the built-in engine), for a scene file; `physics.configure(settings)` applies them, and ignores the keys of another engine. `physics.reset()` forgets what the engine knows besides the components, after a load: the pairs touching at the next step count as already touching, without a `collisionStart`. For exact replays, `physics.snapshot()` and `physics.restore(snapshot)` save and give back the contacts and their impulses, next to the components you save yourself.
 
 ## Steps and tuning
 
@@ -232,4 +269,4 @@ Set velocities in `onUpdate` or in an `update` system: they apply in the same st
 
 When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts). `physics.destroy()` removes the physics from its world.
 
-Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

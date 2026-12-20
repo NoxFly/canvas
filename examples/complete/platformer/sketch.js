@@ -18,7 +18,8 @@
 // and buttons that drive the same actions.
 import { createSketch, debugPlugin, Rect } from "@noxfly/canvas";
 import { actionMap, axis, touchControls } from "@noxfly/canvas/controls";
-import { createPhysics, createWorld, Transform } from "@noxfly/canvas/world";
+import { createPhysics } from "@noxfly/canvas/physics";
+import { createWorld, Transform } from "@noxfly/canvas/world";
 
 // # ground · = moving platform (horizontal) · | moving platform (vertical) · B crate · o coin · P start · F flag
 const LEVEL = [

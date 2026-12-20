@@ -17,7 +17,9 @@
         "docs:dev": "pnpm --filter docs dev",
         "docs:build": "pnpm --filter docs build",
         "docs:preview": "pnpm --filter docs preview",
-        "docs:api": "pnpm --filter docs api"
+        "docs:api": "pnpm --filter docs api",
+        "bench": "vitest bench --run --reporter verbose",
+        "bench:baseline": "vitest bench --run --reporter verbose"
     },
     "devDependencies": {
         "@biomejs/biome": "^2.6.11",

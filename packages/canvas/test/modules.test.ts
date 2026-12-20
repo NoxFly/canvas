@@ -10,8 +10,8 @@
  * Every module must be importable on its own, whatever the entry point:
  * guards against circular imports read before their initialization (TDZ).
  */
-import { readdirSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -51,4 +51,32 @@ describe("modules", () => {
             await expect(import(/* @vite-ignore */ path)).resolves.toBeDefined();
         });
     }
+});
+
+/** The modules a module loads, recursively: its imports of values (`import type` loads nothing). */
+function loadedModules(path: string, seen: Set<string> = new Set()): Set<string> {
+    seen.add(path);
+    const code = readFileSync(path, "utf8");
+    const imports = code.matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from\s+"(\.[^"]+)"/gm);
+
+    for (const match of imports) {
+        const target = `${resolve(dirname(path), match[1] as string)}.ts`;
+
+        if (!seen.has(target)) {
+            loadedModules(target, seen);
+        }
+    }
+
+    return seen;
+}
+
+describe("chunks", () => {
+    it("loads no collider geometry (GJK, rays) with a World alone", () => {
+        const loaded = [...loadedModules(join(srcDir, "world", "world.ts"))].map((path: string) =>
+            relative(srcDir, path).replace(/\\/g, "/"),
+        );
+        expect(loaded).toContain("world/mass.ts");
+        expect(loaded).not.toContain("world/gjk.ts");
+        expect(loaded).not.toContain("world/collider-geometry.ts");
+    });
 });

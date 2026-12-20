@@ -12,7 +12,8 @@ import { warnOnce } from "../render/paint";
 import type { Camera } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
-import { Body, BodyType, Collider, ColliderKind, Transform } from "../world/builtins";
+import { Body, BodyType, Collider, Transform } from "../world/builtins";
+import { colliderOutline, createOutline } from "../world/collider-geometry";
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
 import { Effect } from "./effect";
@@ -206,6 +207,7 @@ export class Lighting implements Plugin {
     #world: World | null = null;
     #worldQuery: Query | null = null;
     #worldOptions: Required<OccludeWorldOptions> = { dynamic: false, circleSides: 10 };
+    readonly #outline = createOutline();
     #renderer: WebglRenderer | null = null;
     #boxCount = 0;
     #segmentCount = 0;
@@ -461,6 +463,32 @@ export class Lighting implements Plugin {
         this.#segmentData[o + 3] = b.y;
     }
 
+    /** A polygon outline: an upright box as a box, any other polygon by its sides. */
+    #addOutline(turned: boolean, camera: Camera, ratio: number, height: number): void {
+        const points = this.#outline.points;
+        const count = this.#outline.count;
+        const upright =
+            count === 4
+            && points[1] === points[3]
+            && points[2] === points[4]
+            && points[5] === points[7]
+            && points[6] === points[0];
+
+        if (upright) {
+            const x0 = points[0] as number;
+            const y0 = points[1] as number;
+            this.#addBox(x0, y0, points[4] as number, points[5] as number, turned, camera, ratio, height);
+            return;
+        }
+
+        for (let i = 0; i < count; i++) {
+            const j = (i + 1) % count;
+            const ax = points[i * 2] as number;
+            const ay = points[i * 2 + 1] as number;
+            this.#addSegment(ax, ay, points[j * 2] as number, points[j * 2 + 1] as number, camera, ratio, height);
+        }
+    }
+
     #addWorld(turned: boolean, camera: Camera, ratio: number, height: number): void {
         const world = this.#world;
         const query = this.#worldQuery;
@@ -469,9 +497,9 @@ export class Lighting implements Plugin {
             return;
         }
 
-        const transform = world.fields(Transform);
         const collider = world.fields(Collider);
         const body = world.fields(Body);
+        const outline = this.#outline;
 
         for (let i = 0; i < query.count; i++) {
             const e = query.entities[i] as number;
@@ -480,17 +508,25 @@ export class Lighting implements Plugin {
                 continue;
             }
 
-            const x = (transform.x[e] as number) + (collider.offsetX[e] as number);
-            const y = (transform.y[e] as number) + (collider.offsetY[e] as number);
+            colliderOutline(world, e, outline);
+            const points = outline.points;
 
-            if (collider.kind[e] === ColliderKind.Box) {
-                const hw = (collider.width[e] as number) / 2;
-                const hh = (collider.height[e] as number) / 2;
-                this.#addBox(x - hw, y - hh, x + hw, y + hh, turned, camera, ratio, height);
+            if (outline.count >= 3) {
+                this.#addOutline(turned, camera, ratio, height);
                 continue;
             }
 
-            const radius = collider.radius[e] as number;
+            if (outline.count === 2) {
+                // a segment, or the core of a capsule
+                const ax = points[0] as number;
+                const ay = points[1] as number;
+                this.#addSegment(ax, ay, points[2] as number, points[3] as number, camera, ratio, height);
+                continue;
+            }
+
+            const x = points[0] as number;
+            const y = points[1] as number;
+            const radius = outline.radius;
             const sides = this.#worldOptions.circleSides;
 
             for (let k = 0; k < sides; k++) {

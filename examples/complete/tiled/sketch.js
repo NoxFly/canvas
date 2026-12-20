@@ -16,8 +16,9 @@
 //   exit ends the level with the message the map holds.
 // arrows / ZQSD (by position): run · space, up, Z: jump (swim) · E: zoom · R: restart
 import { createSketch } from "@noxfly/canvas";
+import { createPhysics } from "@noxfly/canvas/physics";
 import { loadTiled, spawnObjects, spawnTileColliders } from "@noxfly/canvas/tilemap";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
+import { createWorld } from "@noxfly/canvas/world";
 import {
     createHero,
     followCamera,

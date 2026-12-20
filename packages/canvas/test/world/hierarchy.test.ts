@@ -9,7 +9,8 @@
 import { describe, expect, it } from "vitest";
 import type { Graphics } from "../../src/index";
 import { Camera } from "../../src/index";
-import { createPhysics, type Entity, Local, Parent, Scale, Transform, World } from "../../src/world/index";
+import { createPhysics } from "../../src/physics/index";
+import { type Entity, Local, Parent, Scale, Transform, World } from "../../src/world/index";
 import { createGraphics, fakeCtx, record } from "../helpers/env";
 
 const circle = { type: "circle", radius: 1 } as const;

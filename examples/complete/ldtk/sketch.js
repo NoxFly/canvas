@@ -17,8 +17,9 @@
 //   and the places you spawn at. A coin picked up stays picked up when you come back: the iid is its identity.
 // arrows / ZQSD (by position): run · space, up, Z: jump (swim) · E: zoom · R: restart · walk into a door to change room
 import { createSketch } from "@noxfly/canvas";
+import { createPhysics } from "@noxfly/canvas/physics";
 import { loadLdtk, spawnObjects, spawnTileColliders } from "@noxfly/canvas/tilemap";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
+import { createWorld } from "@noxfly/canvas/world";
 import {
     createHero,
     followCamera,

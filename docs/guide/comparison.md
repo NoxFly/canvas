@@ -51,6 +51,6 @@ Not promised, and in no fixed order, but on the roadmap. Each piece would be an 
 - **Audio**: a thin layer over Web Audio, with 2D panning from the camera.
 - **A shader library**: ready-made paints (fire, lava, water, plasma…) and effects (sobel, fog, VHS…), with reusable GLSL chunks such as noise and SDFs.
 - **Particles, tweens and capture**: emitters, a tween and timeline manager, PNG, GIF and video recording.
-- **More physics**: rotation and inertia, convex polygons, joints and constraints, sleeping and continuous collision detection. Today the world has circles and boxes.
+- **More physics**: rotation, convex polygons, capsules and compound bodies, contact impulses, one-way platforms, joints, ropes and cloth, sleeping, continuous collision detection, a character controller and vehicles. Today the engine has circles and boxes, queries (rays, shape casts, overlaps) and an interface for other engines (see [Physics engines](./physics-engines.md)).
 - **A graphical scene editor**, a separate application built with the library itself.
 - **Later**: visual scripting, drawing and simulating in workers, and WebGPU compute for simulations of a million particles or more.
