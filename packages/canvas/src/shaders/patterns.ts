@@ -13,7 +13,7 @@
 import type { Color } from "../core/color/color";
 import { Shader } from "../render/shader";
 import { FBM, glsl, PALETTE, VALUE_NOISE } from "./glsl";
-import { type ColorInput, colorOf, colorUniform, enroll, mixOf, type PatternSpace, pointOf } from "./options";
+import { type ColorInput, colorAt, colorOf, colorUniform, enroll, mixOf, type PatternSpace, pointOf } from "./options";
 
 /** What every pattern takes. */
 export interface PatternOptions {
@@ -21,11 +21,6 @@ export interface PatternOptions {
     space?: PatternSpace;
     /** The color painted with Canvas2D, or when the shader cannot run. Default: given by each entry. */
     fallback?: Color | string;
-}
-
-/** The color of `index` of a list, or `fallback`, as a `vec3` uniform. */
-function colorAt(colors: readonly ColorInput[] | undefined, index: number, fallback: ColorInput): number[] {
-    return colorUniform(colors?.[index] ?? fallback);
 }
 
 // ── noiseField ───────────────────────────────────────────────────────────

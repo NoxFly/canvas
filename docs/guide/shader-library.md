@@ -1,5 +1,5 @@
 ---
-description: "Ready-made shader paints (stripes, noise, gradients, grids), reusable GLSL chunks (noise, SDF, palettes) and shaders in .frag files with #include, from @noxfly/canvas/shaders."
+description: "Ready-made shader paints (stripes, noise, grids, fire, lava, water, plasma, planets, shields), reusable GLSL chunks (noise, SDF, palettes) and shaders in .frag files with #include, from @noxfly/canvas/shaders."
 ---
 
 # Shader library
@@ -57,6 +57,82 @@ const spark = radialGlow({ color: "#ffd27a", falloff: 2.5 });
 g.fill(floor).rect(-400, -300, 800, 600);
 g.blendMode("lighter").fill(spark).circle(x, y, 24);
 ```
+
+## Materials
+
+Richer paints, each made for a shape: draw them on the shape they expect. Most are laid over their shape (`uv`), so they follow it when it moves. The animated ones take `speed` (0 freezes them) and `seed` (two instances out of step). Every entry opens in the [shader gallery](https://noxfly.github.io/canvas/examples/#shader-gallery), with its settings and the code of the call.
+
+| Entry | What it is | Draw it on | Options (uniforms) | Fallback | Cost |
+| --- | --- | --- | --- | --- | --- |
+| [`fire()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=fire) | a flame, transparent around it | a rectangle: its bottom is the base | `colors` (3: embers, flame, core), `turbulence` | `#ff7a1c` | medium |
+| [`lava()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=lava) | plates of crust split by glowing magma | a circle (a turning ball), or anything with `sphere: false` (flat, world space) | `sphere`, `crust`, `magma`, `scale` (flat) | `#c0360a` | medium |
+| [`water()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=water) | depth, waves, foam and glints, a little transparent | a rectangle: its top is the surface | `shallow`, `deep`, `foam`, `waves` (height, world units) | `#2f7fd0` | light |
+| [`plasma()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=plasma) | a ball of glowing veins, or the classic waves of sines | a circle (`"veins"`), anything (`"classic"`) | `style: "veins" \| "classic"`, `colors` (2) | `#5b7cff` | medium / light |
+| [`portal()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=portal) | a swirling vortex, a bright ring, falling stars | a circle | `color`, `rim`, `arms` | `#2f9bff` | medium |
+| [`aurora()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=aurora) | translucent curtains of a northern light | a rectangle of the sky | `colors` (2: foot, top), `intensity` | green at 20 % | medium |
+| [`nebula()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=nebula) | clouds folded in on themselves, twinkling stars | anything (world space by default) | `colors` (3), `scale`, `stars`, `space` | `#1a0a3a` | **heavy** |
+| [`planet()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=planet) | a gas giant: bands, a storm, day and night, atmosphere | a circle | `colors` (3: light bands, dark bands, storm), `bands`, `light: [x, y, z]`, `atmosphere` | `#c9783a` | medium |
+| [`foil()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=foil) | a holographic foil: silver, rainbow, sheen | a card, a sticker | `tilt: [x, y]`, `intensity`, `scale` | `#c8d0ff` | light |
+| [`dissolve()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=dissolve) | an image that burns away in blots | a rectangle the size of the image | `image` (required), `progress`, `edge`, `edgeWidth`, `scale`, `seed` | transparent | light |
+| [`hexShield()`](https://noxfly.github.io/canvas/examples/complete/shader-gallery/?renderer=webgl&entry=hexShield) | a shield of hexagons, a bright edge, impact waves | a circle | `color`, `cells`, `hit: [u, v]`, `hitAge`, `intensity` | the color at 30 % | light |
+
+`nebula` computes eleven noises of five octaves for each pixel: fine for a sky on a computer, slow over a full screen on a phone.
+
+```js
+import { fire, lava, planet, water } from "@noxfly/canvas/shaders";
+
+const flames = [0, 1, 2].map(seed => fire({ seed }));   // three flames out of step, one program
+const sea = water({ waves: 8 });
+const world = planet({ bands: 9, light: [-0.6, 0.4, 0.7] });
+const rock = lava({ sphere: false, scale: 120 });     // a flat floor of lava
+
+g.noStroke().fill(world).circle(200, 120, 90);
+flames.forEach((flame, i) => {
+    g.fill(flame).rect(-60 + i * 40, -40, 50, 120);  // bottom = base
+});
+g.fill(sea).rect(-400, -300, 800, 180);                // top = surface
+g.fill(rock).rect(-400, -340, 800, 40);
+```
+
+Some are driven by your code, through their uniforms:
+
+```js
+import { createSketch, loadImage } from "@noxfly/canvas";
+import { dissolve, foil, hexShield } from "@noxfly/canvas/shaders";
+import { webgl } from "@noxfly/canvas/webgl";
+
+const card = foil();
+const shield = hexShield({ color: "#4cc9ff" });
+const burn = dissolve({ image: await loadImage("hero.png") });
+let hitAt = -10;
+
+createSketch({
+    renderer: webgl(),
+
+    setup(s) {
+        s.input.on("click", () => {
+            shield.uniforms.uHit = [0.8, 0.6]; // where, in the shape, from 0 to 1
+            hitAt = s.time;
+        });
+    },
+
+    update(_dt, s) {
+        const p = s.input.pointer.world;
+        card.uniforms.uTilt = [p.x / 120, p.y / 170];   // from -1 to 1 across the card
+        shield.uniforms.uHitAge = s.time - hitAt;        // the wave spreads with its age, in seconds
+        burn.uniforms.uProgress = Math.min(1, s.time / 3);
+    },
+
+    draw(g) {
+        g.noStroke().fill(card).rect(-120, -170, 240, 340, 14);
+        g.fill(shield).circle(300, 0, 110);
+        g.fill(burn).rect(-420, -100, 200, 200);
+    },
+});
+```
+
+- `dissolve` reads its image as a `sampler2D` uniform (`uImage`): any loaded image, canvas or video. Canvas2D cannot run it: its fallback is transparent, draw the image yourself there.
+- `hexShield` and `aurora` are translucent: draw them over what they cover, an additive `blendMode("lighter")` makes them glow.
 
 ## GLSL chunks
 
@@ -136,4 +212,4 @@ With `fetch`, the same: `resolveIncludes(await (await fetch("marble.frag")).text
 
 ## Examples
 
-*Shader library* shows `stripes()`, `noiseField()` and `flowGradient()` side by side. *GLSL chunks* builds three shaders from `VALUE_NOISE`, `FBM`, and a `.frag` file that includes a chunk and a file of its own.
+*Shader library* shows `stripes()`, `noiseField()` and `flowGradient()` side by side, then `fire()`, `water()` and `hexShield()` on their shapes. The [*Shader gallery*](https://noxfly.github.io/canvas/examples/#shader-gallery) draws every paint on one WebGL2 canvas: a click opens one with sliders and color pickers made from the types of its uniforms, and copies the call with the current settings; `?entry=fire` opens an entry directly. *GLSL chunks* builds three shaders from `VALUE_NOISE`, `FBM`, and a `.frag` file that includes a chunk and a file of its own.

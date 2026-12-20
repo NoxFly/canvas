@@ -20,7 +20,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |
 | `@noxfly/canvas/global` | Global (p5-like) mode: every export becomes a global |
 | `@noxfly/canvas/physics` | `createPhysics` (the built-in engine): bodies, contacts, events, queries (`raycast`, `overlap`, `shapeCast`, `closestPoint`…), settings as data, snapshots |
-| `@noxfly/canvas/shaders` | Ready-made shader paints (`stripes`, `noiseField`, `flowGradient`, `checker`, `dots`, `grid`, `radialGlow`), GLSL chunks (`FBM`, `SDF`, `PALETTE`…) joined by `glsl()`, `resolveIncludes` for `#include <fbm>` in a `.frag` file, `colorUniform` |
+| `@noxfly/canvas/shaders` | Ready-made shader paints: patterns (`stripes`, `noiseField`, `flowGradient`, `checker`, `dots`, `grid`, `radialGlow`) and materials (`fire`, `lava`, `water`, `plasma`, `portal`, `aurora`, `nebula`, `planet`, `foil`, `dissolve`, `hexShield`), GLSL chunks (`FBM`, `SDF`, `PALETTE`…) joined by `glsl()`, `resolveIncludes` for `#include <fbm>` in a `.frag` file, `colorUniform` |
 
 ## Skeleton
 
