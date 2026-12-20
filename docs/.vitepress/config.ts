@@ -65,6 +65,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Shader library", link: "/guide/shader-library" },
             { text: "Particles", link: "/guide/particles" },
             { text: "Normal maps", link: "/guide/normal-maps" },
+            { text: "Text", link: "/guide/text" },
         ],
     },
     {
@@ -158,6 +159,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas\/particles$/, replacement: librarySource("particles/index.ts") },
                 { find: /^@noxfly\/canvas$/, replacement: librarySource("index.ts") },
                 { find: /^@noxfly\/canvas\/save$/, replacement: librarySource("save/index.ts") },
+                { find: /^@noxfly\/canvas\/text$/, replacement: librarySource("text/index.ts") },
             ],
         },
     },

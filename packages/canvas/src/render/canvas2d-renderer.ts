@@ -569,10 +569,19 @@ export class Canvas2dRenderer implements Renderer {
     // ── text, images, pixels ─────────────────────────────────────────────
 
     public text(value: string, x: number, y: number, upright: boolean): void {
-        if (!this.#fill) {
-            return;
+        if (this.#fill) {
+            this.#lines(value, x, y, upright, true);
         }
+    }
 
+    public strokeText(value: string, x: number, y: number, upright: boolean): void {
+        if (this.#stroke) {
+            this.#lines(value, x, y, upright, false);
+        }
+    }
+
+    /** Fills or strokes each line of `value`, upright around (x, y) when asked. */
+    #lines(value: string, x: number, y: number, upright: boolean, fill: boolean): void {
         const ctx = this.context;
 
         if (upright) {
@@ -583,15 +592,20 @@ export class Canvas2dRenderer implements Renderer {
             y = 0;
         }
 
-        if (value.includes("\n")) {
-            const leading = this.#leading ?? this.#fontSize * 1.2;
-            const lines = value.split("\n");
+        // a single line, the usual case, needs no array
+        const lines = value.includes("\n") ? value.split("\n") : null;
+        const count = lines ? lines.length : 1;
+        const leading = this.#leading ?? this.#fontSize * 1.2;
 
-            for (let i = 0; i < lines.length; i++) {
-                ctx.fillText(lines[i] as string, x, y + i * leading);
+        for (let i = 0; i < count; i++) {
+            const line = lines ? (lines[i] as string) : value;
+            const lineY = y + i * leading;
+
+            if (fill) {
+                ctx.fillText(line, x, lineY);
+            } else {
+                ctx.strokeText(line, x, lineY);
             }
-        } else {
-            ctx.fillText(value, x, y);
         }
 
         if (upright) {

@@ -12,6 +12,7 @@ import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { importSvg } from "@noxfly/canvas/assets";
 import { emitter } from "@noxfly/canvas/particles";
 import { createScene } from "@noxfly/canvas/scene";
+import { textBlock, textTemplate } from "@noxfly/canvas/text";
 import {
     bloom,
     blur,
@@ -794,6 +795,48 @@ export const scenes = [
             g.shadow("rgba(0, 0, 0, 0.6)", 0, 6, -6).fill("#9b59b6").rect(60, -100, 50, 40).noShadow();
             g.blendMode("lighter").fill("rgba(52, 152, 219, 0.5)").circle(100, -20, 30).blendMode("source-over");
             g.mesh({ vertices: [-140, -100, -80, -100, -140, -60], uvs: [0, 1, 1, 1, 0, 0], image: picture });
+        },
+    },
+    {
+        name: "text-layout",
+        draw(g) {
+            const prose = "Blocks wrap their lines to a width and justify them, the last line left as it is.";
+            g.noStroke().fill("#ecf0f1");
+            g.text(textBlock(prose, { size: 13, width: 140, align: "justify" }), -150, 105);
+            const marked = textBlock(
+                "[b]Bold[/b] [i]italic[/i] [u]under[/u] [s]struck[/s]\n[color=#e74c3c]red[/color] [size=150%]big[/size] 🎉",
+                {
+                    size: 14,
+                    align: "right",
+                },
+            );
+            g.text(marked, 150, 105);
+            const panel = textBlock("Background, padding\nand round corners", {
+                size: 13,
+                align: "center",
+                verticalAlign: "middle",
+                background: "#2c3e50",
+                padding: [8, 12],
+                radius: 6,
+            });
+            g.text(panel, -75, 0);
+            const outlined = textBlock("[b]Outline[/b]", {
+                size: 22,
+                outline: { color: "#000", width: 2 },
+                color: "#f1c40f",
+            });
+            g.text(outlined, 30, 15);
+            const spell = textTemplate("Deals [color=#e67e22]{{dmg:int}}[/color] damage for {{cost}} mana");
+            g.fill("#bdc3c7").text(textBlock(spell, { size: 12, values: { dmg: 41.7, cost: 12 } }), -150, -50);
+            const clipped = textBlock("One two three four five six seven eight nine ten", {
+                size: 12,
+                width: 110,
+                maxLines: 2,
+            });
+            g.fill("#ecf0f1").text(clipped, 40, -50);
+            g.push().translate(0, -95).scale(1.5);
+            g.fill("#1abc9c").text(textBlock("[b]Scaled[/b] block, centered", { size: 10, align: "center" }), 0, 0);
+            g.pop();
         },
     },
 ];

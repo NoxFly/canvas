@@ -203,6 +203,8 @@ export interface Renderer {
 
     /** Filled text at (x, y); `\n` starts a line below the previous one on screen, `upright` keeps the glyphs from being flipped by a Y-up transform. */
     text(value: string, x: number, y: number, upright: boolean): void;
+    /** Outline of a text, as `text()` places it, with the stroke paint and the line width. */
+    strokeText(value: string, x: number, y: number, upright: boolean): void;
     measureText(value: string): TextMetrics;
     /**
      * `source` (or its `crop`, in its own pixels) over the rectangle from (x, y) to (x + width, y + height).

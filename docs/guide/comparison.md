@@ -54,3 +54,4 @@ Not promised, and in no fixed order, but on the roadmap. Each piece would be an 
 - **Saving**: [a World as JSON](./save) is there (`saveWorld`, `loadWorld`, versions and migrations); scene files with actors, prefabs and cameras, snapshots for replays and rewind, undo and redo, and save slots over `localStorage`, IndexedDB or files are next.
 - **A graphical scene editor**, a separate application built with the library itself.
 - **Later**: visual scripting, drawing and simulating in workers, and WebGPU compute for simulations of a million particles or more.
+- **Text**: [text blocks](./text) (wrapping, alignments, ellipsis, markup, templates with values) are there; bitmap fonts, SDF / MSDF fonts sharp at any zoom, per-character effects, a typewriter and labels in the World are next.

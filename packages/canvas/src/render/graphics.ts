@@ -38,6 +38,14 @@ export interface SpriteOptions {
     tint?: Color | string;
 }
 
+/**
+ * What `g.text()` draws besides a string: an object that draws itself with its anchor on (x, y), such as a
+ * `TextBlock` of `@noxfly/canvas/text`. The core never imports it.
+ */
+export interface TextDrawable {
+    draw(g: Graphics, x: number, y: number): void;
+}
+
 /** Flat points come in pairs. */
 function assertPoints(points: Points): void {
     if (points.length > 0 && typeof points[0] === "number" && points.length % 2 !== 0) {
@@ -411,9 +419,23 @@ export class Graphics {
         return this;
     }
 
-    /** Filled text at (x, y); `\n` starts a new line, below the previous one on screen. */
-    public text(value: string | number, x: number, y: number): this {
+    /**
+     * Filled text at (x, y); `\n` starts a new line, below the previous one on screen. A {@link TextDrawable}
+     * (a `TextBlock` of `@noxfly/canvas/text`) draws itself there, with its anchor on (x, y).
+     */
+    public text(value: string | number | TextDrawable, x: number, y: number): this {
+        if (typeof value === "object") {
+            value.draw(this, x, y);
+            return this;
+        }
+
         this.renderer.text(String(value), x, y, this.#yUp);
+        return this;
+    }
+
+    /** Outline of a text at (x, y), with the stroke paint and the stroke weight: draw it before the filled text. */
+    public strokeText(value: string | number, x: number, y: number): this {
+        this.renderer.strokeText(String(value), x, y, this.#yUp);
         return this;
     }
 

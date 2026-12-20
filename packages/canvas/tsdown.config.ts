@@ -86,6 +86,7 @@ export default defineConfig([
             shaders: "src/shaders/index.ts",
             save: "src/save/index.ts",
             particles: "src/particles/index.ts",
+            text: "src/text/index.ts",
         },
         format: "esm",
         dts: true,

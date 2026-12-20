@@ -190,6 +190,31 @@ describe("Graphics", () => {
         expect(record(() => g.noFill().text("hidden", 0, 0))).toEqual([]);
     });
 
+    it("strokes text with the stroke paint, only when there is a stroke", () => {
+        g.setBaseTransform(new Mat3(), true).textSize(10);
+        expect(record(() => g.strokeText("a\nb", 5, 6))).toEqual([
+            ["save"],
+            ["translate", 5, 6],
+            ["scale", 1, -1],
+            ["strokeText", "a", 0, 0],
+            ["strokeText", "b", 0, 12],
+            ["restore"],
+        ]);
+        g.setBaseTransform(new Mat3(), false);
+        expect(record(() => g.noStroke().strokeText("hidden", 0, 0))).toEqual([]);
+    });
+
+    it("lets an object draw itself as a text, with its anchor on the point", () => {
+        const calls: unknown[][] = [];
+        const drawable = {
+            draw(graphics: Graphics, x: number, y: number): void {
+                calls.push([graphics, x, y]);
+            },
+        };
+        expect(record(() => g.text(drawable, 3, 4))).toEqual([]);
+        expect(calls).toEqual([[g, 3, 4]]);
+    });
+
     it("measures the widest line", () => {
         expect(g.textWidth("ab\nabcd")).toBe(24);
         expect(g.measureText(42).width).toBe(12);

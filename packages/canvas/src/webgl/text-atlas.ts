@@ -82,7 +82,9 @@ export class TextAtlas {
     /**
      * The bitmap of `value` in this style, drawn at `scale` times its size, with the shadow only (blurred by
      * `blur` texels) when `blur` is positive. `null` when there is nothing to draw. `beforeReset` sends what was
-     * drawn from the atlas, which is about to be emptied.
+     * drawn from the atlas, which is about to be emptied. `stroke`: the outline of the glyphs, that wide (in units of
+     * the text), instead of their inside. `color`: drawn in that CSS color (emoji keep their own colors), instead of
+     * white for a mask.
      */
     public get(
         value: string,
@@ -90,8 +92,10 @@ export class TextAtlas {
         scale: number,
         blur: number,
         beforeReset: () => void,
+        stroke = 0,
+        color = "",
     ): TextEntry | null {
-        const key = `${value}\u0000${style.fontStyle}|${style.fontSize}|${style.fontFamily}|${style.align}|${style.baseline}|${style.leading}|${scale}|${blur}`;
+        const key = `${value}\u0000${style.fontStyle}|${style.fontSize}|${style.fontFamily}|${style.align}|${style.baseline}|${style.leading}|${scale}|${blur}|${stroke}|${color}`;
         const known = this.#entries.get(key);
 
         if (known) {
@@ -126,6 +130,13 @@ export class TextAtlas {
             return null;
         }
 
+        // the outline goes half its width out of the glyphs
+        const grow = (stroke * scale) / 2;
+        left -= grow;
+        right += grow;
+        top -= grow;
+        bottom += grow;
+
         // the bitmap starts on a whole texel from the anchor, so that the text can be put on whole pixels
         left = Math.floor(left);
         top = Math.floor(top);
@@ -149,7 +160,10 @@ export class TextAtlas {
         }
 
         context.clearRect(0, 0, width, height);
-        context.fillStyle = "#fff";
+        context.fillStyle = color || "#fff";
+        context.strokeStyle = "#fff";
+        context.lineWidth = stroke * scale;
+        context.lineJoin = "round";
         // only the shadow is wanted: the text is drawn far outside, and its shadow is moved back
         const away = ATLAS_SIZE * 4;
 
@@ -162,7 +176,14 @@ export class TextAtlas {
         const x = padding - left - (blur > 0 ? away : 0);
 
         for (let i = 0; i < lines.length; i++) {
-            context.fillText(lines[i] as string, x, padding - top + i * leading);
+            const line = lines[i] as string;
+            const lineY = padding - top + i * leading;
+
+            if (stroke > 0) {
+                context.strokeText(line, x, lineY);
+            } else {
+                context.fillText(line, x, lineY);
+            }
         }
 
         context.shadowColor = "rgba(0, 0, 0, 0)";
