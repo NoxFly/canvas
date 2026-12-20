@@ -104,3 +104,9 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 | API reference | https://noxfly.github.io/canvas/api/ |
 | Runnable examples | https://noxfly.github.io/canvas/examples/ |
 | Shader library, GLSL chunks, shaders in `.frag` files | https://noxfly.github.io/canvas/guide/shader-library |
+
+## Inside the library (contributors only)
+
+- **Worker tasks** (`src/core/task-worker.ts`, internal, not exported): `runTask(kernel, input, { transfer, threshold })` runs a heavy task of the library in a worker made from the kernel's text (a Blob URL: no bundler, works from a CDN and in the IIFE build), one worker per kernel, kept. Use it only for a task of the library whose API is already async and where the gain is certain (GIF encoding, normal maps from 256²); `threshold: false`, or a number of bytes of `transfer` not reached, runs it on the page. The user's code never goes through it.
+- **A kernel is a pure function**: a `function` or an arrow function (never a method `name() {}`), no import, no variable from outside its body, only its parameter and the globals of a worker (no `document`). The input buffers listed in `transfer` are moved; the buffers of the result (an `ArrayBuffer`, a typed array, or one of them in a property) come back moved. Every kernel has a test that runs it through `kernelFromText` (`test/helpers/task-kernel.ts`) and compares with a direct call: an impure kernel fails there, not in the user's browser.
+- **No worker** (a Content-Security-Policy without `worker-src blob:`): the tasks run on the page, one warning; nothing is lost.
