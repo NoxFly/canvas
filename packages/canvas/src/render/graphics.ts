@@ -9,6 +9,7 @@
 import { Color } from "../core/color/color";
 import { Mat3 } from "../core/geometry/mat3";
 import { Rect } from "../core/geometry/rect";
+import type { Context2D } from "./canvas-factory";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
 import { type ColorStop, Gradient, Pattern, type PatternRepetition } from "./gradient";
 import { type ImageSource, imageOf } from "./image-source";
@@ -70,10 +71,11 @@ export class Graphics {
     }
 
     /**
-     * The native `CanvasRenderingContext2D`, with the current transform and styles already set.
+     * The native 2D context (`CanvasRenderingContext2D`, or `OffscreenCanvasRenderingContext2D` for a canvas off the
+     * page), with the current transform and styles already set.
      * Only the 2D renderer has one: with another, use `sketch.renderer`.
      */
-    public get context(): CanvasRenderingContext2D {
+    public get context(): Context2D {
         if (this.renderer instanceof Canvas2dRenderer) {
             return this.renderer.context;
         }

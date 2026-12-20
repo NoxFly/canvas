@@ -8,6 +8,7 @@
 
 import { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import type { AnyCanvas, Context2D } from "./canvas-factory";
 import { Gradient, Pattern } from "./gradient";
 import { MESH_SLOW_TRIANGLES, type MeshData, meshTriangles } from "./mesh";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "./paint";
@@ -93,8 +94,8 @@ function isWhite(tint: Color): boolean {
 /** Renders onto a `CanvasRenderingContext2D`: each method is the context call(s) it is named after. */
 export class Canvas2dRenderer implements Renderer {
     public readonly kind: RendererKind = "2d";
-    public readonly canvas: HTMLCanvasElement;
-    public readonly context: CanvasRenderingContext2D;
+    public readonly canvas: AnyCanvas;
+    public readonly context: Context2D;
     public onRestore: (() => void) | null = null;
     readonly #gradients = new WeakMap<Gradient, CanvasGradient>();
     readonly #patterns = new WeakMap<Pattern, CanvasPattern>();
@@ -107,8 +108,8 @@ export class Canvas2dRenderer implements Renderer {
     #leading: number | null = null;
     #stack: (boolean | number | string | null)[] = [];
 
-    public constructor(canvas: HTMLCanvasElement) {
-        const context = canvas.getContext("2d");
+    public constructor(canvas: AnyCanvas) {
+        const context = canvas.getContext("2d") as Context2D | null;
 
         if (!context) {
             throw new Error("Canvas2dRenderer: the 2D context is not available");
@@ -938,5 +939,5 @@ function grow(x: number, y: number, cx: number, cy: number, by: number): [number
 }
 
 export function canvas2d(): RendererFactory {
-    return (canvas: HTMLCanvasElement): Renderer => new Canvas2dRenderer(canvas);
+    return (canvas: AnyCanvas): Renderer => new Canvas2dRenderer(canvas);
 }

@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { AnyCanvas } from "../render/canvas-factory";
 import { Canvas2dRenderer } from "../render/canvas2d-renderer";
 import type { Renderer, RendererFactory } from "../render/renderer";
 import type { Effect } from "./effect";
@@ -80,7 +81,7 @@ export function webgl(options: WebglOptions = {}): RendererFactory {
         effectsOnHud = false,
     } = options;
 
-    return (canvas: HTMLCanvasElement): Renderer => {
+    return (canvas: AnyCanvas): Renderer => {
         const attributes: WebGLContextAttributes = {
             alpha: true,
             premultipliedAlpha: true,

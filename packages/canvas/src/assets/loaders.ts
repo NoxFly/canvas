@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { fontSet } from "../render/canvas-factory";
 import { loadImage } from "../render/load-image";
 import { type AtlasData, SpriteSheet } from "../render/sprite";
 import type { LoaderContext } from "./types";
@@ -49,7 +50,7 @@ async function atlasFrom(context: LoaderContext, data: AtlasData): Promise<Sprit
     return SpriteSheet.atlas(image, data);
 }
 
-export function loadImageAsset(context: LoaderContext): Promise<HTMLImageElement> {
+export function loadImageAsset(context: LoaderContext): Promise<HTMLImageElement | ImageBitmap> {
     return loadImage(context.url, context.spec.crossOrigin);
 }
 
@@ -85,6 +86,6 @@ export async function loadFontAsset(context: LoaderContext): Promise<FontFace> {
     const family = context.spec.family ?? baseName(context.url);
     const face = new FontFace(family, `url(${JSON.stringify(context.url)})`);
     await face.load();
-    document.fonts.add(face);
+    fontSet()?.add(face);
     return face;
 }

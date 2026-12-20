@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { fontSet } from "../render/canvas-factory";
 import { warnOnce } from "../render/paint";
 import { kindOfUrl, loaderOf } from "./registry";
 import type {
@@ -156,7 +157,7 @@ export class AssetBundle<T extends object = Record<string, unknown>> implements 
         const value = this.#values.get(key);
 
         if (typeof FontFace !== "undefined" && value instanceof FontFace) {
-            document.fonts.delete(value);
+            fontSet()?.delete(value);
         }
 
         this.#cached.delete(key);

@@ -13,7 +13,8 @@ import type { SpriteSheet } from "../render/sprite";
  * declaration merging.
  */
 export interface AssetKinds {
-    image: HTMLImageElement;
+    /** An `ImageBitmap` in a worker, where there is no `Image`. */
+    image: HTMLImageElement | ImageBitmap;
     // biome-ignore lint/suspicious/noExplicitAny: a `.json` file is an atlas or any data, known only when read
     json: any;
     text: string;

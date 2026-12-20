@@ -9,6 +9,7 @@
 import { Color } from "../core/color/color";
 import { flattenPath } from "../core/geometry/svg-path";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import { type AnyCanvas, measureContext } from "../render/canvas-factory";
 import { Gradient, Pattern } from "../render/gradient";
 import { type MeshData, meshTriangles } from "../render/mesh";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "../render/paint";
@@ -211,7 +212,7 @@ function unsupported(what: string): void {
  */
 export class WebglRenderer implements Renderer {
     public readonly kind: RendererKind = "webgl";
-    public readonly canvas: HTMLCanvasElement;
+    public readonly canvas: AnyCanvas;
     public onRestore: (() => void) | null = null;
     readonly #gl: WebGL2RenderingContext;
     readonly #batch = new InstanceBatch();
@@ -270,9 +271,8 @@ export class WebglRenderer implements Renderer {
     #glClip: ClipBox | null | undefined;
     #frame = 0;
     #lost = false;
-    #measureContext: CanvasRenderingContext2D | null = null;
 
-    public constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, options: WebglRendererOptions = {}) {
+    public constructor(canvas: AnyCanvas, gl: WebGL2RenderingContext, options: WebglRendererOptions = {}) {
         this.canvas = canvas;
         this.#gl = gl;
         this.#textures = new TextureCache(gl);
@@ -981,8 +981,7 @@ export class WebglRenderer implements Renderer {
     }
 
     public measureText(value: string): TextMetrics {
-        this.#measureContext ??= document.createElement("canvas").getContext("2d");
-        const context = this.#measureContext as CanvasRenderingContext2D;
+        const context = measureContext();
         const { fontStyle, fontSize, fontFamily } = this.#state;
         context.font = `${fontStyle} ${fontSize}px ${fontFamily}`;
         return context.measureText(value);

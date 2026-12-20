@@ -7,6 +7,7 @@
  */
 
 import { Mat3 } from "../core/geometry/mat3";
+import { type AnyCanvas, createCanvas } from "./canvas-factory";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
 import { Graphics } from "./graphics";
 import { VERSION } from "./image-source";
@@ -33,7 +34,7 @@ export interface RenderTextureOptions {
  */
 export class RenderTexture {
     /** The pixels. */
-    public readonly canvas: HTMLCanvasElement;
+    public readonly canvas: AnyCanvas;
     /** Size in CSS pixels. */
     public readonly width: number;
     public readonly height: number;
@@ -48,9 +49,9 @@ export class RenderTexture {
         }
 
         const ratio = options.pixelRatio ?? 1;
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(width * ratio));
-        canvas.height = Math.max(1, Math.round(height * ratio));
+        const pixelWidth = Math.max(1, Math.round(width * ratio));
+        const pixelHeight = Math.max(1, Math.round(height * ratio));
+        const canvas = createCanvas(pixelWidth, pixelHeight);
         this.canvas = canvas;
         this.width = width;
         this.height = height;
