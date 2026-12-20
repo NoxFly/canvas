@@ -71,7 +71,7 @@ describe("lighting() with several cameras", () => {
 
 /** The values of an array of vec4 sent by the last frame, from its first call. */
 function sent(fake: FakeGl, name: string): number[] {
-    const index = ["uLights", "uBoxes", "uSegments"].indexOf(name);
+    const index = ["uLights", "uBoxes", "uSegments", "uPolygons"].indexOf(name);
     const calls = fake.named("uniform4fv");
     return Array.from(calls[index]?.args[1] as Float32Array);
 }
@@ -125,8 +125,10 @@ describe("lighting()", () => {
         expect(data.slice(4, 8)).toEqual([1, 0, 0, 1]);
         // omnidirectional: the cosine of the cone is below -1
         expect(data[11]).toBe(-2);
+        // no height: it ignores the normals
+        expect(data.slice(12, 16)).toEqual([-1, 0, 32, 0]);
         // 20 to the right, 10 up in the world: Y goes up on the canvas too
-        expect(data.slice(12, 16)).toEqual([120, 60, 30, 1]);
+        expect(data.slice(16, 20)).toEqual([120, 60, 30, 1]);
     });
 
     it("follows the camera: its position, its zoom and the size of the light", () => {
@@ -171,6 +173,7 @@ describe("lighting()", () => {
 
     it("sends the boxes and the segments of the occluders, and the ones of the colliders of a world", () => {
         const { fake, lights, frame } = setup();
+        lights.add({ x: 0, y: 0, radius: 300 });
         lights.boxes = [-10, -5, 10, 5];
         lights.segments = [0, 0, 20, 0];
         const world = createWorld();
@@ -188,7 +191,9 @@ describe("lighting()", () => {
         const count = (name: string): unknown =>
             fake.named("uniform1f").find(call => (call.args[0] as { name: string }).name === name)?.args[1];
         expect(count("uBoxCount")).toBe(2);
-        expect(count("uSegmentCount")).toBe(1);
+        // one run of one loose segment
+        expect(count("uPolygonCount")).toBe(1);
+        expect(sent(fake, "uPolygons").slice(0, 2)).toEqual([0, -1]);
     });
 
     it("turns the boxes into segments when the camera is turned, and the circles into polygons", () => {
@@ -199,19 +204,23 @@ describe("lighting()", () => {
         const count = (name: string): unknown =>
             fake.named("uniform1f").find(call => (call.args[0] as { name: string }).name === name)?.args[1];
         expect(count("uBoxCount")).toBe(0);
-        expect(count("uSegmentCount")).toBe(4);
+        // the four sides of the diamond, around an inside of its own
+        expect(count("uPolygonCount")).toBe(1);
+        expect(sent(fake, "uPolygons").slice(0, 2)).toEqual([0, 4]);
 
         const world = createWorld();
         world.spawn({ x: 0, y: 0, shape: { type: "circle", radius: 10 }, body: "static" });
-        lights.boxes = [];
-        lights.occludeWorld(world, { circleSides: 6 });
         const next = setup();
+        next.lights.add({ x: 50, y: 0, radius: 100 });
         next.lights.occludeWorld(world, { circleSides: 6 });
         next.frame();
-        const sides = next.fake
-            .named("uniform1f")
-            .find(call => (call.args[0] as { name: string }).name === "uSegmentCount")?.args[1];
-        expect(sides).toBe(6);
+        expect(sent(next.fake, "uPolygons").slice(0, 2)).toEqual([0, 6]);
+        // the hexagon goes around the circle: its corners are farther than the radius
+        const segments = sent(next.fake, "uSegments");
+        expect(Math.hypot((segments[0] as number) - 100, (segments[1] as number) - 50)).toBeCloseTo(
+            10 / Math.cos(Math.PI / 6),
+            5,
+        );
     });
 
     it("has lights that can be removed and cleared", () => {

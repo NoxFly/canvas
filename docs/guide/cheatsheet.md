@@ -17,7 +17,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/controls` | `actionMap`: named actions from keys, mouse and gamepads (`vector(WASD, ARROWS, LEFT_STICK)`, `axis(...)`), remapping (`bind`, `listen`), saving (`JSON.stringify`, `load`), labels for the device in use; `cameraControls()`: pan with inertia, zoom around the pointer, pinch, rotation, keys; `touchControls(actions, { stick, buttons })`: on-screen joystick and buttons driving the actions |
 | `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader`, `importSvg`, `loadSvg`, `spawnSvg` |
 | `@noxfly/canvas/tilemap` | `Tilemap`, `Tileset`, `TileLayer`, `tileColliders`, `spawnTileColliders`, `loadTiled`, `loadLdtk`, `spawnObjects` |
-| `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |
+| `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…), `normalMap` |
 | `@noxfly/canvas/global` | Global (p5-like) mode: every export becomes a global |
 | `@noxfly/canvas/physics` | `createPhysics` (the built-in engine): bodies, contacts, events, queries (`raycast`, `overlap`, `shapeCast`, `closestPoint`…), settings as data, snapshots |
 | `@noxfly/canvas/shaders` | Ready-made shader paints: patterns (`stripes`, `noiseField`, `flowGradient`, `checker`, `dots`, `grid`, `radialGlow`) and materials (`fire`, `lava`, `water`, `plasma`, `portal`, `aurora`, `nebula`, `planet`, `foil`, `dissolve`, `hexShield`); effects for `webgl({ effects })` (`sobel`, `fog`, `vhs`, `gameBoy`, `dither`, `halftone`, `kaleidoscope`, `heatHaze`, `motionBlur`), GLSL chunks (`FBM`, `SDF`, `PALETTE`…) joined by `glsl()`, `resolveIncludes` for `#include <fbm>` in a `.frag` file, `colorUniform` |
@@ -48,6 +48,8 @@ createSketch({ renderer: webgl(), draw });
 ```
 
 Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fallback }))` and `plugins: [lighting()]`. See [WebGL renderer](./webgl).
+
+Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x, y, radius: 400, height: 80, specular: 0.5 })`. See [Normal maps](./normal-maps).
 
 ## Pitfalls
 

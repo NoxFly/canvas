@@ -49,7 +49,7 @@ export interface EffectOptions<U extends Uniforms<U> = Record<string, UniformVal
 type UniformMap = Record<string, UniformValue>;
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const RESERVED = /^(uScene|uSource|uTexel|uTime|uResolution|uOrigin|uPixelRatio|gl_)/;
+const RESERVED = /^(uScene|uSource|uNormals|uHasNormals|uTexel|uTime|uResolution|uOrigin|uPixelRatio|gl_)/;
 
 /**
  * A change made to the image of the world before it reaches the screen: blur, bloom, a color grade, a CRT
@@ -76,6 +76,11 @@ export class Effect<U extends Uniforms<U> = Record<string, UniformValue>> {
     declare public readonly canvas2d?: Canvas2dFilter;
     /** Its color matrix, for an effect that only reads its own pixel. */
     declare public readonly color?: (uniforms: Readonly<UniformMap>, out: Float32Array) => boolean;
+    /**
+     * @internal Whether it reads the normals of the scene (`uniform sampler2D uNormals`, with `uHasNormals` 1 when
+     * they are there): asked at the start of each frame. The renderer then draws the world with its G-buffer.
+     */
+    public normals: boolean | (() => boolean) = false;
 
     /** @internal Use {@link effect} or one of the provided effects: this one takes several passes. */
     public constructor(

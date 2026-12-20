@@ -12,7 +12,7 @@ description: "When to choose @noxfly/canvas, and when p5.js, PixiJS, Phaser or t
 | --- | --- |
 | A quick sketch, or generative art, with a small friendly API, in TypeScript | **@noxfly/canvas** |
 | The same code to run on the 2D canvas, then on the GPU by changing one line | **@noxfly/canvas** |
-| Shaders, post-processing and 2D lighting on top of a simple drawing API | **@noxfly/canvas** (`@noxfly/canvas/webgl`, ready-made paints and effects in `@noxfly/canvas/shaders`) |
+| Shaders, post-processing and 2D lighting with normal maps on top of a simple drawing API | **@noxfly/canvas** (`@noxfly/canvas/webgl`, ready-made paints and effects in `@noxfly/canvas/shaders`) |
 | The largest community, tutorials and teaching material for creative coding | p5.js |
 | A scene graph of sprites, filters and interactive objects, tuned for rendering | PixiJS |
 | A complete game framework: assets, scenes, tilemaps, audio, a mature physics engine | Phaser, or another game engine |

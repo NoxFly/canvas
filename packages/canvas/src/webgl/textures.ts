@@ -7,6 +7,7 @@
  */
 
 import { versionOf } from "../render/image-source";
+import type { NormalMapFormat } from "../render/normal-map";
 import { warnOnce } from "../render/paint";
 import { sourceSize } from "./paints";
 import { SCRATCH_UNIT } from "./shaders";
@@ -23,6 +24,17 @@ export interface TextureEntry {
     /** Size of the image in texels, at its last upload. */
     width: number;
     height: number;
+    /** Sent as it is: not multiplied by its alpha, without a color space conversion (a normal map). */
+    readonly raw?: boolean;
+    /** The normal map of the image, looked up once per frame by the renderer: a sprite drawn again reuses it. */
+    normal?: NormalLookup;
+}
+
+/** The normal map an image had at a frame. @internal */
+export interface NormalLookup {
+    frame: number;
+    entry: TextureEntry | null;
+    format: NormalMapFormat;
 }
 
 function isDynamic(source: CanvasImageSource): boolean {
@@ -48,24 +60,30 @@ function isReady(source: CanvasImageSource): boolean {
 
 /**
  * The textures of the images a sketch draws: one per image, created on first use. A picture is sent
- * once; a canvas or a video, once per frame it is drawn in. @internal
+ * once; a canvas or a video, once per frame it is drawn in. The colors are multiplied by their alpha; the
+ * normal maps are kept apart, as they are (`raw`): an image used as both is sent twice. @internal
  */
 export class TextureCache {
     readonly #gl: WebGL2RenderingContext;
     #entries = new WeakMap<object, TextureEntry>();
+    #rawEntries = new WeakMap<object, TextureEntry>();
 
     public constructor(gl: WebGL2RenderingContext) {
         this.#gl = gl;
     }
 
-    /** The texture of `source`, up to date for `frame`; `null` when it cannot be used yet. */
-    public acquire(source: CanvasImageSource, frame: number, linear: boolean): TextureEntry | null {
+    /**
+     * The texture of `source`, up to date for `frame`; `null` when it cannot be used yet. `raw`: its pixels as they
+     * are, for a normal map.
+     */
+    public acquire(source: CanvasImageSource, frame: number, linear: boolean, raw = false): TextureEntry | null {
         if (!isReady(source)) {
             return null;
         }
 
         const gl = this.#gl;
-        let entry = this.#entries.get(source);
+        const entries = raw ? this.#rawEntries : this.#entries;
+        let entry = entries.get(source);
 
         if (!entry) {
             const texture = gl.createTexture();
@@ -74,8 +92,9 @@ export class TextureCache {
                 return null;
             }
 
-            entry = { texture, linear, frame: -1, dynamic: isDynamic(source), version: undefined, width: 0, height: 0 };
-            this.#entries.set(source, entry);
+            const dynamic = isDynamic(source);
+            entry = { texture, linear, frame: -1, dynamic, version: undefined, width: 0, height: 0, raw };
+            entries.set(source, entry);
         }
 
         const version = versionOf(source);
@@ -121,6 +140,7 @@ export class TextureCache {
     /** Forgets every texture: they died with the context. */
     public reset(): void {
         this.#entries = new WeakMap();
+        this.#rawEntries = new WeakMap();
     }
 
     #upload(entry: TextureEntry, source: CanvasImageSource): boolean {
@@ -131,8 +151,13 @@ export class TextureCache {
             this.#parameters(entry.linear);
         }
 
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !entry.raw);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+
+        if (entry.raw) {
+            // a normal is a direction, not a color: the browser must not convert it
+            gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+        }
 
         try {
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source as TexImageSource);
@@ -144,6 +169,10 @@ export class TextureCache {
             // a picture from another origin without CORS headers taints the canvas
             warnOnce("webgl-texture", `WebGL: an image cannot be used as a texture (${String(error)}); it is skipped.`);
             return false;
+        } finally {
+            if (entry.raw) {
+                gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+            }
         }
     }
 

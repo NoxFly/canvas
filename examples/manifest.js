@@ -230,6 +230,11 @@ const notions = [
         "Particles",
         'createParticles(): emitters described as data. A steady stream (rate: 120), burst(80) every 2 seconds, soft particles added up into a flame (blend: "add" and a gradient over the life).',
     ],
+    [
+        "normal-map",
+        "Normal map",
+        "normalMap(coin, normals): an image in relief under a light of lighting() that has a height. The normals of the coin are computed from its height in a few lines; mirrored and turned, the relief follows. WebGL2 only: Canvas2D draws the coins flat.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

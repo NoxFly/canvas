@@ -12,14 +12,96 @@ import type { Effect } from "./effect";
 import { createProgram, USER_MARK } from "./shaders";
 import type { TextureCache } from "./textures";
 
-/** An image the effects draw into, to be read by the next pass. */
-interface Target {
+/** An image drawn into off the screen: the world, or a pass of the effects, to be read by the next pass. @internal */
+export interface Target {
     readonly framebuffer: WebGLFramebuffer;
     readonly texture: WebGLTexture;
     readonly stencil: WebGLRenderbuffer | null;
+    /** The normals of what is drawn into it (the G-buffer of the lighting), as its second attachment. */
+    readonly normals: WebGLTexture | null;
     readonly width: number;
     readonly height: number;
     busy: boolean;
+}
+
+/** What an image drawn off the screen holds besides its colors. @internal */
+export interface TargetOptions {
+    /** A stencil, for the outlines that cross themselves. */
+    stencil?: boolean;
+    /** A second attachment for the normals of the G-buffer: then both are drawn into. */
+    normals?: boolean;
+}
+
+/** A texture of `width` × `height` RGBA8, read linearly, clamped at its edges. */
+function makeTexture(gl: WebGL2RenderingContext, width: number, height: number): WebGLTexture | null {
+    const texture = gl.createTexture();
+
+    if (texture) {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    return texture;
+}
+
+/** Deletes what a target holds. @internal */
+export function deleteTarget(gl: WebGL2RenderingContext, target: Target): void {
+    gl.deleteTexture(target.texture);
+    gl.deleteTexture(target.normals);
+    gl.deleteFramebuffer(target.framebuffer);
+    gl.deleteRenderbuffer(target.stencil);
+}
+
+/**
+ * The one maker of the images drawn off the screen (the world for the effects, their passes, the layers of the blend
+ * modes): an RGBA8 texture, with a stencil and a second attachment for the normals if asked. `null` when the GPU
+ * cannot make it. Leaves no framebuffer bound. @internal
+ */
+export function createTarget(
+    gl: WebGL2RenderingContext,
+    width: number,
+    height: number,
+    options: TargetOptions = {},
+): Target | null {
+    const texture = makeTexture(gl, width, height);
+    const normals = options.normals ? makeTexture(gl, width, height) : null;
+    const framebuffer = gl.createFramebuffer();
+    const stencil = options.stencil ? gl.createRenderbuffer() : null;
+    const made = { framebuffer, texture, stencil, normals, width, height, busy: false };
+
+    if (!texture || !framebuffer || (options.stencil && !stencil) || (options.normals && !normals)) {
+        deleteTarget(gl, made as Target);
+        return null;
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+
+    if (normals) {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, normals, 0);
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    }
+
+    if (stencil) {
+        // the outlines that cross themselves are filled with the stencil
+        gl.bindRenderbuffer(gl.RENDERBUFFER, stencil);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.STENCIL_INDEX8, width, height);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil);
+    }
+
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    if (!complete) {
+        deleteTarget(gl, made as Target);
+        return null;
+    }
+
+    return made as Target;
 }
 
 /** A pass built into a program: shared by every pass with the same fragment and the same uniforms. */
@@ -27,6 +109,8 @@ interface CompiledPass {
     readonly program: WebGLProgram;
     readonly scene: WebGLUniformLocation | null;
     readonly source: WebGLUniformLocation | null;
+    readonly normals: WebGLUniformLocation | null;
+    readonly hasNormals: WebGLUniformLocation | null;
     readonly time: WebGLUniformLocation | null;
     readonly resolution: WebGLUniformLocation | null;
     readonly texel: WebGLUniformLocation | null;
@@ -89,9 +173,16 @@ function pixelRatioOf(canvas: HTMLCanvasElement | OffscreenCanvas, width: number
     return css > 0 ? width / css : 1;
 }
 
-/** The texture units of the two images every pass reads. */
+/** The texture units of the two images every pass reads, and of the normals of the scene for a pass that reads them. */
 const SCENE_UNIT = 0;
 const SOURCE_UNIT = 1;
+const NORMALS_UNIT = 2;
+
+/** Whether an effect reads the normals of the scene this frame. */
+function wantsNormals(effect: Effect): boolean {
+    const normals = effect.normals;
+    return typeof normals === "function" ? normals() : normals;
+}
 
 /**
  * The effects of the renderer: the world is drawn into an image, then each effect turns it into another one
@@ -111,6 +202,10 @@ export class PostProcess {
     #vao: WebGLVertexArrayObject | null = null;
     #broken = false;
     #plan: CompiledEffect[] = [];
+    /** Whether an effect of the plan reads the normals of the scene: the world is then drawn with its G-buffer. */
+    #normals = false;
+    /** The GPU could not make the image of the normals once: it is not asked again. */
+    #normalsBroken = false;
     readonly #snapshot: unknown[] = [];
 
     public constructor(gl: WebGL2RenderingContext, textures: TextureCache, effects: readonly Effect[]) {
@@ -141,6 +236,7 @@ export class PostProcess {
     /** Whether there is anything to apply. Compiles the effects it meets the first time. */
     public prepare(): boolean {
         this.#plan = [];
+        this.#normals = false;
 
         if (this.#broken) {
             return false;
@@ -155,29 +251,46 @@ export class PostProcess {
 
             if (!compiled.failed) {
                 this.#plan.push(compiled);
+                this.#normals ||= !this.#normalsBroken && wantsNormals(effect);
             }
         }
 
         return this.#plan.length > 0;
     }
 
+    /** Whether the image of the world being drawn into has its normals: the renderer then writes them. */
+    public get normals(): boolean {
+        return this.#normals && (this.#scene?.normals ?? null) !== null;
+    }
+
     /** Makes the image of the world the target of the drawing. False when it cannot be made: the world is drawn on the canvas. */
     public bind(width: number, height: number): boolean {
         const gl = this.#gl;
+        let scene = this.#scene;
 
-        if (!this.#scene || this.#scene.width !== width || this.#scene.height !== height) {
+        // the normals come and go with the lights that want them: the image is made again, without or with them
+        if (!scene || scene.width !== width || scene.height !== height || (scene.normals !== null) !== this.#normals) {
             this.#disposeTargets();
-            this.#scene = this.#make(width, height, true);
+            scene = createTarget(gl, width, height, { stencil: true, normals: this.#normals });
             this.#pixelRatio = pixelRatioOf(gl.canvas, width);
 
-            if (!this.#scene) {
+            if (!scene && this.#normals) {
+                this.#normalsBroken = true;
+                this.#normals = false;
+                warnOnce("webgl-normals-target", "WebGL: the normals of the scene cannot be kept: the relief is flat.");
+                scene = createTarget(gl, width, height, { stencil: true });
+            }
+
+            this.#scene = scene;
+
+            if (!scene) {
                 this.#broken = true;
                 warnOnce("webgl-effects-target", "WebGL: the image for the effects cannot be made: they are ignored.");
                 return false;
             }
         }
 
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.#scene.framebuffer);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, scene.framebuffer);
         gl.viewport(0, 0, width, height);
         return true;
     }
@@ -238,7 +351,7 @@ export class PostProcess {
         gl.viewport(0, 0, width, height);
 
         // the images stay bound to their units otherwise, and the next frame, drawn into one of them, would read what it writes
-        for (const unit of [SCENE_UNIT, SOURCE_UNIT]) {
+        for (const unit of [SCENE_UNIT, SOURCE_UNIT, NORMALS_UNIT]) {
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, null);
         }
@@ -255,6 +368,7 @@ export class PostProcess {
         this.#pool = [];
         this.#vao = null;
         this.#broken = false;
+        this.#normalsBroken = false;
         this.#plan = [];
     }
 
@@ -295,6 +409,15 @@ export class PostProcess {
         gl.bindTexture(gl.TEXTURE_2D, source.texture);
         gl.uniform1i(pass.scene, SCENE_UNIT);
         gl.uniform1i(pass.source, SOURCE_UNIT);
+
+        if (pass.normals) {
+            const normals = this.#scene?.normals ?? null;
+            gl.activeTexture(gl.TEXTURE0 + NORMALS_UNIT);
+            gl.bindTexture(gl.TEXTURE_2D, normals);
+            gl.uniform1i(pass.normals, NORMALS_UNIT);
+            gl.uniform1f(pass.hasNormals, normals ? 1 : 0);
+        }
+
         gl.uniform1f(pass.time, time);
         gl.uniform2f(pass.resolution, width, height);
         gl.uniform2f(pass.texel, 1 / previous.width, 1 / previous.height);
@@ -350,6 +473,8 @@ export class PostProcess {
                     program,
                     scene: gl.getUniformLocation(program, "uScene"),
                     source: gl.getUniformLocation(program, "uSource"),
+                    normals: gl.getUniformLocation(program, "uNormals"),
+                    hasNormals: gl.getUniformLocation(program, "uHasNormals"),
                     time: gl.getUniformLocation(program, "uTime"),
                     resolution: gl.getUniformLocation(program, "uResolution"),
                     texel: gl.getUniformLocation(program, "uTexel"),
@@ -370,10 +495,11 @@ export class PostProcess {
 
     /** An image of this size that nothing reads, made when none is free. */
     #acquire(width: number, height: number): Target {
+        const gl = this.#gl;
         let target = this.#pool.find(t => !t.busy && t.width === width && t.height === height);
 
         if (!target) {
-            const made = this.#make(width, height, false);
+            const made = createTarget(gl, width, height);
 
             if (!made) {
                 throw new Error("WebGL: cannot make an image for the effects");
@@ -387,53 +513,12 @@ export class PostProcess {
         return target;
     }
 
-    #make(width: number, height: number, stencil: boolean): Target | null {
-        const gl = this.#gl;
-        const texture = gl.createTexture();
-        const framebuffer = gl.createFramebuffer();
-        const renderbuffer = stencil ? gl.createRenderbuffer() : null;
-
-        if (!texture || !framebuffer || (stencil && !renderbuffer)) {
-            return null;
-        }
-
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-
-        if (renderbuffer) {
-            // the outlines that cross themselves are filled with the stencil
-            gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
-            gl.renderbufferStorage(gl.RENDERBUFFER, gl.STENCIL_INDEX8, width, height);
-            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, renderbuffer);
-        }
-
-        const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-        if (!complete) {
-            gl.deleteTexture(texture);
-            gl.deleteFramebuffer(framebuffer);
-            gl.deleteRenderbuffer(renderbuffer);
-            return null;
-        }
-
-        return { framebuffer, texture, stencil: renderbuffer, width, height, busy: false };
-    }
-
     #disposeTargets(): void {
         const gl = this.#gl;
 
         for (const target of [this.#scene, ...this.#pool]) {
             if (target) {
-                gl.deleteTexture(target.texture);
-                gl.deleteFramebuffer(target.framebuffer);
-                gl.deleteRenderbuffer(target.stencil);
+                deleteTarget(gl, target);
             }
         }
 

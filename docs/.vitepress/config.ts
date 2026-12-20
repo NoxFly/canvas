@@ -64,6 +64,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Plugins", link: "/guide/plugins" },
             { text: "Shader library", link: "/guide/shader-library" },
             { text: "Particles", link: "/guide/particles" },
+            { text: "Normal maps", link: "/guide/normal-maps" },
         ],
     },
     {

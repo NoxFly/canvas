@@ -12,6 +12,8 @@ import type { Renderer, RendererFactory } from "../render/renderer";
 import type { Effect } from "./effect";
 import { WebglRenderer } from "./webgl-renderer";
 
+export type { NormalMapEntry, NormalMapFormat, NormalMapOptions, NormalMapTarget } from "../render/normal-map";
+export { normalMap, normalMapOf } from "../render/normal-map";
 export type { EffectOptions, EffectSettings } from "./effect";
 export { Effect, effect } from "./effect";
 export type {
