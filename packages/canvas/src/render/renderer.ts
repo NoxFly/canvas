@@ -8,6 +8,7 @@
 
 import type { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import type { AnyCanvas } from "./canvas-factory";
 import type { MeshData } from "./mesh";
 import type { Paint } from "./paint";
 import type { Path } from "./path";
@@ -42,7 +43,7 @@ export interface ImageCrop {
 export type RendererKind = "2d" | "webgl";
 
 /** Creates the renderer of a canvas: called once by the `Surface`, before its first resize. */
-export type RendererFactory = (canvas: HTMLCanvasElement) => Renderer;
+export type RendererFactory = (canvas: AnyCanvas) => Renderer;
 
 /** The columns of the world's `Shape` component that a renderer reads, indexed by entity. */
 export interface ShapeColumns {
@@ -82,7 +83,7 @@ export interface ShapeRun {
  */
 export interface Renderer {
     readonly kind: RendererKind;
-    readonly canvas: HTMLCanvasElement;
+    readonly canvas: AnyCanvas;
     /** Called after a lost context came back: what was drawn is gone, so the sketch draws again. */
     onRestore: (() => void) | null;
 

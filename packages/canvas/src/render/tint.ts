@@ -7,25 +7,13 @@
  */
 
 import type { Color } from "../core/color/color";
+import { type AnyCanvas, type Context2D, createCanvas } from "./canvas-factory";
 import { versionOf } from "./image-source";
 import type { ImageCrop } from "./renderer";
 import { sourceSize } from "./source-size";
 
 /** Tinted copies kept at most: the oldest one is let go beyond it. */
 export const TINT_CACHE_SIZE = 64;
-
-type Surface = HTMLCanvasElement | OffscreenCanvas;
-
-function surface(width: number, height: number): Surface {
-    if (typeof document !== "undefined") {
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        return canvas;
-    }
-
-    return new OffscreenCanvas(width, height);
-}
 
 /** A picture that does not change under us, or whose changes are counted: a tinted copy of it can be kept. */
 function isStill(source: CanvasImageSource): boolean {
@@ -44,10 +32,10 @@ function isStill(source: CanvasImageSource): boolean {
  * remembered: any other canvas could be drawn on again, its copy is made again every time.
  */
 export class TintCache {
-    readonly #entries = new Map<string, Surface>();
+    readonly #entries = new Map<string, AnyCanvas>();
     readonly #ids = new WeakMap<object, number>();
     #nextId = 1;
-    #scratch: Surface | null = null;
+    #scratch: AnyCanvas | null = null;
 
     /** How many copies are kept. */
     public get size(): number {
@@ -60,7 +48,7 @@ export class TintCache {
     }
 
     /** The picture (or its `crop`) multiplied by the red, green and blue of `tint`: draw it whole. */
-    public tinted(source: CanvasImageSource, crop: ImageCrop | undefined, tint: Color): Surface {
+    public tinted(source: CanvasImageSource, crop: ImageCrop | undefined, tint: Color): AnyCanvas {
         const [sourceWidth, sourceHeight] = sourceSize(source);
         const part = crop ?? { x: 0, y: 0, width: sourceWidth, height: sourceHeight };
         const still = isStill(source);
@@ -99,20 +87,20 @@ export class TintCache {
         return `${id}@${versionOf(source) ?? 0}|${part.x},${part.y},${part.width},${part.height}|${rgb.join(",")}`;
     }
 
-    #make(source: CanvasImageSource, part: ImageCrop, tint: Color, still: boolean): Surface {
+    #make(source: CanvasImageSource, part: ImageCrop, tint: Color, still: boolean): AnyCanvas {
         const width = Math.max(1, Math.round(part.width));
         const height = Math.max(1, Math.round(part.height));
-        let canvas = still ? surface(width, height) : this.#scratch;
+        let canvas = still ? createCanvas(width, height) : this.#scratch;
 
         if (!canvas || canvas.width !== width || canvas.height !== height) {
-            canvas = surface(width, height);
+            canvas = createCanvas(width, height);
         }
 
         if (!still) {
             this.#scratch = canvas;
         }
 
-        const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+        const ctx = canvas.getContext("2d") as Context2D;
         ctx.globalCompositeOperation = "source-over";
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(source, part.x, part.y, part.width, part.height, 0, 0, width, height);

@@ -33,7 +33,7 @@ createSketch({
 
 ## Reading
 
-- `loadSvg(url, options)` fetches the file (through the cache of `loadAssets`) and reads it; `importSvg(text, options)` reads a text you already have.
+- `loadSvg(url, options)` fetches the file (through the cache of `loadAssets`) and reads it; `importSvg(text, options)` reads a text you already have. Both need the `DOMParser` of the page: in a worker they throw a clear error, so read the picture on the page.
 - The result is an `Svg`: `width` and `height` (its `viewBox`), and `shapes`, each with its `id`, the `id` of its group, its `path`, `fill`, `stroke`, `strokeWidth`, `opacity` and `bounds`.
 - Its origin is the **middle** of the picture, like a shape of the world. SVG is Y down and the world is Y up, so the picture is turned over: `{ flipY: false }` keeps it as it is, for a Y-down space (the HUD).
 - What is read: `path` (the whole `d` syntax, arcs included), `rect` (rounded or not), `circle`, `ellipse`, `line`, `polyline`, `polygon` and `g`, with `transform`, `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `opacity`, `fill-opacity`, `stroke-opacity`, `display`, and linear and radial gradients (`gradientUnits`, `gradientTransform`, `href` to share stops). Attributes and `style="..."` both work, and a group's values are inherited.

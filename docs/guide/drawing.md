@@ -244,7 +244,7 @@ window.draw = () => {
 
 ## Images
 
-`loadImage(src, crossOrigin?)` returns a promise of an `HTMLImageElement`: await it in an async `setup`, the loop waits for it. `image(source, x, y, w?, h?)` draws any `CanvasImageSource` (image, canvas, video, bitmap), at its own size by default, upright in the Y-up world.
+`loadImage(src, crossOrigin?)` returns a promise of an `HTMLImageElement`, already decoded so that its first drawing does not stall (an `ImageBitmap` in a worker, which has no `Image`): await it in an async `setup`, the loop waits for it. `image(source, x, y, w?, h?)` draws any `CanvasImageSource` (image, canvas, video, bitmap), at its own size by default, upright in the Y-up world.
 
 ```js
 let sprite;
@@ -280,7 +280,7 @@ window.drawHud = () => image(minimap, 20, 20);
 ```
 
 - `draw(fn)` runs `fn` with a `Graphics` over the texture and keeps what it draws: the next `draw()` adds to it, `clear()` erases it. Options: `pixelRatio` (default 1), `origin` (`"top-left"`, default, or `"center"`) and `yUp`.
-- A texture goes wherever an image does: `image()`, `pattern()`, `SpriteSheet.grid()`, `NineSlice`. `texture.canvas` is the 2D canvas itself.
+- A texture goes wherever an image does: `image()`, `pattern()`, `SpriteSheet.grid()`, `NineSlice`. `texture.canvas` is the 2D canvas itself (an `OffscreenCanvas` in a worker, which has no `document`).
 - It is a 2D canvas, so it works with both renderers. The WebGL renderer sends it to the GPU again only when it changed: `draw()` and `clear()` tell it. If you draw on `texture.canvas` by hand, call `texture.invalidate()` after. (A plain canvas is sent again at every frame it is drawn in.)
 - It is not a GPU render target: effects, shaders and lights of the WebGL renderer do not apply while drawing into it.
 
@@ -353,7 +353,7 @@ window.draw = () => {
 
 ## The native context
 
-For anything the `Graphics` does not wrap, `graphics.context` (the `context` global in global mode) is the underlying `CanvasRenderingContext2D`, with the current transform and styles already set.
+For anything the `Graphics` does not wrap, `graphics.context` (the `context` global in global mode) is the underlying `CanvasRenderingContext2D` (an `OffscreenCanvasRenderingContext2D` for a canvas off the page), with the current transform and styles already set.
 
 What draws is the sketch's *renderer*: `sketch.renderer.kind` is `"2d"` for the default `canvas2d()`. Only the 2D renderer has a `context`; with another renderer, `graphics.context` throws and the `context` global is `null`.
 

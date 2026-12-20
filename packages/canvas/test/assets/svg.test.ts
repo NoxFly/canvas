@@ -22,6 +22,11 @@ afterEach(() => {
 });
 
 describe("importSvg", () => {
+    it("says clearly that a worker, without DOMParser, cannot read an SVG", () => {
+        vi.stubGlobal("DOMParser", undefined);
+        expect(() => importSvg(wrap(""))).toThrow("no DOMParser in a worker");
+    });
+
     it("reads the viewBox as the size, and puts the origin on its middle, Y up", () => {
         const svg = importSvg(wrap('<rect x="0" y="0" width="100" height="50" fill="red"/>'));
         expect([svg.width, svg.height]).toEqual([100, 50]);

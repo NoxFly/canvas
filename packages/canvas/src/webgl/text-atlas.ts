@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { type AnyCanvas, type Context2D, create2d } from "../render/canvas-factory";
 import { warnOnce } from "../render/paint";
 import type { TextureEntry } from "./textures";
 
@@ -58,8 +59,8 @@ export class TextAtlas {
     #shelves: Shelf[] = [];
     #nextY = 0;
     #generation = 0;
-    #canvas: HTMLCanvasElement | null = null;
-    #context: CanvasRenderingContext2D | null = null;
+    #canvas: AnyCanvas | null = null;
+    #context: Context2D | null = null;
     #texture: TextureEntry | null = null;
 
     public constructor(gl: WebGL2RenderingContext, scratchUnit: number) {
@@ -98,11 +99,6 @@ export class TextAtlas {
         }
 
         const context = this.#scratch();
-
-        if (!context) {
-            return null;
-        }
-
         const lines = value.split("\n");
         const leading = (style.leading ?? style.fontSize * 1.2) * scale;
         this.#configure(context, style, scale);
@@ -143,7 +139,7 @@ export class TextAtlas {
             return null;
         }
 
-        const canvas = this.#canvas as HTMLCanvasElement;
+        const canvas = this.#canvas as AnyCanvas;
 
         if (canvas.width < width || canvas.height < height) {
             canvas.width = Math.max(canvas.width, width);
@@ -218,18 +214,17 @@ export class TextAtlas {
         };
     }
 
-    #scratch(): CanvasRenderingContext2D | null {
+    #scratch(): Context2D {
         if (!this.#context) {
-            this.#canvas = document.createElement("canvas");
-            this.#canvas.width = 256;
-            this.#canvas.height = 64;
-            this.#context = this.#canvas.getContext("2d", { willReadFrequently: false });
+            const { canvas, context } = create2d(256, 64, { willReadFrequently: false });
+            this.#canvas = canvas;
+            this.#context = context;
         }
 
         return this.#context;
     }
 
-    #configure(context: CanvasRenderingContext2D, style: TextStyle, scale: number): void {
+    #configure(context: Context2D, style: TextStyle, scale: number): void {
         context.font = `${style.fontStyle} ${style.fontSize * scale}px ${style.fontFamily}`;
         context.textAlign = style.align;
         context.textBaseline = style.baseline;
@@ -278,16 +273,6 @@ export class TextAtlas {
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.texSubImage2D(
-            gl.TEXTURE_2D,
-            0,
-            x,
-            y,
-            width,
-            height,
-            gl.RGBA,
-            gl.UNSIGNED_BYTE,
-            this.#canvas as HTMLCanvasElement,
-        );
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, this.#canvas as AnyCanvas);
     }
 }

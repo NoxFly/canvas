@@ -588,9 +588,13 @@ function gradientOf(id: string, root: Element, box: Box, m: Affine, view: Box): 
  * `polygon` and `g`, with `transform`, `fill`, `stroke`, `stroke-width`, `opacity` and linear and radial
  * gradients (in the attributes or in `style="..."`). The rest (text, filters, masks, patterns, style sheets) is
  * skipped, with one warning for each kind. The result is Y up, with its origin on the middle of the `viewBox`.
- * @throws SyntaxError when the text is not XML.
+ * @throws SyntaxError when the text is not XML; Error in a worker, which has no `DOMParser`.
  */
 export function importSvg(text: string, options: ImportSvgOptions = {}): Svg {
+    if (typeof DOMParser === "undefined") {
+        throw new Error("importSvg: there is no DOMParser in a worker: read the SVG on the page");
+    }
+
     const document = new DOMParser().parseFromString(text, "image/svg+xml");
     const root = document.documentElement;
 

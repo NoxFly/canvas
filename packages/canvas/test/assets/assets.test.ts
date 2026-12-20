@@ -39,6 +39,10 @@ class FakeImage {
     public get src(): string {
         return this.#src;
     }
+
+    public decode(): Promise<void> {
+        return Promise.resolve();
+    }
 }
 
 class FakeFontFace {
@@ -107,6 +111,22 @@ describe("loadAssets", () => {
         expect(assets.data).toEqual({ speed: 3 });
         expect(assets.font).toBeInstanceOf(FakeFontFace);
         expect(decorated).toEqual(["Pixel"]);
+    });
+
+    it("adds a font to the font set of a worker, where there is no document, and takes it back on unload", async () => {
+        files = { "Pixel.woff2": 1 };
+        const added: string[] = [];
+        const removed: string[] = [];
+        vi.stubGlobal("document", undefined);
+        vi.stubGlobal("fonts", {
+            add: (face: FakeFontFace): number => added.push(face.family),
+            delete: (face: FakeFontFace): number => removed.push(face.family),
+        });
+        const bundle = loadAssets({ font: "Pixel.woff2" });
+        await bundle;
+        bundle.unload("font");
+        expect(added).toEqual(["Pixel"]);
+        expect(removed).toEqual(["Pixel"]);
     });
 
     it("types what it loads from the manifest", async () => {

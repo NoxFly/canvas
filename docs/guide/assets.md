@@ -32,14 +32,14 @@ createSketch({
 
 ## The manifest
 
-`loadAssets(manifest, options)` returns at once an `AssetBundle`: a promise of the result, **and** a state. Everything loads in parallel. `await assets` gives an object with the same names as the manifest, each holding what it loaded. In TypeScript, the type of each comes from its extension: `assets.tiles` is an `HTMLImageElement`.
+`loadAssets(manifest, options)` returns at once an `AssetBundle`: a promise of the result, **and** a state. Everything loads in parallel. `await assets` gives an object with the same names as the manifest, each holding what it loaded. In TypeScript, the type of each comes from its extension: `assets.tiles` is an `HTMLImageElement | ImageBitmap`.
 
 | Extension | Loads to |
 |---|---|
-| `png jpg jpeg webp gif avif svg` | an `HTMLImageElement` |
+| `png jpg jpeg webp gif avif svg` | an `HTMLImageElement`, already decoded (an `ImageBitmap` in a worker, which has no `Image`) |
 | `json` | the parsed data, or a [`SpriteSheet`](./sprites) when the file is an atlas (it has `frames` and names its picture) |
 | `txt glsl` | a string |
-| `woff woff2 ttf otf` | a `FontFace`, already added to the page: use its `family` in `textFont()` |
+| `woff woff2 ttf otf` | a `FontFace`, already added to the page (to the worker in a worker): use its `family` in `textFont()` |
 
 An entry is a string, or an object to set more: `{ url, type, crossOrigin, family, image }`. `type` (`"image"`, `"json"`, `"text"`, `"font"`, `"atlas"`) forces the kind that the extension gives otherwise; `{ type: "json" }` keeps an atlas-looking file as plain data. `crossOrigin` is needed to read the pixels of a picture from another origin. An address the extension cannot classify needs a `type`.
 

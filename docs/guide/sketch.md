@@ -180,6 +180,7 @@ The order of a frame is: background, then for each camera `draw` and `drawCamera
 - `"fill"` with a `container` (an element or a CSS selector): the canvas takes 100% of the container and follows its size (`ResizeObserver`). The container must get its size from CSS.
 - `sketch.setContainer(element)` (or `container` in `createCanvas()` options) moves the canvas into another element later; in `"fill"` mode it then follows that element.
 - `canvas: existingCanvas` draws on a canvas of the page instead of creating one; in `"fill"` mode it follows the size CSS gives it.
+- `sketch.canvas` is the element on the page. The canvas of a renderer (`sketch.renderer.canvas`, `RenderTexture.canvas`) is typed `HTMLCanvasElement | OffscreenCanvas`, because a renderer can also draw off the page: in TypeScript, narrow it before reading what only an element has (`style`, `getBoundingClientRect()`).
 
 ```js
 const sketch = createSketch({ container: "#app", size: { width: 640, height: 360 }, pixelRatio: 1 });
