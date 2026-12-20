@@ -8,12 +8,12 @@
 
 // The scenes of the visual parity test: each is drawn with Canvas2D then with WebGL2, and the two
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
-import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
+import { loadImage, SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { importSvg } from "@noxfly/canvas/assets";
 import { emitter } from "@noxfly/canvas/particles";
 import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
-import { textBlock, textTemplate } from "@noxfly/canvas/text";
+import { loadFont, textBlock, textTemplate } from "@noxfly/canvas/text";
 import { tweens } from "@noxfly/canvas/tween";
 import {
     bloom,
@@ -104,7 +104,10 @@ for (let i = 0; i < 12; i++) {
     });
 }
 
-/** @type {{ name: string, width?: number, height?: number, yUp?: boolean, maxRatio?: number, draw: (g: any) => void }[]} */
+/** The pixel font of the examples and its icons, loaded by the scene that draws them. */
+const pixel = { font: null, icons: null };
+
+/** @type {{ name: string, width?: number, height?: number, yUp?: boolean, maxRatio?: number, load?: () => Promise<void>, draw: (g: any) => void }[]} */
 export const scenes = [
     {
         name: "shapes",
@@ -906,6 +909,45 @@ export const scenes = [
             }
 
             g.push().rotate(bar.rotation).fill(bar.color).rect(-120, -95, bar.width, 16).pop();
+        },
+    },
+    {
+        name: "bitmap-font",
+        async load() {
+            pixel.font ??= await loadFont("../fonts/nox-pixel.fnt");
+            const response = await fetch("../fonts/nox-icons.json");
+            pixel.icons ??= SpriteSheet.atlas(await loadImage("../fonts/nox-icons.png"), await response.json());
+        },
+        draw(g) {
+            const font = pixel.font;
+            const icons = pixel.icons;
+            g.noStroke().fill("#34495e").rect(-190, -140, 380, 280);
+            g.fill("#ecf0f1");
+            g.text(textBlock("Pixel font x1", { font, size: 8 }), -180, 130);
+            g.text(textBlock("Pixel font x2", { font, size: 16 }), -180, 115);
+            g.text(textBlock("Pixel font x3", { font, size: 24 }), -180, 90);
+            const marked = "[icon=coin] [color=#ffcd75]1 250[/color] [u]under[/u] [b]bold[/b] [i]slant[/i]";
+            g.text(textBlock(marked, { font, size: 16, icons }), -180, 50);
+            g.text(textBlock("AVATAR Tea, déjà vu, Été", { font, size: 16 }), -180, 20);
+            const outlined = textBlock("Outline", {
+                font,
+                size: 24,
+                color: "#f1c40f",
+                outline: { color: "#000", width: 2 },
+            });
+            g.text(outlined, -180, -15);
+            const wrapped = textBlock("A block of pixel text that wraps and centers its lines.", {
+                font,
+                size: 16,
+                width: 170,
+                align: "center",
+                background: "#2c3e50",
+                padding: 6,
+            });
+            g.text(wrapped, 100, -10);
+            g.push().translate(-180, -70).scale(1.5);
+            g.fill("#1abc9c").text(textBlock("Scaled [icon=heart]", { font, size: 16, icons }), 0, 0);
+            g.pop();
         },
     },
 ];

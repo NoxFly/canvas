@@ -183,3 +183,17 @@ describe("layoutText: placing", () => {
         expect(lay("one two three").lines[0]?.runs).toHaveLength(1);
     });
 });
+
+describe("layoutText: line height of each font", () => {
+    it("takes the line height of each style when the layout gives none", () => {
+        const tall: LayoutStyle = { ...style(10), lineHeight: 2 };
+        const tokens = tokenize([{ text: "a\nb", style: 0 }], [tall], measure);
+        const layout = layoutText(tokens, [tall], measure, { ...DEFAULTS, lineHeight: null });
+        expect(layout.height).toBe(40);
+        const plain = layoutText(tokenize([{ text: "a", style: 0 }], STYLES, measure), STYLES, measure, {
+            ...DEFAULTS,
+            lineHeight: null,
+        });
+        expect(plain.height).toBe(12);
+    });
+});

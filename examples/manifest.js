@@ -280,6 +280,11 @@ const notions = [
         "Snapshots",
         "@noxfly/canvas/save: snapshot(world) after each step for 3 seconds, then restore(world, snap) one per step: a pendulum and bouncing balls go back the way they came, and start again, the same each time.",
     ],
+    [
+        "bitmap-font",
+        "Bitmap font",
+        "loadFont(): a BMFont file and its page, the same sentence in a pixel font at ×1, ×2 and ×3 (sharp at whole multiples), kerning, the fallback CSS font for the characters the font lacks, and [icon=coin] sprites in a line.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

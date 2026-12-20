@@ -14,7 +14,10 @@ import type { Paint } from "../render/paint";
  * as well as a marked-up string.
  */
 export interface TextSegment {
-    text: string;
+    /** Absent in an icon. */
+    text?: string;
+    /** A sprite in the line, by its name in the `icons` of the block: `{ icon: "coin" }`, `[icon=coin]`. */
+    icon?: string;
     /** What `fill()` takes; default: the color of the block, else the fill of `g`. */
     color?: Paint;
     bold?: boolean;
@@ -40,6 +43,8 @@ type Token = string | Tag;
 const TAG = /\[(\/?)([a-z]+)(?:=([^[\]]*))?\]/y;
 const SIZE = /^\d+(?:\.\d+)?%?$/;
 const NAMES: ReadonlySet<string> = new Set(["b", "i", "u", "s", "color", "size", "font"]);
+/** Tags that stand alone: no closing tag. */
+const ALONE = "icon";
 
 /** Whether `[name=value]` opens a known tag with a value it takes. */
 function isValid(name: string, value: string | undefined): boolean {
@@ -54,6 +59,7 @@ function isValid(name: string, value: string | undefined): boolean {
         case "size":
             return value !== undefined && SIZE.test(value.trim()) && Number.parseFloat(value) > 0;
         case "font":
+        case "icon":
             return value !== undefined && value.trim() !== "";
         default:
             return false;
@@ -121,6 +127,11 @@ function pairs(tokens: readonly Token[]): boolean[] {
             return;
         }
 
+        if (token.name === ALONE) {
+            paired[index] = true;
+            return;
+        }
+
         if (!token.close) {
             open.push(index);
             return;
@@ -170,8 +181,8 @@ function sizeOf(open: readonly Tag[]): number | string | undefined {
 }
 
 /** The segment of `text` inside the tags `open`. */
-function segmentOf(text: string, open: readonly Tag[]): TextSegment {
-    const segment: TextSegment = { text };
+function segmentOf(text: string | null, open: readonly Tag[]): TextSegment {
+    const segment: TextSegment = text === null ? {} : { text };
     const size = sizeOf(open);
 
     for (const tag of open) {
@@ -199,7 +210,7 @@ function segmentOf(text: string, open: readonly Tag[]): TextSegment {
 
 /**
  * The segments of a marked-up string: `[b]`, `[i]`, `[u]`, `[s]`, `[color=#f80]`, `[size=24]` or `[size=150%]`,
- * `[font=name]`, closed by `[/name]`, nested. `[[` writes a `[`. A tag that is unknown, has a wrong value, or is not
+ * `[font=name]`, closed by `[/name]`, nested; `[icon=coin]` stands alone. `[[` writes a `[`. A tag that is unknown, has a wrong value, or is not
  * closed in order stays text: `"[Space] to jump"` reads as it is written.
  */
 export function parseMarkup(source: string): TextSegment[] {
@@ -229,7 +240,11 @@ export function parseMarkup(source: string): TextSegment[] {
 
         flush();
 
-        if (token.close) {
+        if (token.name === ALONE) {
+            const icon = segmentOf(null, open);
+            icon.icon = token.value;
+            segments.push(icon);
+        } else if (token.close) {
             open.pop();
         } else {
             open.push(token);

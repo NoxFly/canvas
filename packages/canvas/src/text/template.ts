@@ -124,13 +124,19 @@ export class TextTemplate {
         const slots: TemplateSlot[] = [];
 
         for (const segment of segments) {
+            const text = segment.text ?? "";
             let from = 0;
 
-            for (const match of segment.text.matchAll(SLOT)) {
+            if (segment.icon !== undefined) {
+                parts.push({ segment, slot: null });
+                continue;
+            }
+
+            for (const match of text.matchAll(SLOT)) {
                 const at = match.index;
 
                 if (at > from) {
-                    parts.push({ segment: { ...segment, text: segment.text.slice(from, at) }, slot: null });
+                    parts.push({ segment: { ...segment, text: text.slice(from, at) }, slot: null });
                 }
 
                 const slot: TemplateSlot = { name: match[1] as string, format: match[2] ?? null };
@@ -139,8 +145,8 @@ export class TextTemplate {
                 from = at + match[0].length;
             }
 
-            if (from < segment.text.length) {
-                const rest = from === 0 ? segment : { ...segment, text: segment.text.slice(from) };
+            if (from < text.length) {
+                const rest = from === 0 ? segment : { ...segment, text: text.slice(from) };
                 parts.push({ segment: rest, slot: null });
             }
         }

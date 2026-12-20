@@ -8,9 +8,13 @@
 
 import { Rect } from "../core/geometry/rect";
 import type { Graphics, TextDrawable } from "../render/graphics";
-import { type Paint, type PaintValue, paintArgs, paintOf } from "../render/paint";
+import { type Paint, type PaintValue, paintArgs, paintOf, warnOnce } from "../render/paint";
 import type { Renderer } from "../render/renderer";
+import { type FrameRef, SpriteSheet } from "../render/sprite";
+import { BitmapFont } from "./bitmap-font";
+import { type BitmapLook, drawBitmapRun, drawIcons, type IconLook, type Snap, snapper } from "./draw";
 import {
+    graphemes,
     type Layout,
     type LayoutOptions,
     type LayoutStyle,
@@ -23,16 +27,22 @@ import { parseMarkup, type TextSegment } from "./markup";
 import { fontGeneration, fontHeights, measureWidth } from "./measure";
 import { fillParts, type TemplatePart, type TemplateValues, type TextTemplate } from "./template";
 
-/** CSS families for each variant of a font; a missing one is drawn from `regular`, made bold or slanted. */
+/** A font for each variant (CSS families or bitmap fonts); a missing one is drawn from `regular`, made bold or slanted. */
 export interface FontVariants {
-    regular: string;
-    bold?: string;
-    italic?: string;
-    boldItalic?: string;
+    regular: string | BitmapFont;
+    bold?: string | BitmapFont;
+    italic?: string | BitmapFont;
+    boldItalic?: string | BitmapFont;
 }
 
-/** A CSS family (`"Georgia, serif"`), or one for each variant. */
-export type FontChoice = string | FontVariants;
+/** A CSS family (`"Georgia, serif"`), a {@link BitmapFont}, or one for each variant. */
+export type FontChoice = string | BitmapFont | FontVariants;
+
+/** A frame of a sprite sheet, shown by `[icon=name]`. */
+export interface IconRef {
+    sheet: SpriteSheet;
+    frame: FrameRef;
+}
 
 /** What a text block is made from: a marked-up string, segments, or a template filled with `values`. */
 export type TextContent = string | readonly TextSegment[] | TextTemplate;
@@ -42,7 +52,7 @@ export type TextValues = TemplateValues | (() => TemplateValues);
 
 /** How a {@link TextBlock} lays out and draws its text. */
 export interface TextBlockOptions {
-    /** CSS family, or one per variant. Default `"sans-serif"`. */
+    /** CSS family, bitmap font, or one per variant. Default `"sans-serif"`. */
     font?: FontChoice;
     /** Fonts by name, for `[font=name]`. */
     fonts?: Readonly<Record<string, FontChoice>>;
@@ -60,7 +70,7 @@ export interface TextBlockOptions {
     verticalAlign?: "top" | "middle" | "bottom" | "baseline";
     /** The point of the block on (x, y), from `[0, 0]` (top-left) to `[1, 1]`; default: from the alignments. */
     anchor?: readonly [number, number] | null;
-    /** Times the size; default 1.2. */
+    /** Times the size; default 1.2, or the line height of a bitmap font. */
     lineHeight?: number;
     /** Pixels added after each character. */
     letterSpacing?: number;
@@ -86,6 +96,8 @@ export interface TextBlockOptions {
     values?: TextValues | null;
     /** Locale of the numbers of a template (`"fr-FR"`); default: the browser's. */
     locale?: string;
+    /** The sprites of `[icon=name]`: the frames of a sheet by name, or a frame of a sheet for each name. */
+    icons?: SpriteSheet | Readonly<Record<string, IconRef>>;
 }
 
 /** The size of a block, padding included. */
@@ -102,7 +114,24 @@ interface BlockStyle extends LayoutStyle {
     readonly color: Paint | null;
     readonly underline: boolean;
     readonly strike: boolean;
+    /** Drawn from the pages of a bitmap font; `family` is then its fallback. */
+    readonly bitmap: BitmapLook | null;
+    /** A sprite for each character of the run. */
+    readonly icon: IconLook | null;
 }
+
+/** The font of a variant: a CSS family and the words that make it bold or italic, or a bitmap font. */
+interface Variant {
+    readonly family: string;
+    readonly weight: string;
+    readonly bitmap: BitmapFont | null;
+    /** The bitmap font has no such variant: it is made by drawing twice, or by slanting. */
+    readonly bold: boolean;
+    readonly italic: boolean;
+}
+
+/** What `[icon]` writes in the text: one character per sprite. */
+const OBJECT = "\ufffc";
 
 interface Box {
     left: number;
@@ -114,7 +143,7 @@ interface Box {
 }
 
 /** The options that change what is measured: the words are measured again. */
-const SHAPING: readonly string[] = ["font", "fonts", "size", "color", "letterSpacing", "markup", "locale"];
+const SHAPING: readonly string[] = ["font", "fonts", "size", "color", "letterSpacing", "markup", "locale", "icons"];
 /** The options that change the lines. */
 const BREAKING: readonly string[] = [
     "width",
@@ -127,9 +156,14 @@ const BREAKING: readonly string[] = [
     "breakWords",
 ];
 
-/** The family and the CSS style that draw `choice` in bold or italic. */
-function variantOf(choice: FontChoice, bold: boolean, italic: boolean): { family: string; weight: string } {
-    if (typeof choice !== "string") {
+/** The font that draws `choice` in bold or italic: its own variant, else the regular one made bold or slanted. */
+function variantOf(choice: FontChoice, bold: boolean, italic: boolean): Variant {
+    let font: string | BitmapFont;
+    let made = true;
+
+    if (typeof choice === "string" || choice instanceof BitmapFont) {
+        font = choice;
+    } else {
         let variant = choice.regular;
 
         if (bold && italic) {
@@ -140,24 +174,27 @@ function variantOf(choice: FontChoice, bold: boolean, italic: boolean): { family
             variant = choice.italic ?? "";
         }
 
-        if (variant !== "") {
-            return { family: variant, weight: "normal" };
-        }
-
-        choice = choice.regular;
+        made = variant === "";
+        font = made ? choice.regular : variant;
     }
 
     const words: string[] = [];
 
-    if (italic) {
+    if (italic && made) {
         words.push("italic");
     }
 
-    if (bold) {
+    if (bold && made) {
         words.push("bold");
     }
 
-    return { family: choice, weight: words.length > 0 ? words.join(" ") : "normal" };
+    const weight = words.length > 0 ? words.join(" ") : "normal";
+
+    if (font instanceof BitmapFont) {
+        return { family: font.fallback, weight, bitmap: font, bold: bold && made, italic: italic && made };
+    }
+
+    return { family: font, weight, bitmap: null, bold: false, italic: false };
 }
 
 /** The four sides of a CSS-like padding: top, right, bottom, left. */
@@ -188,30 +225,85 @@ function partsOf(content: string | readonly TextSegment[], markup: boolean): Tem
     return segments.map((segment: TextSegment): TemplatePart => ({ segment, slot: null }));
 }
 
-/** Rounds a position to whole device pixels, on each axis. */
-interface Snap {
-    x(value: number): number;
-    y(value: number): number;
-}
+/** The frame `name` of `icons`, or null with a warning. */
+function iconOf(icons: TextBlockOptions["icons"], name: string): IconRef | null {
+    let icon: IconRef | null = null;
 
-/** No rounding: under a rotation or a skew, there are no whole pixels to land on. */
-const NO_SNAP: Snap = { x: (value: number): number => value, y: (value: number): number => value };
-
-/**
- * Puts the runs on whole device pixels when the transform keeps the axes: the glyphs are sharp, and they land where
- * the WebGL atlas puts them (it rounds a text the same way).
- */
-function snapper(renderer: Renderer): Snap {
-    const [a, b, c, d, e, f] = renderer.getTransform();
-
-    if (b !== 0 || c !== 0 || a === 0 || d === 0) {
-        return NO_SNAP;
+    if (icons instanceof SpriteSheet) {
+        icon = icons.has(name) ? { sheet: icons, frame: name } : null;
+    } else if (icons && Object.hasOwn(icons, name)) {
+        icon = icons[name] ?? null;
     }
 
-    return {
-        x: (value: number): number => (Math.round(value * a + e) - e) / a,
-        y: (value: number): number => (Math.round(value * d + f) - f) / d,
-    };
+    if (!icon) {
+        warnOnce(
+            `text-icon-${name}`,
+            `text: no icon "${name}" in the icons of the block: [icon=${name}] is shown as is.`,
+        );
+    }
+
+    return icon;
+}
+
+/** The outline of a bitmap font: its glyphs drawn around them, `width` pixels away in eight directions. */
+function ringOf(width: number): number[] {
+    const ring: number[] = [];
+
+    for (const [dx, dy] of [
+        [-1, -1],
+        [0, -1],
+        [1, -1],
+        [-1, 0],
+        [1, 0],
+        [-1, 1],
+        [0, 1],
+        [1, 1],
+    ] as const) {
+        ring.push(dx * width, dy * width);
+    }
+
+    return ring;
+}
+
+const IN_PLACE: readonly number[] = [0, 0];
+
+/**
+ * A run in a CSS font, filled or outlined; with `spacing`, character by character, each `spacing` pixels after the
+ * one before, as the layout measured it.
+ */
+function drawCss(
+    renderer: Renderer,
+    text: string,
+    font: string,
+    x: number,
+    baseline: number,
+    spacing: number,
+    outline: boolean,
+    snap: Snap,
+): void {
+    if (spacing === 0) {
+        if (outline) {
+            renderer.strokeText(text, x, baseline, false);
+        } else {
+            renderer.text(text, x, baseline, false);
+        }
+
+        return;
+    }
+
+    let pen = x;
+
+    for (const character of graphemes(text)) {
+        const at = snap.x(pen);
+
+        if (outline) {
+            renderer.strokeText(character, at, baseline, false);
+        } else {
+            renderer.text(character, at, baseline, false);
+        }
+
+        pen += measureWidth(character, font) + spacing;
+    }
 }
 
 function finite(value: number | null | undefined): number {
@@ -236,6 +328,23 @@ export class TextBlock implements TextDrawable {
     #layout: Layout | null = null;
     #generation = -1;
 
+    /** Measures with the CSS font of a style, or its bitmap font or icon (their key starts with U+0000). */
+    readonly #measure = (text: string, font: string): number => {
+        if (font.charCodeAt(0) !== 0) {
+            return measureWidth(text, font);
+        }
+
+        const style = this.#styles[Number(font.slice(1))] as BlockStyle;
+        const icon = style.icon;
+
+        if (icon) {
+            return [...text].length * icon.width;
+        }
+
+        const bitmap = style.bitmap as BitmapLook;
+        return bitmap.font.walk(text, bitmap.size, bitmap.bold ? 1 : 0, 0, bitmap.fallback, null);
+    };
+
     public constructor(content: TextContent, options: TextBlockOptions = {}) {
         this.#options = { ...options };
         this.#values = options.values ?? null;
@@ -248,7 +357,7 @@ export class TextBlock implements TextDrawable {
             return this.#source;
         }
 
-        return this.#parts.map((part: TemplatePart): string => part.segment.text).join("");
+        return this.#parts.map((part: TemplatePart): string => part.segment.text ?? "").join("");
     }
 
     public set text(text: string) {
@@ -368,6 +477,7 @@ export class TextBlock implements TextDrawable {
         if (options.outline) {
             renderer.save();
             renderer.setStroke(options.outline.color);
+            renderer.setFill(options.outline.color);
             renderer.setLineWidth(options.outline.width * 2);
             renderer.setLineJoin("round");
             this.#drawRuns(renderer, layout, box, snap, true);
@@ -379,6 +489,10 @@ export class TextBlock implements TextDrawable {
     }
 
     #drawRuns(renderer: Renderer, layout: Layout, box: Box, snap: Snap, outline: boolean): void {
+        const options = this.#options;
+        const spacing = options.letterSpacing ?? 0;
+        // a bitmap outline is the glyphs drawn around, in the color of the outline
+        const copies = outline && options.outline ? ringOf(options.outline.width) : IN_PLACE;
         let current = -1;
         // each font setter of a 2D context parses the whole font again: only what changes is set
         let weight = "";
@@ -391,6 +505,15 @@ export class TextBlock implements TextDrawable {
             for (const run of line.runs) {
                 const style = this.#styles[run.style] as BlockStyle;
                 const x = snap.x(box.textX + run.x);
+
+                if (style.icon) {
+                    if (!outline) {
+                        const count = [...run.text].length;
+                        drawIcons(renderer, style.icon, count, x, baseline, spacing, snap);
+                    }
+
+                    continue;
+                }
 
                 if (run.style !== current) {
                     current = run.style;
@@ -412,7 +535,12 @@ export class TextBlock implements TextDrawable {
                 }
 
                 if (outline) {
-                    renderer.strokeText(run.text, x, baseline, false);
+                    if (style.bitmap) {
+                        drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, copies, true, snap);
+                    } else {
+                        drawCss(renderer, run.text, style.font, x, baseline, spacing, true, snap);
+                    }
+
                     continue;
                 }
 
@@ -423,7 +551,12 @@ export class TextBlock implements TextDrawable {
                     renderer.setFill(style.color);
                 }
 
-                renderer.text(run.text, x, baseline, false);
+                if (style.bitmap) {
+                    drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, copies, false, snap);
+                } else {
+                    drawCss(renderer, run.text, style.font, x, baseline, spacing, false, snap);
+                }
+
                 const thickness = Math.max(1, style.size / 14);
 
                 if (style.underline) {
@@ -494,13 +627,13 @@ export class TextBlock implements TextDrawable {
                 width: finite(options.width),
                 height: finite(options.height),
                 maxLines: options.maxLines ?? Infinity,
-                lineHeight: options.lineHeight ?? 1.2,
+                lineHeight: options.lineHeight ?? null,
                 align: options.align ?? "left",
                 overflow: options.overflow ?? "ellipsis",
                 ellipsis: options.ellipsis ?? "…",
                 breakWords: options.breakWords ?? true,
             };
-            this.#layout = layoutText(this.#tokens, this.#styles, measureWidth, settings);
+            this.#layout = layoutText(this.#tokens, this.#styles, this.#measure, settings);
         }
 
         return this.#layout;
@@ -511,20 +644,36 @@ export class TextBlock implements TextDrawable {
         const size = options.size ?? 16;
         this.#styles = [];
         // style 0 is the block's own: the style of an empty line
-        this.#styleOf({ text: "" }, size);
+        this.#styleOf({ text: "" }, size, null);
         const runs: StyledText[] = [];
 
         for (const segment of fillParts(this.#parts, this.#written)) {
-            if (segment.text !== "") {
-                runs.push({ text: segment.text, style: this.#styleOf(segment, size) });
+            const name = segment.icon;
+
+            if (name === undefined) {
+                const text = segment.text ?? "";
+
+                if (text !== "") {
+                    runs.push({ text, style: this.#styleOf(segment, size, null) });
+                }
+
+                continue;
+            }
+
+            const icon = iconOf(options.icons, name);
+
+            if (icon) {
+                runs.push({ text: OBJECT, style: this.#styleOf(segment, size, icon) });
+            } else {
+                runs.push({ text: `[icon=${name}]`, style: this.#styleOf(segment, size, null) });
             }
         }
 
-        return tokenize(runs, this.#styles, measureWidth, options.letterSpacing ?? 0);
+        return tokenize(runs, this.#styles, this.#measure, options.letterSpacing ?? 0);
     }
 
-    /** The index of the style of `segment`, added when it is new. */
-    #styleOf(segment: TextSegment, base: number): number {
+    /** The index of the style of `segment` (an `icon` in its size), added when it is new. */
+    #styleOf(segment: TextSegment, base: number, icon: IconRef | null): number {
         const options = this.#options;
         const bold = segment.bold ?? false;
         const italic = segment.italic ?? false;
@@ -532,7 +681,8 @@ export class TextBlock implements TextDrawable {
             segment.font === undefined
                 ? (options.font ?? "sans-serif")
                 : (options.fonts?.[segment.font] ?? segment.font);
-        const { family, weight } = variantOf(choice, bold, italic);
+        const variant = variantOf(choice, bold, italic);
+        const { family, weight, bitmap } = variant;
         let size = base;
 
         if (typeof segment.size === "number") {
@@ -544,6 +694,7 @@ export class TextBlock implements TextDrawable {
         const color = segment.color ?? options.color ?? null;
         const underline = segment.underline ?? false;
         const strike = segment.strike ?? false;
+        const frame = icon ? icon.sheet.frame(icon.frame) : null;
         const index = this.#styles.findIndex(
             (style: BlockStyle): boolean =>
                 style.family === family
@@ -551,16 +702,56 @@ export class TextBlock implements TextDrawable {
                 && style.size === size
                 && style.color === color
                 && style.underline === underline
-                && style.strike === strike,
+                && style.strike === strike
+                && (style.bitmap?.font ?? null) === bitmap
+                && (style.icon?.frame ?? null) === frame,
         );
 
         if (index >= 0) {
             return index;
         }
 
-        const font = `${weight} ${size}px ${family}`;
-        const { ascent, descent } = fontHeights(font, size);
-        this.#styles.push({ font, size, ascent, descent, family, weight, color, underline, strike });
+        const css = `${weight} ${size}px ${family}`;
+        const key = `\u0000${this.#styles.length}`;
+        let look: BitmapLook | null = null;
+        let font = css;
+        let { ascent, descent } = fontHeights(css, size);
+        let lineHeight = 1.2;
+
+        if (bitmap) {
+            const scale = size / bitmap.size;
+            look = { font: bitmap, size, fallback: css, bold: variant.bold, italic: variant.italic };
+            font = key;
+            ascent = bitmap.base * scale;
+            descent = (bitmap.lineHeight - bitmap.base) * scale;
+            lineHeight = bitmap.lineHeight / bitmap.size;
+        }
+
+        let iconLook: IconLook | null = null;
+
+        if (icon && frame) {
+            const width = frame.sourceWidth ?? frame.width;
+            const height = frame.sourceHeight ?? frame.height;
+            const smoothing = bitmap ? bitmap.smoothing : null;
+            iconLook = { image: icon.sheet.image, frame, width: (size * width) / height, height: size, smoothing };
+            font = key;
+            ascent = Math.max(ascent, size);
+        }
+
+        this.#styles.push({
+            font,
+            size,
+            ascent,
+            descent,
+            lineHeight,
+            family,
+            weight,
+            color,
+            underline,
+            strike,
+            bitmap: look,
+            icon: iconLook,
+        });
         return this.#styles.length - 1;
     }
 

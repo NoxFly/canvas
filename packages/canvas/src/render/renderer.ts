@@ -118,6 +118,23 @@ export interface ParticleRun {
 }
 
 /**
+ * Glyphs cut from the pages of a bitmap font, in one color: what `@noxfly/canvas/text` draws for a run of a text
+ * block. Glyph `i` is the part `crops[4i]`, `crops[4i + 1]`, `crops[4i + 2]`, `crops[4i + 3]` (x, y, width, height in
+ * the pixels of the page `pages[pageOf[i]]`, from its top-left) drawn over the box `boxes[4i…4i + 3]` (x, y, width,
+ * height in the space of the transform). The top of a glyph is at the lowest y of its box: the block turns a Y-up
+ * space over before it draws.
+ */
+export interface GlyphRun {
+    readonly count: number;
+    readonly pages: readonly CanvasImageSource[];
+    readonly pageOf: ArrayLike<number>;
+    readonly boxes: ArrayLike<number>;
+    readonly crops: ArrayLike<number>;
+    /** Multiplies the colors of the pages; `null`: the fill of the state, as for `text()`. */
+    readonly color: Color | null;
+}
+
+/**
  * What draws: a state machine like a 2D context (state stack, transform, styles, shapes) that
  * `Graphics` drives after normalizing its arguments. `Canvas2dRenderer` maps it onto a
  * `CanvasRenderingContext2D`, the `/webgl` entry onto WebGL2. Not stable yet: implement it at your own risk.
@@ -248,4 +265,9 @@ export interface Renderer {
 
     /** A run of particles, in one go: see {@link ParticleRun}. */
     particles?(run: ParticleRun): void;
+    /**
+     * The glyphs of a bitmap font, in one go: see {@link GlyphRun}. Without it, `@noxfly/canvas/text` draws each glyph
+     * with `image()` from a page tinted once for each color.
+     */
+    glyphs?(run: GlyphRun): void;
 }

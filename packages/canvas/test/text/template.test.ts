@@ -17,7 +17,7 @@ describe("textTemplate", () => {
             { name: "dmg", format: null },
             { name: "hero.name", format: null },
         ]);
-        expect(template.parts.map((part: TemplatePart): string => part.slot?.name ?? part.segment.text)).toEqual([
+        expect(template.parts.map((part: TemplatePart): string => part.slot?.name ?? part.segment.text ?? "")).toEqual([
             "Deals ",
             "dmg",
             " damage {for} ",
@@ -54,7 +54,9 @@ describe("textTemplate", () => {
     it("writes numbers for the locale of the block", () => {
         const template = textTemplate("{{a:int}} {{b:number}} {{c:percent}} {{d:int}}");
         const block = new TextBlock(template, { locale: "en-US", values: { a: 41.6, b: 1234.5, c: 0.25, d: "n/a" } });
-        expect(block.segments.map((segment: TextSegment): string => segment.text).join("")).toBe("42 1,234.5 25% n/a");
+        expect(block.segments.map((segment: TextSegment): string => segment.text ?? "").join("")).toBe(
+            "42 1,234.5 25% n/a",
+        );
     });
 
     it("takes formats of its own", () => {
@@ -67,7 +69,7 @@ describe("textTemplate", () => {
     it("leaves a missing value as written, with one warning", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation((): void => {});
         const block = new TextBlock(textTemplate("{{missing}} and {{missing}}"), { values: {} });
-        expect(block.segments.map((segment: TextSegment): string => segment.text).join("")).toBe(
+        expect(block.segments.map((segment: TextSegment): string => segment.text ?? "").join("")).toBe(
             "{{missing}} and {{missing}}",
         );
         expect(warn).toHaveBeenCalledTimes(1);

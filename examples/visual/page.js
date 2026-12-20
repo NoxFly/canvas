@@ -64,6 +64,9 @@ window.compareScene = async name => {
         throw new Error(`no scene named ${name}`);
     }
 
+    // the files a scene draws (a font, a sheet) are loaded first
+    await scene.load?.();
+
     const flat = await render(scene, canvas2d());
     // a scene can have effects, which only WebGL runs: they must leave it as the Canvas2D drawing is
     const gl = await render(scene, webgl({ fallback: "throw", effects: scene.effects?.() }), scene.plugins?.());
