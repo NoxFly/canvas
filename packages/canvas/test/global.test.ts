@@ -12,6 +12,7 @@ import type { Sketch } from "../src/index";
 import * as L from "../src/index";
 import * as particles from "../src/particles/index";
 import * as pathfinding from "../src/pathfinding/index";
+import * as steering from "../src/steering/index";
 import * as text from "../src/text/index";
 import * as tween from "../src/tween/index";
 import { ctxLog, record } from "./helpers/env";
@@ -112,6 +113,8 @@ describe("global mode", () => {
         expect(g.NavGrid).toBe(pathfinding.NavGrid);
         expect(g.tweens).toBe(tween.tweens);
         expect(g.component).toBe(tween.component);
+        expect(g.Crowd).toBe(steering.Crowd);
+        expect(g.seek).toBe(steering.seek);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {

@@ -89,6 +89,7 @@ export default defineConfig([
             text: "src/text/index.ts",
             pathfinding: "src/pathfinding/index.ts",
             tween: "src/tween/index.ts",
+            steering: "src/steering/index.ts",
         },
         format: "esm",
         dts: true,

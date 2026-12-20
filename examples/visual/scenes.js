@@ -13,6 +13,7 @@ import { importSvg } from "@noxfly/canvas/assets";
 import { emitter } from "@noxfly/canvas/particles";
 import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
+import { Agent, computeSteering, drawSteering, flock, seek, wander } from "@noxfly/canvas/steering";
 import { loadFont, textBlock, textTemplate } from "@noxfly/canvas/text";
 import { tweens } from "@noxfly/canvas/tween";
 import {
@@ -948,6 +949,26 @@ export const scenes = [
             g.push().translate(-180, -70).scale(1.5);
             g.fill("#1abc9c").text(textBlock("Scaled [icon=heart]", { font, size: 16, icons }), 0, 0);
             g.pop();
+        },
+    },
+    {
+        name: "steering-debug",
+        draw(g) {
+            // agents with their velocity, steering force, neighbors, wander circle and radius: drawing only
+            const target = { x: 120, y: 60 };
+            const agents = [
+                new Agent({ x: -120, y: -40, vx: 60, vy: 30, radius: 10, behaviors: [flock({ radius: 50 })] }),
+                new Agent({ x: 0, y: 20, vx: -20, vy: 70, radius: 8, behaviors: [wander({ radius: 25 })] }),
+                new Agent({ x: 60, y: -70, vx: 80, vy: 0, radius: 6 }),
+            ];
+
+            for (const agent of agents) {
+                agent.state.wanderAngle = 0.6;
+                computeSteering(agent, [seek(target)], { dt: 1 / 60 }, agent.force);
+            }
+
+            drawSteering(g, agents, { width: 2 });
+            g.noStroke().fill("#06d6a0").circle(target.x, target.y, 6);
         },
     },
 ];

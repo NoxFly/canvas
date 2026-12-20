@@ -118,6 +118,10 @@
             "types": "./dist/tween.d.ts",
             "import": "./dist/tween.js"
         },
+        "./steering": {
+            "types": "./dist/steering.d.ts",
+            "import": "./dist/steering.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

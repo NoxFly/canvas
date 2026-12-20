@@ -285,6 +285,11 @@ const notions = [
         "Bitmap font",
         "loadFont(): a BMFont file and its page, the same sentence in a pixel font at ×1, ×2 and ×3 (sharp at whole multiples), kerning, the fallback CSS font for the characters the font lacks, and [icon=coin] sprites in a line.",
     ],
+    [
+        "steering",
+        "Steering",
+        "@noxfly/canvas/steering: four Agents and one target on a Lissajous curve: seek overshoots it, flee runs from it, arrive stops on it, wander ignores it; the velocity and the steering force drawn by drawSteering().",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -296,7 +301,11 @@ const complete = [
         "One emitter of @noxfly/canvas/particles: gravity, life time and a gradient over the life. Hold the mouse to emit.",
     ],
     ["particle-network", "Particle network", "Drifting points linked to their neighbours, attracted by the mouse."],
-    ["boids", "Boids", "Flocking: separation, alignment and cohesion, with a Quadtree for the neighbours."],
+    [
+        "boids",
+        "Boids",
+        "A Crowd of @noxfly/canvas/steering: flock (separation, alignment, cohesion), avoidObstacles around rocks, flee from the pointer, stayWithin the screen. Q shows what steers a few of them.",
+    ],
     ["game-of-life", "Game of Life", "Conway's cellular automaton. Click to draw, space to pause, R to reset."],
     [
         "maze",

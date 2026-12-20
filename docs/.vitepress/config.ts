@@ -89,7 +89,10 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
     },
     {
         text: "Navigation",
-        items: [{ text: "Pathfinding", link: "/guide/pathfinding" }],
+        items: [
+            { text: "Pathfinding", link: "/guide/pathfinding" },
+            { text: "Steering", link: "/guide/steering" },
+        ],
     },
 ];
 
@@ -167,6 +170,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas\/text$/, replacement: librarySource("text/index.ts") },
                 { find: /^@noxfly\/canvas\/pathfinding$/, replacement: librarySource("pathfinding/index.ts") },
                 { find: /^@noxfly\/canvas\/tween$/, replacement: librarySource("tween/index.ts") },
+                { find: /^@noxfly\/canvas\/steering$/, replacement: librarySource("steering/index.ts") },
             ],
         },
     },
