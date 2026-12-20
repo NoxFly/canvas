@@ -94,6 +94,10 @@
             "types": "./dist/physics.d.ts",
             "import": "./dist/physics.js"
         },
+        "./shaders": {
+            "types": "./dist/shaders.d.ts",
+            "import": "./dist/shaders.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

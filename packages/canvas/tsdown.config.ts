@@ -83,6 +83,7 @@ export default defineConfig([
             interaction: "src/interaction/index.ts",
             controls: "src/controls/index.ts",
             physics: "src/physics/index.ts",
+            shaders: "src/shaders/index.ts",
         },
         format: "esm",
         dts: true,

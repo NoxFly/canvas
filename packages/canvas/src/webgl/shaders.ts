@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { LINE_MARK } from "../render/glsl-lines";
 import { TEXTURE_UNITS } from "./instance-batch";
 import { RAMP_WIDTH } from "./paints";
 
@@ -351,8 +352,26 @@ export const ATTRIBUTES = [
 ] as const;
 
 /**
+ * Where the line at `index` (from 0) of `lines` was written, from the last line mark (`// @line 12 marble.frag`)
+ * between `from` and it. Null without a mark: the code was given as one string.
+ */
+function writtenAt(lines: readonly string[], from: number, index: number): { file: string; line: number } | null {
+    for (let i = index - 1; i >= from; i--) {
+        const mark = LINE_MARK.exec(lines[i] ?? "");
+
+        if (mark?.groups) {
+            const start = Number(mark.groups.line);
+            return { file: mark.groups.file ?? "", line: start + index - i - 1 };
+        }
+    }
+
+    return null;
+}
+
+/**
  * The message of the compiler, with the line it points at. An error in the code of a shader of the user is told
- * with the number of the line in that code (`your shader, line 3`).
+ * with the number of the line in that code (`your shader, line 3`), or in the file it was written in when the code
+ * was put together from files (`marble.frag, line 12`, from its line marks).
  */
 export function describeCompileError(
     log: string,
@@ -375,8 +394,10 @@ export function describeCompileError(
         const count = custom.code.split("\n").length;
 
         if (Number(line) >= first && Number(line) < first + count) {
-            const own = Number(line) - first + 1;
-            const message = log.trim().replace(/ERROR: \d+:\d+:/, `ERROR: your shader, line ${own}:`);
+            const written = writtenAt(lines, first - 1, Number(line) - 1);
+            const own = written ? written.line : Number(line) - first + 1;
+            const file = written ? written.file : "your shader";
+            const message = log.trim().replace(/ERROR: \d+:\d+:/, `ERROR: ${file}, line ${own}:`);
             return `${label}: ${message}\n  line ${own}: ${text.trim()}`;
         }
     }

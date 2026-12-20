@@ -200,6 +200,16 @@ const notions = [
         "Physics queries",
         "Ask the engine what is where: raycastAll() with the points and normals of the hits, overlap() of a circle that lights up what it touches, closestPoint() to the nearest outline.",
     ],
+    [
+        "shader-library",
+        "Shader library",
+        "@noxfly/canvas/shaders: ready-made paints with typed uniforms, filled like a color: stripes(), noiseField() and flowGradient(). Canvas2D paints their fallback colors.",
+    ],
+    [
+        "glsl-chunks",
+        "GLSL chunks",
+        'Chunks of GLSL for shaders of your own: glsl(VALUE_NOISE, code), glsl(FBM, code), and a .frag file loaded by loadAssets() with #include <fbm> and #include "./veins.glsl", resolved by resolveIncludes().',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

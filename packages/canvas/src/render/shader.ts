@@ -14,7 +14,22 @@ import type { Color } from "../core/color/color";
  */
 export type UniformValue = number | boolean | readonly number[] | CanvasImageSource;
 
-export interface ShaderOptions {
+/**
+ * What the uniforms of a shader or of an effect can be: an object whose every value is a {@link UniformValue}. Its
+ * keys and types are the ones given at creation: `shader({ uniforms: { uSpeed: 2 } }).uniforms.uSpeed` is a number,
+ * and a misspelled name does not compile.
+ */
+export type Uniforms<U> = { [K in keyof U]: UniformValue };
+
+/**
+ * The uniforms `U` as an object type: what `shader.uniforms` is. An interface has no index signature, its copy does,
+ * so that a `Shader<StripesUniforms>` is a `Shader` too; and a number given as `2` can then be 3.
+ */
+export type UniformsOf<U> = {
+    [K in keyof U]: U[K] extends number ? number : U[K] extends boolean ? boolean : U[K];
+};
+
+export interface ShaderOptions<U extends Uniforms<U> = Record<string, UniformValue>> {
     /**
      * GLSL ES 3.00 code that defines `vec4 paint(vec2 uv, vec2 world)`: the color (not multiplied by its alpha) of
      * the pixel at `uv` in the shape (0 to 1 across it) and `world` in the space the shape is drawn in. It can read
@@ -22,13 +37,30 @@ export interface ShaderOptions {
      */
     fragment: string;
     /** The uniforms of the shader, with their first value: `{ uSpeed: 2, uTint: [1, 0.5, 0], uNoise: image }`. */
-    uniforms?: Readonly<Record<string, UniformValue>>;
+    uniforms?: Readonly<U>;
     /** The color used where the shader cannot run: with Canvas2D, or when its code does not compile. Default: transparent grey. */
     fallback?: Color | string;
+    /** A name for warnings, galleries and saving. The paints of `@noxfly/canvas/shaders` are `"shaders/<entry>"`. Default `"shader"`. */
+    name?: string;
 }
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = /^(uTime|uResolution|uViewport|uPaint|uPattern|uTexture|uRamp|gl_)/;
+const INCLUDE_LINE = /^[ \t]*#[ \t]*include\b.*$/m;
+
+/**
+ * Throws on an `#include` the code still has: the files are included by `loadAssets()` of `@noxfly/canvas/assets`,
+ * the chunks by `resolveIncludes()` of `@noxfly/canvas/shaders`. @internal
+ */
+export function refuseIncludes(fragment: string, label: string): void {
+    const include = INCLUDE_LINE.exec(fragment);
+
+    if (include) {
+        throw new Error(
+            `${label}: "${include[0].trim()}" is not resolved: files by loadAssets() (@noxfly/canvas/assets), chunks by resolveIncludes() (@noxfly/canvas/shaders)`,
+        );
+    }
+}
 
 /**
  * A paint made by a fragment shader, like a gradient: `g.fill(shader)` paints with it every shape, whatever its
@@ -36,25 +68,27 @@ const RESERVED = /^(uTime|uResolution|uViewport|uPaint|uPattern|uTexture|uRamp|g
  * paint with the `fallback`. Change a uniform by assigning `shader.uniforms.uSpeed = 3`: shapes drawn after it
  * see the new value. Create it with {@link shader}.
  */
-export class Shader {
+export class Shader<U extends Uniforms<U> = Record<string, UniformValue>> {
     public readonly fragment: string;
     /** The values of the uniforms; the names and the types are the ones given at creation. */
-    public readonly uniforms: Record<string, UniformValue>;
+    public readonly uniforms: UniformsOf<U>;
     public readonly fallback: Color | string;
+    /** A name for warnings, galleries and saving: `"shaders/stripes"` for a paint of `@noxfly/canvas/shaders`. */
+    public readonly name: string;
 
-    public constructor(options: ShaderOptions) {
+    public constructor(options: ShaderOptions<U>) {
         if (!/vec4\s+paint\s*\(\s*vec2\s+\w+\s*,\s*vec2\s+\w+\s*\)/.test(options.fragment)) {
             throw new Error("shader: the fragment must define vec4 paint(vec2 uv, vec2 world)");
         }
 
-        const uniforms = { ...options.uniforms };
+        refuseIncludes(options.fragment, "shader");
+        const uniforms = { ...options.uniforms } as UniformsOf<U>;
 
-        for (const name of Object.keys(uniforms)) {
+        for (const [name, value] of Object.entries<UniformValue>(uniforms)) {
             if (!NAME.test(name) || RESERVED.test(name)) {
                 throw new Error(`shader: "${name}" cannot be the name of a uniform`);
             }
 
-            const value = uniforms[name] as UniformValue;
             const isVector = Array.isArray(value) && value.length >= 2 && value.length <= 4;
 
             if (Array.isArray(value) && !isVector) {
@@ -65,6 +99,7 @@ export class Shader {
         this.fragment = options.fragment;
         this.uniforms = uniforms;
         this.fallback = options.fallback ?? "rgba(128, 128, 128, 0.5)";
+        this.name = options.name ?? "shader";
     }
 }
 
@@ -78,8 +113,9 @@ export class Shader {
  *     fallback: "#1a66cc",
  * });
  * g.fill(water).rect(-200, -100, 400, 100);
+ * water.uniforms.uSpeed = 2; // typed: a misspelled name does not compile
  * ```
  */
-export function shader(options: ShaderOptions): Shader {
+export function shader<U extends Uniforms<U> = Record<string, UniformValue>>(options: ShaderOptions<U>): Shader<U> {
     return new Shader(options);
 }

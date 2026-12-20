@@ -69,6 +69,7 @@ export default defineConfig({
             { find: /^@noxfly\/canvas\/scene$/, replacement: src("scene/index.ts") },
             { find: /^@noxfly\/canvas\/interaction$/, replacement: src("interaction/index.ts") },
             { find: /^@noxfly\/canvas\/controls$/, replacement: src("controls/index.ts") },
+            { find: /^@noxfly\/canvas\/shaders$/, replacement: src("shaders/index.ts") },
             { find: /^@noxfly\/canvas\/global\.webgl$/, replacement: src("global-webgl.ts") },
             { find: /^@noxfly\/canvas\/physics$/, replacement: src("physics/index.ts") },
             { find: /^@noxfly\/canvas$/, replacement: src("index.ts") },

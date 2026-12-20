@@ -22,14 +22,16 @@ interface Target {
     busy: boolean;
 }
 
+/** A pass built into a program: shared by every pass with the same fragment and the same uniforms. */
 interface CompiledPass {
     readonly program: WebGLProgram;
-    readonly scale: number;
     readonly scene: WebGLUniformLocation | null;
     readonly source: WebGLUniformLocation | null;
     readonly time: WebGLUniformLocation | null;
     readonly resolution: WebGLUniformLocation | null;
     readonly texel: WebGLUniformLocation | null;
+    readonly origin: WebGLUniformLocation | null;
+    readonly pixelRatio: WebGLUniformLocation | null;
     readonly uniforms: (WebGLUniformLocation | null)[];
     /** The arrays of the effect, in the order of its `arrays`. */
     readonly arrays: (WebGLUniformLocation | null)[];
@@ -39,6 +41,8 @@ interface CompiledEffect {
     readonly effect: Effect;
     readonly layout: readonly UniformEntry[];
     readonly passes: readonly CompiledPass[];
+    /** The size of the result of each pass, as a share of the canvas. */
+    readonly scales: readonly number[];
     readonly failed: boolean;
 }
 
@@ -63,6 +67,8 @@ uniform sampler2D uSource;
 uniform float uTime;
 uniform vec2 uResolution;
 uniform vec2 uTexel;
+uniform vec2 uOrigin;
+uniform float uPixelRatio;
 ${declarations}
 in vec2 vUv;
 out vec4 outColor;
@@ -75,6 +81,12 @@ void main() {
     outColor = effect(vUv);
 }
 `;
+}
+
+/** Device pixels per CSS pixel of a canvas `width` device pixels wide: 1 when its size on the page is not known. */
+function pixelRatioOf(canvas: HTMLCanvasElement | OffscreenCanvas, width: number): number {
+    const css = "clientWidth" in canvas ? canvas.clientWidth : 0;
+    return css > 0 ? width / css : 1;
 }
 
 /** The texture units of the two images every pass reads. */
@@ -90,6 +102,10 @@ export class PostProcess {
     readonly #textures: TextureCache;
     readonly #effects: Effect[];
     #compiled = new Map<Effect, CompiledEffect>();
+    /** The programs of the passes, by source: deleted once each. */
+    readonly #programs = new Map<string, CompiledPass>();
+    /** Device pixels per CSS pixel of the canvas, read when the size of the images changes. */
+    #pixelRatio = 1;
     #scene: Target | null = null;
     #pool: Target[] = [];
     #vao: WebGLVertexArrayObject | null = null;
@@ -152,6 +168,7 @@ export class PostProcess {
         if (!this.#scene || this.#scene.width !== width || this.#scene.height !== height) {
             this.#disposeTargets();
             this.#scene = this.#make(width, height, true);
+            this.#pixelRatio = pixelRatioOf(gl.canvas, width);
 
             if (!this.#scene) {
                 this.#broken = true;
@@ -195,7 +212,7 @@ export class PostProcess {
 
             compiled.passes.forEach((pass, p) => {
                 const final = index === last && p === compiled.passes.length - 1;
-                const size = p === compiled.passes.length - 1 ? 1 : pass.scale;
+                const size = p === compiled.passes.length - 1 ? 1 : (compiled.scales[p] as number);
                 const out = final
                     ? null
                     : this.#acquire(Math.max(1, Math.round(width * size)), Math.max(1, Math.round(height * size)));
@@ -233,6 +250,7 @@ export class PostProcess {
     /** Forgets everything: it died with the context. */
     public reset(): void {
         this.#compiled.clear();
+        this.#programs.clear();
         this.#scene = null;
         this.#pool = [];
         this.#vao = null;
@@ -249,10 +267,8 @@ export class PostProcess {
         const gl = this.#gl;
         this.#disposeTargets();
 
-        for (const compiled of this.#compiled.values()) {
-            for (const pass of compiled.passes) {
-                gl.deleteProgram(pass.program);
-            }
+        for (const pass of this.#programs.values()) {
+            gl.deleteProgram(pass.program);
         }
 
         gl.deleteVertexArray(this.#vao);
@@ -282,6 +298,9 @@ export class PostProcess {
         gl.uniform1f(pass.time, time);
         gl.uniform2f(pass.resolution, width, height);
         gl.uniform2f(pass.texel, 1 / previous.width, 1 / previous.height);
+        // the whole canvas: its lower-left corner is the origin of the canvas
+        gl.uniform2f(pass.origin, 0, 0);
+        gl.uniform1f(pass.pixelRatio, this.#pixelRatio);
         uploadUniforms(gl, compiled.layout, pass.uniforms, this.#snapshot);
         let slot = 0;
 
@@ -304,7 +323,7 @@ export class PostProcess {
                     `webgl-effect-${this.#compiled.size}`,
                     `WebGL: an effect cannot be used, it is skipped.\n${message}`,
                 );
-                compiled = { effect, layout: [], passes: [], failed: true };
+                compiled = { effect, layout: [], passes: [], scales: [], failed: true };
             }
 
             this.#compiled.set(effect, compiled);
@@ -321,22 +340,32 @@ export class PostProcess {
         const passes: CompiledPass[] = [];
 
         for (const pass of effect.passes) {
-            const custom = { declarations, code: pass.fragment };
-            const program = createProgram(gl, VERTEX, fragmentOf(declarations, pass.fragment), custom);
-            passes.push({
-                program,
-                scale: pass.scale,
-                scene: gl.getUniformLocation(program, "uScene"),
-                source: gl.getUniformLocation(program, "uSource"),
-                time: gl.getUniformLocation(program, "uTime"),
-                resolution: gl.getUniformLocation(program, "uResolution"),
-                texel: gl.getUniformLocation(program, "uTexel"),
-                uniforms: layout.map(entry => gl.getUniformLocation(program, entry.name)),
-                arrays: arrays.map(array => gl.getUniformLocation(program, array.name)),
-            });
+            const key = `${declarations}\n${pass.fragment}`;
+            let compiled = this.#programs.get(key);
+
+            if (!compiled) {
+                const custom = { declarations, code: pass.fragment };
+                const program = createProgram(gl, VERTEX, fragmentOf(declarations, pass.fragment), custom);
+                compiled = {
+                    program,
+                    scene: gl.getUniformLocation(program, "uScene"),
+                    source: gl.getUniformLocation(program, "uSource"),
+                    time: gl.getUniformLocation(program, "uTime"),
+                    resolution: gl.getUniformLocation(program, "uResolution"),
+                    texel: gl.getUniformLocation(program, "uTexel"),
+                    origin: gl.getUniformLocation(program, "uOrigin"),
+                    pixelRatio: gl.getUniformLocation(program, "uPixelRatio"),
+                    uniforms: layout.map(entry => gl.getUniformLocation(program, entry.name)),
+                    arrays: arrays.map(array => gl.getUniformLocation(program, array.name)),
+                };
+                this.#programs.set(key, compiled);
+            }
+
+            passes.push(compiled);
         }
 
-        return { effect, layout, passes, failed: false };
+        const scales = effect.passes.map(pass => pass.scale);
+        return { effect, layout, passes, scales, failed: false };
     }
 
     /** An image of this size that nothing reads, made when none is free. */

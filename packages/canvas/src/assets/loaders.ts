@@ -7,9 +7,11 @@
  */
 
 import { fontSet } from "../render/canvas-factory";
+import { INCLUDE, lineMark } from "../render/glsl-lines";
 import { loadImage } from "../render/load-image";
 import { type AtlasData, SpriteSheet } from "../render/sprite";
 import type { LoaderContext } from "./types";
+import { normalizeUrl, siblingUrl } from "./url";
 
 /** Fetches a file; a missing one (404, 500…) is an error, which `fetch` alone does not make it. */
 async function fetchOk(url: string): Promise<Response> {
@@ -60,6 +62,49 @@ export async function loadTextAsset(context: LoaderContext): Promise<string> {
 }
 
 /** A JSON file; an atlas (Aseprite, TexturePacker) becomes a `SpriteSheet` unless the entry says `type: "json"`. */
+/**
+ * A GLSL file with the files it includes (`#include "./common.glsl"`) put in its place, each once: `chain` is the
+ * files being read, from the first, to find the cycles; `included` the files already put in.
+ */
+async function readGlsl(url: string, chain: readonly string[], included: Set<string>): Promise<string> {
+    const response = await fetchOk(url);
+    const text = await response.text();
+    const lines = text.split("\n");
+    const out = [lineMark(1, url)];
+    const path = [...chain, url];
+
+    for (const [index, line] of lines.entries()) {
+        const file = INCLUDE.exec(line)?.groups?.file;
+
+        if (file === undefined) {
+            out.push(line);
+            continue;
+        }
+
+        const target = normalizeUrl(siblingUrl(url, file));
+
+        if (path.includes(target)) {
+            throw new Error(`#include cycle: ${[...path, target].join(" → ")}`);
+        }
+
+        if (!included.has(target)) {
+            included.add(target);
+            out.push(await readGlsl(target, path, included));
+        }
+
+        // back in this file, after the line of the include
+        out.push(lineMark(index + 2, url));
+    }
+
+    return out.join("\n");
+}
+
+/** A shader in a file of its own, with the files it includes: see `AssetKinds.glsl`. */
+export function loadGlslAsset(context: LoaderContext): Promise<string> {
+    const url = normalizeUrl(context.url);
+    return readGlsl(url, [], new Set([url]));
+}
+
 export async function loadJsonAsset(context: LoaderContext): Promise<unknown> {
     const response = await fetchOk(context.url);
     const data: unknown = await response.json();

@@ -29,6 +29,20 @@ describe("shader()", () => {
         expect(s.fallback).toBe("#123456");
     });
 
+    it('has a name, "shader" by default', () => {
+        expect(shader({ fragment: FRAGMENT }).name).toBe("shader");
+        expect(shader({ fragment: FRAGMENT, name: "water" }).name).toBe("water");
+    });
+
+    it("types its uniforms from the ones it was given", () => {
+        const s = shader({ fragment: FRAGMENT, uniforms: { uSpeed: 2, uTint: [1, 0.5, 0] } });
+        s.uniforms.uSpeed = 3;
+        // @ts-expect-error: a misspelled uniform does not compile
+        s.uniforms.uSped = 3;
+        const paint: Shader = s;
+        expect(paint.uniforms.uSpeed).toBe(3);
+    });
+
     it("refuses a fragment without paint(vec2, vec2)", () => {
         expect(() => shader({ fragment: "void main() {}" })).toThrow("vec4 paint(vec2 uv, vec2 world)");
     });

@@ -11,7 +11,8 @@
 // identical to the pixel). The images of a scene that fails are written to ../tmp/visual.
 //
 // It also opens every example of the gallery on WebGL2 (`?renderer=webgl`) and checks that it draws
-// on a WebGL2 canvas without an error: what the renderer does not draw yet only warns.
+// on a WebGL2 canvas without an error, nor a shader or an effect that does not compile: what the renderer
+// does not draw yet only warns.
 //
 // Chrome: the one of the machine (`channel: "chrome"`), or the one Playwright installs with
 // `pnpm exec playwright-core install chromium` (always in CI). `CHROME_PATH` points at another one.
@@ -110,7 +111,10 @@ try {
         smoke.on("pageerror", error => errors.push(error.message));
 
         smoke.on("console", message => {
-            if (message.type() === "error" && !message.text().includes("404")) {
+            // a shader or an effect whose GLSL does not compile only warns in the library: here it fails
+            const broken = /a shader cannot be used|an effect cannot be used/.test(message.text());
+
+            if ((message.type() === "error" && !message.text().includes("404")) || broken) {
                 errors.push(message.text());
             } else if (
                 message.type() === "warning"

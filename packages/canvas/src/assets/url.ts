@@ -19,6 +19,31 @@ export function joinUrl(base: string, url: string): string {
 }
 
 /** `url` beside the file `file`, unless it is absolute: the picture of an atlas next to its JSON. */
+/** `url` without its `.` and `..` segments: `a/./b/../c.glsl` is `a/c.glsl`. */
+export function normalizeUrl(url: string): string {
+    const query = url.search(/[?#]/);
+    const path = query < 0 ? url : url.slice(0, query);
+    const rest = query < 0 ? "" : url.slice(query);
+    const segments: string[] = [];
+
+    for (const segment of path.split("/")) {
+        const last = segments.at(-1);
+        const canGoUp = last !== undefined && last !== ".." && last !== "";
+
+        if (segment === ".") {
+            continue;
+        }
+
+        if (segment === ".." && canGoUp) {
+            segments.pop();
+        } else {
+            segments.push(segment);
+        }
+    }
+
+    return segments.join("/") + rest;
+}
+
 export function siblingUrl(file: string, url: string): string {
     if (ABSOLUTE.test(url)) {
         return url;

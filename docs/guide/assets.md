@@ -38,10 +38,11 @@ createSketch({
 |---|---|
 | `png jpg jpeg webp gif avif svg` | an `HTMLImageElement`, already decoded (an `ImageBitmap` in a worker, which has no `Image`) |
 | `json` | the parsed data, or a [`SpriteSheet`](./sprites) when the file is an atlas (it has `frames` and names its picture) |
-| `txt glsl` | a string |
+| `txt` | a string |
+| `glsl frag vert` | a string: a [shader in its own file](./shader-library#shaders-in-their-own-file), its `#include "./file.glsl"` lines replaced by those files (relative to it, each once, a cycle throws), its lines marked so that a compile error names the file |
 | `woff woff2 ttf otf` | a `FontFace`, already added to the page (to the worker in a worker): use its `family` in `textFont()` |
 
-An entry is a string, or an object to set more: `{ url, type, crossOrigin, family, image }`. `type` (`"image"`, `"json"`, `"text"`, `"font"`, `"atlas"`) forces the kind that the extension gives otherwise; `{ type: "json" }` keeps an atlas-looking file as plain data. `crossOrigin` is needed to read the pixels of a picture from another origin. An address the extension cannot classify needs a `type`.
+An entry is a string, or an object to set more: `{ url, type, crossOrigin, family, image }`. `type` (`"image"`, `"json"`, `"text"`, `"glsl"`, `"font"`, `"atlas"`) forces the kind that the extension gives otherwise; `{ type: "json" }` keeps an atlas-looking file as plain data. `crossOrigin` is needed to read the pixels of a picture from another origin. An address the extension cannot classify needs a `type`.
 
 Addresses that are not absolute (`https://…`, `/path`, `data:`) get the `baseUrl` put before them. The picture of an atlas is looked up **beside its JSON**.
 

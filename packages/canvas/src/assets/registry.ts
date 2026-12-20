@@ -6,7 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-import { loadAtlasAsset, loadFontAsset, loadImageAsset, loadJsonAsset, loadTextAsset } from "./loaders";
+import { loadAtlasAsset, loadFontAsset, loadGlslAsset, loadImageAsset, loadJsonAsset, loadTextAsset } from "./loaders";
 import type { AssetLoader } from "./types";
 
 /** The loader of each kind. */
@@ -14,6 +14,7 @@ const loaders = new Map<string, AssetLoader>([
     ["image", loadImageAsset],
     ["json", loadJsonAsset],
     ["text", loadTextAsset],
+    ["glsl", loadGlslAsset],
     ["font", loadFontAsset],
     ["atlas", loadAtlasAsset],
 ]);
@@ -22,7 +23,7 @@ const kinds = new Map<string, string>([
     ...["png", "jpg", "jpeg", "webp", "gif", "avif", "svg"].map(extension => [extension, "image"] as const),
     ["json", "json"],
     ["txt", "text"],
-    ["glsl", "text"],
+    ...["glsl", "frag", "vert"].map(extension => [extension, "glsl"] as const),
     ...["woff", "woff2", "ttf", "otf"].map(extension => [extension, "font"] as const),
 ]);
 

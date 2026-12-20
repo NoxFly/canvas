@@ -1,0 +1,87 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
+ * A sketch that imports one entry of `@noxfly/canvas/shaders` pays for that entry only: the module does no work when
+ * it is loaded (literal strings, composition in the factories), which a bundler needs to drop the rest.
+ */
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+import { rolldown } from "rolldown";
+import { describe, expect, it } from "vitest";
+
+const entry = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "shaders", "index.ts");
+
+/**
+ * Target size of one entry imported alone, gzip, not minified (§6 of the design): what it adds to a sketch, which
+ * already has the core (`Shader`, `Color`: kept out of the bundle).
+ */
+const ENTRY_BUDGET = 1800;
+/** The entries that take a noise chunk (value noise, fbm: about 1 kB) go past the target: their ceiling. */
+const NOISE_BUDGET = 2300;
+const NOISY = new Set(["noiseField"]);
+
+/** The code of a bundle that imports `names` from `/shaders`. */
+async function bundleOf(...names: string[]): Promise<string> {
+    const bundle = await rolldown({
+        input: "entry",
+        logLevel: "silent",
+        // the core: every sketch has it
+        external: (id: string): boolean => id.startsWith("../"),
+        plugins: [
+            {
+                name: "entry",
+                resolveId(id: string): string | null {
+                    return id === "entry" ? id : null;
+                },
+                load(id: string): string | null {
+                    return id === "entry" ? `export { ${names.join(", ")} } from ${JSON.stringify(entry)};` : null;
+                },
+            },
+        ],
+    });
+    const { output } = await bundle.generate({ format: "esm" });
+    await bundle.close();
+    return output.map(chunk => ("code" in chunk ? chunk.code : "")).join("\n");
+}
+
+describe("tree-shaking of @noxfly/canvas/shaders", () => {
+    it("keeps only stripes when only stripes is imported", async () => {
+        const code = await bundleOf("stripes");
+        expect(code).toContain("shaders/stripes");
+        expect(code).not.toContain("shaders/checker");
+        expect(code).not.toContain("NOX_FBM");
+        expect(code).not.toContain("NOX_HASH");
+    });
+
+    it("keeps the chunks an entry uses, and not the others", async () => {
+        const code = await bundleOf("noiseField");
+        expect(code).toContain("NOX_FBM");
+        expect(code).not.toContain("NOX_SDF");
+        expect(code).not.toContain("NOX_VORONOI");
+        expect(code).not.toContain("shaders/grid");
+    });
+
+    it("keeps a chunk alone, with its dependencies", async () => {
+        const code = await bundleOf("VORONOI");
+        expect(code).toContain("NOX_VORONOI");
+        expect(code).toContain("NOX_HASH");
+        expect(code).not.toContain("NOX_FBM");
+    });
+
+    it.each(["stripes", "noiseField", "flowGradient", "checker", "dots", "grid", "radialGlow"])(
+        "makes %s alone smaller than its target",
+        async (name: string) => {
+            const code = await bundleOf(name);
+            const size = gzipSync(code).length;
+            const budget = NOISY.has(name) ? NOISE_BUDGET : ENTRY_BUDGET;
+            expect(size).toBeLessThanOrEqual(budget);
+        },
+    );
+});
