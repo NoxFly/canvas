@@ -42,6 +42,7 @@ import { createSketch, type Sketch, type SketchOptions } from "./sketch/sketch";
 import type { SurfaceSize } from "./sketch/surface";
 import * as text from "./text/index";
 import * as tilemap from "./tilemap/index";
+import * as tweenModule from "./tween/index";
 import * as world from "./world/index";
 
 /** Settings of the default sketch that `createCanvas` can change. */
@@ -108,6 +109,7 @@ for (const [name, value] of [
     ...Object.entries(particlesModule),
     ...Object.entries(text),
     ...Object.entries(pathfindingModule),
+    ...Object.entries(tweenModule),
 ]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }

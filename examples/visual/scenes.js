@@ -14,6 +14,7 @@ import { emitter } from "@noxfly/canvas/particles";
 import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
 import { textBlock, textTemplate } from "@noxfly/canvas/text";
+import { tweens } from "@noxfly/canvas/tween";
 import {
     bloom,
     blur,
@@ -885,6 +886,26 @@ export const scenes = [
                 e.paused = true;
                 e.draw(g);
             });
+        },
+    },
+    {
+        name: "tween",
+        // a timeline seeked by hand to a fixed time: numbers, CSS colors and a stagger, as both renderers draw them
+        draw(g) {
+            const dots = [0, 1, 2, 3, 4, 5].map(i => ({ x: -125 + i * 50, y: -60, radius: 8, color: "#3498db" }));
+            const bar = { width: 0, rotation: 0, color: "#e74c3c" };
+            const timeline = tweens()
+                .timeline({ paused: true })
+                .to(dots, { y: 50, radius: 20, color: "#f1c40f" }, { duration: 1, easing: "outBack", stagger: 0.15 })
+                .to(bar, { width: 240, rotation: 0.3, color: "#2ecc71" }, { duration: 1, at: 0.4 });
+            timeline.seek(0.9);
+            g.noStroke().fill("#1b2631").rect(-150, -110, 300, 220);
+
+            for (const dot of dots) {
+                g.fill(dot.color).circle(dot.x, dot.y, dot.radius);
+            }
+
+            g.push().rotate(bar.rotation).fill(bar.color).rect(-120, -95, bar.width, 16).pop();
         },
     },
 ];

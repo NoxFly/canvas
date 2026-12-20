@@ -88,6 +88,7 @@ export default defineConfig([
             particles: "src/particles/index.ts",
             text: "src/text/index.ts",
             pathfinding: "src/pathfinding/index.ts",
+            tween: "src/tween/index.ts",
         },
         format: "esm",
         dts: true,

@@ -133,6 +133,8 @@ async function resetView() {
 
 A new move of the same kind replaces the running one, whose promise resolves right away. `cameraControls` gives way to them: a zoom set by someone else stops its smooth wheel zoom.
 
+To chain a camera move with other animations (a title that fades in, then a zoom, then a pan), animate the camera with a [tween or a timeline](./tweens.md#the-camera): `tw.to(camera, { zoom: 2, x: 120 }, { duration: 1.5, easing: "inOutCubic" })`. Same option names, smoothed on every frame. The camera's own move wins when both animate the same property.
+
 ## Framing an area
 
 `camera.fit(area, { padding, tween })` zooms so that a world rectangle fills the viewport, minus `padding` screen pixels on each side, and centers the camera on it, whatever the rotation and the sketch `origin`. With `tween` it animates like `moveTo`; it returns a promise either way.

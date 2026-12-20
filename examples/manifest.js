@@ -265,6 +265,11 @@ const notions = [
         "Save slots",
         "@noxfly/canvas/save: saveSlots({ store: localStore(), version }) and three slots with Save, Load and Delete buttons; the list (date, size, balls) comes from saves.list() without reading a save. The slots stay after a reload.",
     ],
+    [
+        "tween",
+        "Tweens",
+        'tweens(): values that move by themselves, on the fixed step and smooth on any screen. One tween to new values (a color included), a timeline (one after the other, "<" with the previous one), back and forth for ever (repeat + yoyo) with a stagger.',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -459,6 +464,11 @@ const complete = [
         "level-files",
         "Level files: scenes saved as JSON",
         "Three platformer levels written by saveScene() as JSON files and read by loadScene() through the scene manager and its loading screen: actors by prefab name, named behaviors and callbacks, lights for WebGL, physics settings, an asset listed by the file. S saves the game in a slot (saveSlots, localStore), L loads it back, even from another level. Arrows, Space, R.",
+    ],
+    [
+        "motion-poster",
+        "Motion poster",
+        "A typographic poster animated by one timeline of @noxfly/canvas/tween: shapes, stripes and letters in a stagger, a zoom of the camera, labels. The play bar seeks it, backwards as well. Space: play / pause.",
     ],
 ];
 

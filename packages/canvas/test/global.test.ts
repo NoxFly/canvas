@@ -13,6 +13,7 @@ import * as L from "../src/index";
 import * as particles from "../src/particles/index";
 import * as pathfinding from "../src/pathfinding/index";
 import * as text from "../src/text/index";
+import * as tween from "../src/tween/index";
 import { ctxLog, record } from "./helpers/env";
 
 const g = globalThis as unknown as Record<string, unknown> & {
@@ -109,6 +110,8 @@ describe("global mode", () => {
         expect(g.Text).toBe(window.Text);
         expect(g.findPath).toBe(pathfinding.findPath);
         expect(g.NavGrid).toBe(pathfinding.NavGrid);
+        expect(g.tweens).toBe(tween.tweens);
+        expect(g.component).toBe(tween.component);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {

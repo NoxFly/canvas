@@ -114,6 +114,10 @@
             "types": "./dist/pathfinding.d.ts",
             "import": "./dist/pathfinding.js"
         },
+        "./tween": {
+            "types": "./dist/tween.d.ts",
+            "import": "./dist/tween.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",
