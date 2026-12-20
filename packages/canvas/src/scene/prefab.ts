@@ -9,6 +9,12 @@
 import type { Paint } from "../render/paint";
 import type { EntityUpdate, ShapeSpec, SpriteSpec } from "../world/builtins";
 import type { ComponentType } from "../world/component";
+import {
+    componentNamed as findComponent,
+    registerComponent as nameComponent,
+    refNamed,
+    registerRef,
+} from "../world/registry";
 import type { SpawnOptions } from "../world/world";
 
 /** Values of the components an actor gets, by component name (see {@link registerComponent}). */
@@ -62,39 +68,39 @@ export interface ActorSpec extends Omit<SpawnOptions, "parent"> {
 /** A behavior: logic run at each step by the entities that name it. */
 export type Behavior = EntityUpdate;
 
-const behaviors = new Map<string, Behavior>();
-const components = new Map<string, ComponentType>();
-
 /**
  * Names a behavior, so that a prefab can ask for it with `behavior: "patrol"` and stay plain data (the editor and
- * the files only hold the name).
+ * the files only hold the name). It is a named value of the registry (`registerRef` of `@noxfly/canvas/save`).
  */
 export function registerBehavior(name: string, behavior: Behavior): void {
-    behaviors.set(name, behavior);
+    registerRef(name, behavior);
 }
 
-/** Names a component, so that a prefab can give its values with `components: { Health: { hp: 10 } }`. */
-export function registerComponent(type: ComponentType): void {
-    components.set(type.name, type);
+/**
+ * Finds a component under another name in `components: { Life: { hp: 10 } }`. Not needed for its own name:
+ * `defineComponent` registers it.
+ */
+export function registerComponent(type: ComponentType, alias: string = type.name): void {
+    nameComponent(type, alias);
 }
 
 /** @internal */
 export function behaviorNamed(name: string): Behavior {
-    const behavior = behaviors.get(name);
+    const behavior = refNamed(name);
 
-    if (!behavior) {
+    if (typeof behavior !== "function") {
         throw new Error(`Scene: unknown behavior "${name}" (registerBehavior)`);
     }
 
-    return behavior;
+    return behavior as Behavior;
 }
 
 /** @internal */
 export function componentNamed(name: string): ComponentType {
-    const type = components.get(name);
+    const type = findComponent(name);
 
     if (!type) {
-        throw new Error(`Scene: unknown component "${name}" (registerComponent)`);
+        throw new Error(`Scene: unknown component "${name}" (defineComponent)`);
     }
 
     return type;

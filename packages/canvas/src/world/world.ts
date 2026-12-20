@@ -260,6 +260,12 @@ export class World implements Plugin {
         return this.#stepCount;
     }
 
+    /** @internal Sets the clock of the simulation (`time`, `stepCount`): a loaded file goes on from its own. */
+    public setTime(time: number, stepCount: number): void {
+        this.#time = time;
+        this.#stepCount = stepCount;
+    }
+
     /** The physics engine of the world (`createPhysics` of `@noxfly/canvas/physics`, or another one), or `null`. */
     public get physics(): PhysicsEngine | null {
         return this.#physics;
@@ -866,6 +872,19 @@ export class World implements Plugin {
 
     public has(index: number, type: ComponentType): boolean {
         return this.#stores[type.id]?.has[index] === 1;
+    }
+
+    /** The components of an entity, in the order they were defined. */
+    public componentsOf(index: number): ComponentType[] {
+        const types: ComponentType[] = [];
+
+        for (const store of this.#stores) {
+            if (store?.has[index] === 1) {
+                types.push(store.type);
+            }
+        }
+
+        return types;
     }
 
     /**

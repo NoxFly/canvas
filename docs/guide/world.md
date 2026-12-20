@@ -131,7 +131,7 @@ function burst(x, y, color) {
 
 ## Components
 
-`defineComponent(name, schema?, defaults?)` declares a kind of data: its fields, their storage type, and optional default values (otherwise 0, or `undefined` for refs). A component without fields is a tag.
+`defineComponent(name, schema?, defaults?, options?)` declares a kind of data: its fields, their storage type, optional default values (otherwise 0, or `undefined` for refs), and how it is [saved](#saving). A component without fields is a tag.
 
 | Field type | Storage |
 | --- | --- |
@@ -148,7 +148,7 @@ hero.add(Energy, { value: 50 }).add(Frozen);
 hero.get(Energy).value -= 1;
 ```
 
-On an entity: `add(type, values?)` adds the component (or sets `values` if it already has it), `set(type, values)`, `remove(type)`, `has(type)`, and `get(type)`, a live view whose fields read and write the arrays. The world has the same methods by index (`world.add(index, type, values)`…), except that `world.get(index, type)` returns a copy.
+`world.componentsOf(index)` lists the components of an entity. On an entity: `add(type, values?)` adds the component (or sets `values` if it already has it), `set(type, values)`, `remove(type)`, `has(type)`, and `get(type)`, a live view whose fields read and write the arrays. The world has the same methods by index (`world.add(index, type, values)`…), except that `world.get(index, type)` returns a copy.
 
 In TypeScript, `"ref" as Ref<Entity>` gives a ref field its type.
 
@@ -159,7 +159,8 @@ The built-in components:
 | `Transform` | `x`, `y`, `rotation`, and `prevX`, `prevY`, `prevRotation` (the previous step, for interpolation) |
 | `Velocity` | `x`, `y` (units per second), `angular` (radians per second) |
 | `Shape` | `kind`, `width`, `height`, `radius`, `points`, `fill`, `stroke`, `lineWidth`, `alpha`, `layer`, `visible`, `draw` |
-| `Behavior` | `update`: the `onUpdate` callback |
+| `Behavior` | `update`: the `onUpdate` callback; `name`: the name of a behavior of `registerBehavior` (scenes), how a save writes it |
+| `Transient` | a tag: an entity made by the engine itself (walls of the physics `bounds`, tile colliders, billboards), never saved nor destroyed by a load |
 | `Body`, `Collider` | see [Physics](./physics.md) |
 
 Change a shape's geometry with `entity.shape = spec` or `world.setShape(index, spec)`, not by writing `width` or `radius`: `radius` is kept equal to the bounding radius, which the renderer uses for culling.
@@ -320,6 +321,22 @@ function fly(e, dt) {
     e.vy = direction.y;
 }
 ```
+
+## Saving
+
+[`@noxfly/canvas/save`](./save.md) writes a world as JSON and reads it back. A component is found by its **name** when a file is loaded: keep it unique and stable. The 4th argument of `defineComponent` tells how it is saved:
+
+```js
+const Health = defineComponent("Health", { hp: "f32", target: "i32", path: "ref" }, { target: -1 }, {
+    version: 2, // raise it when the meaning of a field changes…
+    migrate: { 1: old => ({ hp: old.life, target: old.target }) }, // …and say how to read the older one
+    aliases: ["Life"], // former names
+    transient: ["path"], // never written: a cache, a value computed again
+    entities: ["target"], // holds the slot of an entity (-1: none): numbered again on load
+});
+```
+
+A field added with a default needs nothing: old files load, the field gets its default. Built-in components already say what is derived (`Transform.prevX`, `Body.forceX`…). Tag with `Transient` the entities your code makes again by itself (helpers, generated colliders): a save leaves them out, a load keeps them.
 
 ## Debugging and sharing
 

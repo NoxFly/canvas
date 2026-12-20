@@ -13,6 +13,7 @@ import { Shader } from "../../src/render/shader";
 import * as library from "../../src/shaders/index";
 import { checker, dots, flowGradient, grid, noiseField, radialGlow, stripes } from "../../src/shaders/patterns";
 import { WebglRenderer } from "../../src/webgl/webgl-renderer";
+import { refNamed } from "../../src/world/registry";
 import { createFakeGl } from "../webgl/fake-gl";
 import "../helpers/env";
 
@@ -122,8 +123,9 @@ describe("the patterns of /shaders", () => {
         expect(library.colorUniform([0.2, 0.4, 0.6, 1])).toEqual([0.2, 0.4, 0.6]);
     });
 
-    it("does not export registerShaders before the registry of save exists", () => {
-        expect("registerShaders" in library).toBe(false);
+    it("exports registerShaders, which names the entries for saving", () => {
+        library.registerShaders(grid);
+        expect(refNamed("shaders/grid")).toBe(grid);
     });
 });
 

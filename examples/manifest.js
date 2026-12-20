@@ -210,6 +210,11 @@ const notions = [
         "GLSL chunks",
         'Chunks of GLSL for shaders of your own: glsl(VALUE_NOISE, code), glsl(FBM, code), and a .frag file loaded by loadAssets() with #include <fbm> and #include "./veins.glsl", resolved by resolveIncludes().',
     ],
+    [
+        "save",
+        "Save and load",
+        "@noxfly/canvas/save: saveWorld() writes a World as plain JSON (named behaviors, a gradient, a child, a component of our own), loadWorld() reads it into another World, every second.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

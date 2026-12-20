@@ -7,6 +7,7 @@
  */
 
 import { Rect } from "../core/geometry/rect";
+import { Transient } from "../world/builtins";
 import type { Entity } from "../world/entity";
 import type { World } from "../world/world";
 import type { TileLayer } from "./layer";
@@ -110,21 +111,24 @@ function runsOf(columns: number[]): [number, number][] {
 
 /**
  * Makes a static body of each rectangle of {@link tileColliders}, in `world`. They are made once: change the
- * layer, and destroy the entities this returns to make them again.
+ * layer, and destroy the entities this returns to make them again. They are `Transient`: made from the map, they
+ * are not saved, and a load does not destroy them.
  */
 export function spawnTileColliders(world: World, layer: TileLayer, options: SpawnTileCollidersOptions = {}): Entity[] {
     return tileColliders(layer, options).map(box =>
-        world.spawn({
-            x: box.center.x,
-            y: box.center.y,
-            body: "static",
-            collider: {
-                type: "box",
-                width: box.width,
-                height: box.height,
-                ...(options.layer === undefined ? {} : { layer: options.layer }),
-                ...(options.mask === undefined ? {} : { mask: options.mask }),
-            },
-        }),
+        world
+            .spawn({
+                x: box.center.x,
+                y: box.center.y,
+                body: "static",
+                collider: {
+                    type: "box",
+                    width: box.width,
+                    height: box.height,
+                    ...(options.layer === undefined ? {} : { layer: options.layer }),
+                    ...(options.mask === undefined ? {} : { mask: options.mask }),
+                },
+            })
+            .add(Transient),
     );
 }

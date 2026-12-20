@@ -32,6 +32,7 @@ npm install @noxfly/canvas
 | `@noxfly/canvas/global` | Global (p5-like) mode: side-effect import, every export becomes a global |
 | `@noxfly/canvas/physics` | `createPhysics(world, options)`: the built-in engine (implements `PhysicsEngine`): circles and boxes, events, `contactsOf` / `forEachContact`, queries (`entitiesAt`, `entitiesIn`, `overlap`, `raycast`, `raycastAll`, `shapeCast`, `closestPoint`; sensors left out unless `sensors: true`), `features`, `toJSON` / `configure` / `reset` / `snapshot` / `restore`, 32 collision categories. `createScene({ physics })` takes an engine, a factory `world => engine` or settings |
 | `@noxfly/canvas/shaders` | Ready-made shader paints returning an ordinary `Shader` with typed uniforms: `stripes`, `noiseField` (`kind: "value" / "fbm" / "ridged" / "warp"`), `flowGradient`, `checker`, `dots`, `grid`, `radialGlow` (world space by default, `space: "uv"` per shape, `fallback` color for Canvas2D); materials made for a shape: `fire` (rectangle, bottom = base), `water` (rectangle, top = surface), `lava` / `plasma` / `planet` / `portal` / `hexShield` (circle), `aurora`, `nebula` (heavy), `foil` (`uTilt` from the pointer), `dissolve({ image })` (`uProgress` 0 → 1); `hexShield` impact: set `uHit` ([u, v]) and count `uHitAge` up in `update`; GLSL chunks with `#ifndef` guards (`HASH`, `VALUE_NOISE`, `FBM`, `VORONOI`, `SDF`, `HEX`, `PALETTE`, `ROTATE`, `EASE`, `COLOR`, `SPHERE`) joined by `glsl(FBM, code)`; `resolveIncludes(source)` for `#include <fbm>` in a `.frag` file (`#include "./x.glsl"` is read by `loadAssets()`); `colorUniform("#f80")` → `[r, g, b]`. Global mode (WebGL build): the `shaders` namespace |
+| `@noxfly/canvas/save` | `saveWorld(world, { assets, version })` → plain JSON, `loadWorld(world, data, { mode, offset, parent, assets, migrations })` → `{ entities, byId, warnings }`: entities and component values (the `Transient` ones aside), parents, refs as `$entity` / `$asset` / `$ref` (`registerRef`) / `$type` (codecs: `Color`, `Gradient`, `Pattern`, `Vec2`, `SpriteAnimation`, typed arrays, `Shader`, `registerCodec`); versions and migrations (component `version` / `migrate` / `aliases` / `transient` / `entities` in the 4th argument of `defineComponent`, global numbered `migrations`, `migrateSave`); `registerAfterLoad`; `EntityId`; warnings (`onWarning`, `strict`) |
 
 ## Minimal sketch (ES module)
 
@@ -84,6 +85,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 - **WebGL**: a sketch falls back to Canvas2D without WebGL2 (`fallback: "2d"`, default) unless `fallback: "throw"`. Shaders and effects are ignored by Canvas2D (a shader paints its `fallback` color). Browsers allow few WebGL contexts per page.
 - **v2 is a rewrite**: the v1 API differs (units, axes, names). Ignore v1 snippets found online; see https://noxfly.github.io/canvas/guide/migrating-from-v1.
 - **Shaders in files**: `shader({ fragment })` refuses an `#include` line left in the code: resolve `#include <fbm>` with `resolveIncludes()` (`@noxfly/canvas/shaders`), load `#include "./x.glsl"` with `loadAssets()`. An effect pattern aligned on the screen uses `uOrigin + uv * uResolution`.
+- **Saving**: a component is found by its **name** in a file: keep names unique and stable (`aliases` for a rename, `version` + `migrate` for a change of meaning). Functions in components are saved by name only: name them with `registerRef` / `registerBehavior`, or they are left out (with a warning). Tag with `Transient` the entities your code makes again by itself. A paint of `/shaders` is found by name after its first call, or `registerShaders(...)`.
 
 ## Where to read more
 
@@ -104,6 +106,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 | API reference | https://noxfly.github.io/canvas/api/ |
 | Runnable examples | https://noxfly.github.io/canvas/examples/ |
 | Shader library, GLSL chunks, shaders in `.frag` files | https://noxfly.github.io/canvas/guide/shader-library |
+| Saving and loading a World, versions and migrations | https://noxfly.github.io/canvas/guide/save |
 
 ## Inside the library (contributors only)
 

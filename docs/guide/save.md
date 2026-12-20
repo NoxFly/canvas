@@ -1,0 +1,176 @@
+---
+description: "Save and load a World of @noxfly/canvas as JSON: saveWorld, loadWorld, versions and migrations, named values and codecs for the objects held in components."
+---
+
+# Save and load
+
+`@noxfly/canvas/save` writes a [World](./world.md) as plain JSON and reads it back: a saved game, a level file, a copy and paste. What it writes is data only (entities and the values of their components); the code (systems, plugins) is not saved: it makes itself again.
+
+```js
+import { loadWorld, saveWorld } from "@noxfly/canvas/save";
+
+const text = JSON.stringify(saveWorld(world, { assets }));
+// … later, or in another World
+const { entities, byId, warnings } = loadWorld(world, JSON.parse(text), { assets });
+```
+
+`saveWorld` returns an object made of plain data: store it where you want (`localStorage`, a file, a server), after `JSON.stringify`. `loadWorld` replaces the entities of the World by those of the file (`mode: "add"` adds them instead), then the physics engine forgets its state (`world.physics.reset()`) and the [hooks after a load](#after-a-load) run.
+
+## What is written
+
+```json
+{
+    "format": "@noxfly/canvas/save",
+    "version": 1,
+    "kind": "world",
+    "appVersion": 3,
+    "components": { "Transform": 1, "Shape": 1, "Health": 2 },
+    "world": { "time": 12.5, "stepCount": 750 },
+    "entities": [
+        { "id": 1, "components": { "Transform": { "x": 0, "y": 40, "rotation": 0 }, "Health": { "hp": 7, "max": 10 } } },
+        { "id": 2, "parent": 1, "components": { "Local": { "x": 0, "y": 24, "rotation": 0, "scaleX": 1, "scaleY": 1 } } }
+    ]
+}
+```
+
+- Every entity of the World, but the `Transient` ones: the walls of the physics `bounds`, the colliders made by `spawnTileColliders`, the billboards. The code that made them keeps them, and a load does not destroy them.
+- Every field of its components, default values included (a default changed later does not change the meaning of an old file), but the **transient** fields (caches, values of the previous step).
+- `id` is local to the file: the entities are numbered again at each save, and the references between them follow. A child has `parent` and its `Local` values; its world transform is computed again.
+- Entities that are drawn come first, in the order they are drawn: a load keeps the order of drawing.
+- Numbers of `f32` fields are written at their shortest (`0.1`, not `0.10000000149011612`); `NaN` and the infinities as strings.
+
+| `saveWorld` option | What it does |
+| --- | --- |
+| `assets` | The result of `loadAssets`: an image, a sprite sheet or an animation of an atlas is written by its key |
+| `entities` | Only these entities and their descendants (copy, duplicate) |
+| `filter(entity)` | Leaves out the entities for which it returns `false` |
+| `meta` | Free data, written as it is (title, level) |
+| `version` | Version of your application, written in `appVersion` ([migrations](#versions-and-migrations)) |
+| `onWarning`, `strict` | See [warnings](#warnings) |
+
+| `loadWorld` option | What it does |
+| --- | --- |
+| `mode` | `"replace"` (default): the entities of the World go, the file comes in with its clock. `"add"`: added to the World |
+| `offset`, `parent` | In `"add"` mode: moves the roots of the file, or makes them children of an entity |
+| `assets` | For the keys of the file |
+| `migrations` | Your [global migrations](#versions-and-migrations) |
+| `onWarning`, `strict` | See [warnings](#warnings) |
+
+## Values held in `"ref"` fields
+
+A `"ref"` field holds any JS value: `loadWorld` must be able to make it again. Each value goes through the first rule that applies:
+
+| Value | Written as |
+| --- | --- |
+| Number, string, boolean, `null`, array or plain object | itself (a key that starts with `$` is written `$$key`) |
+| An `Entity` of the World | `{ "$entity": 7 }`, the `id` of the file |
+| An object of the `assets` given (image, sprite sheet, animation of an atlas) | `{ "$asset": "hero" }`, `{ "$asset": "hero", "animation": "walk" }` |
+| A value named with `registerRef` (or a behavior of `registerBehavior`) | `{ "$ref": "patrol" }` |
+| An object with a codec: `Color`, `Gradient`, `Pattern`, `Vec2`, `SpriteAnimation`, typed arrays, `Shader`, and your own | `{ "$type": "Color", "value": "#ff8800" }` |
+| Anything else: an anonymous function, an object of an unknown class | nothing: the field is left out and [reported](#warnings) |
+
+An object used by several entities (one gradient for many shapes) is written once, in `shared`, and loaded as one object again.
+
+**Functions are written by their name.** Give a name to what your components hold:
+
+```js
+import { registerCodec, registerRef } from "@noxfly/canvas/save";
+
+const patrol = (entity, dt) => { /* … */ };
+registerRef("patrol", patrol);           // a function or a shared value, written by its name
+world.spawn({ onUpdate: patrol });       // saved as { "$ref": "patrol" }
+
+registerCodec({                          // a class of data of your own
+    name: "Inventory",
+    type: Inventory,
+    encode: inventory => inventory.items,
+    decode: items => new Inventory(items),
+});
+```
+
+Register them once, when your modules load, before any load: the registry is filled by code, like the components. A behavior named with `registerBehavior` (scenes) is already a named value.
+
+**Shaders**: a paint of `@noxfly/canvas/shaders` is written by its name and its uniforms, and made again by its factory. The factory knows its name at its first call: to load a file before any call, name the paints and materials it uses with `registerShaders(stripes, fire, dissolve)`. An image held by a uniform (`dissolve({ image })`) is written as an asset: pass it in `assets`. A shader of your own (`shader({ fragment })`) is written with its fragment.
+
+## Components of your own
+
+The 4th argument of `defineComponent` says how a component is saved:
+
+```js
+const Health = defineComponent(
+    "Health",
+    { hp: "f32", max: "f32", target: "i32", path: "ref" },
+    { max: 100, target: -1 },
+    {
+        version: 2,
+        migrate: { 1: old => ({ hp: old.life, max: old.max }) },
+        aliases: ["Life"],
+        transient: ["path"],
+        entities: ["target"],
+    },
+);
+```
+
+| Option | What it does |
+| --- | --- |
+| `version` | Version of the meaning of its fields, from 1. Raise it when a field changes meaning |
+| `migrate` | `migrate[n]` turns the values of version `n` into those of `n + 1` (values as written in the file) |
+| `aliases` | Former names, read in the files |
+| `transient` | Fields never written (caches, a path computed again): they get their default when loaded |
+| `entities` | Numeric fields that hold the slot of an entity (`-1`: none): numbered again with the entities |
+
+**The name of a component is a file format**: keep it unique and stable. A component is found by its name when a file is loaded, with no other call; two components of the same name get a warning, and saving both in one file throws. Add a field with a default value and old files still load: a missing field gets its default, an unknown one is ignored (and reported).
+
+## Versions and migrations
+
+Two levels, for two kinds of change:
+
+- **A component** (`version` and `migrate` above): the change concerns one component, and its migration lives with it.
+- **Your application** (`migrations`): the change concerns the whole file (merge two components, remove entities, move a value of `meta`). Each step gets the whole file (a copy) and changes it in place, or returns a new one.
+
+```js
+const migrations = {
+    1: data => { data.meta.title ??= "Untitled"; },                                    // version 1 → 2
+    2: data => { data.entities = data.entities.filter(e => !e.components.Ghost); },   // version 2 → 3
+};
+
+const text = JSON.stringify(saveWorld(world, { version: 3 }));
+loadWorld(world, JSON.parse(text), { migrations });
+```
+
+The version of the file is its `appVersion` (`saveWorld({ version })`); a file without one is version 1. `loadWorld` runs `migrations[n]` from the version of the file up to the largest key: a key missing in between is a step without change, and a file already up to date runs none. Write the version you are at in each new file, or the next load migrates it again.
+
+On load, in this order: the migrations of the format (the library), yours, then for each component its aliases and its `migrate` steps, then the default values of the missing fields. The data given is never changed. `migrateSave(data, { migrations })` does the same without loading anything, and returns the file up to date (a batch converter, a "migrate" button).
+
+## Warnings
+
+What cannot be written or read is not lost in silence: a function without a name, an object without a codec, a missing asset, an unknown component or field. Each one is reported with where it is (`entity 12 › Shape.draw: an anonymous function`):
+
+- by default, one `console.warn` per call, with every line;
+- `onWarning(warning)` to handle them yourself (no `console.warn` then); `loadWorld` also returns them in `warnings`;
+- `strict: true` throws at the first one.
+
+## Persistent ids
+
+The `id` of a file changes at each save. For an id that stays (an editor, references kept across saves), add `EntityId` (`{ value: "u32" }`) to the entities: it is saved like any component. Loaded in `"add"` mode, a value already taken gets a new one (reported).
+
+## After a load
+
+`loadWorld` calls `world.physics.reset()`: the engine forgets its contacts and rebuilds what it derives from the components; the next step does not report `collisionStart` for the contacts already there. Then the hooks of `registerAfterLoad` run, in the order they were registered: a module that derives a state from the components (agents, spatial indexes, caches) builds it again there.
+
+```js
+import { registerAfterLoad } from "@noxfly/canvas/save";
+
+const stop = registerAfterLoad((world, { kind, entities }) => {
+    // kind: "replace" or "add"; entities: the slots loaded
+});
+```
+
+## What is not saved
+
+- Systems, draw systems, plugins, debug overlays, the settings of the sketch: code, made again by the code.
+- The internal state of the physics engine (contacts, broadphase): rebuilt by `reset()`.
+- `Transient` entities.
+- Running tweens and camera animations, input edges, the state of action maps (which have their own `toJSON()`).
+
+Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
