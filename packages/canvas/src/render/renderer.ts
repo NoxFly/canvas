@@ -270,4 +270,10 @@ export interface Renderer {
      * with `image()` from a page tinted once for each color.
      */
     glyphs?(run: GlyphRun): void;
+    /**
+     * Whether the next pictures, laid edge to edge (the tiles of a map), have sharp edges: each one covers whole the
+     * pixels whose center it holds, with no smooth border that would show as a seam between two of them. Kept by
+     * `save()` and `restore()`. Without it, the pictures keep the edges the renderer gives them.
+     */
+    setSharpEdges?(sharp: boolean): void;
 }

@@ -220,6 +220,8 @@ export function drawLayer(
     }
 
     g.push();
+    // the tiles (and the baked chunks) are laid edge to edge: no smooth edge between two of them, that would be a seam
+    g.renderer.setSharpEdges?.(true);
 
     // a layer that scrolls slower is the world moved back toward the view's center
     const view = g.visibleBounds();

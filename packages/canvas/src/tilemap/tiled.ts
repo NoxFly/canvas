@@ -9,6 +9,7 @@
 import { type AssetBundle, loadAssets } from "../assets/bundle";
 import { siblingUrl } from "../assets/url";
 import type { ImageSource } from "../render/image-source";
+import type { NormalsSource } from "../render/normal-map";
 import { warnOnce } from "../render/paint";
 import { fromBase64, inflate, toUint32 } from "./inflate";
 import type { TileLayerOptions } from "./layer";
@@ -136,6 +137,11 @@ export interface ParseTiledOptions {
     images: Readonly<Record<string, ImageSource>>;
     /** Passed to {@link Tileset.grid}. */
     extrude?: number;
+    /**
+     * The normal maps of the tilesets, by the tileset's name: they replace the tileset's property `normals`, which
+     * is otherwise looked up in `images` (`siblingUrl(file, value)`).
+     */
+    normals?: Readonly<Record<string, ImageSource>>;
 }
 
 /** A tile is solid for `spawnTileColliders` when its property `solid` is true, or when its collision shape is the whole tile. */
@@ -198,6 +204,7 @@ function tilesetOf(data: TiledTilesetData & { firstgid: number }, file: string, 
     }
 
     const tiles: Record<number, TileProps> = {};
+    const normals = normalsOf(data, file, options);
 
     for (const tile of data.tiles ?? []) {
         const properties = propertiesOf(tile.properties);
@@ -228,8 +235,42 @@ function tilesetOf(data: TiledTilesetData & { firstgid: number }, file: string, 
         ...(data.spacing ? { spacing: data.spacing } : {}),
         ...(data.tilecount ? { count: data.tilecount } : {}),
         ...(options.extrude ? { extrude: options.extrude } : {}),
+        ...(normals ? { normals } : {}),
         tiles,
     });
+}
+
+/** The property `normals` of a tileset (a file, relative to the file of the tileset), if it has one. */
+function normalsProperty(data: TiledTilesetData): string | undefined {
+    const value = data.properties?.find(property => property.name === "normals")?.value;
+    return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** The normal map of a tileset: the one given by its name, or the picture its property `normals` names. */
+function normalsOf(data: TiledTilesetData, file: string, options: ParseTiledOptions): ImageSource | undefined {
+    const given = options.normals?.[data.name ?? ""];
+
+    if (given) {
+        return given;
+    }
+
+    const property = normalsProperty(data);
+
+    if (property === undefined) {
+        return undefined;
+    }
+
+    const address = siblingUrl(file, property);
+    const image = options.images[address];
+
+    if (!image) {
+        warnOnce(
+            `tiled:normals:${address}`,
+            `parseTiled: the normal map ${address} of the tileset "${data.name ?? "?"}" was not given: drawn without it.`,
+        );
+    }
+
+    return image;
 }
 
 /** The ids of a layer's `data`: an array, or base64 (compressed or not). */
@@ -456,9 +497,27 @@ export async function parseTiled(map: TiledMapData, options: ParseTiledOptions):
     return { tilemap, tilesets, objects, properties: propertiesOf(map.properties), bounds: area };
 }
 
+/** Warns once for each name given to `normals` that no tileset has: a typo would leave the tiles flat. */
+export function warnUnknownTilesets(caller: string, given: readonly string[], names: readonly string[]): void {
+    for (const name of given) {
+        if (!names.includes(name)) {
+            warnOnce(
+                `${caller}:normals:${name}`,
+                `${caller}: normals are given for the tileset "${name}", which the map does not have (${names.join(", ")}).`,
+            );
+        }
+    }
+}
+
 export interface LoadTiledOptions {
     /** Passed to {@link Tileset.grid}: an edge copied around each tile, against seams at a fractional zoom. */
     extrude?: number;
+    /**
+     * Normal maps by the tileset's name, in place of its property `normals`: a file (relative to the map), or a
+     * function that makes it from the tileset's picture, given the size of its tiles:
+     * `{ meadow: (image, tile) => normalFromAlphaAsync(image, { bevel: 2, cells: tile }) }`.
+     */
+    normals?: Readonly<Record<string, NormalsSource>>;
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -473,7 +532,8 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 /**
  * Loads a Tiled map (`.tmj`) with what it names: the external tilesets (`.tsj`) and the pictures, found beside
- * the file that names them. The pictures go through the cache of {@link loadAssets}.
+ * the file that names them. The pictures go through the cache of {@link loadAssets}. A tileset whose custom property
+ * `normals` (a file) names its normal map gets it, for the lights of `lighting()`: see `normalMap()`.
  * ```
  * const { tilemap, objects } = await loadTiled("./levels/one.tmj");
  * ```
@@ -497,11 +557,28 @@ export async function loadTiled(url: string, options: LoadTiledOptions = {}): Pr
     );
 
     const manifest: Record<string, { url: string; type: "image" }> = {};
+    /** The address of the normal maps given as files, by tileset name. */
+    const normalFiles: Record<string, string> = {};
+
+    const add = (address: string): void => {
+        manifest[address] = { url: address, type: "image" };
+    };
 
     for (const { tileset, file } of files) {
         if (tileset.image) {
-            const address = siblingUrl(file, tileset.image);
-            manifest[address] = { url: address, type: "image" };
+            add(siblingUrl(file, tileset.image));
+        }
+
+        const name = tileset.name ?? "";
+        const given = options.normals?.[name];
+        const property = normalsProperty(tileset);
+
+        if (typeof given === "string") {
+            const address = siblingUrl(url, given);
+            normalFiles[name] = address;
+            add(address);
+        } else if (given === undefined && property !== undefined) {
+            add(siblingUrl(file, property));
         }
     }
 
@@ -509,10 +586,30 @@ export async function loadTiled(url: string, options: LoadTiledOptions = {}): Pr
         string,
         ImageSource
     >;
+    const normals: Record<string, ImageSource> = {};
+    warnUnknownTilesets(
+        "loadTiled",
+        Object.keys(options.normals ?? {}),
+        files.map(({ tileset }) => tileset.name ?? ""),
+    );
+
+    for (const { tileset, file } of files) {
+        const name = tileset.name ?? "";
+        const given = options.normals?.[name];
+
+        if (typeof given === "string") {
+            normals[name] = loaded[normalFiles[name] as string] as ImageSource;
+        } else if (given !== undefined && tileset.image) {
+            const image = loaded[siblingUrl(file, tileset.image)] as ImageSource;
+            normals[name] = await given(image, { width: tileset.tilewidth, height: tileset.tileheight });
+        }
+    }
+
     return parseTiled(map, {
         url,
         tilesets: external,
         images: loaded,
         ...(options.extrude ? { extrude: options.extrude } : {}),
+        normals,
     });
 }

@@ -240,3 +240,38 @@ describe("spawnTileColliders", () => {
         expect(made[0]?.alive).toBe(true);
     });
 });
+
+describe("Tilemap.draw, edges of the tiles", () => {
+    it("asks the renderer for sharp edges while it draws a layer, then gives the previous ones back", () => {
+        const { map, g } = setup();
+        map.layer("a").set(0, 0, 1);
+        const calls: boolean[] = [];
+        let sharp = false;
+        const save = g.renderer.save.bind(g.renderer);
+        const restore = g.renderer.restore.bind(g.renderer);
+        const saved: boolean[] = [];
+        g.renderer.setSharpEdges = (on: boolean): void => {
+            calls.push(on);
+            sharp = on;
+        };
+        g.renderer.save = (): void => {
+            saved.push(sharp);
+            save();
+        };
+        g.renderer.restore = (): void => {
+            sharp = saved.pop() ?? false;
+            restore();
+        };
+        const sharpWhenDrawn: boolean[] = [];
+        const image = g.renderer.image.bind(g.renderer);
+        g.renderer.image = (...args: Parameters<typeof image>): void => {
+            sharpWhenDrawn.push(sharp);
+            image(...args);
+        };
+        map.draw(g, { strategy: "tiles" });
+        map.draw(g, { strategy: "bake" });
+        expect(calls).toEqual([true, true]);
+        expect(sharpWhenDrawn).toEqual([true, true]);
+        expect(sharp).toBe(false);
+    });
+});

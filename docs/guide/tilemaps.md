@@ -96,6 +96,8 @@ How the tiles reach the screen is `strategy`:
 - `"bake"`: each chunk of 16 × 16 tiles is drawn **once** into a [`RenderTexture`](./drawing) and shows as one image; the animated tiles are drawn over it. This suits Canvas2D, where a tile costs a call. A chunk is drawn again only when one of its cells changed.
 - `"auto"` (default): `"tiles"` for WebGL, `"bake"` for 2D.
 
+With WebGL, a map whose tilesets have a [normal map](#normal-maps) draws its tiles one by one even when asked to `"bake"` (with one warning): a baked chunk is a 2D picture, without the normals.
+
 `map.stats` says what the last `draw` sent: `tiles`, `chunks` (images of baked chunks) and `baked` (chunks drawn again this frame).
 
 `draw(g, { layers: ["ground", "decor"] })` draws only those layers, so that sprites can sit **between** layers: the ground, then your [world](./world) (`world.draw(g, alpha)`), then a `"water"` layer in front.
@@ -162,6 +164,26 @@ spawnObjects(world, level.entities, { Door: o => world.spawn({ x: o.x, y: o.y /*
 - A level is one map, so one cell size: a layer with another grid size is skipped (one warning). The positions of the levels in the world and the offsets of the layers are not used.
 - **Entities** are objects (below): the entity's identifier is the `type`, the `iid` its `id`, its fields are `properties` (a **Point** field is `{ x, y }` in world units), and `x`, `y` is the center of its box, whatever its pivot. `level.background` is the level's color.
 
+### Normal maps
+
+The tiles can have a relief under the lights of `lighting()` that have a `height`: a [normal map](./normal-maps) of the same layout as the tileset's picture (the [Normal baker](./normal-maps#offline-the-normal-baker) makes one from it). With WebGL only; Canvas2D draws the tiles flat.
+
+```js
+const tiles = Tileset.grid(image, { tileWidth: 16, tileHeight: 16, extrude: 1, normals: await loadImage("tiles_n.png") });
+
+const level = await loadTiled("./levels/one.tmj"); // the property normals of the tileset names its file
+const lit = await loadTiled("./levels/one.tmj", { normals: { meadow: "lit/meadow_n.png" } }); // by tileset name
+const project = await loadLdtk("./world.ldtk", {
+    normals: { Cave: "cave_n.png", Moss: (image, tile) => normalFromAlphaAsync(image, { bevel: 2, cells: tile }) },
+});
+```
+
+- **`Tileset.grid(image, { normals })`** declares it on the tileset. With `extrude`, the normal map is extruded as the picture, at its own resolution; `normalMap(tileset, normals)` later does the same.
+- **Tiled**: a custom property **`normals`** of type *file* on the tileset names the picture, relative to the file of the tileset as its image is; `loadTiled` loads it with the picture. The option `normals` of `loadTiled`, by tileset name, replaces it: a file (relative to the map) or a function. `parseTiled` looks the property up in `images`, or takes `normals` by name.
+- **LDtk** has no property on a tileset: the option `normals` of `loadLdtk` (and of `parseLdtk`, with pictures) gives it by the tileset's **identifier**, a file relative to the project or a function.
+- A function gets the tileset's picture and the size of its tiles (`{ width, height }`, ready for the `cells` of `normalFromAlpha`) and returns the normal map, or a promise of it.
+- A name that no tileset has is a warning; a missing file fails the load, as a missing picture does.
+
 ### Objects
 
 What the editors place is data, not entities (`MapObject`: `id`, `name`, `type`, `x`, `y`, `width`, `height`, `rotation`, `shape`, `properties`, `layer`, `visible`…). `spawnObjects(world, objects, factories)` calls the factory of each **type** and returns the entities they made, to destroy when the level ends. The factory `"*"` takes the types that have none; an object without a factory is skipped. A factory is plain code: it reads `object.properties` to set the entity up.
@@ -172,3 +194,5 @@ What the editors place is data, not entities (`MapObject`: `id`, `name`, `type`,
 - [Tilemap platformer](https://noxfly.github.io/canvas/examples/complete/tilemap-platformer/): the ground as physics boxes, an animated hero, coins, swimming in the lakes.
 - [Tiled map](https://noxfly.github.io/canvas/examples/complete/tiled/): a level exported by Tiled, loaded as is: solid tiles, animated tiles, objects made into entities.
 - [LDtk project](https://noxfly.github.io/canvas/examples/complete/ldtk/): three rooms, one in its own file read on demand, an IntGrid layer as colliders, doors from entity fields.
+- [Lit tilemap](https://noxfly.github.io/canvas/examples/notions/lit-tilemap/): `Tileset.grid(image, { normals })` under a turning lamp, beside the same map without normals.
+- [Lit dungeon](https://noxfly.github.io/canvas/examples/complete/lit-dungeon/): the Tiled level at night, its tileset in relief by the property `normals`, flickering torches, a lantern, the shadows of the solid tiles.

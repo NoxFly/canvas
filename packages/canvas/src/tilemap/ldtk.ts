@@ -9,9 +9,11 @@
 import { type AssetBundle, loadAssets } from "../assets/bundle";
 import { siblingUrl } from "../assets/url";
 import type { ImageSource } from "../render/image-source";
+import type { NormalsSource } from "../render/normal-map";
 import { warnOnce } from "../render/paint";
 import type { TileLayer } from "./layer";
 import type { MapObject } from "./objects";
+import { warnUnknownTilesets } from "./tiled";
 import { Tilemap } from "./tilemap";
 import { FLIP_H, FLIP_V, type TileProps, Tileset } from "./tileset";
 
@@ -133,6 +135,8 @@ export interface ParseLdtkOptions {
     solid?: (tile: LdtkTile) => boolean;
     /** Passed to {@link Tileset.grid}. */
     extrude?: number;
+    /** The normal maps of the tilesets, by the tileset's identifier: LDtk has no property on a tileset to name one. */
+    normals?: Readonly<Record<string, ImageSource>>;
 }
 
 /** An LDtk project: its tilesets are read at once, its levels when they are asked for. */
@@ -236,6 +240,7 @@ export function parseLdtk(project: LdtkProjectData, options: ParseLdtkOptions): 
 
         const tiles: Record<number, TileProps> = {};
         const info = new Map<number, LdtkTile>();
+        const normals = options.normals?.[def.identifier];
 
         for (const { enumValueId, tileIds } of def.enumTags ?? []) {
             for (const id of tileIds) {
@@ -270,6 +275,7 @@ export function parseLdtk(project: LdtkProjectData, options: ParseLdtkOptions): 
             ...(def.padding ? { margin: def.padding } : {}),
             ...(def.spacing ? { spacing: def.spacing } : {}),
             ...(options.extrude ? { extrude: options.extrude } : {}),
+            ...(normals ? { normals } : {}),
             tiles,
         });
         firstGid += tileset.count;
@@ -384,6 +390,12 @@ export interface LoadLdtkOptions {
     solid?: (tile: LdtkTile) => boolean;
     /** Passed to {@link Tileset.grid}: an edge copied around each tile, against seams at a fractional zoom. */
     extrude?: number;
+    /**
+     * Normal maps by the tileset's identifier, for the lights of `lighting()`: a file (relative to the project), or
+     * a function that makes it from the tileset's picture, given the size of its tiles:
+     * `{ Cave: "cave_n.png" }`, `{ Cave: (image, tile) => normalFromAlphaAsync(image, { bevel: 2, cells: tile }) }`.
+     */
+    normals?: Readonly<Record<string, NormalsSource>>;
 }
 
 /**
@@ -404,10 +416,19 @@ export async function loadLdtk(url: string, options: LoadLdtkOptions = {}): Prom
     const project = (await response.json()) as LdtkProjectData;
     const manifest: Record<string, { url: string; type: "image" }> = {};
 
+    const add = (address: string): void => {
+        manifest[address] = { url: address, type: "image" };
+    };
+
     for (const def of project.defs.tilesets) {
+        const given = options.normals?.[def.identifier];
+
         if (def.relPath) {
-            const address = siblingUrl(url, def.relPath);
-            manifest[address] = { url: address, type: "image" };
+            add(siblingUrl(url, def.relPath));
+        }
+
+        if (typeof given === "string") {
+            add(siblingUrl(url, given));
         }
     }
 
@@ -415,11 +436,31 @@ export async function loadLdtk(url: string, options: LoadLdtkOptions = {}): Prom
         string,
         ImageSource
     >;
+    const normals: Record<string, ImageSource> = {};
+    const usable = project.defs.tilesets.filter(def => def.relPath);
+    warnUnknownTilesets(
+        "loadLdtk",
+        Object.keys(options.normals ?? {}),
+        usable.map(def => def.identifier),
+    );
+
+    for (const def of usable) {
+        const given = options.normals?.[def.identifier];
+
+        if (typeof given === "string") {
+            normals[def.identifier] = images[siblingUrl(url, given)] as ImageSource;
+        } else if (given !== undefined) {
+            const image = images[siblingUrl(url, def.relPath as string)] as ImageSource;
+            normals[def.identifier] = await given(image, { width: def.tileGridSize, height: def.tileGridSize });
+        }
+    }
+
     return parseLdtk(project, {
         url,
         images,
         ...(options.solid ? { solid: options.solid } : {}),
         ...(options.extrude ? { extrude: options.extrude } : {}),
+        normals,
         async loadLevel(path: string): Promise<LdtkLevelData> {
             const file = siblingUrl(url, path);
             const reply = await fetch(file);

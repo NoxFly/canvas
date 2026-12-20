@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+export type { NormalCell, NormalsSource } from "../render/normal-map";
 /**
  * `@noxfly/canvas/assets`: loads images, atlases, JSON, text and fonts in parallel, with a cache, a progress
  * and a loading screen, and imports SVG pictures. Without side effects.

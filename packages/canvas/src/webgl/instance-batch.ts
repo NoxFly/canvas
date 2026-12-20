@@ -44,6 +44,8 @@ export const NORMAL_SHIFT = 8;
 /** Set in the kind of an instance to paint its fill with the paint slot 0, and its stroke with the slot 1. */
 export const FILL_PAINT: number = 1 << PAINT_SHIFT;
 export const STROKE_PAINT: number = 2 << PAINT_SHIFT;
+/** Set in the kind of a picture (which has no paint): laid edge to edge with others (tiles), its edges are sharp. */
+export const SHARP_EDGES: number = FILL_PAINT;
 
 /**
  * The normal an instance writes when the G-buffer is on: 0 flat, 1 + unit for a normal map read up the picture

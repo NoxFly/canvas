@@ -7,7 +7,8 @@
  */
 
 import { type ImageSource, imageOf } from "../render/image-source";
-import { createRenderTexture } from "../render/render-texture";
+import { NORMALS_LAYOUT, normalMap } from "../render/normal-map";
+import { createRenderTexture, type RenderTexture } from "../render/render-texture";
 import { sourceSize } from "../render/source-size";
 import { type SpriteFrame, SpriteSheet } from "../render/sprite";
 
@@ -53,6 +54,21 @@ export interface TilesetOptions {
      * what shows is the tile's own edge. Default 0.
      */
     extrude?: number;
+    /**
+     * The normal map of the picture (same layout, same proportions, any resolution): see `normalMap()` of
+     * `@noxfly/canvas/webgl`. With `extrude`, it is extruded the same way.
+     */
+    normals?: ImageSource;
+}
+
+/** Where the tiles are in the picture: what the copy of a normal map needs to be laid out as the extruded picture. */
+interface Grid {
+    readonly options: TilesetOptions;
+    readonly columns: number;
+    readonly count: number;
+    /** The size of the picture the tiles are cut from. */
+    readonly width: number;
+    readonly height: number;
 }
 
 interface Animation {
@@ -80,6 +96,8 @@ export class Tileset {
     public readonly columns: number;
     readonly #props = new Map<number, TileProps>();
     readonly #animations = new Map<number, Animation>();
+    /** Set when the sheet is an extruded copy of the picture. */
+    #extruded: Grid | null = null;
 
     public constructor(sheet: SpriteSheet, options: TilesetOptions, columns: number) {
         this.sheet = sheet;
@@ -120,18 +138,50 @@ export class Tileset {
         const rows = Math.floor((height - margin * 2 + spacing) / (tileHeight + spacing));
         const count = Math.min(options.count ?? columns * rows, columns * rows);
 
+        let tileset: Tileset;
+
         if (extrude > 0) {
-            return new Tileset(extruded(image, options, columns, count), options, columns);
+            const grid: Grid = { options, columns, count, width, height };
+            const texture = extrudedCopy(imageOf(image), grid, 1, 1);
+            tileset = new Tileset(new SpriteSheet(texture, extrudedFrames(grid)), options, columns);
+            tileset.#extruded = grid;
+        } else {
+            const sheet = SpriteSheet.grid(image, {
+                frameWidth: tileWidth,
+                frameHeight: tileHeight,
+                margin,
+                spacing,
+                count,
+            });
+            tileset = new Tileset(sheet, options, columns);
         }
 
-        const sheet = SpriteSheet.grid(image, {
-            frameWidth: tileWidth,
-            frameHeight: tileHeight,
-            margin,
-            spacing,
-            count,
-        });
-        return new Tileset(sheet, options, columns);
+        if (options.normals) {
+            normalMap(tileset, options.normals);
+        }
+
+        return tileset;
+    }
+
+    /**
+     * The normal map laid out as the sheet's picture: extruded as the picture was, at its own resolution. Called by
+     * `normalMap()`. @internal
+     */
+    public [NORMALS_LAYOUT](normals: ImageSource): ImageSource {
+        const grid = this.#extruded;
+
+        if (!grid) {
+            return normals;
+        }
+
+        const source = imageOf(normals);
+        const [width, height] = sourceSize(source);
+
+        if (width === 0 || height === 0) {
+            throw new Error("Tileset: the normal map is not loaded yet (await loadImage())");
+        }
+
+        return extrudedCopy(source, grid, width / grid.width, height / grid.height);
     }
 
     /** The id, in a map, of the tile `index` of this tileset. */
@@ -191,52 +241,65 @@ export class Tileset {
     }
 }
 
-/** A copy of the picture where each tile is surrounded by its own edge, `extrude` pixels wide. */
-function extruded(image: ImageSource, options: TilesetOptions, columns: number, count: number): SpriteSheet {
-    const { tileWidth, tileHeight } = options;
-    const margin = options.margin ?? 0;
-    const spacing = options.spacing ?? 0;
-    const e = options.extrude ?? 0;
-    const source = imageOf(image);
-    const rows = Math.ceil(count / columns);
+/** Where each tile is in the extruded copy: in its cell, past the edge. */
+function extrudedFrames(grid: Grid): SpriteFrame[] {
+    const { tileWidth, tileHeight } = grid.options;
+    const e = grid.options.extrude ?? 0;
+    const frames: SpriteFrame[] = [];
+
+    for (let i = 0; i < grid.count; i++) {
+        const x = (i % grid.columns) * (tileWidth + e * 2) + e;
+        const y = Math.floor(i / grid.columns) * (tileHeight + e * 2) + e;
+        frames.push({ x, y, width: tileWidth, height: tileHeight });
+    }
+
+    return frames;
+}
+
+/**
+ * A copy of the picture where each tile is surrounded by its own edge, `extrude` pixels wide. `scaleX` / `scaleY`:
+ * pixels of `source` per pixel of the tileset's picture, for a normal map at another resolution; the edge is
+ * stretched from the source's own last pixel line.
+ */
+function extrudedCopy(source: CanvasImageSource, grid: Grid, scaleX: number, scaleY: number): RenderTexture {
+    const { tileWidth, tileHeight } = grid.options;
+    const margin = grid.options.margin ?? 0;
+    const spacing = grid.options.spacing ?? 0;
+    const e = grid.options.extrude ?? 0;
+    const rows = Math.ceil(grid.count / grid.columns);
     const cellWidth = tileWidth + e * 2;
     const cellHeight = tileHeight + e * 2;
-    const texture = createRenderTexture(columns * cellWidth, rows * cellHeight);
-    const frames: SpriteFrame[] = [];
+    const texture = createRenderTexture(grid.columns * cellWidth * scaleX, rows * cellHeight * scaleY);
+    // in pixels of the source
+    const w = tileWidth * scaleX;
+    const h = tileHeight * scaleY;
+    const ex = e * scaleX;
+    const ey = e * scaleY;
 
     texture.draw(g => {
         const ctx = g.context;
 
-        for (let i = 0; i < count; i++) {
-            const column = i % columns;
-            const row = Math.floor(i / columns);
-            const sx = margin + column * (tileWidth + spacing);
-            const sy = margin + row * (tileHeight + spacing);
-            const dx = column * cellWidth;
-            const dy = row * cellHeight;
+        for (let i = 0; i < grid.count; i++) {
+            const column = i % grid.columns;
+            const row = Math.floor(i / grid.columns);
+            const sx = (margin + column * (tileWidth + spacing)) * scaleX;
+            const sy = (margin + row * (tileHeight + spacing)) * scaleY;
+            const dx = column * cellWidth * scaleX;
+            const dy = row * cellHeight * scaleY;
+            const right = sx + w - 1;
+            const bottom = sy + h - 1;
             // the tile, then each side and corner stretched from the pixel line next to it
-            ctx.drawImage(source, sx, sy, tileWidth, tileHeight, dx + e, dy + e, tileWidth, tileHeight);
-            ctx.drawImage(source, sx, sy, tileWidth, 1, dx + e, dy, tileWidth, e);
-            ctx.drawImage(source, sx, sy + tileHeight - 1, tileWidth, 1, dx + e, dy + e + tileHeight, tileWidth, e);
-            ctx.drawImage(source, sx, sy, 1, tileHeight, dx, dy + e, e, tileHeight);
-            ctx.drawImage(source, sx + tileWidth - 1, sy, 1, tileHeight, dx + e + tileWidth, dy + e, e, tileHeight);
-            ctx.drawImage(source, sx, sy, 1, 1, dx, dy, e, e);
-            ctx.drawImage(source, sx + tileWidth - 1, sy, 1, 1, dx + e + tileWidth, dy, e, e);
-            ctx.drawImage(source, sx, sy + tileHeight - 1, 1, 1, dx, dy + e + tileHeight, e, e);
-            ctx.drawImage(
-                source,
-                sx + tileWidth - 1,
-                sy + tileHeight - 1,
-                1,
-                1,
-                dx + e + tileWidth,
-                dy + e + tileHeight,
-                e,
-                e,
-            );
-            frames.push({ x: dx + e, y: dy + e, width: tileWidth, height: tileHeight });
+            ctx.drawImage(source, sx, sy, w, h, dx + ex, dy + ey, w, h);
+            ctx.drawImage(source, sx, sy, w, 1, dx + ex, dy, w, ey);
+            ctx.drawImage(source, sx, bottom, w, 1, dx + ex, dy + ey + h, w, ey);
+            ctx.drawImage(source, sx, sy, 1, h, dx, dy + ey, ex, h);
+            ctx.drawImage(source, right, sy, 1, h, dx + ex + w, dy + ey, ex, h);
+            ctx.drawImage(source, sx, sy, 1, 1, dx, dy, ex, ey);
+            ctx.drawImage(source, right, sy, 1, 1, dx + ex + w, dy, ex, ey);
+            ctx.drawImage(source, sx, bottom, 1, 1, dx, dy + ey + h, ex, ey);
+            ctx.drawImage(source, right, bottom, 1, 1, dx + ex + w, dy + ey + h, ex, ey);
         }
     });
 
-    return new SpriteSheet(texture, frames);
+    return texture;
 }

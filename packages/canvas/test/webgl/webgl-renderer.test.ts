@@ -16,7 +16,14 @@ import { createRenderTexture } from "../../src/render/render-texture";
 import { ShapeKind, type ShapeRun } from "../../src/render/renderer";
 import { type Shader, shader } from "../../src/render/shader";
 import { webgl } from "../../src/webgl/index";
-import { FILL_PAINT, INSTANCE_FLOATS, InstanceKind, packRgba, STROKE_PAINT } from "../../src/webgl/instance-batch";
+import {
+    FILL_PAINT,
+    INSTANCE_FLOATS,
+    InstanceKind,
+    packRgba,
+    SHARP_EDGES,
+    STROKE_PAINT,
+} from "../../src/webgl/instance-batch";
 import { WebglRenderer } from "../../src/webgl/webgl-renderer";
 import { createFakeGl, type FakeGl } from "./fake-gl";
 import "../helpers/env";
@@ -1367,5 +1374,20 @@ describe("WebglRenderer two shaders on a shape", () => {
         renderer.circle(0, 0, 20);
         renderer.endFrame();
         expect(draws()).toEqual([1, 1]);
+    });
+});
+
+describe("WebglRenderer sharp edges", () => {
+    it("marks the pictures drawn with sharp edges, until restore() brings the smooth ones back", () => {
+        renderer.save();
+        renderer.setSharpEdges(true);
+        renderer.image(canvasOf(4, 4), 0.3, 0, 10, 10, false);
+        renderer.restore();
+        renderer.image(canvasOf(4, 4), 0.3, 0, 10, 10, false);
+        renderer.endFrame();
+        const [sharp, smooth] = instances();
+        expect(field(sharp, 13) & SHARP_EDGES).toBe(SHARP_EDGES);
+        expect(field(smooth, 13) & SHARP_EDGES).toBe(0);
+        expect(field(sharp, 13) & 7).toBe(InstanceKind.Image);
     });
 });

@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { NormalsSource } from "../render/normal-map";
 import type { SpriteSheet } from "../render/sprite";
 
 /**
@@ -59,6 +60,12 @@ export interface AssetOptions {
     family?: string;
     /** `atlas`: the picture, relative to the JSON file. Default: the `meta.image` of the file. */
     image?: string;
+    /**
+     * `image`, `atlas`: its normal map, for the lights of `lighting()` (see `normalMap()` of
+     * `@noxfly/canvas/webgl`), declared once both are loaded. A file, relative to the entry's file and loaded
+     * with it, or a function that makes it from the picture: `image => normalFromAlphaAsync(image, { bevel: 3 })`.
+     */
+    normals?: NormalsSource;
 }
 
 /** An entry of a manifest, written out: `"hero.png"` is `{ url: "hero.png" }`. */

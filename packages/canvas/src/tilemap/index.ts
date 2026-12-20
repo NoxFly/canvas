@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+export type { NormalCell, NormalsSource } from "../render/normal-map";
 export type { SpawnTileCollidersOptions, TileCollidersOptions } from "./colliders";
 export { spawnTileColliders, tileColliders } from "./colliders";
 /**

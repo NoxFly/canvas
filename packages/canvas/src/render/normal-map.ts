@@ -27,6 +27,35 @@ export interface NormalMapEntry {
     readonly format: NormalMapFormat;
 }
 
+/** The size of a cell of a grid, in pixels: the tiles of a tileset. */
+export interface NormalCell {
+    width: number;
+    height: number;
+}
+
+/**
+ * A normal map to load with a picture: the address of its file, or a function that makes it from the picture once
+ * it is loaded, such as `normalFromAlpha` / `normalFromAlphaAsync` of `@noxfly/canvas/webgl`. A tileset gives the
+ * function the size of its tiles.
+ * ```
+ * { url: "hero.json", normals: "hero_n.png" }
+ * { url: "hero.json", normals: image => normalFromAlphaAsync(image, { bevel: 3 }) }
+ * ```
+ */
+export type NormalsSource =
+    string | ((image: ImageSource, cell?: NormalCell) => ImageSource | PromiseLike<ImageSource>);
+
+/**
+ * A target whose picture is a copy laid out its own way (a tileset with `extrude`): it lays the normal map out the
+ * same way before it is declared. @internal
+ */
+export const NORMALS_LAYOUT: unique symbol = Symbol("normals layout");
+
+/** A target that lays the normal map out as its own picture. */
+interface LaidOut {
+    [NORMALS_LAYOUT](normals: ImageSource): ImageSource;
+}
+
 /** A sprite sheet, or anything that draws one picture cut in frames. */
 interface FramedSource {
     readonly image: CanvasImageSource;
@@ -73,6 +102,7 @@ function checkRotated(sheet: FramedSource): void {
  * whose colors say which way each pixel faces, in tangent space. Everything that draws the image then shows its
  * relief under the lights of `lighting()` that have a `height`: `g.image`, `g.sprite`, the frames of an atlas, a
  * 9-slice, the tiles of a tileset, the `Sprite` of a world, `g.mesh`. With the WebGL renderer only; `null` removes it.
+ * A tileset made with `extrude` extrudes its normal map the same way: declare it on the tileset, not on its sheet.
  * ```
  * normalMap(hero, await loadImage("hero_n.png"));
  * normalMap(stone, stoneNormals, { format: "directx" });
@@ -96,7 +126,9 @@ export function normalMap(target: NormalMapTarget, normals: ImageSource | null, 
         checkRotated(framed);
     }
 
-    registry.set(image, { normals: imageOf(normals), format: options.format ?? "opengl" });
+    const layout = (target as Partial<LaidOut>)[NORMALS_LAYOUT];
+    const laidOut = layout ? layout.call(target, normals) : normals;
+    registry.set(image, { normals: imageOf(laidOut), format: options.format ?? "opengl" });
 
     if (!had) {
         declared++;
