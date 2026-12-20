@@ -15,8 +15,8 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/scene` | `createScene`, actors made of parts, skins, prefabs (`definePrefab`), `defineScene` and `createSceneManager` (`go`, `push`, `pop`, `dip`), helpers (`GridHelper`, `ColliderHelper`…), billboards (`scene.billboard`) |
 | `@noxfly/canvas/interaction` | `pick`, `pickAll`, `interaction(world)`: `ix.on(entity, "click" / "drag"…)`, `Interactive` (cursor, hit area, priority), bubbling up the actors; `selection(world)`: click, Shift, rectangle, move with grid and entity snapping, `boundsOf` |
 | `@noxfly/canvas/controls` | `actionMap`: named actions from keys, mouse and gamepads (`vector(WASD, ARROWS, LEFT_STICK)`, `axis(...)`), remapping (`bind`, `listen`), saving (`JSON.stringify`, `load`), labels for the device in use; `cameraControls()`: pan with inertia, zoom around the pointer, pinch, rotation, keys; `touchControls(actions, { stick, buttons })`: on-screen joystick and buttons driving the actions |
-| `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader`, `importSvg`, `loadSvg`, `spawnSvg` |
-| `@noxfly/canvas/tilemap` | `Tilemap`, `Tileset`, `TileLayer`, `tileColliders`, `spawnTileColliders`, `loadTiled`, `loadLdtk`, `spawnObjects` |
+| `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader`, `importSvg`, `loadSvg`, `spawnSvg`, `{ url, normals }` (normal map of an image or atlas) |
+| `@noxfly/canvas/tilemap` | `Tilemap`, `Tileset`, `TileLayer`, `tileColliders`, `spawnTileColliders`, `loadTiled`, `loadLdtk`, `spawnObjects`, `Tileset.grid(image, { normals })`, Tiled property `normals`, `loadLdtk(url, { normals })` |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…), `normalMap`, `normalFromHeight` / `normalFromAlpha` |
 | `@noxfly/canvas/global` | Global (p5-like) mode: every export becomes a global |
 | `@noxfly/canvas/physics` | `createPhysics` (the built-in engine): bodies (circles, boxes, polygons, capsules, segments, compound bodies), contacts, events, queries (`raycast`, `overlap`, `shapeCast`, `closestPoint`…), settings as data, snapshots |

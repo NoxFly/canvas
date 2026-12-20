@@ -42,7 +42,7 @@ createSketch({
 | `glsl frag vert` | a string: a [shader in its own file](./shader-library#shaders-in-their-own-file), its `#include "./file.glsl"` lines replaced by those files (relative to it, each once, a cycle throws), its lines marked so that a compile error names the file |
 | `woff woff2 ttf otf` | a `FontFace`, already added to the page (to the worker in a worker): use its `family` in `textFont()` |
 
-An entry is a string, or an object to set more: `{ url, type, crossOrigin, family, image }`. `type` (`"image"`, `"json"`, `"text"`, `"glsl"`, `"font"`, `"atlas"`) forces the kind that the extension gives otherwise; `{ type: "json" }` keeps an atlas-looking file as plain data. `crossOrigin` is needed to read the pixels of a picture from another origin. An address the extension cannot classify needs a `type`.
+An entry is a string, or an object to set more: `{ url, type, crossOrigin, family, image, normals }`. `type` (`"image"`, `"json"`, `"text"`, `"glsl"`, `"font"`, `"atlas"`) forces the kind that the extension gives otherwise; `{ type: "json" }` keeps an atlas-looking file as plain data. `crossOrigin` is needed to read the pixels of a picture from another origin. An address the extension cannot classify needs a `type`.
 
 Addresses that are not absolute (`https://…`, `/path`, `data:`) get the `baseUrl` put before them. The picture of an atlas is looked up **beside its JSON**.
 
@@ -53,6 +53,24 @@ Addresses that are not absolute (`https://…`, `/path`, `data:`) get the `baseU
 | `onProgress(progress, bundle)` | after each file |
 
 A file asked for twice is fetched once: the cache is shared by every bundle. `assets.unload("hero")` forgets one (loading it again fetches it again), `clearAssetCache()` forgets all.
+
+## Normal maps
+
+An image or an atlas can bring its [normal map](./normal-maps), for the relief under the lights of `lighting()`: `normals` is the file, relative to the entry's own file (beside the JSON of an atlas), loaded at the same time, then declared on the picture with `normalMap()`. The result is the asset itself, as without `normals`.
+
+```js
+const assets = await loadAssets(
+    {
+        stone: { url: "stone.png", normals: "stone_n.png" },
+        hero: { url: "hero.json", normals: "hero_n.png" }, // same layout as the atlas picture
+        // made from the picture once it is loaded: no file to keep
+        coin: { url: "coin.png", normals: image => normalFromAlphaAsync(image, { bevel: 3 }) },
+    },
+    { baseUrl: "./assets/" },
+);
+```
+
+`normals` may be a function that makes the normal map from the picture (an image, or the picture of the atlas), such as `normalFromAlpha` or `normalFromAlphaAsync` of `@noxfly/canvas/webgl`: it may return a promise. On another kind of entry, `normals` fails the entry; a missing file fails it as a missing picture does. `unload()` takes the normal map back with the asset. For the tiles of a map, see [Tilemaps](./tilemaps#normal-maps).
 
 ## Progress and the loading screen
 

@@ -8,6 +8,8 @@
 
 import { Rect, type RectLike } from "../core/geometry/rect";
 import type { Graphics } from "../render/graphics";
+import { normalMapOf } from "../render/normal-map";
+import { warnOnce } from "../render/paint";
 import { drawLayer, type TileDrawStats, type TileStrategy } from "./draw";
 import { TileLayer, type TileLayerOptions } from "./layer";
 import type { Tileset } from "./tileset";
@@ -35,6 +37,7 @@ export interface TileDrawOptions {
     /**
      * `"tiles"`: one image per tile, which the WebGL renderer batches; `"bake"`: each chunk of 16 × 16 tiles drawn
      * once into a texture and shown as one image, which suits the 2D renderer. Default `"auto"`: by renderer.
+     * With WebGL, a map whose tilesets have a normal map draws its tiles one by one: a baked chunk would lose them.
      */
     strategy?: TileStrategy;
     /** The time of the tile animations, instead of the map's own. */
@@ -196,8 +199,19 @@ export class Tilemap {
     public draw(g: Graphics, options: TileDrawOptions = {}): this {
         let strategy = options.strategy ?? "auto";
 
+        const webgl = g.renderer.kind === "webgl";
+
         if (strategy === "auto") {
-            strategy = g.renderer.kind === "webgl" ? "tiles" : "bake";
+            strategy = webgl ? "tiles" : "bake";
+        }
+
+        // a chunk is baked on a 2D canvas, which has no normals: the tiles keep theirs, one by one
+        if (strategy === "bake" && webgl && this.#hasNormals()) {
+            warnOnce(
+                "tilemap:bake-normals",
+                'Tilemap.draw(): the strategy "bake" draws a chunk without the normal maps of its tiles: "tiles" is used instead.',
+            );
+            strategy = "tiles";
         }
 
         const time = options.time ?? this.time;
@@ -214,5 +228,10 @@ export class Tilemap {
         }
 
         return this;
+    }
+
+    /** Whether a tileset of the map has a normal map. */
+    #hasNormals(): boolean {
+        return this.tilesets.some((tileset: Tileset): boolean => normalMapOf(tileset.sheet.image) !== null);
     }
 }

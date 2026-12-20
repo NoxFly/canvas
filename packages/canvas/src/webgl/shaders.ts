@@ -291,13 +291,15 @@ void main() {
 
     if (kind == 4) {
         // a picture has a smooth edge too, like in Canvas2D, but one whose edges lie on the edges of the pixels covers
-        // them whole: no room around it (a draw that replaces the pixels writes nothing past the picture)
+        // them whole: no room around it (a draw that replaces the pixels writes nothing past the picture); nor has one
+        // with sharp edges (a tile, laid edge to edge with others: two half-covered edges would show as a seam)
+        bool sharp = ((packedKind >> ${PAINT_SHIFT}) & 1) != 0;
         vec2 low = m * -aM1.zw + aM1.xy;
         vec2 high = m * aM1.zw + aM1.xy;
         bool square = (aM0.y == 0.0 && aM0.z == 0.0) || (aM0.x == 0.0 && aM0.w == 0.0);
         vec2 off = max(abs(low - round(low)), abs(high - round(high)));
         bool snapped = off.x < 1e-3 && off.y < 1e-3;
-        pad = square && snapped ? vec2(0.0) : 2.0 * pixel;
+        pad = sharp || (square && snapped) ? vec2(0.0) : 2.0 * pixel;
     }
 
     vec2 local = corner * (aM1.zw + pad);
@@ -436,9 +438,11 @@ void main() {
         vec2 uv = mix(vP.xy, vP.zw, t);
         vec2 lo = min(vP.xy, vP.zw);
         vec2 hi = max(vP.xy, vP.zw);
-        // the edge of the picture is smooth: a turned or shifted picture covers a part of its border pixels
+        // the edge of the picture is smooth: a turned or shifted picture covers a part of its border pixels (but a
+        // picture with sharp edges covers whole the pixels whose center it holds, as the tiles next to it do)
         vec2 q = abs(p) - vSize.xy;
-        outColor = sampleWithin(vUnit, uv, lo, hi) * vFill * coverage(max(q.x, q.y), pixel);
+        float edge = (vPaint & 1) != 0 ? 1.0 : coverage(max(q.x, q.y), pixel);
+        outColor = sampleWithin(vUnit, uv, lo, hi) * vFill * edge;
 #ifdef NOX_NORMALS
         outNormal = imageNormal(uv, lo, hi, outColor.a);
 #endif

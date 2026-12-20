@@ -7,7 +7,10 @@
  */
 
 import { fontSet } from "../render/canvas-factory";
+import type { ImageSource } from "../render/image-source";
+import { type NormalsSource, normalMap } from "../render/normal-map";
 import { warnOnce } from "../render/paint";
+import { SpriteSheet } from "../render/sprite";
 import { kindOfUrl, loaderOf } from "./registry";
 import type {
     AssetEntry,
@@ -95,13 +98,68 @@ function loadCached(kind: string, url: string, spec: AssetSpec): Promise<unknown
                 );
             }
 
-            return loadCached(otherKind, otherUrl, { ...other, url: otherUrl });
+            const otherSpec: AssetSpec = { ...other, url: otherUrl };
+
+            // an entry of a scene file brings its normal map as an entry of a manifest does
+            if (other.normals !== undefined) {
+                return withNormals(otherKind, otherUrl, otherSpec, other.normals);
+            }
+
+            return loadCached(otherKind, otherUrl, otherSpec);
         },
     };
     const promise = loader(context);
     cache.set(key, promise);
     promise.catch(() => cache.delete(key));
     return promise;
+}
+
+/** The picture whose normal map an asset can have: an image, or the picture of an atlas. */
+function pictureOf(kind: string, value: unknown): ImageSource {
+    if (value instanceof SpriteSheet) {
+        return value.image;
+    }
+
+    if (kind !== "image") {
+        throw new Error(`the option "normals" is for images and atlases, not for a "${kind}"`);
+    }
+
+    return value as ImageSource;
+}
+
+/**
+ * Loads an asset and its normal map side by side, then declares it: the file of the normal map starts loading with
+ * the asset's own, a function makes it once the picture is there.
+ */
+async function withNormals(kind: string, url: string, spec: AssetSpec, normals: NormalsSource): Promise<unknown> {
+    let file: Promise<unknown> | null = null;
+
+    if (typeof normals === "string") {
+        const address = normalsUrl(url, normals);
+        const options: AssetSpec = spec.crossOrigin
+            ? { url: address, crossOrigin: spec.crossOrigin }
+            : { url: address };
+        file = loadCached("image", address, options);
+    }
+
+    const value = await loadCached(kind, url, spec);
+    const picture = pictureOf(kind, value);
+    let made: unknown;
+
+    if (typeof normals === "string") {
+        made = await file;
+    } else {
+        made = await normals(picture);
+    }
+
+    const target = value instanceof SpriteSheet ? value : picture;
+    normalMap(target, made as ImageSource);
+    return value;
+}
+
+/** The address of a normal map given as a file: beside the entry's file. */
+function normalsUrl(url: string, normals: string): string {
+    return siblingUrl(url, normals);
 }
 
 function toSpec(entry: AssetEntry): AssetSpec {
@@ -118,7 +176,10 @@ export class AssetBundle<T extends object = Record<string, unknown>> implements 
     readonly #promise: Promise<T>;
     readonly #options: LoadAssetsOptions;
     readonly #values = new Map<string, unknown>();
-    readonly #cached = new Map<string, string>();
+    /** The keys of the cache each asset uses: its file, and the file of its normal map. */
+    readonly #cached = new Map<string, string[]>();
+    /** The assets whose normal map this bundle declared. */
+    readonly #normals = new Set<string>();
     readonly #errors: AssetError[] = [];
     #loaded = 0;
 
@@ -161,9 +222,7 @@ export class AssetBundle<T extends object = Record<string, unknown>> implements 
 
     /** Forgets an asset: loading the same address again fetches it again. */
     public unload(key: keyof T & string): void {
-        const cached = this.#cached.get(key);
-
-        if (cached !== undefined) {
+        for (const cached of this.#cached.get(key) ?? []) {
             cache.delete(cached);
         }
 
@@ -173,6 +232,12 @@ export class AssetBundle<T extends object = Record<string, unknown>> implements 
             fontSet()?.delete(value);
         }
 
+        // the lighting turns its normals off once no picture has a normal map
+        if (this.#normals.has(key) && value !== undefined) {
+            normalMap(value as ImageSource | SpriteSheet, null);
+        }
+
+        this.#normals.delete(key);
         this.#cached.delete(key);
         this.#values.delete(key);
     }
@@ -196,8 +261,21 @@ export class AssetBundle<T extends object = Record<string, unknown>> implements 
                 throw new Error('cannot tell its kind from the address: give a `type`, like { url, type: "image" }');
             }
 
-            this.#cached.set(key, cacheKey(kind, url));
-            this.#values.set(key, await loadCached(kind, url, spec));
+            const keys = [cacheKey(kind, url)];
+
+            if (typeof spec.normals === "string") {
+                keys.push(cacheKey("image", normalsUrl(url, spec.normals)));
+            }
+
+            this.#cached.set(key, keys);
+            const value =
+                spec.normals === undefined ? loadCached(kind, url, spec) : withNormals(kind, url, spec, spec.normals);
+            this.#values.set(key, await value);
+
+            if (spec.normals !== undefined) {
+                this.#normals.add(key);
+            }
+
             this.#loaded++;
         } catch (cause) {
             const error = new AssetError(key, url, cause);
@@ -218,9 +296,10 @@ export class AssetBundle<T extends object = Record<string, unknown>> implements 
 /**
  * Loads files in parallel and returns at once a bundle: `await` it for the result, read its `progress` for a
  * loading screen. The kind of each file comes from its extension (images, JSON, atlases, fonts, text), or from
- * `type`. A file asked for twice is fetched once.
+ * `type`. A file asked for twice is fetched once. An image or an atlas can bring its normal map (`normals`).
  * ```
  * const assets = loadAssets({ hero: "hero.json", tiles: "tiles.png" }, { baseUrl: "./assets/" });
+ * const lit = loadAssets({ hero: { url: "hero.json", normals: "hero_n.png" } });
  * createSketch({
  *     loading: loadingScreen(assets),
  *     async setup() {

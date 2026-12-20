@@ -60,6 +60,7 @@ import {
     NO_NORMAL,
     NORMAL_SHIFT,
     packRgba,
+    SHARP_EDGES,
     STROKE_PAINT,
     TEXTURE_UNITS,
     UNIT_SHIFT,
@@ -620,6 +621,10 @@ export class WebglRenderer implements Renderer {
 
     public setSmoothing(enabled: boolean): void {
         this.#state.smoothing = enabled;
+    }
+
+    public setSharpEdges(sharp: boolean): void {
+        this.#state.sharpEdges = sharp;
     }
 
     public setFontSize(size: number): void {
@@ -1331,7 +1336,7 @@ export class WebglRenderer implements Renderer {
         batch.add(
             InstanceKind.Image,
             unit,
-            0,
+            state.sharpEdges ? SHARP_EDGES : 0,
             matrix,
             halfWidth,
             halfHeight,

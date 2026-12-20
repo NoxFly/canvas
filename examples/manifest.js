@@ -290,6 +290,11 @@ const notions = [
         "Steering",
         "@noxfly/canvas/steering: four Agents and one target on a Lissajous curve: seek overshoots it, flee runs from it, arrive stops on it, wander ignores it; the velocity and the steering force drawn by drawSteering().",
     ],
+    [
+        "lit-tilemap",
+        "Lit tilemap",
+        "Tileset.grid(image, { normals }): the tiles of a map in relief under a light of lighting() that turns, at a height; with extrude, the copy of the picture gets the copy of its normals. Left, the same map without normals. WebGL2 only for the lights.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -503,6 +508,11 @@ const complete = [
         "rewind",
         "Rewind",
         "A cannon fires at a pyramid of boxes; hold R (or the touch button) and time runs backwards, step by step, from partial snapshots of the last 10 seconds. The cannon and its Random go back too: it fires the same shots again. Space: fire.",
+    ],
+    [
+        "lit-dungeon",
+        "Lit dungeon",
+        "The Tiled level at night, as a dungeon: its tileset has a normal map (made with the Normal baker, named by a property of the tileset), the hero of the atlas gets one from normalFromAlpha(). Torches that flicker, a lantern, shadows of the solid tiles, a camera that follows. WebGL2 for the lights.",
     ],
 ];
 

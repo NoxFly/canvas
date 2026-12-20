@@ -38,6 +38,8 @@ export class DrawState {
     public blend: BlendFunc = SOURCE_OVER;
     public clip: ClipBox | null = null;
     public smoothing = true;
+    /** Pictures laid edge to edge (tiles): their edges are sharp, not smooth (two half-covered edges show as a seam). */
+    public sharpEdges = false;
     public fontSize = 14;
     public fontFamily = "sans-serif";
     public fontStyle = "normal";
@@ -67,6 +69,7 @@ export class DrawState {
         this.blend = other.blend;
         this.clip = other.clip;
         this.smoothing = other.smoothing;
+        this.sharpEdges = other.sharpEdges;
         this.fontSize = other.fontSize;
         this.fontFamily = other.fontFamily;
         this.fontStyle = other.fontStyle;

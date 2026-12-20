@@ -35,7 +35,7 @@ createSketch({
 
 - an image (`HTMLImageElement`, canvas, `ImageBitmap`, a render texture);
 - a frame or a sheet of an [atlas](./sprites) (`atlas`, `sheet`): the normal map is a picture of the same layout as the whole atlas;
-- a [tileset](./tilemaps): the same, laid out like the tileset picture.
+- a [tileset](./tilemaps): the same, laid out like the tileset picture. A tileset made with `extrude` draws from a copy of its picture where each tile is surrounded by its own edge: declared on the tileset (not on its `sheet`), the normal map is extruded the same way, at its own resolution.
 
 Everything that draws that picture then shows its relief: `g.image`, `g.sprite`, the frames of an atlas, a 9-slice, the tiles of a tilemap, the `Sprite` of a [world](./world), a textured `g.mesh`. Flipped (`flipX`, `flipY`, a negative scale) or turned, the relief stays lit from the right side.
 
@@ -101,6 +101,17 @@ normalMap(cave, await normalFromAlphaAsync(cave, { bevel: 3, cells: { width: 16,
 
 `normalPixels(pixels, options)` is the computation itself, on pixels (an `ImageData` or `{ data, width, height }`), with `from: "height"` or `from: "alpha"` and the options of the generator. It is pure: copy it into a worker of your own, or bake pixels that are not a picture.
 
+### Loaded with the picture
+
+[`loadAssets()`](./assets#normal-maps), [`loadTiled()` and `loadLdtk()`](./tilemaps#normal-maps) load a normal map with its picture and declare it, and `Tileset.grid(image, { normals })` takes one: a file, or a function that makes it once the picture is loaded.
+
+```js
+const assets = await loadAssets({
+    stone: { url: "stone.png", normals: "stone_n.png" },
+    hero: { url: "hero.json", normals: image => normalFromAlphaAsync(image, { bevel: 2 }) },
+});
+```
+
 ### Offline: the Normal baker
 
 Baking at load time costs a little at each visit. The *Normal baker* example of the gallery is the offline tool: drop an image, tune the settings while a light follows the pointer, look at the normals, and download the PNG to load with the image (`normalMap(image, await loadImage("image_n.png"))`). It shows the call that gives the same result.
@@ -118,7 +129,7 @@ While the relief is on, the world is drawn into a second image the size of the c
 ## Limits
 
 - A frame stored **turned** in a packed atlas (TexturePacker's "allow rotation") would be lit a quarter turn off: export the atlas without rotation (a warning says it).
-- A tileset made with **`extrude`** is drawn from a copy of its picture: its normal map is not extruded yet, so declare it on a tileset without `extrude` for now.
+- A [tile map](./tilemaps#normal-maps) drawn with the strategy `"bake"` draws its chunks on a 2D canvas, which has no normals: with WebGL and a tileset that has a normal map, it draws its tiles one by one (`"tiles"`, the default of WebGL), with a warning.
 - Canvas2D has no lights: the sketch looks the same as without normal maps.
 
 ## Example
@@ -126,3 +137,5 @@ While the relief is on, the world is drawn into a second image the size of the c
 The *Normal map* example of the gallery draws the same coin three times under three moving lamps: without a normal map, with one, and flipped and turned.
 
 The *Normal maps from a picture* example draws a shield three times: flat, with `normalFromHeight(image)` and with `normalFromAlpha(image, { bevel: 10 })`.
+
+The *Lit tilemap* example draws the same little map twice under a turning lamp, without and with `Tileset.grid(image, { normals })`. The *Lit dungeon* example is the Tiled level of the gallery at night: its tileset names its normal map (made with the Normal baker) in a property, the hero's comes from `normalFromAlpha()`, and torches flicker at a height.
