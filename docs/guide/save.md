@@ -1,5 +1,5 @@
 ---
-description: "Save and load a World or a Scene of @noxfly/canvas as JSON: saveWorld, loadWorld, saveScene, loadScene, prefabs as files, level files, versions and migrations, named values and codecs."
+description: "Save and load a World or a Scene of @noxfly/canvas as JSON: saveWorld, loadWorld, saveScene, loadScene, prefabs as files, level files, versions and migrations, named values and codecs, save slots over localStorage, IndexedDB, files or a server."
 ---
 
 # Save and load
@@ -14,7 +14,7 @@ const text = JSON.stringify(saveWorld(world, { assets }));
 const { entities, byId, warnings } = loadWorld(world, JSON.parse(text), { assets });
 ```
 
-`saveWorld` returns an object made of plain data: store it where you want (`localStorage`, a file, a server), after `JSON.stringify`. `loadWorld` replaces the entities of the World by those of the file (`mode: "add"` adds them instead), then the physics engine forgets its state (`world.physics.reset()`) and the [hooks after a load](#after-a-load) run.
+`saveWorld` returns an object made of plain data: store it where you want (`localStorage`, a file, a server), after `JSON.stringify`, or let [save slots](#save-slots) do it. `loadWorld` replaces the entities of the World by those of the file (`mode: "add"` adds them instead), then the physics engine forgets its state (`world.physics.reset()`) and the [hooks after a load](#after-a-load) run.
 
 ## What is written
 
@@ -239,6 +239,105 @@ const level = defineScene({
 
 An asset used by the scene and missing from the manifest is reported: `sceneLoader` would not load it. A custom loader loads the files a file lists with `context.loadEntry(entry)` (see [assets](./assets.md)).
 
+## Save slots
+
+`saveSlots` keeps the saves for you: say once where they go, the version of your application and its migrations, then save and load by slot name.
+
+```js
+import { localStore, saveSlots } from "@noxfly/canvas/save";
+
+const saves = saveSlots({
+    store: localStore("my-game"),           // or indexedDbStore("my-game"), fileStore(), a store of your own
+    version: 3,                             // the version of your application
+    migrations: { 1: v1ToV2, 2: v2ToV3 },   // optional
+    assets,                                 // optional: given to each save and load
+});
+
+await saves.save("slot-1", world, { meta: { title: "Chapter 2" } });
+const result = await saves.load("slot-1", world);   // what loadWorld returns, or null when the slot is empty
+const slots = await saves.list();   // [{ slot: "slot-1", date: 1766220000000, size: 5321, meta: { title: "Chapter 2" } }]
+await saves.remove("slot-1");
+```
+
+- **Version**: `save` writes `version` in `appVersion` (default 1). `load` throws when a save comes from a newer version of the application (a page left open on an old build, a rollback), and otherwise runs `migrations` from the version of the save. You never repeat the version in `save` or `load`.
+- **Options**: `save` takes those of `saveWorld` and `saveScene` (`meta`, `entities`, `filter`, `manifest`, `onWarning`, `strict`), `load` those of `loadWorld` and `loadScene` (`mode`, `offset`, `parent`, `onWarning`, `strict`). `assets` given to a call takes the place of those of `saveSlots` (the assets of a level, known once it is loaded).
+- **List**: `list()` gives the info of each slot (`slot`, `date`, `size` in bytes, `meta`), sorted by slot name. This info is kept apart and **in clear**: listing never reads nor decodes a save, so a "Load a game" menu stays fast, even with encrypted saves. Never put a secret in `meta`.
+- **Scenes**: give a [scene](#scenes) in place of a World: `save` calls `saveScene` and `load` calls `loadScene` (actors, cameras, physics settings and lights come back), with their options (`manifest`; `actors` in the result). A World file loads into the World of the scene; a scene file loaded into a bare World loads its World (reported).
+
+### Stores
+
+| Store | Where | Notes |
+| --- | --- | --- |
+| `localStore(prefix)` | `localStorage`, keys `prefix/slot` and `prefix/slot#info` | About 5 MB per origin. Bytes from `encode` are written in base64. A slot name cannot hold `#` |
+| `indexedDbStore(name)` | IndexedDB: a database `name`, tables `saves` and `info` | For big worlds: far more room, bytes kept as they are |
+| `fileStore({ extension, binary })` | The files of the user | `save` downloads `slot.json`; `load` opens the file picker and reads the file chosen, whatever the slot (`null` when the picker is closed); `list` is empty, `remove` does nothing. Call `load` from a click or a key press: the browser opens the picker only after a gesture. `binary: true` reads the file as bytes |
+
+Two sets of slots can live side by side: `localStore` for the slots of the game, `fileStore` for an "Export" and "Import" button.
+
+### Encode and decode
+
+`encode(json)` turns the JSON text into what is stored (a string or a `Uint8Array`), `decode(stored)` gives the text back. Compressed saves, with the streams of the browser:
+
+```js
+async function gzip(json) {
+    const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function gunzip(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).text();
+}
+
+const saves = saveSlots({ store: indexedDbStore("my-game"), version: 3, encode: gzip, decode: gunzip });
+```
+
+### A store of your own: a server, encrypted
+
+A store is any object with four asynchronous methods: `get(slot)` (a `{ info, value }`, or `undefined` when empty), `set(slot, { info, value })`, `delete(slot)` and `list()` (the `info` of each slot). Here the saves go to a server, encrypted in the browser with Web Crypto (AES-GCM): the server keeps `{ info, value }` as it gets it, answers `GET /api/saves` with the `info` of each slot, and never sees a save in clear.
+
+```js
+// a key of 32 bytes, given by your server after the player logs in: never written in the page itself
+const key = await crypto.subtle.importKey("raw", secret, "AES-GCM", false, ["encrypt", "decrypt"]);
+
+const toBase64 = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+const fromBase64 = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
+
+const saves = saveSlots({
+    version: 3,
+    store: {
+        async get(slot) {
+            const response = await fetch(`/api/saves/${slot}`);
+            return response.ok ? response.json() : undefined;
+        },
+        async set(slot, save) {
+            const body = JSON.stringify(save);
+            await fetch(`/api/saves/${slot}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+        },
+        async delete(slot) {
+            await fetch(`/api/saves/${slot}`, { method: "DELETE" });
+        },
+        async list() {
+            const response = await fetch("/api/saves");
+            return response.json();
+        },
+    },
+    async encode(json) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const plain = new TextEncoder().encode(json);
+        const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
+        return `${toBase64(iv)}.${toBase64(new Uint8Array(data))}`;
+    },
+    async decode(stored) {
+        const [iv, data] = stored.split(".").map(fromBase64);
+        const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+        return new TextDecoder().decode(plain);
+    },
+});
+```
+
+The value is text here (base64): `JSON.stringify` cannot carry a `Uint8Array` to the server. AES-GCM also checks the data: a save changed by hand fails to decrypt (`load` throws) instead of loading something wrong.
+
 ## What is not saved
 
 - Systems, draw systems, plugins, debug overlays, the settings of the sketch: code, made again by the code.
@@ -247,4 +346,4 @@ An asset used by the scene and missing from the manifest is reported: `sceneLoad
 - Running tweens and camera animations, input edges, the state of action maps (which have their own `toJSON()`).
 - The code of a scene: its systems, its `update` and `create` of the scene manager, the scenes of the manager.
 
-Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save), [Level files](https://noxfly.github.io/canvas/examples/#level-files). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save), [Save slots](https://noxfly.github.io/canvas/examples/#save-slots), [Level files](https://noxfly.github.io/canvas/examples/#level-files). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

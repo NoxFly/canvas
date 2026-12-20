@@ -260,6 +260,11 @@ const notions = [
         "Particles in a World",
         'particles.attach(entity, config): an emitter that follows an entity of a World and is drawn at its layer. Two dots turn on an arm: space: "world" leaves a trail, space: "local" carries a halo along.',
     ],
+    [
+        "save-slots",
+        "Save slots",
+        "@noxfly/canvas/save: saveSlots({ store: localStore(), version }) and three slots with Save, Load and Delete buttons; the list (date, size, balls) comes from saves.list() without reading a save. The slots stay after a reload.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -453,7 +458,7 @@ const complete = [
     [
         "level-files",
         "Level files: scenes saved as JSON",
-        "Three platformer levels written by saveScene() as JSON files and read by loadScene() through the scene manager and its loading screen: actors by prefab name, named behaviors and callbacks, lights for WebGL, physics settings, an asset listed by the file. S saves the game in localStorage, L loads it back, even from another level. Arrows, Space, R.",
+        "Three platformer levels written by saveScene() as JSON files and read by loadScene() through the scene manager and its loading screen: actors by prefab name, named behaviors and callbacks, lights for WebGL, physics settings, an asset listed by the file. S saves the game in a slot (saveSlots, localStore), L loads it back, even from another level. Arrows, Space, R.",
     ],
 ];
 
