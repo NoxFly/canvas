@@ -58,8 +58,8 @@ export { WebglRenderer } from "./webgl-renderer";
 /** Settings of {@link webgl}. */
 export interface WebglOptions {
     /**
-     * Smooths the edges of images with multisampling. The edges of the shapes are smooth anyway: leave
-     * it off unless the images are drawn rotated. Default `false`.
+     * Smooths the edges of the meshes with multisampling. The edges of the shapes and of the images are smooth
+     * anyway: leave it off unless meshes are drawn. Default `false`.
      */
     antialias?: boolean;
     /** What to do without WebGL2: `'2d'` draws with Canvas2D and warns (default), `'throw'` throws. */

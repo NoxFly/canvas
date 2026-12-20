@@ -122,4 +122,37 @@ describe("WebglRenderer.particles", () => {
         renderer.endFrame();
         expect(draws()).toEqual([1, 2]);
     });
+
+    it("draws a sprite as an image instance per particle: frame, aspect, tint, and Y up", () => {
+        const image = document.createElement("canvas");
+        image.width = 64;
+        image.height = 32;
+        const run = {
+            ...runOf(2, "sprite"),
+            image,
+            rects: new Float32Array([0, 0, 32, 16, 32, 16, 16, 16]),
+            frames: new Uint16Array([0, 1]),
+            upright: true,
+        };
+        renderer.particles(run);
+        renderer.endFrame();
+        expect(draws()).toEqual([2]);
+        const data = fake.uploads[0] as Float32Array;
+        const words = new Uint32Array(data.buffer);
+        // the first frame is twice as wide as high: half size 2 × 1; its picture is upside down for Y up
+        expect(data[13]).toBe(InstanceKind.Image);
+        expect(Array.from(data.subarray(4, 12))).toEqual([0, 0, 2, 1, 0, 0.5, 0.5, 0]);
+        expect(words[14]).toBe(packRgba(255, 0, 0, 255));
+        const o = INSTANCE_FLOATS;
+        expect(Array.from(data.subarray(o + 6, o + 12))).toEqual([2, 2, 0.5, 1, 0.75, 0.5]);
+    });
+
+    it("draws nothing for a sprite run whose picture is not ready", () => {
+        const image = document.createElement("canvas");
+        image.width = 0;
+        image.height = 0;
+        renderer.particles({ ...runOf(1, "sprite"), image, rects: new Float32Array(4), frames: new Uint16Array(1) });
+        renderer.endFrame();
+        expect(draws()).toEqual([]);
+    });
 });

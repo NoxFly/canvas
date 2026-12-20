@@ -31,7 +31,7 @@ createSketch({
 | Option                  | Default | Effect                                                                                    |
 | ----------------------- | ------- | ----------------------------------------------------------------------------------------- |
 | `fallback`              | `"2d"`  | Without WebGL2, `"2d"` warns and draws with Canvas2D, `"throw"` throws                    |
-| `antialias`             | `false` | Multisamples the edges of the images. The shapes are smooth anyway (distance field)       |
+| `antialias`             | `false` | Multisamples the edges of the meshes. The shapes and the images are smooth anyway         |
 | `preserveDrawingBuffer` | `false` | Keeps the image between frames, to read it with `canvas.toDataURL()`. Slower              |
 | `powerPreference`       | browser | `"high-performance"` or `"low-power"`, passed to the context                              |
 | `effects`               | `[]`    | [Effects](./post-processing) applied to the world: `[bloom(), vignette()]`                |

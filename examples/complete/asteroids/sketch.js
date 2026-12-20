@@ -8,12 +8,15 @@
 
 // Asteroids, written the way a World wants it: entities are only a position, a shape and a few components, and the rules are
 // systems, plain loops over the arrays of what has the components they name.
-// - Lifetime: bullets and sparks; one system counts it down, fades the shape and destroys the entity at zero;
-// - Wrap: whatever flies off one edge comes back on the other;
+// - Lifetime: bullets; one system counts it down, fades the shape and destroys the entity at zero;
+// - Wrap: whatever flies off one edge comes back on the other (a teleport: no motion drawn across the screen);
 // - Asteroid (size 3, 2, 1) and Bullet: the collision system pairs them, and a hit asteroid splits in two smaller ones;
 // - Ship: thrust, turning and shooting are a system of the preUpdate phase; the world's own motion moves everything else.
+// The particles are not entities: the thrust is an emitter attached to the ship (it follows it, drawn under it), the
+// explosions are bursts of sparks and of rock shards cut from a sprite sheet.
 // left / right (ZQSD, WASD or arrows, by position): turn · up: thrust · space: fire · space or enter after a game over: again
-import { createSketch, random, TAU } from "@noxfly/canvas";
+import { createSketch, random, SpriteSheet, TAU } from "@noxfly/canvas";
+import { createParticles, defineEmitter } from "@noxfly/canvas/particles";
 import { createWorld, defineComponent, Shape, Transform } from "@noxfly/canvas/world";
 
 const Lifetime = defineComponent("Lifetime", { left: "f32", total: "f32" });
@@ -31,6 +34,96 @@ const bullets = world.query([Transform, Bullet]);
 const expiring = world.query([Lifetime]);
 const wrapping = world.query([Transform, Wrap]);
 
+// ── the particles ──────────────────────────────────────────────────────────────────────────────────
+
+// six shards of rock, white (the emitter tints them), in a row of 32 × 32 cells
+function shardSheet() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 6 * 32;
+    canvas.height = 32;
+    const ctx = canvas.getContext("2d");
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#ffffff";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+
+    for (let cell = 0; cell < 6; cell++) {
+        const corners = 3 + (cell % 3);
+        ctx.beginPath();
+
+        for (let i = 0; i < corners; i++) {
+            const angle = (i / corners) * TAU + random(-0.3, 0.3);
+            const r = random(8, 13);
+            ctx.lineTo(cell * 32 + 16 + Math.cos(angle) * r, 16 + Math.sin(angle) * r);
+        }
+
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    return SpriteSheet.grid(canvas, { frameWidth: 32, frameHeight: 32 });
+}
+
+const particles = createParticles({ world, textures: { shards: shardSheet() } });
+
+// out of the back of the ship (its nose is up), part of its speed kept: drawn under it (layer -1)
+defineEmitter("thrust", {
+    max: 400,
+    rate: 200,
+    life: [0.25, 0.5],
+    speed: [90, 150],
+    direction: -Math.PI / 2,
+    spread: 0.45,
+    inherit: 0.7,
+    size: { from: 7, to: 1 },
+    softness: 0.5,
+    color: ["#fff4c2", "#ffb347", "#ff5a1f", "#7a1f0000"],
+    blend: "add",
+    layer: -1,
+});
+
+const sparks = {
+    max: 120,
+    rate: 0,
+    life: [0.35, 0.8],
+    speed: [60, 260],
+    spread: TAU,
+    drag: 2.2,
+    shape: "spark",
+    stretch: 0.06,
+    size: [1.5, 2.6],
+    color: ["#ffffff", "#9fd8ff", "#3a6dff00"],
+    blend: "add",
+    layer: 1,
+};
+
+defineEmitter("sparks", sparks);
+defineEmitter("blast", {
+    ...sparks,
+    max: 160,
+    life: [0.5, 1.2],
+    speed: [80, 340],
+    color: ["#ffffff", "#ffe2a8", "#ff8a3d00"],
+});
+
+// a frame of the sheet at random for each shard, turning, fading out
+defineEmitter("shards", {
+    max: 30,
+    rate: 0,
+    life: [0.8, 1.4],
+    speed: [30, 110],
+    spread: TAU,
+    drag: 0.8,
+    angle: [0, TAU],
+    spin: [-6, 6],
+    size: [7, 13],
+    texture: "shards",
+    color: "#9fd8ff",
+    alpha: { from: 1, to: 0, easing: "inQuad" },
+    layer: 1,
+});
+
 const view = { halfWidth: 480, halfHeight: 300 };
 const stars = Array.from({ length: 140 }, () => ({
     x: random(-1, 1),
@@ -40,7 +133,7 @@ const stars = Array.from({ length: 140 }, () => ({
 }));
 let input = null;
 let ship = null;
-let thrusting = false;
+let thrust = null;
 let score = 0;
 let lives = 3;
 let wave = 0;
@@ -89,36 +182,16 @@ function spawnShip() {
             stroke: "#ffffff",
             lineWidth: 2,
             layer: 2,
-            onDraw(g) {
-                if (thrusting) {
-                    g.noFill()
-                        .stroke("#ffb347")
-                        .strokeWeight(2)
-                        .polyline([-5, -9, 0, -16 - random(8), 5, -9]);
-                }
-            },
         })
         .add(Ship, { cooldown: 0, safe: 2.5 })
         .add(Wrap, { radius: 12 });
+    // a child entity at the back of the ship: when the ship dies, the flame stops and its particles live on
+    thrust = particles.attach(ship, "thrust", { offset: { x: 0, y: -7 }, emitting: false });
 }
 
-function spark(x, y, color, speed, life) {
-    world
-        .spawn({
-            x,
-            y,
-            velocity: { x: random(-speed, speed), y: random(-speed, speed) },
-            shape: { type: "circle", radius: random(1, 2.4) },
-            fill: color,
-            layer: 1,
-        })
-        .add(Lifetime, { left: random(life * 0.5, life), total: life });
-}
-
-function explode(x, y, count, color) {
-    for (let i = 0; i < count; i++) {
-        spark(x, y, color, 170, 0.7);
-    }
+function explode(x, y, size) {
+    particles.burst("sparks", x, y, 10 + size * 10);
+    particles.burst("shards", x, y, 2 + size * 3);
 }
 
 const sign = () => (random() < 0.5 ? -1 : 1);
@@ -163,7 +236,8 @@ world.addSystem(
         }
 
         const turn = input.axis("KeyA", "KeyD") || input.axis("ArrowLeft", "ArrowRight");
-        thrusting = input.isDown("KeyW") || input.isDown("ArrowUp");
+        const thrusting = input.isDown("KeyW") || input.isDown("ArrowUp");
+        thrust.emitting = thrusting;
         ship.rotation -= turn * 4 * dt;
         // the nose is up at rotation 0
         const nx = -Math.sin(ship.rotation);
@@ -229,17 +303,24 @@ world.addSystem(
             const e = wrapping.entities[i];
             const reach = view.halfWidth + w.radius[e];
             const height = view.halfHeight + w.radius[e];
+            let x = t.x[e];
+            let y = t.y[e];
 
-            if (t.x[e] > reach) {
-                t.x[e] -= reach * 2;
-            } else if (t.x[e] < -reach) {
-                t.x[e] += reach * 2;
+            if (x > reach) {
+                x -= reach * 2;
+            } else if (x < -reach) {
+                x += reach * 2;
             }
 
-            if (t.y[e] > height) {
-                t.y[e] -= height * 2;
-            } else if (t.y[e] < -height) {
-                t.y[e] += height * 2;
+            if (y > height) {
+                y -= height * 2;
+            } else if (y < -height) {
+                y += height * 2;
+            }
+
+            // a jump, not a motion: neither the World nor the flame of the ship draws it across the screen
+            if (x !== t.x[e] || y !== t.y[e]) {
+                world.entity(e).teleport(x, y);
             }
         }
     },
@@ -273,7 +354,8 @@ world.addSystem(
                 const ai = asteroids.entities[a];
 
                 if (Math.hypot(t.x[ai] - ship.x, t.y[ai] - ship.y) < RADII[rocks.size[ai]] * 0.9 + 10) {
-                    explode(ship.x, ship.y, 36, "#ffffff");
+                    particles.burst("blast", ship.x, ship.y);
+                    particles.burst("shards", ship.x, ship.y, 8);
                     ship.destroy();
                     lives--;
                     respawn = 1.6;
@@ -292,7 +374,7 @@ world.addSystem(
             const y = t.y[ai];
             const e = world.entity(ai);
             score += POINTS[size];
-            explode(x, y, 8 + size * 5, "#9fd8ff");
+            explode(x, y, size);
 
             if (size > 1) {
                 for (let k = 0; k < 2; k++) {
@@ -390,7 +472,7 @@ createSketch({
         g.noStroke().textAlign("center", "bottom").fill("#6f8aa8").textSize(13);
         const keys = `${s.input.keyLabel("KeyA")}${s.input.keyLabel("KeyW")}${s.input.keyLabel("KeyD")}`;
         g.text(
-            `${keys} / arrows: turn, thrust · space: fire · ${world.count} entities, 5 systems`,
+            `${keys} / arrows: turn, thrust · space: fire · ${world.count} entities, ${particles.count} particles`,
             s.width / 2,
             s.height - 12,
         );

@@ -89,6 +89,31 @@ const boss = definePrefab({ extends: knight, scale: 2, components: { Health: { h
 
 Overrides and `extends` merge **parts, skins and components by name**, and replace everything else. `knight.extend(changes)` makes a variant without `definePrefab`. The prefab itself is never changed.
 
+### A prefab with particles
+
+A part can carry an emitter of [particles](./particles#in-a-world): the `ParticleEmitter` component, with the name of a description given to `defineEmitter`. The prefab stays plain data, and a save writes the name.
+
+```js
+import { createParticles, defineEmitter } from "@noxfly/canvas/particles";
+
+const particles = createParticles({ world: scene.world }); // makes the emitters of the ParticleEmitter components
+
+defineEmitter("flame", { max: 300, rate: 90, life: [0.4, 0.8], speed: [30, 60], spread: 0.4,
+    size: { from: 10, to: 2 }, softness: 1, color: ["#ffe08a", "#ff5a1f00"], blend: "add" });
+
+const torch = definePrefab({
+    parts: {
+        stick: { shape: { type: "rect", width: 4, height: 30 }, fill: "#6b4a2f" },
+        fire: { y: 17, layer: 1, components: { ParticleEmitter: { config: "flame" } } },
+    },
+});
+
+scene.spawn(torch, { x: -80 });
+scene.spawn(torch, { x: 80 });
+```
+
+The particles follow the part (an actor that walks, a `scene` action that swings it) and are drawn at its layer inside the actor. When the actor is destroyed, the flame stops and its last particles live their life out (`keepAlive: 0` in the component: they go with it).
+
 ## Scene manager
 
 A game has several scenes: a menu, the levels, a pause, a game over. `defineScene()` describes one, `createSceneManager()` shows them one at a time (or one over another), and makes a [`Scene`](#the-scene) for each use, added to the sketch and removed when it is left.

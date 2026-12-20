@@ -73,8 +73,11 @@ export interface ShapeRun {
     readonly shapes: ShapeColumns;
 }
 
-/** What `particles()` draws for each particle: `spark` is a segment with round ends, along the angle. */
-export type ParticleShape = "circle" | "square" | "spark";
+/**
+ * What `particles()` draws for each particle: `spark` is a segment with round ends, along the angle; `sprite` a
+ * frame of `image`, multiplied by the color of the particle.
+ */
+export type ParticleShape = "circle" | "square" | "spark" | "sprite";
 
 /**
  * Many small shapes from typed columns, indexed from 0 to `count - 1`, in drawing order: the particles of an
@@ -101,6 +104,17 @@ export interface ParticleRun {
      * half opaque at half its radius and nearly transparent at its radius.
      */
     readonly softness: number;
+    /** `sprite`: the picture the frames are cut from. */
+    readonly image?: CanvasImageSource;
+    /**
+     * `sprite`: the frames, four numbers each (x, y, width and height, in the pixels of `image` from its top-left).
+     * The longest side of a frame is drawn as long as the size of its particle, the other one in proportion.
+     */
+    readonly rects?: Float32Array;
+    /** `sprite`: the frame of each particle, an index into `rects`. */
+    readonly frames?: Uint16Array;
+    /** `sprite`: the space has its Y axis up: the top of the picture goes to the highest y. */
+    readonly upright?: boolean;
 }
 
 /**

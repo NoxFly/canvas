@@ -255,6 +255,11 @@ const notions = [
         "Normal maps from a picture",
         "The same shield three times under turning lights: flat, with normalFromHeight(image) (its luminance as a height) and with normalFromAlpha(image, { bevel: 10 }) (its outline rounded). No normals drawn by hand. WebGL2 only for the lights.",
     ],
+    [
+        "particles-world",
+        "Particles in a World",
+        'particles.attach(entity, config): an emitter that follows an entity of a World and is drawn at its layer. Two dots turn on an arm: space: "world" leaves a trail, space: "local" carries a halo along.',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -368,7 +373,7 @@ const complete = [
     [
         "asteroids",
         "Asteroids",
-        "Asteroids as a World: bullets, sparks and rocks are entities with a few components, and the rules are systems (lifetimes, wrapping, collisions, the ship). Arrows / ZQSD, space.",
+        "Asteroids as a World: bullets and rocks are entities with a few components, and the rules are systems (lifetimes, wrapping, collisions, the ship). The thrust is an emitter attached to the ship, the explosions are bursts of sparks and of rock shards cut from a sprite sheet. Arrows / ZQSD, space.",
     ],
     [
         "scene-flow",

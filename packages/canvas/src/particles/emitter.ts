@@ -16,14 +16,14 @@ import {
     type CpuEmitter,
     compile,
     type EmitterConfig,
-    type EmitterHooks,
     type EmitterOptions,
     type Particle,
     type ParticleColumns,
 } from "./config";
 import { pick, SAMPLES, sample } from "./curves";
-import { drawRun, ParticleSprites } from "./draw";
+import { drawRun, ParticleSprites, type SpriteDrawer } from "./draw";
 import { accelerate, type PreparedForce, placeForces } from "./forces";
+import { type FrameSet, frameSet, TextureSprites } from "./texture";
 import { zonePoint } from "./zones";
 
 /** The step of `prewarm`. */
@@ -42,6 +42,10 @@ interface Run extends ParticleRun {
     colors: Uint32Array;
     shape: ParticleShape;
     softness: number;
+    image?: CanvasImageSource;
+    rects?: Float32Array;
+    frames?: Uint16Array;
+    upright?: boolean;
 }
 
 function columns(max: number): ParticleColumns {
@@ -60,8 +64,8 @@ function columns(max: number): ParticleColumns {
     };
 }
 
-function runOf(max: number, c: Compiled): Run {
-    return {
+function runOf(max: number, c: Compiled, texture: FrameSet | null): Run {
+    const run: Run = {
         count: 0,
         xs: new Float32Array(max),
         ys: new Float32Array(max),
@@ -73,11 +77,29 @@ function runOf(max: number, c: Compiled): Run {
         shape: c.shape,
         softness: c.softness,
     };
+
+    if (texture) {
+        run.image = texture.image;
+        run.rects = texture.rects;
+        run.frames = new Uint16Array(max);
+    }
+
+    return run;
 }
 
 /** A second value from 0 to 1 drawn from the seed of a particle, for its `alpha`: not tied to its `size`. */
 function second(seed: number): number {
     return (seed * 7919) % 1;
+}
+
+/** A third one, for the frame it picks at random. */
+function third(seed: number): number {
+    return (seed * 6271) % 1;
+}
+
+/** How the particles of a description are drawn in Canvas2D: its texture, or sprites of its shape. */
+function spritesOf(c: Compiled, texture: FrameSet | null): SpriteDrawer {
+    return texture ? new TextureSprites(c, texture) : new ParticleSprites(c);
 }
 
 /** The particle a callback is given: a window on the columns of the emitter, at `index`. */
@@ -177,12 +199,13 @@ export class PoolEmitter implements CpuEmitter {
     #columns: ParticleColumns;
     #run: Run;
     #steps: Uint8Array;
-    #sprites: ParticleSprites;
+    #sprites: SpriteDrawer;
+    #texture: FrameSet | null;
     #count = 0;
     #random: Random;
     #noise: SimplexNoise | null = null;
     #forces: PreparedForce[] = [];
-    readonly #hooks: EmitterHooks;
+    readonly #hooks: EmitterOptions;
     readonly #cursor: Cursor = new Cursor(this);
     readonly #scratch = new Float64Array(2);
     readonly #view = new Rect();
@@ -227,9 +250,10 @@ export class PoolEmitter implements CpuEmitter {
         this.#drawY = this.#y;
         this.rotation = options.rotation ?? 0;
         this.#columns = columns(this.#c.max);
-        this.#run = runOf(this.#c.max, this.#c);
+        this.#texture = frameSet(this.#c, options.textures);
+        this.#run = runOf(this.#c.max, this.#c, this.#texture);
         this.#steps = new Uint8Array(this.#c.max);
-        this.#sprites = new ParticleSprites(this.#c);
+        this.#sprites = spritesOf(this.#c, this.#texture);
         this.#random = new Random();
         this.#adopt();
         this.reset();
@@ -332,8 +356,9 @@ export class PoolEmitter implements CpuEmitter {
 
         this.#config = config;
         this.#c = c;
-        this.#run = runOf(c.max, c);
-        this.#sprites = new ParticleSprites(c);
+        this.#texture = frameSet(c, this.#hooks.textures);
+        this.#run = runOf(c.max, c, this.#texture);
+        this.#sprites = spritesOf(c, this.#texture);
         this.#adopt();
         return this;
     }
@@ -367,6 +392,11 @@ export class PoolEmitter implements CpuEmitter {
 
         if (run.count === 0) {
             return;
+        }
+
+        if (this.#texture) {
+            run.rects = this.#texture.refresh();
+            run.upright = g.yUp;
         }
 
         const depth = g.stackDepth;
@@ -779,7 +809,10 @@ export class PoolEmitter implements CpuEmitter {
         const rgb = c.color.rgb;
         const colorAlpha = c.color.alpha;
         const spark = c.shape === "spark";
-        const turns = c.shape === "square";
+        const turns = c.shape === "square" || c.shape === "sprite";
+        const frames = run.frames;
+        const frameCount = this.#texture?.count ?? 1;
+        const overLife = c.frameMode === "life";
         let k = 0;
 
         for (let i = 0; i < this.#count; i++) {
@@ -833,6 +866,12 @@ export class PoolEmitter implements CpuEmitter {
             run.sizes[k] = size;
             run.colors[k] = ((rgb[index] as number) | (alphaByte << 24)) >>> 0;
             steps[k] = index >> 1;
+
+            if (frames) {
+                const along = overLife ? t : third(s);
+                frames[k] = frameCount > 1 ? Math.min(Math.floor(along * frameCount), frameCount - 1) : 0;
+            }
+
             k++;
         }
 

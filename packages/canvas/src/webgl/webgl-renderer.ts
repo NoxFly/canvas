@@ -57,9 +57,11 @@ import {
     InstanceKind,
     MAX_INSTANCES,
     NO_NORMAL,
+    NORMAL_SHIFT,
     packRgba,
     STROKE_PAINT,
     TEXTURE_UNITS,
+    UNIT_SHIFT,
 } from "./instance-batch";
 import { MeshBatch, VERTEX_BYTES } from "./mesh-batch";
 import { FILL_SLOT, NOTHING, PaintSlots, type PaintSource, STROKE_SLOT } from "./paint-slots";
@@ -94,6 +96,7 @@ const PARTICLE_KINDS: Readonly<Record<ParticleShape, InstanceKind>> = {
     circle: InstanceKind.Circle,
     square: InstanceKind.Rect,
     spark: InstanceKind.Capsule,
+    sprite: InstanceKind.Image,
 };
 
 /** A run of points, flat `[x0, y0, x1, y1, …]`, and whether the last one joins the first. */
@@ -252,6 +255,8 @@ export class WebglRenderer implements Renderer {
     public onRestore: (() => void) | null = null;
     readonly #gl: WebGL2RenderingContext;
     readonly #batch = new InstanceBatch();
+    /** The texture rectangles of the frames of textured particles, made again at each run. */
+    #uvs = new Float32Array(0);
     readonly #mesh = new MeshBatch();
     /** For the shapes the stencil fills: they are sent on their own. */
     readonly #stencilMesh = new MeshBatch();
@@ -919,9 +924,14 @@ export class WebglRenderer implements Renderer {
     /**
      * The particles of a run, one instance each, written straight into the batch: no paint, no shadow. A soft
      * particle is a smaller shape (`1 - softness / 2` of its radius) whose edge is blurred over `0.6 × softness`
-     * of its radius, as the 2D drawing of `/particles` does it.
+     * of its radius, as the 2D drawing of `/particles` does it. A `sprite` is an image instance per particle.
      */
     public particles(run: ParticleRun): void {
+        if (run.shape === "sprite") {
+            this.#spriteParticles(run);
+            return;
+        }
+
         const { count, xs, ys, cos: coses, sin: sines, sizes, stretches, colors } = run;
         const state = this.#state;
         const batch = this.#batch;
@@ -987,6 +997,106 @@ export class WebglRenderer implements Renderer {
                 o += INSTANCE_FLOATS;
             }
         }
+    }
+
+    /** The particles of a run drawn as frames of its picture, tinted by their color: the instances of `image()`. */
+    #spriteParticles(run: ParticleRun): void {
+        const { image, rects, frames } = run;
+        const state = this.#state;
+        const entry = image && rects && frames ? this.#textures.acquire(image, this.#frame, state.smoothing) : null;
+
+        if (!entry || !rects || !frames || !(entry.width > 0) || !(entry.height > 0)) {
+            return;
+        }
+
+        if (entry.linear !== state.smoothing) {
+            this.#flush();
+            this.#textures.setFilter(entry, state.smoothing);
+        }
+
+        const uvs = this.#frameUvs(rects, entry.width, entry.height, run.upright === true);
+        const { count, xs, ys, cos: coses, sin: sines, sizes, colors } = run;
+        const batch = this.#batch;
+        const m = state.matrix;
+        const a = m[0] as number;
+        const b = m[1] as number;
+        const c = m[2] as number;
+        const d = m[3] as number;
+        const e = m[4] as number;
+        const f = m[5] as number;
+        const opacity = state.alpha;
+        let i = 0;
+
+        while (i < count) {
+            this.#reserveUnit(entry);
+            this.#begin(state.blend, state.clip);
+            // a flat normal under the G-buffer, like the other particles
+            const code = InstanceKind.Image + (this.#unitOf(entry) << UNIT_SHIFT) + (FLAT_NORMAL << NORMAL_SHIFT);
+            const end = Math.min(count, i + MAX_INSTANCES - batch.count);
+            let o = batch.reserve(end - i);
+            const out = batch.floats;
+            const words = batch.words;
+
+            for (; i < end; i++) {
+                const x = xs[i] as number;
+                const y = ys[i] as number;
+                const cos = coses[i] as number;
+                const sin = sines[i] as number;
+                const half = (sizes[i] as number) / 2;
+                const u = (frames[i] as number) * 6;
+                const color = colors[i] as number;
+                out[o] = a * cos + c * sin;
+                out[o + 1] = b * cos + d * sin;
+                out[o + 2] = c * cos - a * sin;
+                out[o + 3] = d * cos - b * sin;
+                out[o + 4] = a * x + c * y + e;
+                out[o + 5] = b * x + d * y + f;
+                out[o + 6] = half * (uvs[u + 4] as number);
+                out[o + 7] = half * (uvs[u + 5] as number);
+                out[o + 8] = uvs[u] as number;
+                out[o + 9] = uvs[u + 1] as number;
+                out[o + 10] = uvs[u + 2] as number;
+                out[o + 11] = uvs[u + 3] as number;
+                out[o + 12] = 0;
+                out[o + 13] = code;
+                words[o + 14] = opacity < 1 ? fadePacked(color, opacity) : color;
+                words[o + 15] = 0;
+                out[o + 16] = 0;
+                o += INSTANCE_FLOATS;
+            }
+        }
+    }
+
+    /**
+     * For each frame (x, y, width, height in texels): its texture rectangle as `image()` gives it (u0, v at the lowest
+     * y, u1, v at the highest y), then its half size per unit of half size of its particle (its longest side is 1).
+     */
+    #frameUvs(rects: Float32Array, width: number, height: number, upright: boolean): Float32Array {
+        const frames = rects.length / 4;
+
+        if (this.#uvs.length < frames * 6) {
+            this.#uvs = new Float32Array(frames * 6);
+        }
+
+        const uvs = this.#uvs;
+
+        for (let k = 0; k < frames; k++) {
+            const x = rects[k * 4] as number;
+            const y = rects[k * 4 + 1] as number;
+            const w = rects[k * 4 + 2] as number;
+            const h = rects[k * 4 + 3] as number;
+            const longest = Math.max(w, h, 1e-9);
+            const v0 = y / height;
+            const v1 = (y + h) / height;
+            uvs[k * 6] = x / width;
+            uvs[k * 6 + 1] = upright ? v1 : v0;
+            uvs[k * 6 + 2] = (x + w) / width;
+            uvs[k * 6 + 3] = upright ? v0 : v1;
+            uvs[k * 6 + 4] = w / longest;
+            uvs[k * 6 + 5] = h / longest;
+        }
+
+        return uvs;
     }
 
     // ── text, images, pixels ─────────────────────────────────────────────

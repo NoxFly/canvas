@@ -13,6 +13,7 @@
 
 import type { EasingName } from "../core/math/easing.helper";
 import type { Graphics } from "../render/graphics";
+import type { FrameRef, SpriteSheet } from "../render/sprite";
 import { bakeColors, bakeCurve, type ColorTable, checkRange, type Table } from "./curves";
 import { checkForces } from "./forces";
 import { checkZone } from "./zones";
@@ -110,8 +111,17 @@ export type Force = AttractForce | VortexForce | TurbulenceForce;
 /** Names of `globalCompositeOperation`, with `"normal"` (`source-over`) and `"add"` (`lighter`). */
 export type ParticleBlend = GlobalCompositeOperation | "normal" | "add";
 
-/** What a particle looks like: `spark` is a streak along its speed, its length `speed × stretch`. */
-export type ParticleShapeName = "circle" | "square" | "spark";
+/**
+ * What a particle looks like: `spark` is a streak along its speed, its length `speed × stretch`; `sprite` a frame of
+ * its `texture`, multiplied by its color.
+ */
+export type ParticleShapeName = "circle" | "square" | "spark" | "sprite";
+
+/** How a particle picks the frame of its texture: one at random at its birth, or each in turn over its life. */
+export type FrameMode = "random" | "life";
+
+/** What `texture` names: a picture, or a sprite sheet cut into frames. */
+export type ParticleTexture = CanvasImageSource | SpriteSheet;
 
 /** One or more bursts of particles at once, in seconds from the start of the emission. */
 export interface Burst {
@@ -173,7 +183,7 @@ export interface EmitterConfig {
     readonly color?: ColorCurve;
     /** Multiplies the alpha of the color. */
     readonly alpha?: Curve;
-    /** Default `"circle"`. */
+    /** Default `"circle"`, or `"sprite"` with a `texture`. */
     readonly shape?: ParticleShapeName;
     /** `"spark"`: its length is its speed times this, in seconds. Default 0.05. */
     readonly stretch?: number;
@@ -184,6 +194,18 @@ export interface EmitterConfig {
     readonly softness?: number;
     /** Default `"normal"`. */
     readonly blend?: ParticleBlend;
+    /**
+     * The key of a picture or a sprite sheet given in `textures` (of the emitter, or of `createParticles`): each
+     * particle is drawn as a frame of it, its longest side as long as `size`, multiplied by its color (white keeps
+     * the picture as it is).
+     */
+    readonly texture?: string;
+    /** The frames of the sprite sheet to use, by number or name. Default: all of them. */
+    readonly frames?: readonly FrameRef[];
+    /** `"random"` (default): a frame at random for each particle; `"life"`: the frames in turn over its life. */
+    readonly frameMode?: FrameMode;
+    /** In a World: the layer of the entity that draws the emitter (`attach`, `burst`, `ParticleEmitter`). Default 0. */
+    readonly layer?: number;
 }
 
 /**
@@ -220,6 +242,8 @@ export interface EmitterHooks {
 
 /** What goes with a description: callbacks and the place of the emitter. */
 export interface EmitterOptions extends EmitterHooks {
+    /** What `texture` names, by key: the description holds only the key. */
+    textures?: Readonly<Record<string, ParticleTexture>>;
     x?: number;
     y?: number;
     /** Radians. */
@@ -327,9 +351,12 @@ export interface Compiled {
     readonly stretch: number;
     readonly softness: number;
     readonly blend: GlobalCompositeOperation;
+    readonly texture: string | null;
+    readonly frames: readonly FrameRef[] | null;
+    readonly frameMode: FrameMode;
 }
 
-const SHAPES: readonly ParticleShapeName[] = ["circle", "square", "spark"];
+const SHAPES: readonly ParticleShapeName[] = ["circle", "square", "spark", "sprite"];
 
 function finite(value: unknown, name: string, fallback: number): number {
     if (value === undefined) {
@@ -361,10 +388,21 @@ export function compile(config: EmitterConfig): Compiled {
         throw new Error(`particles: "duration" must be more than 0, or null, not ${JSON.stringify(duration)}`);
     }
 
-    const shape = config.shape ?? "circle";
+    const texture = config.texture ?? null;
+    const shape = config.shape ?? (texture === null ? "circle" : "sprite");
 
     if (!SHAPES.includes(shape)) {
         throw new Error(`particles: unknown shape "${shape}"`);
+    }
+
+    if ((shape === "sprite") !== (texture !== null)) {
+        throw new Error(`particles: a "texture" goes with the shape "sprite", and only with it`);
+    }
+
+    const frameMode = config.frameMode ?? "random";
+
+    if (frameMode !== "random" && frameMode !== "life") {
+        throw new Error(`particles: unknown frameMode "${frameMode}"`);
     }
 
     const bursts = (config.bursts ?? []).map((burst: Burst): Burst => {
@@ -405,6 +443,9 @@ export function compile(config: EmitterConfig): Compiled {
         stretch: finite(config.stretch, "stretch", 0.05),
         softness: Math.min(Math.max(softness, 0), 1),
         blend: composite,
+        texture,
+        frames: config.frames ?? null,
+        frameMode,
     };
 }
 

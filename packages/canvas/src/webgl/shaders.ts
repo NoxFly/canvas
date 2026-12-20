@@ -285,10 +285,23 @@ void main() {
     float strokeWidth = aMisc.x;
 
     // room around the shape for its stroke and its smooth edge (2 pixels), and for the blur of a shadow (3 sigmas)
+    mat2 m = mat2(aM0.xy, aM0.zw);
     vec2 pixel = 1.0 / max(vec2(length(aM0.xy), length(aM0.zw)), vec2(1e-6));
-    vec2 pad = kind >= 4 && kind != 6 ? vec2(0.0) : vec2(strokeWidth * 0.5) + (2.0 + aBlur * 1.5) * pixel;
+    vec2 pad = kind == 5 ? vec2(0.0) : vec2(strokeWidth * 0.5) + (2.0 + aBlur * 1.5) * pixel;
+
+    if (kind == 4) {
+        // a picture has a smooth edge too, like in Canvas2D, but one whose edges lie on the edges of the pixels covers
+        // them whole: no room around it (a draw that replaces the pixels writes nothing past the picture)
+        vec2 low = m * -aM1.zw + aM1.xy;
+        vec2 high = m * aM1.zw + aM1.xy;
+        bool square = (aM0.y == 0.0 && aM0.z == 0.0) || (aM0.x == 0.0 && aM0.w == 0.0);
+        vec2 off = max(abs(low - round(low)), abs(high - round(high)));
+        bool snapped = off.x < 1e-3 && off.y < 1e-3;
+        pad = square && snapped ? vec2(0.0) : 2.0 * pixel;
+    }
+
     vec2 local = corner * (aM1.zw + pad);
-    vec2 device = mat2(aM0.xy, aM0.zw) * local + aM1.xy;
+    vec2 device = m * local + aM1.xy;
 
     gl_Position = vec4(device.x / uViewport.x * 2.0 - 1.0, 1.0 - device.y / uViewport.y * 2.0, 0.0, 1.0);
     vLocal = local;
@@ -423,7 +436,9 @@ void main() {
         vec2 uv = mix(vP.xy, vP.zw, t);
         vec2 lo = min(vP.xy, vP.zw);
         vec2 hi = max(vP.xy, vP.zw);
-        outColor = sampleWithin(vUnit, uv, lo, hi) * vFill;
+        // the edge of the picture is smooth: a turned or shifted picture covers a part of its border pixels
+        vec2 q = abs(p) - vSize.xy;
+        outColor = sampleWithin(vUnit, uv, lo, hi) * vFill * coverage(max(q.x, q.y), pixel);
 #ifdef NOX_NORMALS
         outNormal = imageNormal(uv, lo, hi, outColor.a);
 #endif

@@ -101,7 +101,7 @@ The chunks of GLSL of the [shader library](./shader-library) (`COLOR`, `FBM`…)
 ## Costs and limits
 
 - The image of the world has the size of the canvas: a full-screen pass costs a few texture reads per pixel. `bloom` works on half-size images, and `blur` on smaller ones for a large radius, which keeps them cheap.
-- Antialiasing of images (`webgl({ antialias })`) does not apply to the image of the world. The shapes' edges are smooth anyway.
+- Antialiasing of meshes (`webgl({ antialias })`) does not apply to the image of the world. The edges of the shapes and of the images are smooth anyway.
 - A code that does not compile is reported once in the console, with the line of **your** code, and the effect is skipped: the picture is drawn without it.
 - Effects need a framebuffer: if the browser cannot make one, they are ignored with a warning.
 
