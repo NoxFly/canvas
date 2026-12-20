@@ -240,6 +240,11 @@ const notions = [
         "Physics: impulses",
         "How hard a contact pushed, after the step: crates dropped from higher and higher and the impulse of their landing (contactsOf), a bottle that breaks above its impulseThreshold (onImpulse), sparks as big as the shock (contactImpulse, maxNormalImpulse). R to start again.",
     ],
+    [
+        "text-layout",
+        "Text layout",
+        "@noxfly/canvas/text: textBlock() wraps to a width that breathes and aligns, maxLines ends with an ellipsis, a light markup styles by segment, and a textTemplate() shows the values of the hero of the moment.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

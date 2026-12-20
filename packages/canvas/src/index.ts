@@ -141,7 +141,7 @@ export { canvas2d } from "./render/canvas2d-renderer";
 export { setDefaultRenderer } from "./render/default-renderer";
 export type { ColorStop, GradientType, PatternRepetition } from "./render/gradient";
 export { Gradient, Pattern } from "./render/gradient";
-export type { SpriteOptions } from "./render/graphics";
+export type { SpriteOptions, TextDrawable } from "./render/graphics";
 export { Graphics } from "./render/graphics";
 export type { ImageSource } from "./render/image-source";
 export { loadImage } from "./render/load-image";

@@ -61,7 +61,7 @@ window.draw = () => {
 
 - `strokeWeight(w)` is in the units of the current transform: it grows with `scale()` and the camera zoom.
 - `lineDash(segments, offset)` sets a dash pattern; `lineDash([])` goes back to a solid line.
-- `line()`, `polyline()` and `point()` are stroked only: they draw nothing after `noStroke()`. `text()` is filled only.
+- `line()`, `polyline()` and `point()` are stroked only: they draw nothing after `noStroke()`. `text()` is filled only; `strokeText()` draws the outline of a text.
 
 ```js
 window.draw = () => {
@@ -159,6 +159,8 @@ window.draw = () => {
 - `\n` starts a new line, below the previous one on screen, spaced by `textLeading()` (1.2 × the font size by default, or after `textLeading(null)`).
 - `measureText(value)` returns the native `TextMetrics`; `textWidth(value)` gives the width of the widest line.
 - `push()` / `pop()` save and restore the font too.
+- `strokeText(value, x, y)` draws the outline of a text with the stroke paint and the stroke weight (in WebGL too); draw it before `text()`.
+- Wrapping to a width, alignments of a block, ellipsis, a style per word and templates with values: [`@noxfly/canvas/text`](./text.md), whose blocks are drawn by the same `text(block, x, y)`.
 
 ## Transforms
 
@@ -362,6 +364,7 @@ What draws is the sketch's *renderer*: `sketch.renderer.kind` is `"2d"` for the 
 - [Shapes](https://noxfly.github.io/canvas/examples/#shapes)
 - [Gradients and shadows](https://noxfly.github.io/canvas/examples/#styles)
 - [Text](https://noxfly.github.io/canvas/examples/#text)
+- [Text layout](https://noxfly.github.io/canvas/examples/#text-layout)
 - [Transforms](https://noxfly.github.io/canvas/examples/#transforms)
 - [SVG paths](https://noxfly.github.io/canvas/examples/#svg-path)
 - [Mesh](https://noxfly.github.io/canvas/examples/#mesh)

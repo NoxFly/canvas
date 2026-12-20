@@ -228,6 +228,14 @@ function rasterScale(scale: number): number {
     return 2 ** Math.min(4, Math.max(-4, steps));
 }
 
+/** A character drawn in its own colors (emoji): such a text cannot be a mask of the fill. */
+const PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
+
+/** The CSS color of a packed color, opaque: its alpha goes to the instance. */
+function opaqueCss(packed: number): string {
+    return `rgb(${packed & 255}, ${(packed >>> 8) & 255}, ${(packed >>> 16) & 255})`;
+}
+
 /** What WebGL2 does not draw yet: it is skipped, with a single warning. */
 function unsupported(what: string): void {
     warnOnce(`webgl-${what}`, `WebGL: ${what} is not supported by the WebGL renderer yet: it is skipped.`);
@@ -984,14 +992,28 @@ export class WebglRenderer implements Renderer {
     // ── text, images, pixels ─────────────────────────────────────────────
 
     public text(value: string, x: number, y: number, upright: boolean): void {
+        this.#text(value, x, y, upright, 0);
+    }
+
+    public strokeText(value: string, x: number, y: number, upright: boolean): void {
+        const width = this.#state.lineWidth;
+
+        if (width > 0) {
+            this.#text(value, x, y, upright, width);
+        }
+    }
+
+    /** A filled text, or its outline `stroke` wide: a bitmap of the atlas, painted with the fill or the stroke. */
+    #text(value: string, x: number, y: number, upright: boolean, stroke: number): void {
         const state = this.#state;
         const scale = this.#scale();
+        const packed = stroke > 0 ? state.stroke : state.fill;
 
-        if (state.fill === null || value === "" || !(scale > 1e-9)) {
+        if (packed === null || value === "" || !(scale > 1e-9)) {
             return;
         }
 
-        const color = fadePacked(state.fill, state.alpha);
+        const color = fadePacked(packed, state.alpha);
 
         if (color >>> 24 === 0) {
             return;
@@ -1010,14 +1032,17 @@ export class WebglRenderer implements Renderer {
         // the blur of the shadow is in device pixels, the bitmap in texels
         const blur = Math.round(((state.shadowBlur * raster) / scale) * 4) / 4;
         const flush = (): void => this.#flush();
+        const paint = stroke > 0 ? state.strokePaint : state.fillPaint;
+        // an emoji filled with a plain color keeps its colors: the bitmap is drawn in that color, shown as an image
+        const tint = stroke === 0 && paint === null && PICTOGRAPHIC.test(value) ? opaqueCss(packed) : "";
         let entry: TextEntry | null = null;
         let cast: TextEntry | null = null;
 
         // emptying the atlas for the second bitmap would take the first one away: draw both again
         for (let attempt = 0; attempt < 2; attempt++) {
             const generation = this.#texts.generation;
-            cast = shadow !== 0 && blur > 0 ? this.#texts.get(value, style, raster, blur, flush) : null;
-            entry = this.#texts.get(value, style, raster, 0, flush);
+            cast = shadow !== 0 && blur > 0 ? this.#texts.get(value, style, raster, blur, flush, stroke) : null;
+            entry = this.#texts.get(value, style, raster, 0, flush, stroke, tint);
 
             if (generation === this.#texts.generation) {
                 break;
@@ -1034,7 +1059,13 @@ export class WebglRenderer implements Renderer {
             this.#casting = false;
         }
 
-        this.#glyphs(entry, x, y, upright, raster, color, state.fillPaint);
+        if (tint === "") {
+            this.#glyphs(entry, x, y, upright, raster, color, paint);
+        } else {
+            // white, as opaque as the fill: the colors are in the bitmap
+            const white = (color | 0xffffff) >>> 0;
+            this.#glyphs(entry, x, y, upright, raster, white, null, InstanceKind.Image);
+        }
     }
 
     /** The bitmap of a text from the atlas, over where the text goes: its anchor is (x, y). */
@@ -1046,6 +1077,7 @@ export class WebglRenderer implements Renderer {
         raster: number,
         color: number,
         paint: PaintSource | null,
+        kind: InstanceKind = InstanceKind.Mask,
     ): void {
         const width = entry.width / raster;
         const height = entry.height / raster;
@@ -1081,7 +1113,7 @@ export class WebglRenderer implements Renderer {
         const lowest = upright ? entry.v1 : entry.v0;
         const highest = upright ? entry.v0 : entry.v1;
         this.#batch.add(
-            InstanceKind.Mask,
+            kind,
             unit,
             paints,
             matrix,
@@ -1101,8 +1133,11 @@ export class WebglRenderer implements Renderer {
 
     public measureText(value: string): TextMetrics {
         const context = measureContext();
-        const { fontStyle, fontSize, fontFamily } = this.#state;
+        const { fontStyle, fontSize, fontFamily, textAlign, textBaseline } = this.#state;
         context.font = `${fontStyle} ${fontSize}px ${fontFamily}`;
+        // the bounding box is measured from the point the text is drawn at, as in 2D
+        context.textAlign = textAlign;
+        context.textBaseline = textBaseline;
         return context.measureText(value);
     }
 

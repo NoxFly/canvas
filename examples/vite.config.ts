@@ -75,6 +75,7 @@ export default defineConfig({
             { find: /^@noxfly\/canvas\/particles$/, replacement: src("particles/index.ts") },
             { find: /^@noxfly\/canvas$/, replacement: src("index.ts") },
             { find: /^@noxfly\/canvas\/save$/, replacement: src("save/index.ts") },
+            { find: /^@noxfly\/canvas\/text$/, replacement: src("text/index.ts") },
         ],
     },
     build: {

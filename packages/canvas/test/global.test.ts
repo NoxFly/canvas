@@ -11,6 +11,7 @@ import * as controls from "../src/controls/index";
 import type { Sketch } from "../src/index";
 import * as L from "../src/index";
 import * as particles from "../src/particles/index";
+import * as text from "../src/text/index";
 import { ctxLog, record } from "./helpers/env";
 
 const g = globalThis as unknown as Record<string, unknown> & {
@@ -101,6 +102,10 @@ describe("global mode", () => {
         expect(g.WASD).toBe(controls.WASD);
         expect(g.createParticles).toBe(particles.createParticles);
         expect(g.emitter).toBe(particles.emitter);
+        expect(g.textBlock).toBe(text.textBlock);
+        expect(g.textTemplate).toBe(text.textTemplate);
+        // the DOM class Text stays
+        expect(g.Text).toBe(window.Text);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {

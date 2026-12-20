@@ -23,6 +23,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/shaders` | Ready-made shader paints: patterns (`stripes`, `noiseField`, `flowGradient`, `checker`, `dots`, `grid`, `radialGlow`) and materials (`fire`, `lava`, `water`, `plasma`, `portal`, `aurora`, `nebula`, `planet`, `foil`, `dissolve`, `hexShield`); effects for `webgl({ effects })` (`sobel`, `fog`, `vhs`, `gameBoy`, `dither`, `halftone`, `kaleidoscope`, `heatHaze`, `motionBlur`), GLSL chunks (`FBM`, `SDF`, `PALETTE`…) joined by `glsl()`, `resolveIncludes` for `#include <fbm>` in a `.frag` file, `colorUniform` |
 | `@noxfly/canvas/save` | `saveWorld` / `loadWorld` (a World as plain JSON), `migrateSave` and numbered `migrations`, `registerRef` and `registerCodec` for the values held in components, `registerAfterLoad`, `EntityId` |
 | `@noxfly/canvas/particles` | `createParticles` (plugin: `add(config, { x, y })`, `burst(config, x, y)`), `emitter` (driven by hand), `defineEmitter` (named descriptions), emitters described as JSON (rate, bursts, curves over the life, forces, `softness`, `blend`) |
+| `@noxfly/canvas/text` | `textBlock` (wrapping, alignments, ellipsis, padding and background, markup `[b]` `[color=…]`, drawn by `g.text(block, x, y)`), `parseMarkup`, `textTemplate` (slots filled from `values`), `registerTextFormat` |
 
 ## Skeleton
 
@@ -73,6 +74,7 @@ Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x
 | v1 snippets | v2 is a rewrite. Ignore v1 code found online; see [Migrating from v1](./migrating-from-v1). |
 | Shader in a `.frag` file | `#include <fbm>` needs `resolveIncludes(source)` of `@noxfly/canvas/shaders`; `#include "./file.glsl"` is read by `loadAssets()` only. No `#version` nor `main()` in the file. See [Shader library](./shader-library#shaders-in-their-own-file). |
 | Saving a World | Functions in components are written **by name** (`registerRef`, `registerBehavior`): an anonymous one is left out, with a warning. The name of a component is its name in the files: keep it stable (`aliases` for a rename). See [Save and load](./save). |
+| Text blocks | `g.text(block, x, y)`: (x, y) is the **anchor** of the block (top-left by default, from `align` / `verticalAlign`), lines go down the screen even in Y-up. A template value is plain text, but the markup around its slot styles it. See [Text](./text). |
 | Character falls over | Physics bodies turn: a box hero tips over the edge of a platform. Give it `body: { lockRotation: true }` (or `entity.lockRotation = true`): it never turns, crates still do. See [Physics](./physics#rotation). |
 | Effects of `/shaders` | They go in `webgl({ effects })`, like `bloom()`. Their sizes are in pixels of the canvas (smaller on a dense screen). `fog()` and `vhs()` are for the whole screen only (`scope: "screen"`). See [Shader library](./shader-library#effects). |
 | Particles | Angles in radians, `direction: Math.PI / 2` (default) is up. Setting `e.x` / `e.y` jumps; `e.moveTo(x, y)` spreads the particles along the way (a trail). The `p` of `onUpdate(p)` is a cursor: do not keep it. See [Particles](./particles). |

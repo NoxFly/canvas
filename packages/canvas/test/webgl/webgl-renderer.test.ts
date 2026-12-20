@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Color } from "../../src/core/color/color";
+import { measureContext } from "../../src/render/canvas-factory";
 import { Canvas2dRenderer } from "../../src/render/canvas2d-renderer";
 import { Gradient, Pattern } from "../../src/render/gradient";
 import { Path } from "../../src/render/path";
@@ -714,6 +715,56 @@ describe("WebglRenderer text", () => {
         const [text] = instances();
         const width = field(text, 6) * 2;
         expect((field(text, 4) - width / 2) % 1).toBeCloseTo(0, 5);
+    });
+
+    it("strokes a text with the stroke paint, from a bitmap of its own for each width", () => {
+        renderer.setStroke("#0000ff");
+        renderer.setLineWidth(3);
+        renderer.strokeText("a", 0, 0, false);
+        renderer.text("a", 0, 0, false);
+        renderer.setLineWidth(5);
+        renderer.strokeText("a", 0, 0, false);
+        renderer.setLineWidth(0);
+        renderer.strokeText("a", 0, 0, false);
+        renderer.setStroke(null);
+        renderer.setLineWidth(3);
+        renderer.strokeText("a", 0, 0, false);
+        renderer.endFrame();
+        expect(bitmaps()).toBe(3);
+        const [outline, filled, wider] = instances();
+        const color = (instance: Float32Array): number =>
+            new Uint32Array(instance.buffer, instance.byteOffset)[14] as number;
+        expect(field(outline, 13) & 7).toBe(InstanceKind.Mask);
+        expect(color(outline)).toBe(packRgba(0, 0, 255, 255));
+        expect(color(filled)).toBe(packRgba(255, 255, 255, 255));
+        // the outline goes half its width out of the glyphs
+        expect(field(wider, 6) - field(outline, 6)).toBe(1);
+        expect(draws()).toEqual([3]);
+    });
+
+    it("draws an emoji in its own colors, as an image as opaque as the fill", () => {
+        renderer.setFill("rgba(255, 0, 0, 0.5)");
+        renderer.text("hi 👍", 0, 0, false);
+        renderer.setFill("#00ff00");
+        renderer.text("hi 👍", 0, 0, false);
+        renderer.text("hi", 0, 0, false);
+        renderer.endFrame();
+        const [red, green, plain] = instances();
+        const color = (instance: Float32Array): number =>
+            new Uint32Array(instance.buffer, instance.byteOffset)[14] as number;
+        expect(field(red, 13) & 7).toBe(InstanceKind.Image);
+        expect(color(red)).toBe(packRgba(255, 255, 255, 128));
+        expect(field(green, 13) & 7).toBe(InstanceKind.Image);
+        expect(field(plain, 13) & 7).toBe(InstanceKind.Mask);
+        // one bitmap per color: the color is in the bitmap
+        expect(bitmaps()).toBe(3);
+    });
+
+    it("measures a text from the point it is drawn at, as the 2D context does", () => {
+        const context = measureContext() as unknown as Record<string, unknown>;
+        renderer.setTextAlign("center", "middle");
+        renderer.measureText("a");
+        expect([context.textAlign, context.textBaseline]).toEqual(["center", "middle"]);
     });
 
     it("empties the atlas when it is full, after sending what reads it", () => {

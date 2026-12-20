@@ -106,6 +106,10 @@
             "types": "./dist/particles.d.ts",
             "import": "./dist/particles.js"
         },
+        "./text": {
+            "types": "./dist/text.d.ts",
+            "import": "./dist/text.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",
