@@ -37,12 +37,17 @@ jobs:
       - run: pnpm docs:build
 
   # Draws the same scenes with Canvas2D and WebGL2 in a real browser and compares the pixels,
-  # then opens every example on WebGL2. Not required to merge: browsers and GPUs vary.
+  # then opens the examples on WebGL2: on a pull request, those it touches and a few witnesses (all of
+  # them when it changes a file they share); on a push, all of them. Not required to merge: browsers and GPUs vary.
+  # The examples run against the library sources: no build needed.
   visual:
     name: WebGL visual parity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # a pull request is compared to its base branch: the whole history (`cond && 0 || 1` would give 1, as 0 is falsy)
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
@@ -50,9 +55,24 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm --filter examples exec playwright-core install --with-deps chromium
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter examples exec node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache the browsers
+        id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter examples exec playwright-core install --with-deps chromium
+      # the cache holds the browser, not the system libraries it needs
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter examples exec playwright-core install-deps chromium
       - run: pnpm --filter examples visual
+        env:
+          VISUAL_EXAMPLES: ${{ github.event_name == 'pull_request' && 'changed' || 'all' }}
+          VISUAL_BASE: origin/${{ github.base_ref }}
 
   # Measures the World and the built-in physics engine against packages/canvas/bench/baseline.
   # Not required to merge: shared runners are noisy, and the baseline comes from another machine.
