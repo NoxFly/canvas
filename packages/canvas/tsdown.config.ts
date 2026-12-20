@@ -20,6 +20,8 @@ const banner = `/**
  * @see https://github.com/NoxFly/canvas
  */`;
 
+const GEOMETRY_MODULES = /src[\\/]world[\\/](collider-geometry|gjk)\.ts$/;
+
 const FILE_HEADER = /^\/\*\*[\s\S]*?@copyright[\s\S]*?\*\/\n/;
 
 /**
@@ -80,9 +82,16 @@ export default defineConfig([
             scene: "src/scene/index.ts",
             interaction: "src/interaction/index.ts",
             controls: "src/controls/index.ts",
+            physics: "src/physics/index.ts",
         },
         format: "esm",
         dts: true,
+        outputOptions: {
+            // the collider geometry (GJK, rays) stays out of the World chunk: a World alone never loads it
+            codeSplitting: {
+                groups: [{ name: "collider-geometry", test: GEOMETRY_MODULES, includeDependenciesRecursively: false }],
+            },
+        },
     },
     globalBuild(false, false),
     globalBuild(true, false),

@@ -195,6 +195,11 @@ const notions = [
         "Physics",
         "createPhysics(): a static floor and three dynamic balls with a different restitution. Click to drop another.",
     ],
+    [
+        "physics-queries",
+        "Physics queries",
+        "Ask the engine what is where: raycastAll() with the points and normals of the hits, overlap() of a circle that lights up what it touches, closestPoint() to the nearest outline.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

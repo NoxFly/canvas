@@ -22,7 +22,7 @@ npm install @noxfly/canvas
 | Import | Content |
 | --- | --- |
 | `@noxfly/canvas` | `createSketch`, `Graphics`, colors, math, noise, geometry, spatial structures, `shader`, sprites, `SpriteAnimator`, `NineSlice`, `RenderTexture` |
-| `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…), parents and children |
+| `@noxfly/canvas/world` | `createWorld`, components (`Transform`, `Velocity`…), parents and children, `query.observe`, collider geometry (`colliderOutline` / `colliderAabb` / `containsPoint` / `raycastShape` / `closestPointOnShape` / `shapeDistance` GJK / `castShape` / `support`), mass and inertia computed by the world (`massProperties`, `shapeMass`, `convexHull`), the `PhysicsEngine` interface (types) and `world.physics` (one engine per world) |
 | `@noxfly/canvas/scene` | `createScene` (world, physics, lights, cameras as a plugin), `scene.actor()` and `scene.spawn()`: characters made of parts (pivot, layers inside the actor), skins, `definePrefab` with `extends` and named behaviors, `defineScene` + `createSceneManager` (`go` / `push` / `pop`, `preload` with a loading screen, `dip` transition), `scene.helpers.add(new GridHelper() / AxesHelper / ActorHelper / CameraHelper / LightHelper / ColliderHelper)`: lines of constant width on the screen, `scene.billboard(entity, { anchor, offset, draw })`: a screen-space drawing (name, health bar) hung on an entity, constant size by default |
 | `@noxfly/canvas/interaction` | `pick(world, x, y)` / `pickAll` (CPU test in the space of each entity: shapes, sprite frames, colliders; ordered as drawn), `interaction(world)` plugin: `ix.on(entity, "click" / "drag" / "pointerenter"…)` with bubbling up the actor and drag capture, `Interactive` (cursor, hit area, priority), `selection(world)` plugin (click, Shift, rectangle, outline, move with grid / entity snapping, no gizmos), `boundsOf(entity)`. Works on a bare world |
 | `@noxfly/canvas/controls` | `actionMap({ jump: ["Space", "PadSouth"], move: vector(WASD, ARROWS, LEFT_STICK, DPAD), zoom: axis(["q"], ["e"]) })` plugin: `isDown` / `justPressed` / `justReleased` / `value` / `axis` / `vector` per action, sources = key positions or characters, `Mouse0`–`Mouse2`, gamepad buttons by place (`PadSouth`, `PadR2`…) and stick directions (`PadLeftStickUp`…), radial deadzone, `gamepad: index` for one map per player, `label(name)` for the device in use (`device`), remapping `bind` / `reset` / `listen()`, saving `JSON.stringify(actions)` / `load()`; `cameraControls({ pan, zoom, rotate, keys, cameras })` plugin: drag to pan (inertia, stops `follow`), wheel / pinch zoom around the pointer, right drag / two-finger rotation, arrows and `+` / `-`; never pans with a pointer claimed by `interaction` / `selection` (`input.claim`); `touchControls(actions, { stick: { action: "move" }, buttons: [{ action: "jump", label: "A" }] })` plugin: on-screen joystick and buttons that drive the actions (`actions.drive`), shown while fingers are in use, listed before `interaction` / `selection` |
@@ -30,6 +30,7 @@ npm install @noxfly/canvas
 | `@noxfly/canvas/tilemap` | `Tileset` (grid, flips, solid and animated tiles), `Tilemap` (layers by chunks, parallax, tint, `draw` in 2D and WebGL), `tileColliders` / `spawnTileColliders` (merged boxes), `loadTiled` (.tmj/.tsj) and `loadLdtk` (.ldtk, external levels) with `spawnObjects` (editor objects → entities by type) |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `blur`, `vignette`, `colorGrading`, `chromaticAberration`, `pixelate`, `crt`, `effect`) |
 | `@noxfly/canvas/global` | Global (p5-like) mode: side-effect import, every export becomes a global |
+| `@noxfly/canvas/physics` | `createPhysics(world, options)`: the built-in engine (implements `PhysicsEngine`): circles and boxes, events, `contactsOf` / `forEachContact`, queries (`entitiesAt`, `entitiesIn`, `overlap`, `raycast`, `raycastAll`, `shapeCast`, `closestPoint`; sensors left out unless `sensors: true`), `features`, `toJSON` / `configure` / `reset` / `snapshot` / `restore`, 32 collision categories. `createScene({ physics })` takes an engine, a factory `world => engine` or settings |
 
 ## Minimal sketch (ES module)
 
@@ -96,7 +97,7 @@ In a bundler, `import "@noxfly/canvas/global"` then assign `window.setup` / `win
 | WebGL2 renderer | https://noxfly.github.io/canvas/guide/webgl |
 | Shaders, post-processing, lighting | https://noxfly.github.io/canvas/guide/shaders, /post-processing, /lighting |
 | Scenes, actors made of parts, skins, prefabs | https://noxfly.github.io/canvas/guide/scene |
-| Entities, components, parents and children, physics | https://noxfly.github.io/canvas/guide/world, /physics |
+| Entities, components, parents and children, physics | https://noxfly.github.io/canvas/guide/world, /physics, /physics-engines |
 | Cheat sheet of pitfalls | https://noxfly.github.io/canvas/guide/cheatsheet |
 | API reference | https://noxfly.github.io/canvas/api/ |
 | Runnable examples | https://noxfly.github.io/canvas/examples/ |

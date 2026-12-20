@@ -14,8 +14,9 @@
 // - the layers behind (sky, mountains with parallax, ground, decor, torches) are drawn, then the entities, then the water.
 // arrows / ZQSD (by position): run · space, up, Z: jump (swim) · E: zoom · M: merge colliders · C: colliders · R: new world
 import { createSketch } from "@noxfly/canvas";
+import { createPhysics } from "@noxfly/canvas/physics";
 import { spawnTileColliders, tileColliders } from "@noxfly/canvas/tilemap";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
+import { createWorld } from "@noxfly/canvas/world";
 import { createHero, followCamera, GRAVITY, loadHeroSheet, spawnCoin } from "../../shared/platformer.js";
 import { drawSky, generateWorld, makeMap, TILE } from "../../shared/tileset.js";
 

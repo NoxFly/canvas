@@ -7,3 +7,4 @@ tmp/
 docs/.vitepress/cache/
 docs/.vitepress/dist/
 docs/.vitepress/dist-api/
+packages/canvas/bench/results/

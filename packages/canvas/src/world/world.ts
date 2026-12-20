@@ -38,6 +38,8 @@ import {
 import type { Columns, ComponentType, Schema, Values } from "./component";
 import { Entity } from "./entity";
 import { Hierarchy, type InheritOptions, Parent, Scale } from "./hierarchy";
+import { type MassProperties, massProperties } from "./mass";
+import type { PhysicsEngine } from "./physics-engine";
 import { Query } from "./query";
 import { type HierarchyView, ShapeRenderer } from "./render";
 import { Store } from "./store";
@@ -116,7 +118,7 @@ export interface SpawnOptions {
     onUpdate?: EntityUpdate;
     /** Custom drawing in the entity's space, after its shape (adds `Shape`). */
     onDraw?: EntityDraw;
-    /** A physical body (see `createPhysics`): a type, or settings. Adds `Body` and `Velocity`. */
+    /** A physical body (see `createPhysics` of `@noxfly/canvas/physics`): a type, or settings. Adds `Body` and `Velocity`. */
     body?: "static" | "dynamic" | "kinematic" | BodyOptions;
     /**
      * Collision shape; by default the shape's (a polygon gets its bounding circle). A collider
@@ -148,6 +150,10 @@ const ALIVE = 1;
 const DYING = 2;
 
 const PHASES: readonly SystemPhase[] = ["preUpdate", "update", "physics", "postUpdate"];
+
+/** Mass of a body without a collider, per unit of density (a point weighs as a unit area). */
+const POINT_AREA = 1;
+const DEFAULT_DENSITY = 0.001;
 
 /**
  * Entities and their components, stored as one typed array per field (SoA), and the systems that
@@ -205,6 +211,8 @@ export class World implements Plugin {
     readonly #hierarchy: Hierarchy;
     readonly #renderer = new ShapeRenderer();
     readonly #bounds = new Rect();
+    readonly #mass: MassProperties = { mass: 0, area: 0, centerX: 0, centerY: 0, inertia: 0 };
+    #physics: PhysicsEngine | null = null;
 
     readonly #isAlive = (index: number): boolean => this.#state[index] === ALIVE;
     readonly #isLocked = (): boolean => this.#locked > 0;
@@ -250,6 +258,30 @@ export class World implements Plugin {
     /** Number of steps run. */
     public get stepCount(): number {
         return this.#stepCount;
+    }
+
+    /** The physics engine of the world (`createPhysics` of `@noxfly/canvas/physics`, or another one), or `null`. */
+    public get physics(): PhysicsEngine | null {
+        return this.#physics;
+    }
+
+    /**
+     * For physics engines: makes `engine` the physics of the world (`world.physics`); returns a function that undoes it.
+     * Throws when the world already has one: one engine per world.
+     */
+    public attachPhysics(engine: PhysicsEngine): () => void {
+        if (this.#physics && this.#physics !== engine) {
+            throw new Error(
+                `World: "${this.name}" already has a physics engine (${this.#physics.kind}): destroy it first`,
+            );
+        }
+
+        this.#physics = engine;
+        return (): void => {
+            if (this.#physics === engine) {
+                this.#physics = null;
+            }
+        };
     }
 
     // ── entities ─────────────────────────────────────────────────────────
@@ -528,14 +560,6 @@ export class World implements Plugin {
     #spawnBody(index: number, options: SpawnOptions): void {
         const settings: BodyOptions =
             typeof options.body === "string" ? { type: options.body } : (options.body ?? { type: "static" });
-        let type: BodyType = BodyType.Dynamic;
-
-        if (settings.type === "static") {
-            type = BodyType.Static;
-        } else if (settings.type === "kinematic") {
-            type = BodyType.Kinematic;
-        }
-
         let spec: ColliderSpec | null = null;
 
         if (options.collider) {
@@ -552,44 +576,6 @@ export class World implements Plugin {
             }
         }
 
-        if (!this.has(index, Velocity)) {
-            this.add(index, Velocity);
-        }
-
-        // without a collider, the density gives the mass of a unit area
-        let area = 1;
-
-        if (spec) {
-            area = spec.type === "circle" ? Math.PI * spec.radius ** 2 : spec.width * spec.height;
-        }
-
-        const density = settings.density ?? 0.001;
-        const requestedMass = settings.mass ?? area * density;
-        const mass = Math.max(requestedMass, 1e-9);
-        const values: Partial<Values<typeof Body.schema>> = {
-            type,
-            mass,
-            invMass: type === BodyType.Dynamic ? 1 / mass : 0,
-        };
-
-        if (settings.restitution !== undefined) {
-            values.restitution = settings.restitution;
-        }
-
-        if (settings.friction !== undefined) {
-            values.friction = settings.friction;
-        }
-
-        if (settings.gravityScale !== undefined) {
-            values.gravityScale = settings.gravityScale;
-        }
-
-        if (settings.damping !== undefined) {
-            values.damping = settings.damping;
-        }
-
-        this.add(index, Body, values);
-
         if (spec) {
             this.setCollider(index, spec);
 
@@ -601,9 +587,95 @@ export class World implements Plugin {
                 this.set(index, Collider, { onEnd: options.onCollisionEnd });
             }
         }
+
+        this.setBody(index, { type: "dynamic", ...settings });
     }
 
-    /** Sets the collision shape of an entity (`Collider` added if missing). */
+    /**
+     * Makes an entity a physical body (adds `Body` and `Velocity`), or changes the settings of its body: those given
+     * only. Its mass, inertia and center of mass are computed again from its collider; a `mass` given sets the
+     * collider's density so that it weighs that much.
+     */
+    public setBody(index: number, options: BodyOptions["type"] | BodyOptions = {}): this {
+        const settings: BodyOptions = typeof options === "string" ? { type: options } : options;
+        const created = !this.has(index, Body);
+
+        if (!this.has(index, Velocity)) {
+            this.add(index, Velocity);
+        }
+
+        const values: Partial<Values<typeof Body.schema>> = {};
+
+        if (settings.type === "static") {
+            values.type = BodyType.Static;
+        } else if (settings.type === "kinematic") {
+            values.type = BodyType.Kinematic;
+        } else if (settings.type === "dynamic" || created) {
+            values.type = BodyType.Dynamic;
+        }
+
+        for (const key of ["restitution", "friction", "gravityScale", "damping"] as const) {
+            if (settings[key] !== undefined) {
+                values[key] = settings[key];
+            }
+        }
+
+        this.add(index, Body, values);
+        const hasCollider = this.has(index, Collider);
+
+        if (hasCollider && settings.density !== undefined) {
+            this.fields(Collider).density[index] = settings.density;
+        }
+
+        let explicit = settings.mass;
+
+        if (explicit === undefined && created && !hasCollider) {
+            explicit = (settings.density ?? DEFAULT_DENSITY) * POINT_AREA;
+        }
+
+        this.#updateMass(index, explicit);
+        return this;
+    }
+
+    /**
+     * Mass, inertia and center of mass of a body from its collider (`massProperties`); `mass` overrides the mass,
+     * the inertia and the density following it.
+     */
+    #updateMass(index: number, mass?: number): void {
+        const b = this.fields(Body);
+        const props = this.#mass;
+
+        if (this.has(index, Collider)) {
+            massProperties(this, index, props);
+
+            if (mass !== undefined && props.mass > 0) {
+                const scale = mass / props.mass;
+                const c = this.fields(Collider);
+                c.density[index] = (c.density[index] as number) * scale;
+                props.inertia *= scale;
+            }
+
+            if (mass !== undefined) {
+                props.mass = mass;
+            }
+        } else {
+            props.mass = mass ?? (b.mass[index] as number);
+            props.inertia = 0;
+            props.centerX = 0;
+            props.centerY = 0;
+        }
+
+        const dynamic = b.type[index] === BodyType.Dynamic;
+        const massValue = Math.max(props.mass, 1e-9);
+        b.mass[index] = massValue;
+        b.invMass[index] = dynamic ? 1 / massValue : 0;
+        b.inertia[index] = props.inertia;
+        b.invInertia[index] = dynamic && props.inertia > 0 ? 1 / props.inertia : 0;
+        b.centerX[index] = props.centerX;
+        b.centerY[index] = props.centerY;
+    }
+
+    /** Sets the collision shape of an entity (`Collider` added if missing); a body's mass properties follow. */
     public setCollider(index: number, spec: ColliderSpec): this {
         const values: Partial<Values<typeof Collider.schema>> = {
             offsetX: spec.offset?.x ?? 0,
@@ -630,7 +702,13 @@ export class World implements Plugin {
             values.mask = spec.mask;
         }
 
-        return this.add(index, Collider, values);
+        this.add(index, Collider, values);
+
+        if (this.has(index, Body)) {
+            this.#updateMass(index);
+        }
+
+        return this;
     }
 
     /** Sets the geometry of an entity's `Shape` (added if missing). */

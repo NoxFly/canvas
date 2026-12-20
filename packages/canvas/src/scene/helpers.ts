@@ -11,8 +11,10 @@ import type { Graphics } from "../render/graphics";
 import { type PaintValue, paintArgs } from "../render/paint";
 import type { Camera } from "../sketch/camera";
 import type { Lighting } from "../webgl/lighting";
-import { Body, BodyType, Collider, ColliderKind, Transform } from "../world/builtins";
+import { Body, BodyType, Collider, Transform } from "../world/builtins";
+import { colliderOutline, createOutline } from "../world/collider-geometry";
 import type { Entity } from "../world/entity";
+import { drawOutline } from "../world/physics-shared";
 import type { Actor } from "./actor";
 import type { Scene } from "./scene";
 
@@ -445,7 +447,9 @@ export class LightHelper extends Helper {
     }
 }
 
-/** The colliders of the world: circles and boxes, sensors dashed, static ones in another color. */
+const outline = createOutline();
+
+/** The colliders of the world, by the collider geometry: sensors dashed, static ones in another color. */
 export class ColliderHelper extends Helper {
     public color: PaintValue;
     public staticColor: PaintValue;
@@ -460,7 +464,6 @@ export class ColliderHelper extends Helper {
 
     public draw(g: Graphics, camera: Camera, scene: Scene): void {
         const world = scene.world;
-        const t = world.fields(Transform);
         const c = world.fields(Collider);
         const unit = 1 / camera.zoom;
         g.noFill().strokeWeight(unit);
@@ -471,16 +474,7 @@ export class ColliderHelper extends Helper {
             const color = fixed ? this.staticColor : this.color;
             g.stroke(...paintArgs(sensor ? this.sensorColor : color));
             g.lineDash(sensor ? [4 * unit, 3 * unit] : []);
-            const x = (t.x[e] as number) + (c.offsetX[e] as number);
-            const y = (t.y[e] as number) + (c.offsetY[e] as number);
-
-            if (c.kind[e] === ColliderKind.Box) {
-                const w = c.width[e] as number;
-                const h = c.height[e] as number;
-                g.rect(x - w / 2, y - h / 2, w, h);
-            } else {
-                g.circle(x, y, c.radius[e] as number);
-            }
+            drawOutline(g, colliderOutline(world, e, outline));
         }
 
         g.lineDash([]);

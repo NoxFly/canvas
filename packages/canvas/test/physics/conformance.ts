@@ -1,0 +1,314 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
+ * The conformance suite of the {@link PhysicsEngine} contract, run on every engine: properties, not values (two engines
+ * never give the same numbers), and what `features` does not announce is skipped.
+ */
+import { describe, expect, it } from "vitest";
+import { Random } from "../../src/core/math/random.helper";
+import { Body, Collider, type Contact, Transform, Velocity } from "../../src/world/builtins";
+import {
+    colliderOutline,
+    containsPoint,
+    createOutline,
+    raycastShape,
+    type ShapeRayHit,
+} from "../../src/world/collider-geometry";
+import type { Entity } from "../../src/world/entity";
+import type { PhysicsEngine, PhysicsEngineOptions } from "../../src/world/physics-engine";
+import { createWorld, type World } from "../../src/world/world";
+
+export type EngineFactory = (world: World, options?: PhysicsEngineOptions) => PhysicsEngine;
+
+const DT = 1 / 60;
+
+function steps(world: World, count: number): void {
+    for (let i = 0; i < count; i++) {
+        world.step(DT);
+    }
+}
+
+function box(world: World, x: number, y: number, width: number, height: number, sensor = false): Entity {
+    return world.spawn({ x, y, body: "static", collider: { type: "box", width, height, sensor } });
+}
+
+function ball(world: World, x: number, y: number, radius: number, sensor = false): Entity {
+    return world.spawn({ x, y, body: "dynamic", collider: { type: "circle", radius, sensor } });
+}
+
+/** Copies the moving state of every entity: what a game saves next to the engine snapshot. */
+function saveMotion(world: World): Float64Array[] {
+    const t = world.fields(Transform);
+    const v = world.fields(Velocity);
+    return [t.x, t.y, v.x, v.y].map((column: ArrayLike<number>) => Float64Array.from(column));
+}
+
+function loadMotion(world: World, saved: Float64Array[]): void {
+    const t = world.fields(Transform);
+    const v = world.fields(Velocity);
+    const columns = [t.x, t.y, v.x, v.y];
+
+    columns.forEach((column: { set(values: ArrayLike<number>): void }, i: number) => {
+        column.set(saved[i] as Float64Array);
+    });
+}
+
+export function conformance(name: string, create: EngineFactory): void {
+    describe(`${name}: the PhysicsEngine contract`, () => {
+        it("registers as world.physics, one engine per world, and leaves on destroy()", () => {
+            const world = createWorld();
+            const engine = create(world);
+            expect(world.physics).toBe(engine);
+            expect(() => create(world)).toThrow(/already has a physics engine/);
+            engine.destroy();
+            expect(world.physics).toBeNull();
+            const next = create(world);
+            expect(world.physics).toBe(next);
+        });
+
+        it("applies gravity to dynamic bodies only; kinematic ones keep their velocity", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -100 } });
+            const falling = ball(world, 0, 0, 1);
+            const ground = box(world, 100, 0, 10, 10);
+            const lift = world.spawn({
+                x: -100,
+                velocity: { x: 0, y: 20 },
+                body: "kinematic",
+                collider: { type: "box", width: 4, height: 4 },
+            });
+            steps(world, 30);
+            expect(falling.vy).toBeLessThan(-40);
+            expect(falling.y).toBeLessThan(-5);
+            expect([ground.x, ground.y]).toEqual([100, 0]);
+            expect(lift.vy).toBeCloseTo(20);
+            expect(lift.y).toBeCloseTo(10);
+        });
+
+        it("fires collisionStart once, then collisionEnd, with the normal from a to b", () => {
+            const world = createWorld();
+            const engine = create(world);
+            const target = box(world, 0, 0, 10, 10, true);
+            const mover = ball(world, -20, 0, 2, false);
+            // one unit per step: the positions of the callback stay close to those of the detection
+            mover.vx = 60;
+            const events: string[] = [];
+            const along: number[] = [];
+
+            const check = (a: Entity, b: Entity, contact: Contact): void => {
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                along.push(contact.normal.x * dx + contact.normal.y * dy);
+            };
+
+            engine.on("collisionStart", (a: Entity, b: Entity, contact: Contact) => {
+                events.push("start");
+                check(a, b, contact);
+            });
+
+            engine.on("collisionEnd", () => {
+                events.push("end");
+            });
+
+            steps(world, 60);
+            expect(target.alive).toBe(true);
+            expect(events).toEqual(["start", "end"]);
+            expect(along.every((dot: number) => dot > 0)).toBe(true);
+        });
+
+        it("reports contacts the same way through contactsOf and forEachContact", () => {
+            const world = createWorld();
+            const engine = create(world);
+            const floor = box(world, 0, 0, 40, 10);
+            const resting = ball(world, 0, 6, 2);
+            steps(world, 1);
+            const ofBall = engine.contactsOf(resting);
+            const ofFloor = engine.contactsOf(floor);
+            let visited = 0;
+
+            engine.forEachContact(() => {
+                visited++;
+            });
+
+            expect(ofBall).toHaveLength(1);
+            expect(visited).toBe(engine.stats.contacts);
+            expect(ofBall[0]?.other.index).toBe(floor.index);
+            expect(ofBall[0]?.normalY).toBeCloseTo(-(ofFloor[0]?.normalY ?? 0));
+            expect(ofBall[0]?.normalY).toBeLessThan(0);
+        });
+
+        it.runIf(create(createWorld()).features.sensorContacts === "exact")(
+            "gives a sensor the contact a solid collider would get",
+            () => {
+                const contactOf = (sensor: boolean): number[] => {
+                    const world = createWorld();
+                    const engine = create(world);
+                    const floor = box(world, 0, 0, 40, 10, sensor);
+                    ball(world, 3, 6, 2);
+                    steps(world, 1);
+                    const contact = engine.contactsOf(floor)[0];
+                    return contact ? [contact.normalX, contact.normalY, contact.depth, contact.pointX] : [];
+                };
+
+                const solid = contactOf(false);
+                const sensor = contactOf(true);
+                expect(sensor).toHaveLength(4);
+
+                sensor.forEach((value: number, i: number) => {
+                    expect(value).toBeCloseTo(solid[i] as number, 6);
+                });
+            },
+        );
+
+        it("answers the queries like the collider geometry, collider by collider", () => {
+            const world = createWorld();
+            const engine = create(world);
+            const random = new Random(11);
+            const colliders: Entity[] = [];
+
+            for (let i = 0; i < 12; i++) {
+                const x = random.float(-200, 200);
+                const y = random.float(-200, 200);
+                const size = random.float(5, 40);
+                const isBall = i % 2 === 0;
+                colliders.push(isBall ? ball(world, x, y, size / 2) : box(world, x, y, size, size * 0.6));
+            }
+
+            const outline = createOutline();
+            const hit: ShapeRayHit = { fraction: 0, x: 0, y: 0, normalX: 0, normalY: 0 };
+
+            for (let i = 0; i < 100; i++) {
+                const from = { x: random.float(-250, 250), y: random.float(-250, 250) };
+                const to = { x: random.float(-250, 250), y: random.float(-250, 250) };
+                let best = Infinity;
+
+                for (const e of colliders) {
+                    if (raycastShape(colliderOutline(world, e.index, outline), from, to, hit)) {
+                        best = Math.min(best, hit.fraction);
+                    }
+                }
+
+                const found = engine.raycast(from, to);
+                expect(found?.fraction ?? Infinity).toBeCloseTo(best, 9);
+                const all = engine.raycastAll(from, to);
+                const fractions = all.map((h: { fraction: number }) => h.fraction);
+                expect(fractions).toEqual([...fractions].sort((a: number, b: number) => a - b));
+
+                const inside = colliders.filter((e: Entity) => containsPoint(world, e.index, from.x, from.y));
+                const at = engine.entitiesAt(from.x, from.y).map((e: Entity) => e.index);
+                expect(at.sort()).toEqual(inside.map((e: Entity) => e.index).sort());
+            }
+        });
+
+        it("starts silent after reset(): touching pairs are taken as already touching", () => {
+            const world = createWorld();
+            const engine = create(world);
+            box(world, 0, 0, 40, 10);
+            const resting = ball(world, 0, 6, 2);
+            let starts = 0;
+            let ends = 0;
+
+            engine.on("collisionStart", () => {
+                starts++;
+            });
+
+            engine.on("collisionEnd", () => {
+                ends++;
+            });
+
+            steps(world, 1);
+            expect(starts).toBe(1);
+            engine.reset();
+            steps(world, 1);
+            expect(starts).toBe(1);
+            expect(ends).toBe(0);
+            expect(engine.contactsOf(resting)).toHaveLength(1);
+            resting.y = 100;
+            steps(world, 1);
+            expect(ends).toBe(1);
+        });
+
+        it("saves its settings as data, and ignores the keys of another engine", () => {
+            const world = createWorld();
+            const engine = create(world, { gravity: { x: 0, y: -10 }, bounds: { x: 0, y: 0, width: 100, height: 50 } });
+            const saved = engine.toJSON();
+            expect(saved.engine).toBe(engine.kind);
+            expect(saved.gravity).toEqual({ x: 0, y: -10 });
+            expect(saved.bounds).toEqual({ x: 0, y: 0, width: 100, height: 50 });
+            expect(JSON.parse(JSON.stringify(saved))).toEqual(saved);
+
+            engine.configure({ engine: "another", gravity: { x: 1, y: 2 }, bounds: null, substeps: 99, slop: 7 });
+            const after = engine.toJSON();
+            expect(after.gravity).toEqual({ x: 1, y: 2 });
+            expect(after.bounds).toBeNull();
+            expect(after.substeps).toBe(saved.substeps);
+            expect(after.slop).toBe(saved.slop);
+
+            const other = create(createWorld());
+            other.configure(saved);
+            expect(other.toJSON()).toEqual(saved);
+        });
+
+        it.runIf(create(createWorld()).features.snapshots)("replays identically after snapshot() / restore()", () => {
+            const world = createWorld();
+            const engine = create(world, { gravity: { x: 0, y: -500 } });
+            box(world, 0, 0, 200, 10);
+
+            for (let i = 0; i < 6; i++) {
+                ball(world, (i % 3) * 9 - 9, 20 + i * 9, 4);
+            }
+
+            steps(world, 40);
+            const motion = saveMotion(world);
+            const snapshot = engine.snapshot?.() ?? null;
+            expect(snapshot?.engine).toBe(engine.kind);
+            const cloned = structuredClone(snapshot);
+            steps(world, 30);
+            const first = saveMotion(world);
+
+            loadMotion(world, motion);
+            engine.restore?.(cloned ?? snapshot ?? { engine: "", data: null });
+            steps(world, 30);
+            expect(saveMotion(world)).toEqual(first);
+            expect(() => engine.restore?.({ engine: "another", data: null })).toThrow();
+        });
+
+        it("throws at the step for a collision category beyond features.layerBits", () => {
+            const world = createWorld();
+            const engine = create(world);
+            const bits = engine.features.layerBits;
+            const e = ball(world, 0, 0, 1);
+            const layer = world.fields(Collider).layer;
+            layer[e.index] = 2 ** (bits - 1);
+            expect(() => steps(world, 1)).not.toThrow();
+
+            if (bits < 32) {
+                layer[e.index] = 2 ** bits;
+                expect(() => steps(world, 1)).toThrow(/categories/);
+            }
+        });
+
+        it("stops moving the bodies once destroyed", () => {
+            const world = createWorld();
+            const engine = create(world, {
+                gravity: { x: 0, y: -100 },
+                bounds: { x: -50, y: -50, width: 100, height: 100 },
+            });
+            const falling = ball(world, 0, 0, 1);
+            steps(world, 2);
+            const before = world.query([Body]).count;
+            engine.destroy();
+            const vy = falling.vy;
+            steps(world, 2);
+            expect(falling.vy).toBe(vy);
+            // the four walls of bounds are gone
+            expect(world.query([Body]).count).toBe(before - 4);
+        });
+    });
+}

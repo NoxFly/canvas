@@ -11,7 +11,8 @@
 // rows it is a bell. Pegs, walls and floor are static bodies; each bin holds a sensor whose
 // onCollisionStart counts the balls coming in, once each. Space: drop faster · R: start again.
 import { createSketch, random } from "@noxfly/canvas";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
+import { createPhysics } from "@noxfly/canvas/physics";
+import { createWorld } from "@noxfly/canvas/world";
 
 const ROWS = 10;
 const BINS = ROWS + 1;

@@ -25,7 +25,7 @@ createSketch({ plugins: [scene] });
 `createScene(options)` returns a `Scene`, a plugin of the sketch: adding it adds its world (and its lights), so do not add them yourself. It holds:
 
 - `scene.world`: a new world, or the one you pass (`createScene({ world })`; the scene then leaves it alone when it unloads);
-- `scene.physics`: made when you give a `gravity` (or `physics`: settings, or a `Physics`), else `null`;
+- `scene.physics`: the physics engine, made when you give a `gravity` or `physics` (the settings of the built-in engine, an engine of the scene's world, or a function `world => engine` that makes one: see [Physics engines](./physics-engines.md)), else `null`;
 - `scene.lights`: the `lighting()` you pass (`lights`), whose occluders it reads from the world (`occlude: false` for none);
 - `camera` (settings applied to the main camera of the sketch) and `cameras` (more cameras, added to the sketch and removed with the scene); `scene.camera` is the main one once used.
 

@@ -13,7 +13,8 @@
 // entity count and the time of the physics step.
 // ↑ / ↓: number of balls · hold the mouse: stir · G: gravity on / off
 import { createSketch, debugPlugin, Rect, random } from "@noxfly/canvas";
-import { createPhysics, createWorld, Shape, Transform, Velocity } from "@noxfly/canvas/world";
+import { createPhysics } from "@noxfly/canvas/physics";
+import { createWorld, Shape, Transform, Velocity } from "@noxfly/canvas/world";
 
 const COUNTS = [1000, 2000, 5000, 10000, 20000, 30000, 50000];
 const GRAVITY = -400;

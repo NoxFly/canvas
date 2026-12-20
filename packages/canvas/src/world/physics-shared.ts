@@ -1,0 +1,463 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/**
+ * @internal What every physics engine needs and does the same way, so that they behave alike: the walls of `bounds`,
+ * the bodies without a collider (points), the collision events, the checks of what an engine supports, and the debug
+ * drawing (`drawOutline`, also used by `ColliderHelper`). Not exported by `@noxfly/canvas/world`: imported by the engines.
+ */
+import { Rect } from "../core/geometry/rect";
+import type { Vec2Like } from "../core/geometry/vec-like";
+import type { Graphics } from "../render/graphics";
+import type { Camera } from "../sketch/camera";
+import { Body, BodyType, Collider, type Contact, Transform, Velocity } from "./builtins";
+import { colliderOutline, colliderPose, createOutline, outlineAabb } from "./collider-geometry";
+import type { Entity } from "./entity";
+import type { ConvexOutline } from "./gjk";
+import type {
+    CollisionListener,
+    ContactView,
+    PhysicsDebug,
+    PhysicsEngine,
+    PhysicsEvents,
+    PhysicsSettings,
+} from "./physics-engine";
+import type { Query } from "./query";
+import type { World } from "./world";
+
+/** Debug drawing by default. */
+export function debugDefaults(debug: Partial<PhysicsDebug> = {}): PhysicsDebug {
+    return { colliders: true, contacts: true, velocities: false, aabbs: false, joints: true, sleeping: true, ...debug };
+}
+
+/** A new view for `forEachContact`. */
+export function createContactView(): ContactView {
+    return {
+        a: 0,
+        b: 0,
+        x: 0,
+        y: 0,
+        normalX: 0,
+        normalY: 0,
+        depth: 0,
+        sensor: false,
+        pointCount: 1,
+        normalImpulse: 0,
+        tangentImpulse: 0,
+        maxNormalImpulse: 0,
+    };
+}
+
+/** The common settings as data (`toJSON()`), plus the engine's own. */
+export function commonSettings(engine: PhysicsEngine, sleep: boolean, own: Record<string, unknown>): PhysicsSettings {
+    const bounds = engine.bounds;
+    const area = bounds ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null;
+    return { ...own, engine: engine.kind, gravity: { x: engine.gravity.x, y: engine.gravity.y }, bounds: area, sleep };
+}
+
+/** Applies the common settings of `configure()`; returns whether the engine's own keys apply too. */
+export function applyCommonSettings(engine: PhysicsEngine, settings: Partial<PhysicsSettings>): boolean {
+    if (settings.gravity) {
+        engine.gravity.set(settings.gravity.x, settings.gravity.y);
+    }
+
+    if (settings.bounds !== undefined) {
+        const area = settings.bounds;
+        engine.bounds = area ? new Rect(area.x, area.y, area.width, area.height) : null;
+    }
+
+    return settings.engine === undefined || settings.engine === engine.kind;
+}
+
+/**
+ * Four static boxes around an area, as thick as it is large: nothing gets through. Kept in place, and back after
+ * `world.clear()`.
+ */
+export class BoundsWalls {
+    readonly #world: World;
+    #walls: Entity[] = [];
+    readonly #for = new Rect(Number.NaN, 0, 0, 0);
+
+    public constructor(world: World) {
+        this.#world = world;
+    }
+
+    /** Builds, moves or removes the walls so that they match `bounds`. */
+    public update(bounds: Rect | null): void {
+        const same =
+            bounds !== null
+            && bounds.x === this.#for.x
+            && bounds.y === this.#for.y
+            && bounds.width === this.#for.width
+            && bounds.height === this.#for.height;
+
+        if (same && this.#walls.every(wall => wall.alive)) {
+            return;
+        }
+
+        this.destroy();
+
+        if (!bounds) {
+            return;
+        }
+
+        this.#for.set(bounds.x, bounds.y, bounds.width, bounds.height);
+        this.#walls = spawnBoundsWalls(this.#world, bounds);
+    }
+
+    public destroy(): void {
+        for (const wall of this.#walls) {
+            wall.destroy();
+        }
+
+        this.#walls = [];
+        this.#for.set(Number.NaN, 0, 0, 0);
+    }
+}
+
+/** The four walls around `rect`: static boxes, the side ones covering the corners. */
+export function spawnBoundsWalls(world: World, rect: Rect): Entity[] {
+    const { x, y, width: w, height: h } = rect;
+    const t = Math.max(w, h);
+    const body = { type: "static", restitution: 0, friction: 0.2 } as const;
+
+    const box = (cx: number, cy: number, bw: number, bh: number): Entity => {
+        return world.spawn({ x: cx, y: cy, body, collider: { type: "box", width: bw, height: bh } });
+    };
+
+    const centerX = x + w / 2;
+    const centerY = y + h / 2;
+    const sideHeight = h + 2 * t;
+    return [
+        box(x - t / 2, centerY, t, sideHeight),
+        box(x + w + t / 2, centerY, t, sideHeight),
+        box(centerX, y - t / 2, w, t),
+        box(centerX, y + h + t / 2, w, t),
+    ];
+}
+
+/**
+ * Bodies without a collider are points: gravity, forces and damping, then the motion; the dynamic ones are kept
+ * inside the bounds (the walls stop the others).
+ */
+export function integratePoints(world: World, points: Query, gravity: Vec2Like, bounds: Rect | null, dt: number): void {
+    const t = world.fields(Transform);
+    const v = world.fields(Velocity);
+    const b = world.fields(Body);
+    const x0 = bounds ? bounds.x : -Infinity;
+    const y0 = bounds ? bounds.y : -Infinity;
+    const x1 = bounds ? bounds.x + bounds.width : Infinity;
+    const y1 = bounds ? bounds.y + bounds.height : Infinity;
+    const list = points.entities;
+    const n = points.count;
+
+    for (let i = 0; i < n; i++) {
+        const e = list[i] as number;
+        const type = b.type[e];
+
+        if (type === BodyType.Static) {
+            continue;
+        }
+
+        if (type === BodyType.Dynamic) {
+            const inv = b.invMass[e] as number;
+            const gs = b.gravityScale[e] as number;
+            let vx = (v.x[e] as number) + (gravity.x * gs + (b.forceX[e] as number) * inv) * dt;
+            let vy = (v.y[e] as number) + (gravity.y * gs + (b.forceY[e] as number) * inv) * dt;
+            const damping = b.damping[e] as number;
+
+            if (damping > 0) {
+                const f = 1 / (1 + dt * damping);
+                vx *= f;
+                vy *= f;
+            }
+
+            v.x[e] = vx;
+            v.y[e] = vy;
+            b.forceX[e] = 0;
+            b.forceY[e] = 0;
+        }
+
+        let x = (t.x[e] as number) + (v.x[e] as number) * dt;
+        let y = (t.y[e] as number) + (v.y[e] as number) * dt;
+        t.rotation[e] = (t.rotation[e] as number) + (v.angular[e] as number) * dt;
+
+        if (type === BodyType.Dynamic) {
+            const bounce = b.restitution[e] as number;
+
+            if (x < x0 || x > x1) {
+                x = x < x0 ? x0 : x1;
+                v.x[e] = -(v.x[e] as number) * bounce;
+            }
+
+            if (y < y0 || y > y1) {
+                y = y < y0 ? y0 : y1;
+                v.y[e] = -(v.y[e] as number) * bounce;
+            }
+        }
+
+        t.x[e] = x;
+        t.y[e] = y;
+    }
+}
+
+/**
+ * Throws when a collider uses a collision category beyond what the engine handles (`features.layerBits`): at the
+ * first step, with a clear message, rather than a contact silently missed.
+ */
+export function checkLayers(world: World, colliders: Query, bits: number, kind: string): void {
+    if (bits >= 32) {
+        return;
+    }
+
+    const layer = world.fields(Collider).layer;
+    const allowed = 2 ** bits - 1;
+
+    for (let i = 0; i < colliders.count; i++) {
+        const e = colliders.entities[i] as number;
+        const value = layer[e] as number;
+
+        if (value > allowed) {
+            throw new Error(
+                `Physics (${kind}): entity ${e} has the collision layer 0x${value.toString(16)}, this engine handles ${bits} categories (up to 0x${allowed.toString(16)})`,
+            );
+        }
+    }
+}
+
+/** The approximate contact of a sensor: from center to center, no depth, the point halfway. */
+export function approximateContact(
+    world: World,
+    a: number,
+    b: number,
+    out: { normalX: number; normalY: number; depth: number; x: number; y: number },
+): void {
+    const pa = colliderPose(world, a);
+    const pb = colliderPose(world, b);
+    const dx = pb.x - pa.x;
+    const dy = pb.y - pa.y;
+    const length = Math.hypot(dx, dy);
+    out.normalX = length > 0 ? dx / length : 0;
+    out.normalY = length > 0 ? dy / length : 1;
+    out.depth = 0;
+    out.x = (pa.x + pb.x) / 2;
+    out.y = (pa.y + pb.y) / 2;
+}
+
+/**
+ * The listeners of an engine, and the collision events in the order of the contract: `Collider.onStart` / `onEnd`
+ * of each side, then the listeners of `physics.on`. An entity destroyed by a callback gets no more calls.
+ */
+export class CollisionDispatcher {
+    public readonly listeners: { [K in keyof PhysicsEvents]: PhysicsEvents[K][] } = {
+        collisionStart: [],
+        collisionEnd: [],
+        contactImpulse: [],
+        jointBreak: [],
+    };
+
+    readonly #world: World;
+
+    public constructor(world: World) {
+        this.#world = world;
+    }
+
+    public on<K extends keyof PhysicsEvents>(event: K, listener: PhysicsEvents[K]): () => void {
+        const list = this.listeners[event] as PhysicsEvents[K][];
+        list.push(listener);
+        return (): void => {
+            const i = list.indexOf(listener);
+
+            if (i >= 0) {
+                list.splice(i, 1);
+            }
+        };
+    }
+
+    /** Whether a collision event between `a` and `b` would call anything. */
+    public wants(start: boolean, a: number, b: number): boolean {
+        const col = this.#world.fields(Collider);
+        const list = start ? this.listeners.collisionStart : this.listeners.collisionEnd;
+        const onA = start ? col.onStart[a] : col.onEnd[a];
+        const onB = start ? col.onStart[b] : col.onEnd[b];
+        return list.length > 0 || onA !== undefined || onB !== undefined;
+    }
+
+    /** Fires `collisionStart` (or `collisionEnd`) for the colliders `a` and `b`; the normal goes from a to b. */
+    public collision(
+        start: boolean,
+        a: number,
+        b: number,
+        contact: { normalX: number; normalY: number; depth: number; x: number; y: number },
+        bodyA = a,
+        bodyB = b,
+    ): void {
+        const world = this.#world;
+
+        if (!world.isAlive(a) || !world.isAlive(b) || !this.wants(start, a, b)) {
+            return;
+        }
+
+        const col = world.fields(Collider);
+        const onA = start ? col.onStart[a] : col.onEnd[a];
+        const onB = start ? col.onStart[b] : col.onEnd[b];
+        const list = start ? this.listeners.collisionStart : this.listeners.collisionEnd;
+        const ea = world.entity(a);
+        const eb = world.entity(b);
+        const ba = world.entity(bodyA);
+        const bb = world.entity(bodyB);
+        const { normalX: nx, normalY: ny, depth, x, y } = contact;
+
+        const make = (sign: number, body: Entity, otherBody: Entity): Contact => {
+            // + 0 turns -0 into 0
+            const normal = { x: nx * sign + 0, y: ny * sign + 0 };
+            return { normal, depth, point: { x, y }, points: [{ x, y, depth }], body, otherBody };
+        };
+
+        if (onA && world.isAlive(a) && world.isAlive(b)) {
+            onA(eb, make(1, ba, bb));
+        }
+
+        if (onB && world.isAlive(a) && world.isAlive(b)) {
+            onB(ea, make(-1, bb, ba));
+        }
+
+        for (const listener of list.slice() as CollisionListener[]) {
+            if (world.isAlive(a) && world.isAlive(b)) {
+                listener(ea, eb, make(1, ba, bb));
+            }
+        }
+    }
+}
+
+const debugOutline = createOutline();
+const debugBox = new Rect();
+
+/**
+ * The debug drawing of an engine, through the collider geometry and `forEachContact`: colliders (dynamic green,
+ * static grey, kinematic blue, sensors yellow), bounding boxes, velocities and contacts.
+ */
+export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEngine, colliders: Query): void {
+    const { debug, world } = engine;
+    const t = world.fields(Transform);
+    const v = world.fields(Velocity);
+    const b = world.fields(Body);
+    const col = world.fields(Collider);
+    const px = 1 / camera.zoom;
+    g.noFill().strokeWeight(px);
+
+    if (debug.colliders) {
+        for (const e of colliders) {
+            // static by default; a sensor shows as such whatever its body type
+            let color = "#9aa5b1";
+
+            if (col.sensor[e]) {
+                color = "#ffd166";
+            } else if (b.type[e] === BodyType.Dynamic) {
+                color = "#7bd389";
+            } else if (b.type[e] === BodyType.Kinematic) {
+                color = "#4cc9f0";
+            }
+
+            g.stroke(color);
+            drawOutline(g, colliderOutline(world, e, debugOutline), t.rotation[e] as number);
+        }
+    }
+
+    if (debug.aabbs) {
+        g.stroke("#ffffff40");
+
+        for (const e of colliders) {
+            const box = outlineAabb(colliderOutline(world, e, debugOutline), debugBox);
+            g.rect(box.x, box.y, box.width, box.height);
+        }
+    }
+
+    if (debug.velocities) {
+        g.stroke("#ff9f1c");
+
+        for (const e of world.query([Transform, Velocity, Body])) {
+            if (b.type[e] === BodyType.Static) {
+                continue;
+            }
+
+            const x = t.x[e] as number;
+            const y = t.y[e] as number;
+            const endX = x + (v.x[e] as number) * 0.1;
+            const endY = y + (v.y[e] as number) * 0.1;
+            g.line(x, y, endX, endY);
+        }
+    }
+
+    if (debug.contacts) {
+        g.stroke("#ff4d6d");
+
+        engine.forEachContact(contact => {
+            const endX = contact.x + contact.normalX * 8 * px;
+            const endY = contact.y + contact.normalY * 8 * px;
+            g.line(contact.x, contact.y, endX, endY);
+            g.circle(contact.x, contact.y, 2 * px);
+        });
+    }
+}
+
+/** Draws an outline: a circle with its radius line toward `angle`, a capsule, a segment or a polygon. */
+export function drawOutline(g: Graphics, outline: ConvexOutline, angle = Number.NaN): void {
+    const points = outline.points;
+    const r = outline.radius;
+    const x0 = points[0] as number;
+    const y0 = points[1] as number;
+
+    if (outline.count === 1) {
+        g.circle(x0, y0, r);
+
+        if (!Number.isNaN(angle)) {
+            const endX = x0 + Math.cos(angle) * r;
+            const endY = y0 + Math.sin(angle) * r;
+            g.line(x0, y0, endX, endY);
+        }
+
+        return;
+    }
+
+    if (outline.count === 2) {
+        const x1 = points[2] as number;
+        const y1 = points[3] as number;
+
+        if (r === 0) {
+            g.line(x0, y0, x1, y1);
+            return;
+        }
+
+        const length = Math.hypot(x1 - x0, y1 - y0) || 1;
+        const nx = ((y1 - y0) / length) * r;
+        const ny = (-(x1 - x0) / length) * r;
+        const direction = Math.atan2(y1 - y0, x1 - x0);
+        g.line(x0 + nx, y0 + ny, x1 + nx, y1 + ny).line(x0 - nx, y0 - ny, x1 - nx, y1 - ny);
+        g.arc(x1, y1, r, direction - Math.PI / 2, direction + Math.PI / 2);
+        g.arc(x0, y0, r, direction + Math.PI / 2, direction + (3 * Math.PI) / 2);
+        return;
+    }
+
+    const isBox =
+        outline.count === 4
+        && r === 0
+        && points[1] === points[3]
+        && points[2] === points[4]
+        && points[5] === points[7]
+        && points[6] === points[0];
+
+    if (isBox) {
+        const width = (points[2] as number) - x0;
+        const height = (points[5] as number) - y0;
+        g.rect(x0, y0, width, height);
+        return;
+    }
+
+    g.polygon(points.subarray(0, outline.count * 2));
+}

@@ -8,13 +8,14 @@
 
 import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import { createPhysics, type PhysicsOptions } from "../physics/engine";
 import type { Graphics } from "../render/graphics";
 import type { Camera, CameraOptions } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
 import type { Lighting, OccludeWorldOptions } from "../webgl/lighting";
 import type { Entity } from "../world/entity";
-import { createPhysics, Physics, type PhysicsOptions } from "../world/physics";
+import type { PhysicsEngine, PhysicsFactory } from "../world/physics-engine";
 import type { SpawnOptions, System, SystemOptions } from "../world/world";
 import { createWorld, type World } from "../world/world";
 import { Actor, type ActorShared } from "./actor";
@@ -37,10 +38,13 @@ export interface SceneOptions {
     name?: string;
     /** A world to use, which the scene does not own (its entities are left alone when it unloads). Default: a new one. */
     world?: World;
-    /** Gravity: adds the physics (`scene.physics`). */
+    /** Gravity: adds the physics (`scene.physics`), the built-in engine unless `physics` gives another one. */
     gravity?: Vec2Like;
-    /** The physics, or its settings. Without `gravity` nor this, there is none. */
-    physics?: Physics | PhysicsOptions;
+    /**
+     * The physics: an engine for the scene's world, a function that makes one for it (`world => createMyEngine(world)`),
+     * or the settings of the built-in engine. Without `gravity` nor this, there is none.
+     */
+    physics?: PhysicsEngine | PhysicsFactory | PhysicsOptions;
     /** 2D lights (`lighting()` from `@noxfly/canvas/webgl`, with the WebGL renderer): the scene adds them to the sketch. */
     lights?: Lighting;
     /** Makes the colliders of the world cast shadows for `lights`. Default `{}` (the walls and the floor); `false` for none. */
@@ -70,7 +74,8 @@ export interface SpawnActorOptions extends ActorSpec {
 export class Scene implements Plugin {
     public readonly name: string;
     public readonly world: World;
-    public readonly physics: Physics | null;
+    /** The physics engine of the world, or `null`. */
+    public readonly physics: PhysicsEngine | null;
     public readonly lights: Lighting | null;
     /** Aids drawn over the world to see what was placed (a grid, the pivots of an actor, the colliders…). */
     public readonly helpers = new Helpers();
@@ -79,6 +84,7 @@ export class Scene implements Plugin {
 
     readonly #options: SceneOptions;
     readonly #ownsWorld: boolean;
+    /** Made by the scene (from settings or a factory): destroyed with it. */
     readonly #roots: Actor[] = [];
     readonly #names = new Map<string, Actor>();
     readonly #tags = new Map<string, Actor[]>();
@@ -94,11 +100,31 @@ export class Scene implements Plugin {
         this.world = options.world ?? createWorld({ name: `${this.name}.world` });
         this.lights = options.lights ?? null;
 
-        if (options.physics instanceof Physics) {
-            this.physics = options.physics;
-        } else if (options.physics || options.gravity) {
+        const physics = options.physics;
+        let given: PhysicsEngine | null = null;
+
+        if (typeof physics === "function") {
+            given = physics(this.world);
+        } else if (physics && isEngine(physics)) {
+            given = physics;
+        }
+
+        if (given && given.world !== this.world) {
+            throw new Error(
+                `Scene "${this.name}": its physics engine steps another world (pass that world as \`world\`)`,
+            );
+        }
+
+        if (given) {
+            this.physics = given;
+
+            if (options.gravity) {
+                given.gravity.set(options.gravity.x, options.gravity.y);
+            }
+        } else if (physics || options.gravity) {
+            const settings = physics as PhysicsOptions | undefined;
             this.physics = createPhysics(this.world, {
-                ...options.physics,
+                ...settings,
                 ...(options.gravity ? { gravity: options.gravity } : {}),
             });
         } else {
@@ -430,6 +456,11 @@ function skinsOf(spec: ActorSpec): Readonly<Record<string, Skin>> {
     }
 
     return { ...skins, default: defaults };
+}
+
+/** Whether the `physics` option is an engine rather than settings. */
+function isEngine(physics: PhysicsEngine | PhysicsOptions): physics is PhysicsEngine {
+    return typeof (physics as PhysicsEngine).step === "function" && typeof (physics as PhysicsEngine).kind === "string";
 }
 
 /** Creates a {@link Scene}. */

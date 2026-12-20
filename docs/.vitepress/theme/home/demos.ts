@@ -34,7 +34,8 @@ import {
     Vec2,
     Vec3,
 } from "@noxfly/canvas";
-import { createPhysics, createWorld, defineComponent, type Entity, Transform, Velocity } from "@noxfly/canvas/world";
+import { createPhysics } from "@noxfly/canvas/physics";
+import { createWorld, defineComponent, type Entity, Transform, Velocity } from "@noxfly/canvas/world";
 
 const INK = "#1C1B19";
 const PAPER = "#F3EFE6";

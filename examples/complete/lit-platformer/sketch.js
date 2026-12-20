@@ -14,8 +14,9 @@
 // on screen, L turns the lights on and off, R restarts.
 import { createSketch, Pattern, Rect } from "@noxfly/canvas";
 import { actionMap, axis } from "@noxfly/canvas/controls";
+import { createPhysics } from "@noxfly/canvas/physics";
 import { lighting, webgl } from "@noxfly/canvas/webgl";
-import { createPhysics, createWorld, Transform } from "@noxfly/canvas/world";
+import { createWorld, Transform } from "@noxfly/canvas/world";
 
 // # ground · = moving platform (horizontal) · | moving platform (vertical) · B crate · o coin · P start · F flag
 const LEVEL = [

@@ -137,8 +137,9 @@ export const BodyType = {
 export type BodyType = (typeof BodyType)[keyof typeof BodyType];
 
 /**
- * A physical body (see `createPhysics`): it also needs `Transform` and `Velocity`, and a `Collider`
- * to collide. `invMass` is 0 for static and kinematic bodies. Forces are cleared after each step.
+ * A physical body (see `createPhysics` of `@noxfly/canvas/physics`): it also needs `Transform` and `Velocity`, and a
+ * `Collider` to collide. The mass properties (`mass`, `inertia`, center) are computed by the world from the collider
+ * and its `density`; `invMass` and `invInertia` are 0 for static and kinematic bodies. Forces are cleared after each step.
  */
 export const Body = defineComponent(
     "Body",
@@ -155,6 +156,12 @@ export const Body = defineComponent(
         damping: "f32",
         forceX: "f64",
         forceY: "f64",
+        /** Rotational inertia about the center of mass, and its inverse; computed by the world (`massProperties`). */
+        inertia: "f64",
+        invInertia: "f64",
+        /** Center of mass in the body's own space; computed by the world. */
+        centerX: "f64",
+        centerY: "f64",
     },
     { type: BodyType.Dynamic, mass: 1, invMass: 1, restitution: 0.1, friction: 0.4, gravityScale: 1 },
 );
@@ -171,9 +178,15 @@ export type ColliderKind = (typeof ColliderKind)[keyof typeof ColliderKind];
 /** What a collision tells each side: the normal goes from this entity to the other one. */
 export interface Contact {
     normal: { x: number; y: number };
-    /** Penetration depth. */
+    /** Deepest penetration; 0 for a sensor when the engine approximates sensor contacts (`features.sensorContacts`). */
     depth: number;
+    /** Deepest point. */
     point: { x: number; y: number };
+    /** The manifold: one or two points. */
+    points: readonly { x: number; y: number; depth: number }[];
+    /** The body of this collider: itself, or the ancestor that carries it. */
+    body: Entity;
+    otherBody: Entity;
 }
 
 /** Called with the other entity of a collision. */
@@ -181,7 +194,9 @@ export type CollisionCallback = (other: Entity, contact: Contact) => void;
 
 /**
  * Collision shape of a `Body`, centered on its position (plus the offset). Two colliders meet when
- * each one's `layer` bits match the other's `mask`. A sensor reports collisions without blocking.
+ * each one's `layer` bits match the other's `mask` (32 categories with the built-in engine, see
+ * `features.layerBits`; keep to the first 16 for code that runs under any engine). A sensor reports collisions
+ * without blocking.
  */
 export const Collider = defineComponent(
     "Collider",
@@ -192,13 +207,15 @@ export const Collider = defineComponent(
         height: "f32",
         offsetX: "f32",
         offsetY: "f32",
+        /** Mass per square unit, for the mass properties of the body. Default 0.001. */
+        density: "f64",
         layer: "u32",
         mask: "u32",
         sensor: "u8",
         onStart: "ref" as Ref<CollisionCallback>,
         onEnd: "ref" as Ref<CollisionCallback>,
     },
-    { kind: ColliderKind.Circle, layer: 1, mask: 0xffffffff },
+    { kind: ColliderKind.Circle, layer: 1, mask: 0xffffffff, density: 0.001 },
 );
 
 /** Settings of a body in `world.spawn({ body })`. */

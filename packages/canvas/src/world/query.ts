@@ -8,6 +8,13 @@
 
 import type { ComponentType } from "./component";
 
+/** Called when an entity starts or stops matching a query (see `Query.observe`). */
+export interface QueryObserver {
+    added?(index: number): void;
+    /** Also when the entity is destroyed. */
+    removed?(index: number): void;
+}
+
 /**
  * The entities that have every component of `all` and none of `none`, kept up to date by the world
  * (see `world.query`), in the order they started to match. Iterate over `entities` up to `count`:
@@ -36,6 +43,7 @@ export class Query {
     #sparse: Int32Array;
     #end = 0;
     #holes = 0;
+    #observers: QueryObserver[] | null = null;
 
     /** @internal */
     public constructor(
@@ -83,6 +91,23 @@ export class Query {
         return at >= 0;
     }
 
+    /**
+     * Calls `added` when an entity starts to match and `removed` when it stops (a component removed or added, or the
+     * entity destroyed), right when it happens; returns a function that stops observing.
+     */
+    public observe(observer: QueryObserver): () => void {
+        const list = this.#observers ?? [];
+        list.push(observer);
+        this.#observers = list;
+        return (): void => {
+            const i = list.indexOf(observer);
+
+            if (i >= 0) {
+                list.splice(i, 1);
+            }
+        };
+    }
+
     /** Calls `fn` for each matching entity that is alive, in order. */
     public forEach(fn: (index: number) => void): void {
         this.#settle();
@@ -122,6 +147,7 @@ export class Query {
             // the loop that runs still sees it at its place: it never left
             this.#sparse[index] = -2 - at;
             this.#holes--;
+            this.#notify(index, true);
             return;
         }
 
@@ -138,6 +164,7 @@ export class Query {
 
         this.#sparse[index] = this.#end;
         this.#dense[this.#end++] = index;
+        this.#notify(index, true);
     }
 
     /** @internal Leaves a hole, removed in one pass before the next read: the order is kept. */
@@ -150,6 +177,7 @@ export class Query {
 
         this.#sparse[index] = -2 - at;
         this.#holes++;
+        this.#notify(index, false);
     }
 
     /** @internal */
@@ -196,6 +224,22 @@ export class Query {
 
         this.#end = kept;
         this.#holes = 0;
+    }
+
+    #notify(index: number, added: boolean): void {
+        const observers = this.#observers;
+
+        if (!observers) {
+            return;
+        }
+
+        for (const observer of observers.slice()) {
+            if (added) {
+                observer.added?.(index);
+            } else {
+                observer.removed?.(index);
+            }
+        }
     }
 
     #settle(): void {

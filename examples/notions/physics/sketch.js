@@ -11,7 +11,8 @@
 // - the collider is the shape by default; `restitution` is how much a body bounces back: 0, 0.5 and 0.9 below.
 // Click: drop another ball.
 import { createSketch } from "@noxfly/canvas";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
+import { createPhysics } from "@noxfly/canvas/physics";
+import { createWorld } from "@noxfly/canvas/world";
 
 const world = createWorld();
 createPhysics(world, { gravity: { x: 0, y: -900 } });

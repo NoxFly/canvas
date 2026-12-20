@@ -53,3 +53,25 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter examples exec playwright-core install --with-deps chromium
       - run: pnpm --filter examples visual
+
+  # Measures the World and the built-in physics engine against packages/canvas/bench/baseline.
+  # Not required to merge: shared runners are noisy, and the baseline comes from another machine.
+  bench:
+    name: Bench
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: pnpm bench
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          pnpm bench 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

@@ -14,7 +14,8 @@
 //   of their velocities (a pig that falls from a high plank hits the ground fast too).
 // drag the ball back from the sling and release · R: this level again · N: next level, once cleared
 import { createSketch, random } from "@noxfly/canvas";
-import { createPhysics, createWorld } from "@noxfly/canvas/world";
+import { createPhysics } from "@noxfly/canvas/physics";
+import { createWorld } from "@noxfly/canvas/world";
 
 const GROUND = -200;
 const ANCHOR = { x: -340, y: -88 };

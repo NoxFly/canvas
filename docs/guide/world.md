@@ -4,7 +4,7 @@ description: "The ECS of @noxfly/canvas: entities, typed-array components, queri
 
 # Entities and components
 
-`@noxfly/canvas/world` adds a world of entities to a sketch: an ECS that stores each component as typed arrays, runs systems over them, and draws their shapes for you. This guide covers the world, entities, components, queries, systems, drawing and the entity lifecycle; collisions and gravity are in [Physics](./physics.md).
+`@noxfly/canvas/world` adds a world of entities to a sketch: an ECS that stores each component as typed arrays, runs systems over them, and draws their shapes for you. This guide covers the world, entities, components, queries, systems, drawing and the entity lifecycle; collisions and gravity are in [Physics](./physics.md) (`@noxfly/canvas/physics`), and `world.physics` is the engine of the world, or `null`.
 
 ## Creating a world
 
@@ -206,6 +206,15 @@ movers.forEach(e => world.destroy(e));
 ```
 
 Reading `count` is always cheap, but outside a system the first read of `entities` after a removal goes over the whole list to close the gaps. A loop such as `while (movers.count > 0) world.destroy(movers.entities[0])` therefore gets very slow with thousands of entities.
+
+`query.observe({ added, removed })` tells when an entity starts and stops matching (`removed` also when it is destroyed), and returns a function that stops listening: a physics engine that keeps its own bodies creates and frees them there.
+
+```js
+const stop = movers.observe({
+    added: e => console.log("moves", e),
+    removed: e => console.log("stops", e),
+});
+```
 
 ## Systems
 
