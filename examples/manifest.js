@@ -275,6 +275,11 @@ const notions = [
         "Physics: shapes",
         "Colliders beyond circles and boxes: polygons that land on a face (their convex hull, 8 vertices at most), a capsule upright and one lying down, a slope made of a segment, an L-shaped body made of a bar and a child leg (a compound body). R to start again.",
     ],
+    [
+        "snapshot",
+        "Snapshots",
+        "@noxfly/canvas/save: snapshot(world) after each step for 3 seconds, then restore(world, snap) one per step: a pendulum and bouncing balls go back the way they came, and start again, the same each time.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -479,6 +484,11 @@ const complete = [
         "tumbler",
         "Tumbler",
         "A drum that turns, half full of colored polygons and capsules: one kinematic body whose wall and paddles are segments, children of it (a compound body); it lifts the pieces and lets them tumble down. ← / →, Space, R.",
+    ],
+    [
+        "rewind",
+        "Rewind",
+        "A cannon fires at a pyramid of boxes; hold R (or the touch button) and time runs backwards, step by step, from partial snapshots of the last 10 seconds. The cannon and its Random go back too: it fires the same shots again. Space: fire.",
     ],
 ];
 

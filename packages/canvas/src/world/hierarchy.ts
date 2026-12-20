@@ -201,6 +201,56 @@ export class Hierarchy {
         }
     }
 
+    /**
+     * The lists of children as one array: `parent, count, child…` for each entity that has children (snapshots: their
+     * order decides in which order a destroyed parent frees the slots of its children).
+     */
+    public lists(): Int32Array {
+        const flat: number[] = [];
+
+        this.#children.forEach((list: number[] | undefined, parent: number): void => {
+            if (list && list.length > 0) {
+                flat.push(parent, list.length, ...list);
+            }
+        });
+
+        return Int32Array.from(flat);
+    }
+
+    /** After a restore: the lists of children from {@link lists}, or else from the `Parent` of each member. */
+    public rebuild(lists?: ArrayLike<number>): void {
+        const children = this.#children;
+        children.length = 0;
+        this.#version++;
+
+        if (lists) {
+            let i = 0;
+
+            while (i < lists.length) {
+                const parent = lists[i] as number;
+                const end = i + 2 + (lists[i + 1] as number);
+                const list: number[] = [];
+
+                for (i += 2; i < end; i++) {
+                    list.push(lists[i] as number);
+                }
+
+                children[parent] = list;
+            }
+
+            return;
+        }
+
+        const parentOf = this.#world.fields(Parent).parent;
+
+        for (const index of this.#members) {
+            const parent = parentOf[index] as number;
+            const list = children[parent] ?? [];
+            list.push(index);
+            children[parent] = list;
+        }
+    }
+
     /** Before an entity is destroyed: its children go with it, and it leaves its parent's list. */
     public onDestroy(index: number): void {
         const children = this.#children[index];
@@ -362,7 +412,7 @@ export class Hierarchy {
         }
 
         if (this.#built !== this.#version || this.#order.length !== members.count) {
-            this.#rebuild();
+            this.#buildOrder();
         }
 
         const world = this.#world;
@@ -375,7 +425,7 @@ export class Hierarchy {
         }
     }
 
-    #rebuild(): void {
+    #buildOrder(): void {
         const members = this.#members;
         const depth = this.#world.fields(Parent).depth;
         const list: number[] = [];

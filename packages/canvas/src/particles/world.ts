@@ -16,7 +16,7 @@ import { Shape, Transform, Transient } from "../world/builtins";
 import { defineComponent, type Ref } from "../world/component";
 import type { Entity } from "../world/entity";
 import type { Query } from "../world/query";
-import { registerAfterLoad, registerRef } from "../world/registry";
+import { type AfterLoad, registerAfterLoad, registerRef } from "../world/registry";
 import type { World } from "../world/world";
 import type { Emitter, EmitterConfig, EmitterOptions } from "./config";
 
@@ -168,11 +168,17 @@ export class WorldParticles {
         world.addSystem((dt: number): void => this.#step(dt), { phase: "postUpdate" });
         world.addDrawSystem((g: Graphics, alpha: number): void => this.#drawOrphans(g, alpha));
 
-        registerAfterLoad((loaded: World): void => {
+        registerAfterLoad((loaded: World, info: AfterLoad): void => {
             // the entities of the file get new emitters; the old ones go without leaving their particles behind
-            if (loaded === world) {
-                this.#sweep(false);
+            if (loaded !== world) {
+                return;
             }
+
+            if (info.kind === "restore") {
+                this.#reclaim();
+            }
+
+            this.#sweep(false);
         });
     }
 
@@ -389,6 +395,41 @@ export class WorldParticles {
         };
         this.#anchors.push(anchor);
         return anchor;
+    }
+
+    /**
+     * After a snapshot is restored: the entities whose emitter is not the one an anchor holds for them (gone since,
+     * or moved to the entity of its last particles) get a new one, drawn at once. The particles are not in a snapshot:
+     * the new emitter starts empty, and the one of a burst or of last particles (`Transient`) goes at the next step.
+     */
+    #reclaim(): void {
+        const world = this.world;
+        const pe = world.fields(ParticleEmitter);
+        const held = new Map<Emitter, Anchor>();
+
+        for (const anchor of this.#anchors) {
+            held.set(anchor.emitter, anchor);
+        }
+
+        const carriers = this.#carriers;
+
+        for (let i = 0; i < carriers.count; i++) {
+            const index = carriers.entities[i] as number;
+            const emitter = pe.emitter[index];
+            const anchor = emitter === undefined ? undefined : held.get(emitter);
+
+            if (anchor !== undefined && this.#holds(anchor) && anchor.index === index) {
+                continue;
+            }
+
+            pe.emitter[index] = undefined;
+            const adopted = this.#adopt(index, {});
+
+            if (world.has(index, Transient)) {
+                adopted.owned = true;
+                adopted.oneShot = true;
+            }
+        }
     }
 
     /** `ParticleEmitter.emitting` and `emitter.emitting`: the one that changed since the last step wins. */
