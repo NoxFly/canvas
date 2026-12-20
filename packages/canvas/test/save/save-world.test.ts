@@ -15,6 +15,7 @@ import { SpriteAnimation, SpriteSheet } from "../../src/render/sprite";
 import {
     EntityId,
     loadWorld,
+    migrateSave,
     registerAfterLoad,
     registerCodec,
     registerRef,
@@ -90,6 +91,7 @@ describe("saveWorld and loadWorld", () => {
             "appVersion",
             "meta",
             "components",
+            "defaults",
             "world",
             "entities",
         ]);
@@ -104,7 +106,9 @@ describe("saveWorld and loadWorld", () => {
         const transform = entity?.components.Transform;
         const shape = entity?.components.Shape;
 
-        expect(transform).toEqual({ x: 1, y: 0, rotation: 0 });
+        // the fields at their default are left out, and their values written once
+        expect(transform).toEqual({ x: 1 });
+        expect(saveWorld(world).defaults?.Transform).toEqual({ y: 0, rotation: 0 });
         expect(shape?.width).toBe(0.1);
         expect(shape?.lineWidth).toBe(0.3);
     });
@@ -234,7 +238,7 @@ describe("saveWorld and loadWorld", () => {
         const [, copyA, copyB] = entities as [Entity, Entity, Entity];
         const health = copy.get(copyA.index, Health);
 
-        expect(data.entities[1]?.components.SaveHealth).toEqual({ hp: 3, max: 100, target: 3, follow: { $entity: 3 } });
+        expect(data.entities[1]?.components.SaveHealth).toEqual({ hp: 3, target: 3, follow: { $entity: 3 } });
         expect(health.target).toBe(copyB.index);
         expect(health.follow).toBe(copyB);
         expect(copyB.x).toBe(2);
@@ -258,7 +262,7 @@ describe("saveWorld and loadWorld", () => {
 
         expect(data.entities[1]).toMatchObject({ id: 2, parent: 1, inherit: { rotation: false } });
         expect(data.entities[1]?.components.Transform).toBeUndefined();
-        expect(data.entities[1]?.components.Local).toMatchObject({ x: 10, y: 0 });
+        expect(data.entities[1]?.components.Local).toMatchObject({ x: 10 });
         expect(data.entities[2]?.inherit).toBeUndefined();
         expect(copy.parentOf(copyHand.index)).toBe(copyArm.index);
         expect(copy.childrenOf(copyArm.index)).toEqual([copyHand.index]);
@@ -494,5 +498,86 @@ describe("loadWorld", () => {
 
         expect(calls).toEqual(["reset", "first add", "second", "reset"]);
         physics.destroy();
+    });
+});
+
+describe("fields at their default", () => {
+    const Mana = defineComponent(
+        "SaveMana",
+        { value: "f32", max: "f32", regen: "f32", source: "i32", school: "ref" as Ref<string> },
+        { max: 50, regen: 0.1, source: -1, school: "fire" },
+        {
+            version: 2,
+            migrate: {
+                1: (old: Record<string, unknown>): Record<string, unknown> => ({
+                    ...old,
+                    max: (old.max as number) * 2,
+                }),
+            },
+            entities: ["source"],
+        },
+    );
+
+    it("leaves them out of the entities and writes their values once, in the order of the schema", () => {
+        const world = createWorld();
+        const a = world.spawn({ x: 5 });
+        a.add(Mana, { value: 3 });
+        world.spawn({ y: 2 }).add(Mana, { value: 1, max: 80, school: "ice", source: a.index });
+        const data = throughJson(saveWorld(world));
+
+        expect(data.entities[0]?.components.SaveMana).toEqual({ value: 3 });
+        expect(data.entities[1]?.components.SaveMana).toEqual({ value: 1, max: 80, source: 1, school: "ice" });
+        // regen is an f32: its default is written as the column keeps it, so it is left out too
+        expect(data.defaults?.SaveMana).toEqual({ max: 50, regen: 0.1, source: -1, school: "fire" });
+        expect(Object.keys(data.defaults?.Transform ?? {})).toEqual(["x", "y", "rotation"]);
+    });
+
+    it("reads them with the values of the file, whatever the defaults are now", () => {
+        const world = createWorld();
+        world.spawn({ x: 5 }).add(Mana, { value: 3 });
+        const data = throughJson(saveWorld(world));
+        // as if the default of max had changed since the file was written
+        (data.defaults?.SaveMana as Record<string, unknown>).max = 40;
+        const copy = createWorld();
+        const [entity] = loadWorld(copy, data).entities;
+
+        expect(entity?.get(Mana).max).toBe(40);
+        expect(entity?.get(Mana).school).toBe("fire");
+        expect(entity?.get(Mana).source).toBe(-1);
+    });
+
+    it("loads a file with every field written (9a) as before", () => {
+        const world = createWorld();
+        const a = world.spawn({ x: 5, shape: { type: "circle", radius: 4 }, fill: "tomato" });
+        a.add(Mana, { value: 3, max: 70 });
+        const data = throughJson(saveWorld(world));
+        const full = structuredClone(data);
+
+        for (const entity of full.entities) {
+            for (const [name, values] of Object.entries(entity.components)) {
+                entity.components[name] = { ...full.defaults?.[name], ...values };
+            }
+        }
+
+        delete full.defaults;
+        const one = createWorld();
+        const other = createWorld();
+        loadWorld(one, data);
+        const [entity] = loadWorld(other, full).entities;
+
+        expect(entity?.get(Mana).max).toBe(70);
+        expect(saveWorld(other)).toEqual(saveWorld(one));
+    });
+
+    it("gives every field to the migrations, as the file means it", () => {
+        const world = createWorld();
+        world.spawn({ x: 5 }).add(Mana, { value: 3 });
+        const data = throughJson(saveWorld(world));
+        data.components.SaveMana = 1;
+        const migrated = migrateSave(data);
+
+        expect(migrated.defaults).toBeUndefined();
+        expect(migrated.entities[0]?.components.SaveMana).toMatchObject({ value: 3, max: 100, school: "fire" });
+        expect(loadWorld(createWorld(), data).entities[0]?.get(Mana).max).toBe(100);
     });
 });

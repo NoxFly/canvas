@@ -1,0 +1,1791 @@
+{
+    "format": "@noxfly/canvas/save",
+    "version": 1,
+    "kind": "scene",
+    "meta": { "title": "Meadow at dusk", "coins": 8, "width": 2000, "height": 400 },
+    "components": {
+        "Transform": 1,
+        "Shape": 1,
+        "LevelBackdrop": 1,
+        "Local": 1,
+        "Velocity": 1,
+        "Body": 1,
+        "Collider": 1,
+        "Behavior": 1,
+        "LevelLift": 1
+    },
+    "defaults": {
+        "Transform": { "y": 0, "rotation": 0 },
+        "Shape": {
+            "kind": 0,
+            "width": 0,
+            "height": 0,
+            "radius": 0,
+            "lineWidth": 1,
+            "alpha": 1,
+            "layer": 0,
+            "visible": 1,
+            "pivotX": 0,
+            "pivotY": 0
+        },
+        "Local": { "x": 0, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1 },
+        "Velocity": { "x": 0, "y": 0, "angular": 0 },
+        "Body": {
+            "type": 1,
+            "restitution": 0.1,
+            "friction": 0.4,
+            "gravityScale": 1,
+            "damping": 0,
+            "invInertia": 0,
+            "centerX": 0,
+            "centerY": 0,
+            "angularDamping": 0,
+            "lockRotation": 0,
+            "impulseThreshold": "Infinity"
+        },
+        "Collider": {
+            "kind": 1,
+            "offsetX": 0,
+            "offsetY": 0,
+            "angle": 0,
+            "density": 0.001,
+            "layer": 1,
+            "mask": 4294967295,
+            "sensor": 0
+        },
+        "LevelLift": { "vertical": 0 }
+    },
+    "world": { "time": 0, "stepCount": 0 },
+    "scene": {
+        "physics": {
+            "substeps": 4,
+            "cellSize": "auto",
+            "slop": 0.05,
+            "contactHertz": 60,
+            "contactDamping": 10,
+            "pushSpeed": 300,
+            "engine": "builtin",
+            "gravity": { "x": 0, "y": -1700 },
+            "bounds": null,
+            "sleep": true
+        },
+        "lights": {
+            "ambient": "#62669a",
+            "lights": [
+                {
+                    "x": 100,
+                    "y": 177,
+                    "radius": 340,
+                    "color": "#ffc078",
+                    "intensity": 0.55,
+                    "angle": 0,
+                    "spread": null,
+                    "softness": 0.3,
+                    "shadows": true,
+                    "height": null,
+                    "specular": 0,
+                    "shininess": 32,
+                    "enabled": true
+                },
+                {
+                    "x": 980,
+                    "y": 280,
+                    "radius": 260,
+                    "color": "#ffd27a",
+                    "intensity": 1,
+                    "angle": 0,
+                    "spread": null,
+                    "softness": 0.4,
+                    "shadows": true,
+                    "height": null,
+                    "specular": 0,
+                    "shininess": 32,
+                    "enabled": true
+                },
+                {
+                    "x": 1420,
+                    "y": 280,
+                    "radius": 260,
+                    "color": "#ffd27a",
+                    "intensity": 1,
+                    "angle": 0,
+                    "spread": null,
+                    "softness": 0.4,
+                    "shadows": true,
+                    "height": null,
+                    "specular": 0,
+                    "shininess": 32,
+                    "enabled": true
+                },
+                {
+                    "x": 220,
+                    "y": 200,
+                    "radius": 260,
+                    "color": "#ffd27a",
+                    "intensity": 1,
+                    "angle": 0,
+                    "spread": null,
+                    "softness": 0.4,
+                    "shadows": true,
+                    "height": null,
+                    "specular": 0,
+                    "shininess": 32,
+                    "enabled": true
+                },
+                {
+                    "x": 1940,
+                    "y": 340,
+                    "radius": 220,
+                    "color": "#ff8787",
+                    "intensity": 1.6,
+                    "angle": 0,
+                    "spread": null,
+                    "softness": 0.3,
+                    "shadows": false,
+                    "height": null,
+                    "specular": 0,
+                    "shininess": 32,
+                    "enabled": true
+                }
+            ]
+        }
+    },
+    "assets": { "hills": "hills.json" },
+    "entities": [
+        {
+            "id": 1,
+            "components": {
+                "Transform": { "x": 1000 },
+                "Shape": {
+                    "kind": 2,
+                    "width": 8000,
+                    "height": 4000,
+                    "radius": 4472.1357,
+                    "fill": "#26305a",
+                    "layer": -1000,
+                    "draw": { "$ref": "level/backdrop" }
+                },
+                "LevelBackdrop": {
+                    "hills": { "$asset": "hills" },
+                    "colors": ["#3b4677", "#2f5a55", "#3f7a4a", "#f4f1de"]
+                }
+            }
+        },
+        {
+            "id": 2,
+            "parent": 118,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 3,
+            "parent": 2,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 4,
+            "parent": 119,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 5,
+            "parent": 4,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 6,
+            "parent": 120,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 7,
+            "parent": 6,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 8,
+            "parent": 121,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 9,
+            "parent": 8,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 10,
+            "components": {
+                "Transform": { "x": 1060, "y": 260 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 120, "height": 40, "radius": 63.245552, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 4.8, "invMass": 0, "inertia": 6400 },
+                "Collider": { "kind": 2, "radius": 63.245552, "width": 120, "height": 40 }
+            }
+        },
+        {
+            "id": 11,
+            "parent": 10,
+            "components": {
+                "Shape": { "kind": 2, "width": 120, "height": 8, "radius": 60.133186, "fill": "#6fae48", "layer": 1 },
+                "Local": { "y": 16 }
+            }
+        },
+        {
+            "id": 12,
+            "components": {
+                "Transform": { "x": 1540, "y": 260 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 200, "height": 40, "radius": 101.98039, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 8, "invMass": 0, "inertia": 27733.333333333332 },
+                "Collider": { "kind": 2, "radius": 101.98039, "width": 200, "height": 40 }
+            }
+        },
+        {
+            "id": 13,
+            "parent": 12,
+            "components": {
+                "Shape": { "kind": 2, "width": 200, "height": 8, "radius": 100.07997, "fill": "#6fae48", "layer": 1 },
+                "Local": { "y": 16 }
+            }
+        },
+        {
+            "id": 14,
+            "parent": 122,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 15,
+            "parent": 14,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 16,
+            "parent": 123,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 17,
+            "parent": 16,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 18,
+            "parent": 124,
+            "part": "pole",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 6,
+                    "height": 110,
+                    "radius": 55.081757,
+                    "fill": "#dee2e6",
+                    "stroke": "#6c757d"
+                },
+                "Local": { "y": 55 }
+            }
+        },
+        {
+            "id": 19,
+            "parent": 124,
+            "part": "cloth",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 80.32434,
+                    "height": 80.32434,
+                    "radius": 40.16217,
+                    "points": { "$type": "Float64Array", "value": [0, 0, 0, -26, 38, -13] },
+                    "fill": "#ff6b6b",
+                    "layer": 1
+                },
+                "Local": { "x": 3, "y": 108 }
+            }
+        },
+        {
+            "id": 20,
+            "parent": 124,
+            "part": "knob",
+            "components": {
+                "Shape": { "kind": 1, "width": 9, "height": 9, "radius": 4.5, "fill": "#ffd166", "layer": 1 },
+                "Local": { "y": 112 }
+            }
+        },
+        {
+            "id": 21,
+            "components": {
+                "Transform": { "x": 1900, "y": 220 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 120, "height": 40, "radius": 63.245552, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 4.8, "invMass": 0, "inertia": 6400 },
+                "Collider": { "kind": 2, "radius": 63.245552, "width": 120, "height": 40 }
+            }
+        },
+        {
+            "id": 22,
+            "parent": 21,
+            "components": {
+                "Shape": { "kind": 2, "width": 120, "height": 8, "radius": 60.133186, "fill": "#6fae48", "layer": 1 },
+                "Local": { "y": 16 }
+            }
+        },
+        {
+            "id": 23,
+            "parent": 125,
+            "part": "post",
+            "components": {
+                "Shape": { "kind": 2, "width": 6, "height": 74, "radius": 37.12142, "fill": "#343a40" },
+                "Local": { "y": 37 }
+            }
+        },
+        {
+            "id": 24,
+            "parent": 125,
+            "part": "foot",
+            "components": {
+                "Shape": { "kind": 2, "width": 16, "height": 6, "radius": 8.5440035, "fill": "#343a40" },
+                "Local": { "y": 3 }
+            }
+        },
+        {
+            "id": 25,
+            "parent": 125,
+            "part": "head",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 30.463093,
+                    "height": 30.463093,
+                    "radius": 15.231546,
+                    "points": { "$type": "Float64Array", "value": [-9, 0, 9, 0, 6, 14, -6, 14] },
+                    "fill": "#495057",
+                    "layer": 1
+                },
+                "Local": { "y": 74 }
+            }
+        },
+        {
+            "id": 26,
+            "parent": 125,
+            "part": "flame",
+            "components": {
+                "Shape": { "kind": 1, "width": 8, "height": 8, "radius": 4, "fill": "#ffd27a", "layer": 2 },
+                "Local": { "y": 80 }
+            }
+        },
+        {
+            "id": 27,
+            "parent": 125,
+            "part": "cap",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 22,
+                    "height": 22,
+                    "radius": 11,
+                    "points": { "$type": "Float64Array", "value": [-11, 0, 11, 0, 0, 8] },
+                    "fill": "#343a40",
+                    "layer": 3
+                },
+                "Local": { "y": 88 }
+            }
+        },
+        {
+            "id": 28,
+            "parent": 126,
+            "part": "post",
+            "components": {
+                "Shape": { "kind": 2, "width": 6, "height": 74, "radius": 37.12142, "fill": "#343a40" },
+                "Local": { "y": 37 }
+            }
+        },
+        {
+            "id": 29,
+            "parent": 126,
+            "part": "foot",
+            "components": {
+                "Shape": { "kind": 2, "width": 16, "height": 6, "radius": 8.5440035, "fill": "#343a40" },
+                "Local": { "y": 3 }
+            }
+        },
+        {
+            "id": 30,
+            "parent": 126,
+            "part": "head",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 30.463093,
+                    "height": 30.463093,
+                    "radius": 15.231546,
+                    "points": { "$type": "Float64Array", "value": [-9, 0, 9, 0, 6, 14, -6, 14] },
+                    "fill": "#495057",
+                    "layer": 1
+                },
+                "Local": { "y": 74 }
+            }
+        },
+        {
+            "id": 31,
+            "parent": 126,
+            "part": "flame",
+            "components": {
+                "Shape": { "kind": 1, "width": 8, "height": 8, "radius": 4, "fill": "#ffd27a", "layer": 2 },
+                "Local": { "y": 80 }
+            }
+        },
+        {
+            "id": 32,
+            "parent": 126,
+            "part": "cap",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 22,
+                    "height": 22,
+                    "radius": 11,
+                    "points": { "$type": "Float64Array", "value": [-11, 0, 11, 0, 0, 8] },
+                    "fill": "#343a40",
+                    "layer": 3
+                },
+                "Local": { "y": 88 }
+            }
+        },
+        {
+            "id": 33,
+            "components": {
+                "Transform": { "x": 700, "y": 180 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 200, "height": 40, "radius": 101.98039, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 8, "invMass": 0, "inertia": 27733.333333333332 },
+                "Collider": { "kind": 2, "radius": 101.98039, "width": 200, "height": 40 }
+            }
+        },
+        {
+            "id": 34,
+            "parent": 33,
+            "components": {
+                "Shape": { "kind": 2, "width": 200, "height": 8, "radius": 100.07997, "fill": "#6fae48", "layer": 1 },
+                "Local": { "y": 16 }
+            }
+        },
+        {
+            "id": 35,
+            "components": {
+                "Transform": { "x": 1900, "y": 180 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 120, "height": 40, "radius": 63.245552, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 4.8, "invMass": 0, "inertia": 6400 },
+                "Collider": { "kind": 2, "radius": 63.245552, "width": 120, "height": 40 }
+            }
+        },
+        {
+            "id": 36,
+            "parent": 127,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 37,
+            "parent": 36,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 38,
+            "parent": 128,
+            "part": "face",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 18,
+                    "height": 18,
+                    "radius": 9,
+                    "fill": "#ffd166",
+                    "stroke": "#e09f3e",
+                    "lineWidth": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 39,
+            "parent": 38,
+            "part": "mark",
+            "components": {
+                "Shape": { "kind": 2, "width": 2.5, "height": 9, "radius": 4.6703854, "fill": "#e09f3e", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 40,
+            "components": {
+                "Transform": { "x": 1880, "y": 140 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 160, "height": 40, "radius": 82.46211, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 6.4, "invMass": 0, "inertia": 14506.666666666666 },
+                "Collider": { "kind": 2, "radius": 82.46211, "width": 160, "height": 40 }
+            }
+        },
+        {
+            "id": 41,
+            "parent": 129,
+            "part": "post",
+            "components": {
+                "Shape": { "kind": 2, "width": 6, "height": 74, "radius": 37.12142, "fill": "#343a40" },
+                "Local": { "y": 37 }
+            }
+        },
+        {
+            "id": 42,
+            "parent": 129,
+            "part": "foot",
+            "components": {
+                "Shape": { "kind": 2, "width": 16, "height": 6, "radius": 8.5440035, "fill": "#343a40" },
+                "Local": { "y": 3 }
+            }
+        },
+        {
+            "id": 43,
+            "parent": 129,
+            "part": "head",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 30.463093,
+                    "height": 30.463093,
+                    "radius": 15.231546,
+                    "points": { "$type": "Float64Array", "value": [-9, 0, 9, 0, 6, 14, -6, 14] },
+                    "fill": "#495057",
+                    "layer": 1
+                },
+                "Local": { "y": 74 }
+            }
+        },
+        {
+            "id": 44,
+            "parent": 129,
+            "part": "flame",
+            "components": {
+                "Shape": { "kind": 1, "width": 8, "height": 8, "radius": 4, "fill": "#ffd27a", "layer": 2 },
+                "Local": { "y": 80 }
+            }
+        },
+        {
+            "id": 45,
+            "parent": 129,
+            "part": "cap",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 22,
+                    "height": 22,
+                    "radius": 11,
+                    "points": { "$type": "Float64Array", "value": [-11, 0, 11, 0, 0, 8] },
+                    "fill": "#343a40",
+                    "layer": 3
+                },
+                "Local": { "y": 88 }
+            }
+        },
+        {
+            "id": 46,
+            "actor": { "name": "actor12", "prefab": "crate", "tags": ["crate"] },
+            "components": {
+                "Transform": { "x": 1100, "y": 138 },
+                "Velocity": {},
+                "Shape": {
+                    "kind": 2,
+                    "width": 36,
+                    "height": 36,
+                    "radius": 25.455845,
+                    "fill": "#b07d43",
+                    "stroke": "#5b3b1a",
+                    "lineWidth": 3
+                },
+                "Body": {
+                    "mass": 1.296,
+                    "invMass": 0.7716049382716049,
+                    "friction": 0.5,
+                    "inertia": 279.936,
+                    "invInertia": 0.003572245084590764
+                },
+                "Collider": { "kind": 2, "radius": 25.455845, "width": 36, "height": 36 }
+            }
+        },
+        {
+            "id": 47,
+            "parent": 46,
+            "part": "plankA",
+            "components": {
+                "Shape": { "kind": 2, "width": 40, "height": 5, "radius": 20.155643, "fill": "#7a5126", "layer": 1 },
+                "Local": { "rotation": 0.7853981633974483 }
+            }
+        },
+        {
+            "id": 48,
+            "parent": 46,
+            "part": "plankB",
+            "components": {
+                "Shape": { "kind": 2, "width": 40, "height": 5, "radius": 20.155643, "fill": "#7a5126", "layer": 1 },
+                "Local": { "rotation": -0.7853981633974483 }
+            }
+        },
+        {
+            "id": 49,
+            "actor": { "name": "actor13", "prefab": "lift" },
+            "components": {
+                "Transform": { "x": 1300, "y": 140 },
+                "Velocity": {},
+                "Shape": {
+                    "kind": 2,
+                    "width": 120,
+                    "height": 14,
+                    "radius": 60.40695,
+                    "fill": "#3a8fb7",
+                    "stroke": "#1d5f80",
+                    "lineWidth": 2
+                },
+                "Behavior": { "name": "level/lift", "update": { "$ref": "level/lift" } },
+                "Body": { "type": 2, "mass": 1.68, "invMass": 0, "inertia": 2043.4399999999998 },
+                "Collider": { "kind": 2, "radius": 60.40695, "width": 120, "height": 14 },
+                "LevelLift": { "range": 110, "speed": 90, "phase": 32 }
+            }
+        },
+        {
+            "id": 50,
+            "parent": 49,
+            "part": "rivetL",
+            "components": {
+                "Shape": { "kind": 1, "width": 4, "height": 4, "radius": 2, "fill": "#bde0f0", "layer": 1 },
+                "Local": { "x": -48 }
+            }
+        },
+        {
+            "id": 51,
+            "parent": 49,
+            "part": "rivetR",
+            "components": {
+                "Shape": { "kind": 1, "width": 4, "height": 4, "radius": 2, "fill": "#bde0f0", "layer": 1 },
+                "Local": { "x": 48 }
+            }
+        },
+        {
+            "id": 52,
+            "components": {
+                "Transform": { "x": 420, "y": 100 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 120, "height": 40, "radius": 63.245552, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 4.8, "invMass": 0, "inertia": 6400 },
+                "Collider": { "kind": 2, "radius": 63.245552, "width": 120, "height": 40 }
+            }
+        },
+        {
+            "id": 53,
+            "parent": 52,
+            "components": {
+                "Shape": { "kind": 2, "width": 120, "height": 8, "radius": 60.133186, "fill": "#6fae48", "layer": 1 },
+                "Local": { "y": 16 }
+            }
+        },
+        {
+            "id": 54,
+            "components": {
+                "Transform": { "x": 1080, "y": 100 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 160, "height": 40, "radius": 82.46211, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 6.4, "invMass": 0, "inertia": 14506.666666666666 },
+                "Collider": { "kind": 2, "radius": 82.46211, "width": 160, "height": 40 }
+            }
+        },
+        {
+            "id": 55,
+            "parent": 54,
+            "components": {
+                "Shape": { "kind": 2, "width": 160, "height": 8, "radius": 80.09994, "fill": "#6fae48", "layer": 1 },
+                "Local": { "y": 16 }
+            }
+        },
+        {
+            "id": 56,
+            "components": {
+                "Transform": { "x": 1660, "y": 100 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 120, "height": 40, "radius": 63.245552, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 4.8, "invMass": 0, "inertia": 6400 },
+                "Collider": { "kind": 2, "radius": 63.245552, "width": 120, "height": 40 }
+            }
+        },
+        {
+            "id": 57,
+            "parent": 56,
+            "components": {
+                "Shape": { "kind": 2, "width": 120, "height": 8, "radius": 60.133186, "fill": "#6fae48", "layer": 1 },
+                "Local": { "y": 16 }
+            }
+        },
+        {
+            "id": 58,
+            "components": {
+                "Transform": { "x": 1880, "y": 100 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 160, "height": 40, "radius": 82.46211, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 6.4, "invMass": 0, "inertia": 14506.666666666666 },
+                "Collider": { "kind": 2, "radius": 82.46211, "width": 160, "height": 40 }
+            }
+        },
+        {
+            "id": 59,
+            "actor": { "name": "actor14", "prefab": "crate", "tags": ["crate"] },
+            "components": {
+                "Transform": { "x": 900, "y": 98 },
+                "Velocity": {},
+                "Shape": {
+                    "kind": 2,
+                    "width": 36,
+                    "height": 36,
+                    "radius": 25.455845,
+                    "fill": "#b07d43",
+                    "stroke": "#5b3b1a",
+                    "lineWidth": 3
+                },
+                "Body": {
+                    "mass": 1.296,
+                    "invMass": 0.7716049382716049,
+                    "friction": 0.5,
+                    "inertia": 279.936,
+                    "invInertia": 0.003572245084590764
+                },
+                "Collider": { "kind": 2, "radius": 25.455845, "width": 36, "height": 36 }
+            }
+        },
+        {
+            "id": 60,
+            "parent": 59,
+            "part": "plankA",
+            "components": {
+                "Shape": { "kind": 2, "width": 40, "height": 5, "radius": 20.155643, "fill": "#7a5126", "layer": 1 },
+                "Local": { "rotation": 0.7853981633974483 }
+            }
+        },
+        {
+            "id": 61,
+            "parent": 59,
+            "part": "plankB",
+            "components": {
+                "Shape": { "kind": 2, "width": 40, "height": 5, "radius": 20.155643, "fill": "#7a5126", "layer": 1 },
+                "Local": { "rotation": -0.7853981633974483 }
+            }
+        },
+        {
+            "id": 62,
+            "components": {
+                "Transform": { "x": 320, "y": 60 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 640, "height": 40, "radius": 320.6244, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 25.6, "invMass": 0, "inertia": 877226.6666666666 },
+                "Collider": { "kind": 2, "radius": 320.6244, "width": 640, "height": 40 }
+            }
+        },
+        {
+            "id": 63,
+            "components": {
+                "Transform": { "x": 940, "y": 60 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 360, "height": 40, "radius": 181.1077, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 14.4, "invMass": 0, "inertia": 157440 },
+                "Collider": { "kind": 2, "radius": 181.1077, "width": 360, "height": 40 }
+            }
+        },
+        {
+            "id": 64,
+            "components": {
+                "Transform": { "x": 1640, "y": 60 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 720, "height": 40, "radius": 360.5551, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 28.8, "invMass": 0, "inertia": 1248000 },
+                "Collider": { "kind": 2, "radius": 360.5551, "width": 720, "height": 40 }
+            }
+        },
+        {
+            "id": 65,
+            "components": {
+                "Transform": { "x": 320, "y": -280 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 640, "height": 640, "radius": 452.54834, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 409.6, "invMass": 0, "inertia": 27962026.666666668 },
+                "Collider": { "kind": 2, "radius": 452.54834, "width": 640, "height": 640 }
+            }
+        },
+        {
+            "id": 66,
+            "components": {
+                "Transform": { "x": 940, "y": -280 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 360, "height": 640, "radius": 367.15118, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 230.4, "invMass": 0, "inertia": 10352640 },
+                "Collider": { "kind": 2, "radius": 367.15118, "width": 360, "height": 640 }
+            }
+        },
+        {
+            "id": 67,
+            "components": {
+                "Transform": { "x": 1640, "y": -280 },
+                "Velocity": {},
+                "Shape": { "kind": 2, "width": 720, "height": 640, "radius": 481.6638, "fill": "#5b4636" },
+                "Body": { "type": 0, "mass": 460.8, "invMass": 0, "inertia": 35635200 },
+                "Collider": { "kind": 2, "radius": 481.6638, "width": 720, "height": 640 }
+            }
+        },
+        {
+            "id": 68,
+            "parent": 130,
+            "part": "legL",
+            "components": {
+                "Shape": { "kind": 2, "width": 9, "height": 18, "radius": 10.062305, "fill": "#3d5a80", "pivotY": 9 },
+                "Local": { "x": -6, "y": -12 }
+            }
+        },
+        {
+            "id": 69,
+            "parent": 68,
+            "part": "boot",
+            "components": {
+                "Shape": { "kind": 2, "width": 12, "height": 7, "radius": 6.946222, "fill": "#2b2d42", "layer": 1 },
+                "Local": { "x": 1.5, "y": -17 }
+            }
+        },
+        {
+            "id": 70,
+            "parent": 68,
+            "part": "greave",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 9.5,
+                    "height": 9,
+                    "radius": 6.543126,
+                    "fill": "#adb5bd",
+                    "stroke": "#6c757d",
+                    "layer": 1
+                },
+                "Local": { "y": -3 }
+            }
+        },
+        {
+            "id": 71,
+            "parent": 130,
+            "part": "legR",
+            "components": {
+                "Shape": { "kind": 2, "width": 9, "height": 18, "radius": 10.062305, "fill": "#3d5a80", "pivotY": 9 },
+                "Local": { "x": 6, "y": -12 }
+            }
+        },
+        {
+            "id": 72,
+            "parent": 71,
+            "part": "boot",
+            "components": {
+                "Shape": { "kind": 2, "width": 12, "height": 7, "radius": 6.946222, "fill": "#2b2d42", "layer": 1 },
+                "Local": { "x": 1.5, "y": -17 }
+            }
+        },
+        {
+            "id": 73,
+            "parent": 71,
+            "part": "greave",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 9.5,
+                    "height": 9,
+                    "radius": 6.543126,
+                    "fill": "#adb5bd",
+                    "stroke": "#6c757d",
+                    "layer": 1
+                },
+                "Local": { "y": -3 }
+            }
+        },
+        {
+            "id": 74,
+            "parent": 130,
+            "part": "torso",
+            "components": {
+                "Shape": { "kind": 2, "width": 26, "height": 26, "radius": 18.384777, "fill": "#6c8ea4", "layer": 1 },
+                "Local": { "y": 1 }
+            }
+        },
+        {
+            "id": 75,
+            "parent": 74,
+            "part": "belt",
+            "components": {
+                "Shape": { "kind": 2, "width": 26, "height": 4, "radius": 13.152946, "fill": "#6b4423", "layer": 1 },
+                "Local": { "y": -9 }
+            }
+        },
+        {
+            "id": 76,
+            "parent": 75,
+            "part": "buckle",
+            "components": {
+                "Shape": { "kind": 2, "width": 5, "height": 4, "radius": 3.2015622, "fill": "#e0b84c", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 77,
+            "parent": 74,
+            "part": "armor",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 27,
+                    "height": 21,
+                    "radius": 17.10263,
+                    "fill": "#adb5bd",
+                    "stroke": "#6c757d",
+                    "layer": 2
+                },
+                "Local": { "y": 3 }
+            }
+        },
+        {
+            "id": 78,
+            "parent": 77,
+            "part": "crossV",
+            "components": {
+                "Shape": { "kind": 2, "width": 3, "height": 13, "radius": 6.670832, "fill": "#c1121f", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 79,
+            "parent": 77,
+            "part": "crossH",
+            "components": {
+                "Shape": { "kind": 2, "width": 10, "height": 3, "radius": 5.2201533, "fill": "#c1121f", "layer": 1 },
+                "Local": { "y": 2 }
+            }
+        },
+        {
+            "id": 80,
+            "parent": 130,
+            "part": "neck",
+            "components": {
+                "Shape": { "kind": 2, "width": 7, "height": 5, "radius": 4.3011627, "fill": "#f1c27d" },
+                "Local": { "y": 15 }
+            }
+        },
+        {
+            "id": 81,
+            "parent": 130,
+            "part": "armL",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 7.5,
+                    "height": 15,
+                    "radius": 8.385255,
+                    "fill": "#6c8ea4",
+                    "layer": 2,
+                    "pivotY": 7
+                },
+                "Local": { "x": -10, "y": 11 }
+            }
+        },
+        {
+            "id": 82,
+            "parent": 81,
+            "part": "forearm",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 6,
+                    "height": 13,
+                    "radius": 7.1589108,
+                    "fill": "#f1c27d",
+                    "layer": 1,
+                    "pivotY": 6
+                },
+                "Local": { "y": -14 }
+            }
+        },
+        {
+            "id": 83,
+            "parent": 82,
+            "part": "hand",
+            "components": {
+                "Shape": { "kind": 1, "width": 7.2, "height": 7.2, "radius": 3.6, "fill": "#f1c27d", "layer": 1 },
+                "Local": { "y": -14 }
+            }
+        },
+        {
+            "id": 84,
+            "parent": 82,
+            "part": "shield",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 29,
+                    "height": 29,
+                    "radius": 14.5,
+                    "fill": "#3a5a8c",
+                    "stroke": "#adb5bd",
+                    "lineWidth": 3,
+                    "layer": 4
+                },
+                "Local": { "x": -5, "y": -4 }
+            }
+        },
+        {
+            "id": 85,
+            "parent": 84,
+            "part": "rim",
+            "components": {
+                "Shape": { "kind": 1, "width": 21, "height": 21, "radius": 10.5, "fill": "#2f4a74", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 86,
+            "parent": 84,
+            "part": "boss",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 8.8,
+                    "height": 8.8,
+                    "radius": 4.4,
+                    "fill": "#ffd166",
+                    "stroke": "#6c757d",
+                    "layer": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 87,
+            "parent": 81,
+            "part": "pauldron",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 13.6,
+                    "height": 13.6,
+                    "radius": 6.8,
+                    "fill": "#adb5bd",
+                    "stroke": "#6c757d",
+                    "layer": 3
+                },
+                "Local": { "y": 5 }
+            }
+        },
+        {
+            "id": 88,
+            "parent": 130,
+            "part": "armR",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 7.5,
+                    "height": 15,
+                    "radius": 8.385255,
+                    "fill": "#6c8ea4",
+                    "layer": -8,
+                    "pivotY": 7
+                },
+                "Local": { "x": 10, "y": 11 }
+            }
+        },
+        {
+            "id": 89,
+            "parent": 88,
+            "part": "forearm",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 6,
+                    "height": 13,
+                    "radius": 7.1589108,
+                    "fill": "#f1c27d",
+                    "layer": 1,
+                    "pivotY": 6
+                },
+                "Local": { "y": -14 }
+            }
+        },
+        {
+            "id": 90,
+            "parent": 89,
+            "part": "hand",
+            "components": {
+                "Shape": { "kind": 1, "width": 7.2, "height": 7.2, "radius": 3.6, "fill": "#f1c27d", "layer": 1 },
+                "Local": { "y": -14 }
+            }
+        },
+        {
+            "id": 91,
+            "parent": 90,
+            "part": "sword",
+            "components": { "Shape": { "layer": 2 }, "Local": { "rotation": -0.45 } }
+        },
+        {
+            "id": 92,
+            "parent": 91,
+            "part": "grip",
+            "components": {
+                "Shape": { "kind": 2, "width": 3, "height": 8, "radius": 4.2720017, "fill": "#6b4423" },
+                "Local": { "y": 1 }
+            }
+        },
+        {
+            "id": 93,
+            "parent": 91,
+            "part": "guard",
+            "components": {
+                "Shape": { "kind": 2, "width": 13, "height": 3, "radius": 6.670832, "fill": "#e0b84c", "layer": 1 },
+                "Local": { "y": 6 }
+            }
+        },
+        {
+            "id": 94,
+            "parent": 91,
+            "part": "blade",
+            "components": {
+                "Shape": {
+                    "kind": 2,
+                    "width": 4.4,
+                    "height": 30,
+                    "radius": 15.160475,
+                    "fill": "#e9ecef",
+                    "stroke": "#adb5bd",
+                    "lineWidth": 0.8
+                },
+                "Local": { "y": 22 }
+            }
+        },
+        {
+            "id": 95,
+            "parent": 91,
+            "part": "tip",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 12,
+                    "height": 12,
+                    "radius": 6,
+                    "points": { "$type": "Float64Array", "value": [-2.2, 0, 2.2, 0, 0, 6] },
+                    "fill": "#e9ecef"
+                },
+                "Local": { "y": 37 }
+            }
+        },
+        {
+            "id": 96,
+            "parent": 88,
+            "part": "pauldron",
+            "components": {
+                "Shape": {
+                    "kind": 1,
+                    "width": 13.6,
+                    "height": 13.6,
+                    "radius": 6.8,
+                    "fill": "#adb5bd",
+                    "stroke": "#6c757d",
+                    "layer": 3
+                },
+                "Local": { "y": 5 }
+            }
+        },
+        {
+            "id": 97,
+            "parent": 130,
+            "part": "head",
+            "components": {
+                "Shape": { "kind": 1, "width": 22, "height": 22, "radius": 11, "fill": "#f1c27d", "layer": 3 },
+                "Local": { "y": 27 }
+            }
+        },
+        {
+            "id": 98,
+            "parent": 97,
+            "part": "earL",
+            "components": {
+                "Shape": { "kind": 1, "width": 5.2, "height": 5.2, "radius": 2.6, "fill": "#f1c27d", "layer": -1 },
+                "Local": { "x": -11, "y": -1 }
+            }
+        },
+        {
+            "id": 99,
+            "parent": 97,
+            "part": "earR",
+            "components": {
+                "Shape": { "kind": 1, "width": 5.2, "height": 5.2, "radius": 2.6, "fill": "#f1c27d", "layer": -1 },
+                "Local": { "x": 11, "y": -1 }
+            }
+        },
+        {
+            "id": 100,
+            "parent": 97,
+            "part": "hair",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 28,
+                    "height": 28,
+                    "radius": 14,
+                    "points": {
+                        "$type": "Float64Array",
+                        "value": [-11.5, 2, -10.5, 8, -5, 12.5, 0, 14, 5, 12.5, 10.5, 8, 11.5, 2, 8, 6, 0, 8, -8, 6]
+                    },
+                    "fill": "#6f4e37",
+                    "layer": 1
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 101,
+            "parent": 97,
+            "part": "eyeL",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 7,
+                    "height": 7,
+                    "radius": 3.5,
+                    "points": {
+                        "$type": "Float64Array",
+                        "value": [-3.5, 0, -1.8, 1.5, 1.8, 1.5, 3.5, 0, 1.8, -1.3, -1.8, -1.3]
+                    },
+                    "fill": "#ffffff",
+                    "layer": 1
+                },
+                "Local": { "x": -4.4, "y": 1.2 }
+            }
+        },
+        {
+            "id": 102,
+            "parent": 101,
+            "part": "pupil",
+            "components": {
+                "Shape": { "kind": 1, "width": 2.7, "height": 2.7, "radius": 1.35, "fill": "#3a5a40", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 103,
+            "parent": 102,
+            "part": "dot",
+            "components": {
+                "Shape": { "kind": 1, "width": 1.3, "height": 1.3, "radius": 0.65, "fill": "#14213d", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 104,
+            "parent": 102,
+            "part": "shine",
+            "components": {
+                "Shape": { "kind": 1, "width": 0.76, "height": 0.76, "radius": 0.38, "fill": "#ffffff", "layer": 2 },
+                "Local": { "x": 0.5, "y": 0.5 }
+            }
+        },
+        {
+            "id": 105,
+            "parent": 101,
+            "part": "lid",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 7.410803,
+                    "height": 7.410803,
+                    "radius": 3.7054014,
+                    "points": {
+                        "$type": "Float64Array",
+                        "value": [-3.7, -0.2, -1.8, 1.7, 1.8, 1.7, 3.7, -0.2, 1.8, 1, -1.8, 1]
+                    },
+                    "fill": "#3b2a20",
+                    "layer": 3
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 106,
+            "parent": 101,
+            "part": "brow",
+            "components": {
+                "Shape": { "kind": 2, "width": 5.6, "height": 1.2, "radius": 2.8635643, "fill": "#6f4e37", "layer": 1 },
+                "Local": { "x": -0.3, "y": 4, "rotation": -0.1 }
+            }
+        },
+        {
+            "id": 107,
+            "parent": 97,
+            "part": "eyeR",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 7,
+                    "height": 7,
+                    "radius": 3.5,
+                    "points": {
+                        "$type": "Float64Array",
+                        "value": [-3.5, 0, -1.8, 1.5, 1.8, 1.5, 3.5, 0, 1.8, -1.3, -1.8, -1.3]
+                    },
+                    "fill": "#ffffff",
+                    "layer": 1
+                },
+                "Local": { "x": 4.4, "y": 1.2 }
+            }
+        },
+        {
+            "id": 108,
+            "parent": 107,
+            "part": "pupil",
+            "components": {
+                "Shape": { "kind": 1, "width": 2.7, "height": 2.7, "radius": 1.35, "fill": "#3a5a40", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 109,
+            "parent": 108,
+            "part": "dot",
+            "components": {
+                "Shape": { "kind": 1, "width": 1.3, "height": 1.3, "radius": 0.65, "fill": "#14213d", "layer": 1 },
+                "Local": {}
+            }
+        },
+        {
+            "id": 110,
+            "parent": 108,
+            "part": "shine",
+            "components": {
+                "Shape": { "kind": 1, "width": 0.76, "height": 0.76, "radius": 0.38, "fill": "#ffffff", "layer": 2 },
+                "Local": { "x": 0.5, "y": 0.5 }
+            }
+        },
+        {
+            "id": 111,
+            "parent": 107,
+            "part": "lid",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 7.410803,
+                    "height": 7.410803,
+                    "radius": 3.7054014,
+                    "points": {
+                        "$type": "Float64Array",
+                        "value": [-3.7, -0.2, -1.8, 1.7, 1.8, 1.7, 3.7, -0.2, 1.8, 1, -1.8, 1]
+                    },
+                    "fill": "#3b2a20",
+                    "layer": 3
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 112,
+            "parent": 107,
+            "part": "brow",
+            "components": {
+                "Shape": { "kind": 2, "width": 5.6, "height": 1.2, "radius": 2.8635643, "fill": "#6f4e37", "layer": 1 },
+                "Local": { "x": 0.3, "y": 4, "rotation": 0.1 }
+            }
+        },
+        {
+            "id": 113,
+            "parent": 97,
+            "part": "nose",
+            "components": {
+                "Shape": { "kind": 1, "width": 3.2, "height": 3.2, "radius": 1.6, "fill": "#d9a566", "layer": 1 },
+                "Local": { "y": -2.5 }
+            }
+        },
+        {
+            "id": 114,
+            "parent": 97,
+            "part": "mouth",
+            "components": {
+                "Shape": { "kind": 2, "width": 6, "height": 1.6, "radius": 3.104835, "fill": "#9d4e3a", "layer": 1 },
+                "Local": { "y": -6.5 }
+            }
+        },
+        {
+            "id": 115,
+            "parent": 97,
+            "part": "helmet",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 30,
+                    "height": 30,
+                    "radius": 15,
+                    "points": {
+                        "$type": "Float64Array",
+                        "value": [
+                            -12, -2, -12.5, 6, -8, 12.5, 0, 15, 8, 12.5, 12.5, 6, 12, -2, 8, -2, 8, 3, -8, 3, -8, -2
+                        ]
+                    },
+                    "fill": "#adb5bd",
+                    "stroke": "#6c757d",
+                    "layer": 2
+                },
+                "Local": {}
+            }
+        },
+        {
+            "id": 116,
+            "parent": 115,
+            "part": "visor",
+            "components": {
+                "Shape": { "kind": 2, "width": 13, "height": 2.4, "radius": 6.6098413, "fill": "#212529", "layer": 1 },
+                "Local": { "y": 1.5 }
+            }
+        },
+        {
+            "id": 117,
+            "parent": 115,
+            "part": "plume",
+            "components": {
+                "Shape": {
+                    "kind": 3,
+                    "width": 38.418747,
+                    "height": 38.418747,
+                    "radius": 19.209373,
+                    "points": { "$type": "Float64Array", "value": [-2.5, 0, 3, 0, 12, 15, 5, 11, -2, 9] },
+                    "fill": "#c1121f",
+                    "layer": -1
+                },
+                "Local": { "x": -3, "y": 14 }
+            }
+        },
+        {
+            "id": 118,
+            "actor": { "name": "actor1", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 1460, "y": 340 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 119,
+            "actor": { "name": "actor2", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 1540, "y": 340 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 120,
+            "actor": { "name": "actor3", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 1620, "y": 340 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 121,
+            "actor": { "name": "actor4", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 1060, "y": 300 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 122,
+            "actor": { "name": "actor5", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 740, "y": 260 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 123,
+            "actor": { "name": "actor6", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 820, "y": 260 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 124,
+            "actor": { "name": "flag", "prefab": "flag", "tags": ["flag"] },
+            "components": {
+                "Transform": { "x": 1940, "y": 240 },
+                "Velocity": {},
+                "Body": { "type": 0, "mass": 3.3000000000000003, "invMass": 0, "inertia": 3575, "centerY": 55 },
+                "Collider": {
+                    "kind": 2,
+                    "radius": 57.00877,
+                    "width": 30,
+                    "height": 110,
+                    "offsetY": 55,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/reach-flag" }
+                }
+            }
+        },
+        {
+            "id": 125,
+            "actor": { "name": "actor7", "prefab": "lamp" },
+            "components": {
+                "Transform": { "x": 980, "y": 200 },
+                "Behavior": { "name": "level/flicker", "update": { "$ref": "level/flicker" } }
+            }
+        },
+        {
+            "id": 126,
+            "actor": { "name": "actor8", "prefab": "lamp" },
+            "components": {
+                "Transform": { "x": 1420, "y": 200 },
+                "Behavior": { "name": "level/flicker", "update": { "$ref": "level/flicker" } }
+            }
+        },
+        {
+            "id": 127,
+            "actor": { "name": "actor9", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 420, "y": 180 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 128,
+            "actor": { "name": "actor10", "prefab": "coin", "tags": ["coin"] },
+            "components": {
+                "Transform": { "x": 1580, "y": 180 },
+                "Velocity": {},
+                "Behavior": { "name": "level/spin", "update": { "$ref": "level/spin" } },
+                "Body": { "type": 0, "mass": 0.3141592653589793, "invMass": 0, "inertia": 15.707963267948966 },
+                "Collider": {
+                    "radius": 10,
+                    "width": 20,
+                    "height": 20,
+                    "layer": 4,
+                    "mask": 2,
+                    "sensor": 1,
+                    "onStart": { "$ref": "level/pick-coin" }
+                }
+            }
+        },
+        {
+            "id": 129,
+            "actor": { "name": "actor11", "prefab": "lamp" },
+            "components": {
+                "Transform": { "x": 220, "y": 120 },
+                "Behavior": { "name": "level/flicker", "update": { "$ref": "level/flicker" } }
+            }
+        },
+        {
+            "id": 130,
+            "actor": { "name": "hero", "prefab": "hero", "tags": ["player"] },
+            "components": {
+                "Transform": { "x": 100, "y": 117 },
+                "Velocity": {},
+                "Body": {
+                    "mass": 1.8980000000000001,
+                    "invMass": 0.5268703898840885,
+                    "restitution": 0,
+                    "friction": 0.2,
+                    "inertia": 949.7908333333335,
+                    "centerY": 1.5,
+                    "lockRotation": 1
+                },
+                "Collider": { "kind": 2, "radius": 38.745968, "width": 26, "height": 73, "offsetY": 1.5, "layer": 2 }
+            }
+        }
+    ]
+}

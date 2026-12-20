@@ -1,10 +1,10 @@
 ---
-description: "Save and load a World of @noxfly/canvas as JSON: saveWorld, loadWorld, versions and migrations, named values and codecs for the objects held in components."
+description: "Save and load a World or a Scene of @noxfly/canvas as JSON: saveWorld, loadWorld, saveScene, loadScene, prefabs as files, level files, versions and migrations, named values and codecs."
 ---
 
 # Save and load
 
-`@noxfly/canvas/save` writes a [World](./world.md) as plain JSON and reads it back: a saved game, a level file, a copy and paste. What it writes is data only (entities and the values of their components); the code (systems, plugins) is not saved: it makes itself again.
+`@noxfly/canvas/save` writes a [World](./world.md) or a [Scene](#scenes) as plain JSON and reads it back: a saved game, a level file, a copy and paste, a prefab. What it writes is data only (entities and the values of their components); the code (systems, plugins) is not saved: it makes itself again.
 
 ```js
 import { loadWorld, saveWorld } from "@noxfly/canvas/save";
@@ -24,17 +24,21 @@ const { entities, byId, warnings } = loadWorld(world, JSON.parse(text), { assets
     "version": 1,
     "kind": "world",
     "appVersion": 3,
-    "components": { "Transform": 1, "Shape": 1, "Health": 2 },
+    "components": { "Transform": 1, "Local": 1, "Health": 2 },
+    "defaults": {
+        "Transform": { "x": 0, "rotation": 0 },
+        "Local": { "x": 0, "rotation": 0, "scaleX": 1, "scaleY": 1 }
+    },
     "world": { "time": 12.5, "stepCount": 750 },
     "entities": [
-        { "id": 1, "components": { "Transform": { "x": 0, "y": 40, "rotation": 0 }, "Health": { "hp": 7, "max": 10 } } },
-        { "id": 2, "parent": 1, "components": { "Local": { "x": 0, "y": 24, "rotation": 0, "scaleX": 1, "scaleY": 1 } } }
+        { "id": 1, "components": { "Transform": { "y": 40 }, "Health": { "hp": 7, "max": 10 } } },
+        { "id": 2, "parent": 1, "components": { "Local": { "y": 24 } } }
     ]
 }
 ```
 
 - Every entity of the World, but the `Transient` ones: the walls of the physics `bounds`, the colliders made by `spawnTileColliders`, the billboards. The code that made them keeps them, and a load does not destroy them.
-- Every field of its components, default values included (a default changed later does not change the meaning of an old file), but the **transient** fields (caches, values of the previous step).
+- The fields of its components, but the **transient** ones (caches, values of the previous step). A field at its default is left out of the entity, and its value written once in `defaults`: the file is read with these values, so a default changed later does not change the meaning of an old file. A file with every field written (and no `defaults`) loads the same.
 - `id` is local to the file: the entities are numbered again at each save, and the references between them follow. A child has `parent` and its `Local` values; its world transform is computed again.
 - Entities that are drawn come first, in the order they are drawn: a load keeps the order of drawing.
 - Numbers of `f32` fields are written at their shortest (`0.1`, not `0.10000000149011612`); `NaN` and the infinities as strings.
@@ -140,7 +144,7 @@ loadWorld(world, JSON.parse(text), { migrations });
 
 The version of the file is its `appVersion` (`saveWorld({ version })`); a file without one is version 1. `loadWorld` runs `migrations[n]` from the version of the file up to the largest key: a key missing in between is a step without change, and a file already up to date runs none. Write the version you are at in each new file, or the next load migrates it again.
 
-On load, in this order: the migrations of the format (the library), yours, then for each component its aliases and its `migrate` steps, then the default values of the missing fields. The data given is never changed. `migrateSave(data, { migrations })` does the same without loading anything, and returns the file up to date (a batch converter, a "migrate" button).
+On load, in this order: the fields left out get the values of `defaults` (every migration sees every field), the migrations of the format (the library), yours, then for each component its aliases and its `migrate` steps, then the default values of the missing fields. The data given is never changed. `migrateSave(data, { migrations })` does the same without loading anything, and returns the file up to date (a batch converter, a "migrate" button).
 
 ## Warnings
 
@@ -166,11 +170,81 @@ const stop = registerAfterLoad((world, { kind, entities }) => {
 });
 ```
 
+## Scenes
+
+`saveScene(scene, options)` writes a [Scene](./scene.md) (`kind: "scene"`): its World, as `saveWorld` does, and what makes it a scene. `loadScene(scene, data, options)` reads it back.
+
+```js
+import { loadScene, saveScene } from "@noxfly/canvas/save";
+import { registerPrefab } from "@noxfly/canvas/scene";
+
+registerPrefab("knight", knight);                  // the actors of this prefab are saved with its name
+const text = JSON.stringify(saveScene(scene, { assets, meta: { level: 2 } }));
+// … later
+const { actors, warnings } = loadScene(scene, JSON.parse(text), { assets });
+scene.find("hero").part("head").skin = "golden";   // names, parts, tags and skins work again
+```
+
+| Written | Read back |
+| --- | --- |
+| The actors: on the entity of a root, `actor` (`name`, `prefab`, `skin`, `tags`, `skins`); on a part, `part` and its `tags` | Each actor again, with its name (taken already: `hero-2`, reported), `actor.prefab`, its skins |
+| The cameras of the sketch, by name: `x`, `y`, `zoom`, `rotation`, `viewport`, `background`, `bounds` | On the camera of the same name, else a new one (`scene.addCamera`); `"replace"` mode only |
+| `world.physics.toJSON()`: gravity, iterations and the other settings of the engine | `world.physics.configure(...)`; `"replace"` mode only |
+| The ambient and every field of each light of `scene.lights` | In place of the lights of the scene; in `"add"` mode, after them, moved by `offset` |
+
+- **Skins**: an actor of a named prefab is written with its name only, its skins come back from the prefab; any other actor writes its skins.
+- **An actor of a prefab that is not named** is saved as its parts and components, without `prefab`: it loads as a plain actor. Name the prefabs with `registerPrefab(name, prefab)` once, when the modules load, like the components.
+- **`"replace"`** (default) first destroys the actors and entities the scene made, then loads the file, its cameras and its physics settings. **`"add"`** adds the actors and the lights: a room added to a level.
+- A World file loads into the World of the scene (no actor), and `loadWorld` reads the World of a scene file (reported). `loadScene` refuses a prefab file.
+- The options are those of `saveWorld` and `loadWorld`; `saveScene` adds `manifest`, for [level files](#level-files).
+
+## Prefabs as files
+
+A prefab can live in a file of its own, read by the game and later by an editor:
+
+```js
+import { loadPrefab, prefabOf, savePrefab } from "@noxfly/canvas/save";
+
+const text = JSON.stringify(savePrefab(knight, { assets }));   // kind: "prefab"
+const copy = loadPrefab(JSON.parse(text), { assets });          // a Prefab, as definePrefab makes it
+registerPrefab("knight", copy);                                  // loadPrefab does not name it
+scene.spawn(copy, { x: 100 });
+
+const variant = prefabOf(scene.find("hero"));                    // an actor as it is now, as a prefab
+```
+
+- The values of the spec go through the [rules of the `"ref"` fields](#values-held-in-ref-fields): functions by their name, assets by their key, colors and gradients by their codec. The components are written with their version and migrated on load.
+- `prefabOf(actor)` reads an actor and its parts as they are (placement, shapes, paints, components, behavior, tags, skins, current skin). The actor made from it puts its skin on again: a look changed by hand over a skin gives way to the skin.
+
+## Level files
+
+A level is a scene saved to a file, loaded by the [scene manager](./scene.md#scene-manager) with its own files. `saveScene({ manifest })` writes in the file the entries of the manifest that the scene uses (by their `$asset` keys); `sceneLoader` loads the file, then these files, relative to it, with the progress of the loading screen:
+
+```js
+import { registerLoader } from "@noxfly/canvas/assets";
+import { loadScene, saveScene, sceneLoader } from "@noxfly/canvas/save";
+
+// writing the level (a tool, a script, an editor)
+const data = saveScene(scene, { assets, manifest: { hills: "hills.json", hero: "hero.png" } });
+
+// in the game
+registerLoader("scene", [], sceneLoader);
+const level = defineScene({
+    preload: { level: { url: "levels/1.json", type: "scene" } },
+    create(scene, assets) {
+        loadScene(scene, assets.level);   // its assets are found without the assets option
+    },
+});
+```
+
+An asset used by the scene and missing from the manifest is reported: `sceneLoader` would not load it. A custom loader loads the files a file lists with `context.loadEntry(entry)` (see [assets](./assets.md)).
+
 ## What is not saved
 
 - Systems, draw systems, plugins, debug overlays, the settings of the sketch: code, made again by the code.
 - The internal state of the physics engine (contacts, broadphase): rebuilt by `reset()`.
 - `Transient` entities.
 - Running tweens and camera animations, input edges, the state of action maps (which have their own `toJSON()`).
+- The code of a scene: its systems, its `update` and `create` of the scene manager, the scenes of the manager.
 
-Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save), [Level files](https://noxfly.github.io/canvas/examples/#level-files). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

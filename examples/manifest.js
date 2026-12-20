@@ -450,6 +450,11 @@ const complete = [
         "Normal baker",
         "The offline tool for normal maps: drop an image, tune normalFromAlpha() (bevel, detail, one cell per tile) or normalFromHeight(), see it lit by a light that follows the pointer, look at the normals, download the PNG. Samples: a shield, a hero sheet, tiles, cobblestones that repeat.",
     ],
+    [
+        "level-files",
+        "Level files: scenes saved as JSON",
+        "Three platformer levels written by saveScene() as JSON files and read by loadScene() through the scene manager and its loading screen: actors by prefab name, named behaviors and callbacks, lights for WebGL, physics settings, an asset listed by the file. S saves the game in localStorage, L loads it back, even from another level. Arrows, Space, R.",
+    ],
 ];
 
 /** @type {Example[]} */

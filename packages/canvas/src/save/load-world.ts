@@ -16,7 +16,7 @@ import { componentNamed, runAfterLoad } from "../world/registry";
 import { World } from "../world/world";
 import { EntityId } from "./entity-id";
 import type { Migrations, SaveData, SavedEntity, WarningOptions } from "./format";
-import { Warnings } from "./format";
+import { fileAssets, Warnings } from "./format";
 import { checkFormat, migrateWith } from "./migrate";
 
 /** Settings of {@link loadWorld}. */
@@ -222,19 +222,49 @@ function attach(
  * ```
  */
 export function loadWorld(world: World, data: SaveData, options: LoadWorldOptions = {}): LoadResult {
+    const reading: WorldReading = {
+        before(file: SaveData, warnings: Warnings): void {
+            if (file.kind === "scene") {
+                warnings.add({ path: "", message: "a scene file: only its World is loaded (loadScene)" });
+            }
+        },
+    };
+    return readWorld(world, data, options, "loadWorld", reading);
+}
+
+/** @internal What `loadScene` does around the load of a World. */
+export interface WorldReading {
+    /** Once the file is migrated, before anything is destroyed or made. */
+    before?(file: SaveData, warnings: Warnings): void;
+    /** Once the entities are made and placed, before the physics reset and the hooks of `registerAfterLoad`. */
+    after?(file: SaveData, slots: ReadonlyMap<number, number>, decoder: RefDecoder, warnings: Warnings): void;
+}
+
+/** @internal {@link loadWorld}, with what a scene adds around it. */
+export function readWorld(
+    world: World,
+    data: SaveData,
+    options: LoadWorldOptions,
+    label: string,
+    reading: WorldReading,
+): LoadResult {
     if (!(world instanceof World)) {
-        throw new Error("loadWorld: the first argument must be a World (createWorld)");
+        const expected = label === "loadWorld" ? "World (createWorld)" : "Scene (createScene)";
+        throw new Error(`${label}: the first argument must be a ${expected}`);
     }
 
-    checkFormat(data, "loadWorld");
-    const warnings = new Warnings("loadWorld", options);
+    checkFormat(data, label);
+    const warnings = new Warnings(label, options);
 
     if (data.kind === "prefab") {
-        throw new Error("loadWorld: this file is a prefab (loadPrefab)");
+        throw new Error(`${label}: this file is a prefab (loadPrefab)`);
     }
 
+    const loadedWith = fileAssets.get(data);
+    const assets = loadedWith ? { ...loadedWith, ...options.assets } : options.assets;
     const file = migrateWith(data, options.migrations, warnings);
     const mode = options.mode ?? "replace";
+    reading.before?.(file, warnings);
 
     if (mode === "replace") {
         clearWorld(world);
@@ -257,7 +287,7 @@ export function loadWorld(world: World, data: SaveData, options: LoadWorldOption
     const decoder = new RefDecoder({
         world,
         slots,
-        assets: options.assets,
+        assets,
         shared: file.shared,
         onWarning: warnings.add,
     });
@@ -284,7 +314,10 @@ export function loadWorld(world: World, data: SaveData, options: LoadWorldOption
                 continue;
             }
 
-            const values = readValues(type, saved, slots, decoder, entry.id);
+            // the fields left out at their default get the default the file was written with
+            const written = file.defaults?.[name];
+            const full = written ? { ...written, ...saved } : saved;
+            const values = readValues(type, full, slots, decoder, entry.id);
 
             if (isChild && type === Local) {
                 locals.set(slot, values);
@@ -337,6 +370,7 @@ export function loadWorld(world: World, data: SaveData, options: LoadWorldOption
         t.prevRotation[slot] = t.rotation[slot] as number;
     }
 
+    reading.after?.(file, slots, decoder, warnings);
     const changed: number[] = [];
 
     if (mode === "replace") {

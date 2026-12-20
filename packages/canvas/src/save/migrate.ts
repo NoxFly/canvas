@@ -62,8 +62,8 @@ function componentIsOld(name: string, version: number): boolean {
     return type !== undefined && (type.name !== name || version !== type.version);
 }
 
-/** The values of a component taken from the version of the file to the current one. */
-function migrateValues(
+/** The values of a component taken from the version of the file to the current one. @internal */
+export function migrateValues(
     type: ComponentType,
     from: number,
     values: Record<string, unknown>,
@@ -85,6 +85,27 @@ function migrateValues(
     }
 
     return current;
+}
+
+/** Writes back in each entity the fields left out at their default (`defaults` of the file), then drops the table. */
+function expandDefaults(data: SaveData): void {
+    const defaults = data.defaults;
+
+    if (!defaults) {
+        return;
+    }
+
+    for (const entity of data.entities) {
+        for (const [name, values] of Object.entries(entity.components)) {
+            const written = defaults[name];
+
+            if (written) {
+                entity.components[name] = { ...written, ...values };
+            }
+        }
+    }
+
+    delete data.defaults;
 }
 
 /** Renames and migrates the components of every entity (aliases, then `migrate`). */
@@ -152,6 +173,8 @@ export function migrateWith(data: SaveData, migrations: Migrations | undefined, 
     }
 
     let current = structuredClone(data);
+    // every migration (of the format, of the application, of a component) sees every field, as the file means it
+    expandDefaults(current);
 
     for (let version = current.version; version < FORMAT_VERSION; version++) {
         current = FORMAT_MIGRATIONS[version]?.(current) ?? current;

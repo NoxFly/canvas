@@ -56,6 +56,23 @@ export interface SceneOptions {
     cameras?: readonly CameraOptions[];
 }
 
+/** @internal A part of an actor read from a file: its entity, its name, its tags and its own parts. */
+export interface AdoptedPart {
+    readonly slot: number;
+    readonly name: string;
+    readonly tags: readonly string[];
+    readonly parts: readonly AdoptedPart[];
+}
+
+/** @internal An actor read from a file (`loadScene`): its parts, its prefab, its skins. */
+export interface AdoptedActor extends AdoptedPart {
+    readonly prefab?: Prefab | undefined;
+    /** The skin applied (the look itself is in the components). */
+    readonly skin?: string | undefined;
+    /** Written when they are not the prefab's. */
+    readonly skins?: Readonly<Record<string, Skin>> | undefined;
+}
+
 /** An actor made from a prefab: its settings, over the prefab's, and its name. */
 export interface SpawnActorOptions extends ActorSpec {
     /** Default `actor1`, `actor2`…. */
@@ -91,6 +108,8 @@ export class Scene implements Plugin {
     readonly #tags = new Map<string, Actor[]>();
     readonly #removers: (() => void)[] = [];
     readonly #billboards: Entity[] = [];
+    /** Added by `addCamera`: removed with the scene. */
+    readonly #cameras: Camera[] = [];
     #pass: BillboardPass | null = null;
     #counter = 0;
 
@@ -148,6 +167,50 @@ export class Scene implements Plugin {
      * Creates an actor: a root entity with its parts (see {@link ActorSpec}). Names are unique among the actors of a scene.
      */
     public actor(name: string, spec: ActorSpec = {}): Actor {
+        return this.#make(name, spec, null, false);
+    }
+
+    /** Creates an actor from a prefab, with `overrides` merged over it (parts, skins and components by name). */
+    public spawn(prefab: Prefab, overrides: SpawnActorOptions = {}): Actor {
+        const { name, ...changes } = overrides;
+        const spec = Object.keys(changes).length > 0 ? mergeActor(prefab.spec, changes) : prefab.spec;
+        return this.#make(name ?? `actor${++this.#counter}`, spec, prefab, changes.skins === undefined);
+    }
+
+    /** @internal The living actors made through the scene, in the order they were made. */
+    public get actors(): Actor[] {
+        return this.#roots.filter(actor => actor.alive);
+    }
+
+    /**
+     * @internal Makes the facades of an actor read from a file (`loadScene`) on its entities, which exist already. A name
+     * already taken gets a suffix (`hero-2`).
+     */
+    public adopt(record: AdoptedActor): Actor {
+        let name = record.name;
+        let suffix = 1;
+
+        while (this.#names.get(name)?.alive) {
+            name = `${record.name}-${++suffix}`;
+        }
+
+        const prefab = record.prefab ?? null;
+        let skins: Readonly<Record<string, Skin>> = {};
+
+        if (record.skins) {
+            skins = record.skins;
+        } else if (prefab) {
+            skins = skinsOf(prefab.spec);
+        }
+
+        const shared: ActorShared = { skins, prefab, prefabSkins: record.skins === undefined };
+        const actor = this.#facade(record, name, ".", null, shared);
+        this.#register(actor);
+        actor.keepSkin(record.skin ?? "default");
+        return actor;
+    }
+
+    #make(name: string, spec: ActorSpec, prefab: Prefab | null, prefabSkins: boolean): Actor {
         if (name.length === 0 || name.includes("/")) {
             throw new Error(`Scene.actor: "${name}" is not a valid name (not empty, no "/")`);
         }
@@ -157,16 +220,9 @@ export class Scene implements Plugin {
         }
 
         const skins = skinsOf(spec);
-        const shared: ActorShared = { skins };
+        const shared: ActorShared = { skins, prefab, prefabSkins };
         const actor = this.#build(spec, name, ".", null, null, shared);
-        this.#roots.push(actor);
-        this.#names.set(name, actor);
-
-        for (const tag of actor.tags) {
-            const list = this.#tags.get(tag) ?? [];
-            list.push(actor);
-            this.#tags.set(tag, list);
-        }
+        this.#register(actor);
 
         if (Object.keys(skins).length > 0) {
             actor.skin = spec.skin ?? "default";
@@ -175,11 +231,29 @@ export class Scene implements Plugin {
         return actor;
     }
 
-    /** Creates an actor from a prefab, with `overrides` merged over it (parts, skins and components by name). */
-    public spawn(prefab: Prefab, overrides: SpawnActorOptions = {}): Actor {
-        const { name, ...changes } = overrides;
-        const spec = Object.keys(changes).length > 0 ? mergeActor(prefab.spec, changes) : prefab.spec;
-        return this.actor(name ?? `actor${++this.#counter}`, spec);
+    #register(actor: Actor): void {
+        this.#roots.push(actor);
+        this.#names.set(actor.name, actor);
+
+        for (const tag of actor.tags) {
+            const list = this.#tags.get(tag) ?? [];
+            list.push(actor);
+            this.#tags.set(tag, list);
+        }
+    }
+
+    #facade(record: AdoptedPart, name: string, path: string, root: Actor | null, shared: ActorShared): Actor {
+        const { world } = this;
+        const generation = world.generation(record.slot);
+        const actor = new Actor(world, record.slot, generation, name, path, root, record.tags, shared);
+        world.useFacade(record.slot, actor);
+
+        for (const part of record.parts) {
+            const partPath = path === "." ? part.name : `${path}/${part.name}`;
+            actor.attach(part.name, this.#facade(part, part.name, partPath, root ?? actor, shared));
+        }
+
+        return actor;
     }
 
     /** An actor by name, or a part by path (`"hero/head"`); `null` if there is none. */
@@ -214,6 +288,22 @@ export class Scene implements Plugin {
         this.#billboards.push(entity);
         this.#pass ??= new BillboardPass(this.world);
         return entity;
+    }
+
+    /**
+     * Adds a camera to the sketch, removed with the scene (a minimap, a second player). Once the scene is used: before,
+     * give it in the `cameras` option.
+     */
+    public addCamera(options: CameraOptions = {}): Camera {
+        if (!this.sketch) {
+            throw new Error(
+                `Scene.addCamera: the scene "${this.name}" is not used by a sketch yet (or use the cameras option)`,
+            );
+        }
+
+        const camera = this.sketch.addCamera(options);
+        this.#cameras.push(camera);
+        return camera;
     }
 
     /** Adds a system to the world of the scene; it leaves with the scene. Returns a function that removes it. */
@@ -326,7 +416,7 @@ export class Scene implements Plugin {
         const cameras = (this.#options.cameras ?? []).map(options => sketch.addCamera(options));
 
         return (): void => {
-            for (const extra of cameras) {
+            for (const extra of [...cameras, ...this.#cameras.splice(0)]) {
                 sketch.removeCamera(extra);
             }
 
@@ -338,11 +428,8 @@ export class Scene implements Plugin {
         };
     }
 
-    /**
-     * Unloads the scene: destroys the actors it made (and, if it made its world, every entity), and removes its systems.
-     * Done when the plugin is removed or the sketch destroyed.
-     */
-    public dispose(_sketch?: Sketch): void {
+    /** @internal Destroys what the scene made: its actors and its billboards. Its systems, helpers and cameras stay. */
+    public clearContent(): void {
         for (const actor of this.#roots) {
             actor.destroy();
         }
@@ -350,13 +437,21 @@ export class Scene implements Plugin {
         this.#roots.length = 0;
         this.#names.clear();
         this.#tags.clear();
-        this.helpers.clear();
 
         for (const entity of this.#billboards.splice(0)) {
             if (entity.alive) {
                 entity.destroy();
             }
         }
+    }
+
+    /**
+     * Unloads the scene: destroys the actors it made (and, if it made its world, every entity), and removes its systems.
+     * Done when the plugin is removed or the sketch destroyed.
+     */
+    public dispose(_sketch?: Sketch): void {
+        this.clearContent();
+        this.helpers.clear();
 
         for (const remove of this.#removers.splice(0)) {
             remove();

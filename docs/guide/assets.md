@@ -103,6 +103,8 @@ registerLoader("palette", ["pal"], async context => {
 const { colors } = await loadAssets({ colors: "dawn.pal" });
 ```
 
+`context.loadEntry(entry)` loads an entry of a manifest written in the file (`"hills.json"`, `{ url, type }`): its kind comes from its `type` or its extension, its url is relative to the file. The [level files](./save.md#level-files) list their assets this way.
+
 In TypeScript, add the kind to `AssetKinds` and the extension to `AssetExtensions` (declaration merging) for the result to be typed. The other entries of the library (tilemaps, audio) register their own kinds this way.
 
 ## Next

@@ -9,7 +9,7 @@
 import { warnOnce } from "../render/paint";
 import { layoutOf, snapshotUniforms, type UniformEntry, uploadUniforms } from "./custom-shader";
 import type { Effect } from "./effect";
-import { createProgram, USER_MARK } from "./shaders";
+import { createProgram, SCRATCH_UNIT, USER_MARK } from "./shaders";
 import type { TextureCache } from "./textures";
 
 /** An image drawn into off the screen: the world, or a pass of the effects, to be read by the next pass. @internal */
@@ -32,17 +32,22 @@ export interface TargetOptions {
     normals?: boolean;
 }
 
-/** A texture of `width` × `height` RGBA8, read linearly, clamped at its edges. */
+/**
+ * A texture of `width` × `height` RGBA8, read linearly, clamped at its edges. Filled on the scratch unit and left
+ * unbound: bound on the active unit, an image of the batches would read it while the world is drawn into it.
+ */
 function makeTexture(gl: WebGL2RenderingContext, width: number, height: number): WebGLTexture | null {
     const texture = gl.createTexture();
 
     if (texture) {
+        gl.activeTexture(gl.TEXTURE0 + SCRATCH_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.bindTexture(gl.TEXTURE_2D, null);
     }
 
     return texture;

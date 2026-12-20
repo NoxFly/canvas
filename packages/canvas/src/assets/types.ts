@@ -103,6 +103,11 @@ export interface LoaderContext {
      * relative to the file being loaded.
      */
     load<K extends AssetKind>(kind: K, url: string, options?: AssetOptions): Promise<AssetKinds[K]>;
+    /**
+     * Loads an entry of a manifest through the same cache, its kind given by its `type` or its extension: the files a
+     * scene file lists (`sceneLoader`). Its `url` is relative to the file being loaded.
+     */
+    loadEntry(entry: AssetEntry): Promise<unknown>;
 }
 
 /** Loads one kind of file. */
