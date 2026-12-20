@@ -52,11 +52,16 @@ export function pointOf(space: PatternSpace): string {
     return space === "uv" ? "uv" : "world";
 }
 
+/** Names an entry for saving, when called (not at import). @internal */
+export { registerRef as enroll } from "../world/registry";
+
 /**
- * The one place where the entries of the catalogue are named for saving: the registry by name (`world/registry.ts`,
- * from the save PR 9a) is not merged yet, so this does nothing. When it is, the first call of each factory enrolls it
- * here (`"shaders/stripes"` → `stripes`), and `registerShaders(...factories)` is exported. @internal
+ * Enrolls entries of the catalogue before any call, so that a save file that uses them can be loaded first:
+ * `registerShaders(stripes, noiseField, dissolve)`. Each factory is called once with empty options (nothing is
+ * compiled).
  */
-export function enroll(_name: string, _factory: (...args: never[]) => unknown): void {
-    // plugged after the merge of save 9a
+export function registerShaders(...factories: readonly ((options: never) => unknown)[]): void {
+    for (const factory of factories) {
+        (factory as (options: object) => unknown)({});
+    }
 }

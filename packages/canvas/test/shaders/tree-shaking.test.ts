@@ -25,15 +25,16 @@ const entry = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "
 const ENTRY_BUDGET = 1800;
 /**
  * The entries that take chunks of GLSL go past the target: their ceiling. `FBM` weighs about 1 kB, `HASH` and `HEX`
- * 0.5 kB; the balls (`lava`, `plasma`, `planet`) add `SPHERE`.
+ * 0.5 kB; the balls (`lava`, `plasma`, `planet`) add `SPHERE`. Naming an entry for saving (the import of
+ * `registerRef` and its call, save PR 9a) adds about 35 B to each: `fire` and `hexShield` went past 2300 by 6 and 17 B.
  */
 const CEILINGS: Readonly<Record<string, number>> = {
     noiseField: 2300,
-    fire: 2300,
+    fire: 2350,
     portal: 2300,
     aurora: 2300,
     dissolve: 2300,
-    hexShield: 2300,
+    hexShield: 2350,
     lava: 2600,
     plasma: 2600,
     nebula: 2600,

@@ -15,7 +15,7 @@ import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import { Body, BodyType, Collider, type Contact, Transform, Velocity } from "./builtins";
+import { Body, BodyType, Collider, type Contact, Transform, Transient, Velocity } from "./builtins";
 import { colliderOutline, colliderPose, createOutline, outlineAabb } from "./collider-geometry";
 import type { Entity } from "./entity";
 import type { ConvexOutline } from "./gjk";
@@ -127,7 +127,9 @@ export function spawnBoundsWalls(world: World, rect: Rect): Entity[] {
     const body = { type: "static", restitution: 0, friction: 0.2 } as const;
 
     const box = (cx: number, cy: number, bw: number, bh: number): Entity => {
-        return world.spawn({ x: cx, y: cy, body, collider: { type: "box", width: bw, height: bh } });
+        const wall = world.spawn({ x: cx, y: cy, body, collider: { type: "box", width: bw, height: bh } });
+        // made by the engine: not saved, not destroyed by a load
+        return wall.add(Transient);
     };
 
     const centerX = x + w / 2;

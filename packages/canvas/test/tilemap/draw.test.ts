@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import type { Graphics } from "../../src/render/graphics";
 import { FLIP_D, FLIP_H, FLIP_V, spawnTileColliders, Tilemap, Tileset, tileColliders } from "../../src/tilemap/index";
-import { Collider, createWorld } from "../../src/world/index";
+import { Collider, createWorld, Transient } from "../../src/world/index";
 import { type CtxEntry, createGraphics, record } from "../helpers/env";
 import { picture } from "./picture";
 
@@ -236,6 +236,7 @@ describe("spawnTileColliders", () => {
         expect(made[0]?.x).toBe(24);
         expect(made[0]?.y).toBe(8);
         expect(made[0]?.has(Collider)).toBe(true);
+        expect(made[0]?.has(Transient)).toBe(true);
         expect(made[0]?.alive).toBe(true);
     });
 });

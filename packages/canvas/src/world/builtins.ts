@@ -20,14 +20,19 @@ import type { World } from "./world";
  * Position and rotation (radians, anticlockwise in a Y-up world). `prevX`, `prevY` and
  * `prevRotation` hold the values of the previous step: drawing interpolates between them.
  */
-export const Transform = defineComponent("Transform", {
-    x: "f64",
-    y: "f64",
-    rotation: "f64",
-    prevX: "f64",
-    prevY: "f64",
-    prevRotation: "f64",
-});
+export const Transform = defineComponent(
+    "Transform",
+    {
+        x: "f64",
+        y: "f64",
+        rotation: "f64",
+        prevX: "f64",
+        prevY: "f64",
+        prevRotation: "f64",
+    },
+    {},
+    { transient: ["prevX", "prevY", "prevRotation"] },
+);
 
 /** Units per second, and radians per second. Moves the entity at each step. */
 export const Velocity = defineComponent("Velocity", { x: "f64", y: "f64", angular: "f64" });
@@ -114,8 +119,17 @@ export interface SpriteSpec {
     anchorY?: number;
 }
 
-/** Per-entity logic: see `entity.onUpdate()`. */
-export const Behavior = defineComponent("Behavior", { update: "ref" as Ref<EntityUpdate> });
+/**
+ * Per-entity logic: see `entity.onUpdate()`. `name` is the name of a behavior given to `registerBehavior` (set by
+ * the scenes): a save writes the behavior by that name.
+ */
+export const Behavior = defineComponent("Behavior", { update: "ref" as Ref<EntityUpdate>, name: "ref" as Ref<string> });
+
+/**
+ * A tag for the entities made by the engine itself (the walls of the physics bounds, the colliders of a tile map,
+ * billboards): a save does not write them and a load does not destroy them; the code that made them keeps them.
+ */
+export const Transient = defineComponent("Transient");
 
 /** Geometry of a {@link Shape}, centered on the entity. */
 export type ShapeSpec =
@@ -164,6 +178,7 @@ export const Body = defineComponent(
         centerY: "f64",
     },
     { type: BodyType.Dynamic, mass: 1, invMass: 1, restitution: 0.1, friction: 0.4, gravityScale: 1 },
+    { transient: ["forceX", "forceY"] },
 );
 
 /** Values of `Collider.kind`. */

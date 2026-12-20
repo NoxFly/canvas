@@ -21,6 +21,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/global` | Global (p5-like) mode: every export becomes a global |
 | `@noxfly/canvas/physics` | `createPhysics` (the built-in engine): bodies, contacts, events, queries (`raycast`, `overlap`, `shapeCast`, `closestPoint`…), settings as data, snapshots |
 | `@noxfly/canvas/shaders` | Ready-made shader paints: patterns (`stripes`, `noiseField`, `flowGradient`, `checker`, `dots`, `grid`, `radialGlow`) and materials (`fire`, `lava`, `water`, `plasma`, `portal`, `aurora`, `nebula`, `planet`, `foil`, `dissolve`, `hexShield`), GLSL chunks (`FBM`, `SDF`, `PALETTE`…) joined by `glsl()`, `resolveIncludes` for `#include <fbm>` in a `.frag` file, `colorUniform` |
+| `@noxfly/canvas/save` | `saveWorld` / `loadWorld` (a World as plain JSON), `migrateSave` and numbered `migrations`, `registerRef` and `registerCodec` for the values held in components, `registerAfterLoad`, `EntityId` |
 
 ## Skeleton
 
@@ -68,6 +69,7 @@ Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fal
 | Many WebGL canvases | Browsers allow few WebGL contexts per page: destroy the sketches you stop showing. |
 | v1 snippets | v2 is a rewrite. Ignore v1 code found online; see [Migrating from v1](./migrating-from-v1). |
 | Shader in a `.frag` file | `#include <fbm>` needs `resolveIncludes(source)` of `@noxfly/canvas/shaders`; `#include "./file.glsl"` is read by `loadAssets()` only. No `#version` nor `main()` in the file. See [Shader library](./shader-library#shaders-in-their-own-file). |
+| Saving a World | Functions in components are written **by name** (`registerRef`, `registerBehavior`): an anonymous one is left out, with a warning. The name of a component is its name in the files: keep it stable (`aliases` for a rename). See [Save and load](./save). |
 
 ## For AI coding agents
 

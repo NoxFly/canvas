@@ -98,6 +98,10 @@
             "types": "./dist/shaders.d.ts",
             "import": "./dist/shaders.js"
         },
+        "./save": {
+            "types": "./dist/save.d.ts",
+            "import": "./dist/save.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

@@ -14,6 +14,7 @@ import type { Camera, CameraOptions } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
 import type { Lighting, OccludeWorldOptions } from "../webgl/lighting";
+import { Behavior as BehaviorComponent } from "../world/builtins";
 import type { Entity } from "../world/entity";
 import type { PhysicsEngine, PhysicsFactory } from "../world/physics-engine";
 import type { SpawnOptions, System, SystemOptions } from "../world/world";
@@ -254,6 +255,12 @@ export class Scene implements Plugin {
         }
 
         const entity = this.world.spawn(spawn);
+
+        if (behavior) {
+            // a save writes the behavior by its name (an inline onUpdate composed with it is lost)
+            entity.add(BehaviorComponent, { name: behavior });
+        }
+
         let tags: string[] = [];
 
         if (typeof tag === "string") {

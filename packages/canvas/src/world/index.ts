@@ -32,6 +32,7 @@ export {
     ShapeKind,
     Sprite,
     Transform,
+    Transient,
     Velocity,
 } from "./builtins";
 export type {
@@ -60,6 +61,8 @@ export {
 export type {
     Column,
     Columns,
+    ComponentMigration,
+    ComponentOptions,
     FieldType,
     FieldValue,
     NumericField,

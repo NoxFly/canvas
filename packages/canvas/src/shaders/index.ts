@@ -42,7 +42,7 @@ export type {
 } from "./materials";
 export { aurora, dissolve, fire, foil, hexShield, lava, nebula, planet, plasma, portal, water } from "./materials";
 export type { ColorInput, PatternSpace } from "./options";
-export { colorUniform } from "./options";
+export { colorUniform, registerShaders } from "./options";
 export type {
     CheckerOptions,
     CheckerUniforms,

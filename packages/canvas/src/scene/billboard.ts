@@ -11,7 +11,7 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import { Shape, Transform } from "../world/builtins";
+import { Shape, Transform, Transient } from "../world/builtins";
 import { defineComponent, type Ref } from "../world/component";
 import type { Entity } from "../world/entity";
 import { Parent } from "../world/hierarchy";
@@ -80,6 +80,8 @@ export function spawnBillboard(world: World, target: Entity, options: BillboardO
         reach: options.reach ?? 200,
         draw: options.draw,
     });
+    // made by the scene: not saved, not destroyed by a load
+    entity.add(Transient);
     return entity;
 }
 

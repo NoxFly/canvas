@@ -80,6 +80,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Entities and components", link: "/guide/world" },
             { text: "Physics", link: "/guide/physics" },
             { text: "Physics engines", link: "/guide/physics-engines" },
+            { text: "Save and load", link: "/guide/save" },
         ],
     },
 ];
@@ -153,6 +154,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas\/physics$/, replacement: librarySource("physics/index.ts") },
                 { find: /^@noxfly\/canvas\/shaders$/, replacement: librarySource("shaders/index.ts") },
                 { find: /^@noxfly\/canvas$/, replacement: librarySource("index.ts") },
+                { find: /^@noxfly\/canvas\/save$/, replacement: librarySource("save/index.ts") },
             ],
         },
     },

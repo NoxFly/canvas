@@ -33,6 +33,7 @@ export const Parent = defineComponent(
         inheritScale: "u8",
     },
     { parent: -1, root: -1, inheritRotation: 1, inheritScale: 1 },
+    { transient: ["depth", "root", "layer"], entities: ["parent"] },
 );
 
 /** What a child takes from its parent's transform, besides its position (which always follows). Default: both. */
