@@ -24,6 +24,7 @@ import {
 } from "./builtins";
 import type { Columns, ComponentType, Schema, Values } from "./component";
 import { type InheritOptions, Local, Parent, Scale } from "./hierarchy";
+import { bodyColliders } from "./mass";
 import type { SetParentOptions, World } from "./world";
 
 type ViewClass = new (columns: Columns<Schema>, index: number) => object;
@@ -462,9 +463,11 @@ export class Entity {
         b.inertia[i] = (b.inertia[i] as number) * scale;
         this.#updateInvInertia();
 
-        if (this.world.has(i, Collider)) {
-            const c = this.world.fields(Collider);
-            c.density[i] = (c.density[i] as number) * scale;
+        const c = this.world.fields(Collider);
+
+        // its own collider and those of its parts (a compound body)
+        for (const e of bodyColliders(this.world, i)) {
+            c.density[e] = (c.density[e] as number) * scale;
         }
     }
 

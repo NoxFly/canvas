@@ -373,14 +373,14 @@ describe("colliders by type", () => {
 
     it("throws a clear error for a type it does not know, or no type and no shape", () => {
         const world = createWorld();
-        const polygon = { type: "polygon", points: [] } as unknown as { type: "circle"; radius: number };
-        expect(() => world.spawn({ body: "dynamic", collider: polygon })).toThrow(
-            /unknown collider type "polygon" \(supported: "circle", "box"\)/,
+        const wedge = { type: "wedge", points: [] } as unknown as { type: "circle"; radius: number };
+        expect(() => world.spawn({ body: "dynamic", collider: wedge })).toThrow(
+            /unknown collider type "wedge" \(supported: "circle", "box", "polygon", "capsule", "segment"\)/,
         );
         expect(() => world.spawn({ body: "dynamic", collider: { sensor: true } })).toThrow(/no collider type/);
     });
 
-    it("gives a polygon shape its bounding circle (until polygon colliders)", () => {
+    it("gives a polygon shape its convex hull as collider (7c)", () => {
         const world = createWorld();
         const points = [
             { x: -10, y: 0 },
@@ -389,6 +389,7 @@ describe("colliders by type", () => {
         ];
         const rock = world.spawn({ shape: { type: "polygon", points }, body: "dynamic" });
         const c = world.fields(Collider);
-        expect([c.kind[rock.index], c.radius[rock.index]]).toEqual([ColliderKind.Circle, 20]);
+        expect([c.kind[rock.index], c.radius[rock.index]]).toEqual([ColliderKind.Polygon, 20]);
+        expect(Array.from(c.points[rock.index] ?? [])).toEqual([-10, 0, 10, 0, 0, 20]);
     });
 });

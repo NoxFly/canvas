@@ -223,6 +223,39 @@ describe("lighting()", () => {
         );
     });
 
+    it("shades with every shape of collider: polygons, capsules, segments, and the parts of a compound body", () => {
+        const { fake, lights, frame } = setup();
+        lights.add({ x: 0, y: 0, radius: 300 });
+        const world = createWorld();
+        const triangle = [
+            { x: -10, y: -10 },
+            { x: 10, y: -10 },
+            { x: 0, y: 10 },
+        ];
+        world.spawn({ collider: { type: "polygon", points: triangle }, body: "static" });
+        world.spawn({ x: 50, collider: { type: "capsule", radius: 5, height: 30 }, body: "static" });
+        world.spawn({ collider: { type: "segment", a: { x: -60, y: -20 }, b: { x: -40, y: -20 } }, body: "static" });
+        const root = world.spawn({ y: -40, body: "static" });
+        world.spawn({ parent: root, x: 20, collider: { type: "box", width: 10, height: 10 } });
+        lights.occludeWorld(world);
+        frame();
+        // the triangle by its 3 sides, the capsule by 12 (5 per end, 2 sides) around an inside, the segment alone
+        expect(sent(fake, "uPolygons").slice(0, 6)).toEqual([0, 3, 3, 12, 15, -1]);
+        // the part of the static body is a box where its parent puts it
+        expect(sent(fake, "uBoxes").slice(0, 4)).toEqual([115, 5, 125, 15]);
+        const segments = sent(fake, "uSegments");
+
+        // every corner around the capsule is out of it: its core goes from (150, 40) to (150, 60) on the canvas
+        for (let k = 3; k < 15; k++) {
+            const x = segments[k * 4] as number;
+            const y = segments[k * 4 + 1] as number;
+            const along = Math.min(Math.max(y, 40), 60);
+            const distance = Math.hypot(x - 150, y - along);
+            expect(distance).toBeGreaterThan(5 - 1e-4);
+            expect(distance).toBeLessThan(5 / Math.cos(Math.PI / 10) + 1e-4);
+        }
+    });
+
     it("has lights that can be removed and cleared", () => {
         const { lights } = setup();
         const a = lights.add({ x: 0, y: 0, radius: 1 });

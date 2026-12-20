@@ -93,7 +93,7 @@ world.spawn({
 });
 ```
 
-The world computes the mass, the inertia and the center of mass of a body from its collider and the collider's `density`, whatever the engine: `massProperties(world, index)` and `shapeMass(shape, density)` of `@noxfly/canvas/world` give them. A `mass` given sets the density that weighs that much; setting `entity.mass` scales the inertia with it.
+The world computes the mass, the inertia and the center of mass of a body from its collider and the collider's `density` (from all its colliders for a [compound body](#compound-bodies)), whatever the engine: `massProperties(world, index)` and `shapeMass(shape, density)` of `@noxfly/canvas/world` give them. A `mass` given sets the density that weighs that much; setting `entity.mass` scales the inertia with it.
 
 A body without a collider (no shape, or `collider: false`) is a point: it moves with gravity and forces but collides with nothing, which suits particles. It is still kept inside the [bounds](#bounds).
 
@@ -116,16 +116,16 @@ crate.applyImpulse(0, 400, { x: crate.x + 18, y: crate.y }); // up, on its right
 
 ## Colliders
 
-By default, the collider follows the shape: a `circle` gives a circle, a `rect` a box that turns with the entity, a `polygon` its bounding circle. `collider` sets it explicitly, with these settings:
+By default, the collider follows the shape: a `circle` gives a circle, a `rect` a box that turns with the entity, a `polygon` its convex hull (cut down to 8 vertices if it has more: the widest ones are kept). `collider` sets it explicitly, with these settings:
 
-- `{ type: "circle", radius }` or `{ type: "box", width, height }`, centered on the entity;
+- the geometry, centered on the entity (see [Shapes](#shapes)): `{ type: "circle", radius }`, `{ type: "box", width, height }`, `{ type: "polygon", points }`, `{ type: "capsule", radius, height }` or `{ type: "segment", a, b }`;
 - `offset`: `{ x, y }` from the entity's position, in the body's space: it turns with the body;
-- `angle`: a box turned on its body, in radians (a slanted part of a static decor, for instance);
+- `angle`: the collider turned on its body, in radians (a slanted part of a static decor, for instance);
 - `layer` and `mask`: see [Layers and masks](#layers-and-masks);
 - `sensor`: see [Sensors](#sensors);
 - `onImpulse`: see [Contact impulses](#contact-impulses).
 
-Without `type`, the collider keeps the shape's geometry and takes the other settings: `collider: { sensor: true }`, `collider: { onImpulse }`. A type the engine does not know (a `polygon` collider, before polygon colliders) throws a clear error, rather than giving a collider of `NaN`.
+Without `type`, the collider keeps the shape's geometry and takes the other settings: `collider: { sensor: true }`, `collider: { onImpulse }`; `collider: true` is the shape's geometry with no other setting (it is how a [part of a compound body](#compound-bodies) gets one). An unknown type throws a clear error, rather than giving a collider of `NaN`.
 
 A `collider` without `body` makes a static body. `world.setCollider(index, spec)` changes the collider of an existing entity, and `world.setBody(index, options)` makes it a body or changes the settings given; both compute the mass and the inertia again.
 
@@ -137,6 +137,43 @@ const player = world.spawn({
     collider: { type: "box", width: 26, height: 36 },
 });
 ```
+
+## Shapes
+
+Besides circles and boxes, a collider can be:
+
+| Spec | What it is |
+| --- | --- |
+| `{ type: "polygon", points }` | a convex polygon: the convex hull of the points, in the entity's space (Y up), 3 to 8 vertices (more throws: an explicit collider is never simplified behind your back) |
+| `{ type: "capsule", radius, height }` | two half circles of `radius` joined by straight sides, upright, `height` from top to bottom; `rotation` (or `angle`) lays it down. Rolls on its round ends, slides on its sides: a character, a log, a pill |
+| `{ type: "segment", a, b }` | a line from `a` to `b`, with no thickness and no mass: a slope, a wall of a decor. Best on a static or kinematic body |
+
+```js
+const triangle = [{ x: -20, y: -12 }, { x: 20, y: -12 }, { x: 0, y: 22 }];
+world.spawn({ shape: { type: "polygon", points: triangle }, fill: "#ef476f", body: "dynamic" });
+world.spawn({ x: 80, rotation: Math.PI / 2, collider: { type: "capsule", radius: 10, height: 60 }, body: "dynamic" });
+world.spawn({ collider: { type: "segment", a: { x: -300, y: 100 }, b: { x: 300, y: -50 } }, body: "static" });
+```
+
+A capsule or a segment has no shape to draw it: draw it in `onDraw` (a rounded `rect`, a `line`), or turn on the [debug overlay](#debug-overlay-and-stats). The mass and the inertia come from the area (a polygon, a capsule); a segment weighs nothing, so a dynamic body made only of segments gets the mass of a point. Two pieces of a ground made of separate segments, end to end, can catch a body sliding over their joint (Box2D does the same): make a flat ground of one segment or one box.
+
+The collisions of every pair of shapes use the separating axis and the clipping of the closest edges: two contact points for a face on a face (a box, a polygon or a capsule lying down stays still), one for a corner or a round end.
+
+## Compound bodies
+
+A body can be made of several colliders: give a child entity (see [hierarchy](./world.md)) a collider and no body, and its collider is a part of the body of its nearest ancestor that has one. The parts move with the body, never collide with each other, and add up: the mass is their sum, the center of mass their weighted mean, the inertia is summed about that center (Huygens).
+
+```js
+const bar = world.spawn({ shape: { type: "rect", width: 110, height: 22 }, body: "dynamic" });
+world.spawn({ parent: bar, x: -44, y: 40, shape: { type: "rect", width: 22, height: 58 }, collider: true }); // an L
+```
+
+- a part is placed by its position and rotation relative to its parent (`Local`), down the chain of parents, then its `offset` and `angle`; the scale of the parents is not applied to it;
+- the mass is computed again when a part joins (`spawn` with `parent`, `setParent`), leaves or is destroyed, or when its collider changes; not when its local position changes: call `world.setBody(body.index)`;
+- the events, the contacts and the queries name the collider that touched (`other`, `entity`) and the body that carries it (`body`, `otherBody`); `onCollisionStart` can be set on a part; excluding a body from a query excludes its parts;
+- `colliderBody(world, index)` (from `@noxfly/canvas/world`) gives the body of a collider, `bodyColliders(world, body)` the colliders of a body;
+- a child cannot have a body of its own (`spawn` throws): join bodies with joints;
+- an engine that does not handle compounds (`features.compound`) throws a clear error at the step.
 
 ## Restitution and friction
 
@@ -230,7 +267,7 @@ The threshold is saved with the body; the impulses and the callbacks are not (th
 
 ## Contacts and picking
 
-`physics.contactsOf(entity)` gives the contacts of an entity at the last step, as `{ other, normalX, normalY, depth, pointX, pointY, body, otherBody, normalImpulse, tangentImpulse, maxNormalImpulse }` with the normal from the entity to `other` (the impulses: see [Contact impulses](#contact-impulses)). `physics.forEachContact(visit)` goes through every contact with one reused object. With gravity down, a contact whose normal points down means the entity stands on something:
+`physics.contactsOf(entity)` gives the contacts of an entity (a collider, or a body with all its parts) at the last step, as `{ other, normalX, normalY, depth, pointX, pointY, body, otherBody, normalImpulse, tangentImpulse, maxNormalImpulse }` with the normal from the entity to `other` (the impulses: see [Contact impulses](#contact-impulses)). `physics.forEachContact(visit)` goes through every contact with one reused object. With gravity down, a contact whose normal points down means the entity stands on something:
 
 ```js
 const JUMP = 720;

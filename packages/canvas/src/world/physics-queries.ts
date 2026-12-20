@@ -31,6 +31,7 @@ import {
     shapeOutline,
 } from "./collider-geometry";
 import type { Entity } from "./entity";
+import { type ColliderFrame, colliderBody } from "./mass";
 import type {
     BodyTypeName,
     ClosestPointOptions,
@@ -60,7 +61,10 @@ interface Found {
     normalY: number;
 }
 
-/** The queries over the colliders of `colliders` (its entities must have `Transform` and `Collider`). */
+/**
+ * The queries over the colliders of `colliders` (its entities must have `Transform` and `Collider`; those that no
+ * body carries are left out).
+ */
 export class ColliderQueries {
     readonly #world: World;
     readonly #colliders: Query;
@@ -73,6 +77,7 @@ export class ColliderQueries {
     readonly #distance: DistanceResult = { distance: 0, ax: 0, ay: 0, bx: 0, by: 0, normalX: 0, normalY: 0 };
     readonly #projection: ShapeProjection = { x: 0, y: 0, distance: 0, inside: false };
     readonly #excluded = new Set<number>();
+    readonly #frame: ColliderFrame = { x: 0, y: 0, rotation: 0 };
     /** The nearest hit of the current raycast or cast, and the hit of a pass. */
     readonly #best: Found = { index: -1, fraction: 0, x: 0, y: 0, normalX: 0, normalY: 0 };
     readonly #found: Found = { index: 0, fraction: 0, x: 0, y: 0, normalX: 0, normalY: 0 };
@@ -248,9 +253,10 @@ export class ColliderQueries {
         }
 
         const entity = this.#world.entity(bestIndex);
-        const result = out ?? { entity, body: entity, x: 0, y: 0, distance: 0, inside: false };
+        const body = this.#bodyEntity(bestIndex);
+        const result = out ?? { entity, body, x: 0, y: 0, distance: 0, inside: false };
         result.entity = entity;
-        result.body = entity;
+        result.body = body;
         result.x = bestX;
         result.y = bestY;
         result.distance = bestDistance;
@@ -288,12 +294,19 @@ export class ColliderQueries {
         });
     }
 
+    /** The body that carries a collider, as an entity: itself, or the ancestor of a compound part. */
+    #bodyEntity(e: number): Entity {
+        const body = colliderBody(this.#world, e, this.#frame);
+        return this.#world.entity(body >= 0 ? body : e);
+    }
+
     #result(found: Found, from: Vec2Like, to: Vec2Like, out?: RaycastHit): RaycastHit {
         const entity = this.#world.entity(found.index);
+        const body = this.#bodyEntity(found.index);
         const length = Math.hypot(to.x - from.x, to.y - from.y);
         const result = out ?? {
             entity,
-            body: entity,
+            body,
             x: 0,
             y: 0,
             normalX: 0,
@@ -302,7 +315,7 @@ export class ColliderQueries {
             distance: 0,
         };
         result.entity = entity;
-        result.body = entity;
+        result.body = body;
         result.x = found.x;
         result.y = found.y;
         result.normalX = found.normalX;
@@ -312,7 +325,10 @@ export class ColliderQueries {
         return result;
     }
 
-    /** The colliders that pass the filter, in order; `predicate` last. */
+    /**
+     * The colliders that pass the filter, in order; `predicate` last. A collider is seen when a body carries it (its
+     * own, or an ancestor's for a compound part); excluding a body excludes all its colliders.
+     */
     #each(filter: QueryFilter, visit: (e: number) => void): void {
         const world = this.#world;
         const c = world.fields(Collider);
@@ -330,8 +346,7 @@ export class ColliderQueries {
             }
         }
 
-        const hasBody = types !== null;
-        const bodyType = hasBody ? world.fields(Body).type : null;
+        const bodyType = world.fields(Body).type;
         const list = this.#colliders.entities;
         const n = this.#colliders.count;
 
@@ -346,7 +361,13 @@ export class ColliderQueries {
                 continue;
             }
 
-            if (types && bodyType && !types.includes(world.has(e, Body) ? (bodyType[e] as number) : BodyType.Static)) {
+            const body = colliderBody(world, e, this.#frame);
+
+            if (body < 0 || excluded.has(body)) {
+                continue;
+            }
+
+            if (types && !types.includes(bodyType[body] as number)) {
                 continue;
             }
 

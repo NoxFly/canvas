@@ -19,7 +19,7 @@ A lightweight 2D canvas library in TypeScript, for simulations, generative art a
 - **Drawing**: chainable shapes, paths, SVG paths, text, transforms, gradients, shadows, images and pixels, in a centered, Y-up world.
 - **Input and camera**: keyboard by position or character, pointers, drag, wheel, gamepads; a camera with zoom, pan, shake and bounds.
 - **Toolbox**: colors, vectors, matrices, quaternions, easings, seeded random, Perlin, simplex and Worley noise, geometry helpers, Delaunay, Poisson-disk sampling, quadtree and spatial hash.
-- **World**: an ECS with automatic rendering, and 2D physics (circles and boxes, friction, restitution, layers, sensors, collision events).
+- **World**: an ECS with automatic rendering, and 2D physics (circles, boxes, polygons, capsules, segments, compound bodies, friction, restitution, layers, sensors, collision events).
 
 ## Install
 

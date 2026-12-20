@@ -208,6 +208,12 @@ export const ColliderKind = {
     Circle: 1,
     /** A box: it turns with its body (and by its own `angle`). */
     Box: 2,
+    /** A convex polygon of 8 vertices at most, anticlockwise (`Collider.points`). */
+    Polygon: 3,
+    /** Two half circles of `radius` joined, upright: `height` from top to bottom (characters). */
+    Capsule: 4,
+    /** A line from `points[0, 1]` to `points[2, 3]`, no thickness (slopes, ground). */
+    Segment: 5,
 } as const;
 
 export type ColliderKind = (typeof ColliderKind)[keyof typeof ColliderKind];
@@ -253,6 +259,12 @@ export const Collider = defineComponent(
         offsetY: "f32",
         /** Rotation of the shape on its body (radians). */
         angle: "f32",
+        /**
+         * Polygon: its vertices, convex, anticlockwise in a Y-up world, `[x0, y0, x1, y1…]`, 8 at most; segment: its
+         * two ends. In the collider's own space (before `offset` and `angle`). Replace the array to change it: an
+         * engine does not see a change in place.
+         */
+        points: "ref" as Ref<Float64Array>,
         /** Mass per square unit, for the mass properties of the body. Default 0.001. */
         density: "f64",
         layer: "u32",
@@ -296,6 +308,12 @@ export interface BodyOptions {
 export type ColliderSpec = (
     | { type: "circle"; radius: number }
     | { type: "box"; width: number; height: number }
+    /** Its convex hull, which must have 8 vertices at most. */
+    | { type: "polygon"; points: readonly Vec2Like[] }
+    /** Upright: two half circles of `radius` joined, `height` from top to bottom (turn it with `angle`). */
+    | { type: "capsule"; radius: number; height: number }
+    /** A line without thickness, from `a` to `b`. */
+    | { type: "segment"; a: Vec2Like; b: Vec2Like }
     | { type?: undefined }
 ) & {
     /** Offset on the body, in its space (it turns with the body). */

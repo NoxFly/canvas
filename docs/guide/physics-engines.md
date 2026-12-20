@@ -48,8 +48,8 @@ What goes beyond this core is announced by `engine.features`, so that a game, an
 | Feature | Built-in | Meaning |
 | --- | --- | --- |
 | `rotation` | `true` | bodies turn, boxes turn with their body |
-| `shapes` | `["circle", "box"]` | collider shapes handled |
-| `compound` | `false` | colliders on children without a body |
+| `shapes` | `["circle", "box", "polygon", "capsule", "segment"]` | collider shapes handled |
+| `compound` | `true` | colliders on children without a body (see [Compound bodies](./physics.md#compound-bodies)) |
 | `sleeping` | `false` | resting bodies fall asleep (`wake()`, `sleep()`) |
 | `ccd` | `false` | continuous collision detection (`Body.ccd`) |
 | `joints`, `breakableJoints` | `[]`, `false` | joints between bodies |

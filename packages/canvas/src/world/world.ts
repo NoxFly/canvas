@@ -38,7 +38,14 @@ import {
 import type { Columns, ComponentType, Schema, Values } from "./component";
 import { Entity } from "./entity";
 import { Hierarchy, type InheritOptions, Parent, Scale } from "./hierarchy";
-import { type MassProperties, massProperties } from "./mass";
+import {
+    bodyColliders,
+    convexHull,
+    MAX_POLYGON_VERTICES,
+    type MassProperties,
+    massProperties,
+    simplifyHull,
+} from "./mass";
 import type { PhysicsEngine } from "./physics-engine";
 import { Query } from "./query";
 import { type HierarchyView, ShapeRenderer } from "./render";
@@ -99,7 +106,8 @@ export interface SpawnOptions {
     visible?: boolean;
     /**
      * Makes the entity a child of another: `x`, `y`, `rotation` and `scale` are then relative to the parent, and it
-     * follows it (see {@link World.setParent}). A body cannot have a parent.
+     * follows it (see {@link World.setParent}). A body cannot have a parent; a child with a `collider` adds it to the
+     * body of its nearest ancestor that has one (a compound body).
      */
     parent?: Entity;
     /** With a `parent`: what it takes from the parent's rotation and scale (both by default); its position always follows. */
@@ -121,11 +129,13 @@ export interface SpawnOptions {
     /** A physical body (see `createPhysics` of `@noxfly/canvas/physics`): a type, or settings. Adds `Body` and `Velocity`. */
     body?: "static" | "dynamic" | "kinematic" | BodyOptions;
     /**
-     * Collision shape; by default the shape's (a polygon gets its bounding circle). Without `type`, the shape's with
-     * the settings given (`collider: { onImpulse }`). A collider without `body` makes a static body. `false`: a body
+     * Collision shape; by default the shape's (a polygon gets its convex hull, cut down to 8 vertices). `true`, or
+     * without `type`: the shape's, with the settings given (`collider: { onImpulse }`). A collider without `body`
+     * makes a static body; on a child (`parent`), it is a part of the body of its nearest ancestor that has one (a
+     * compound body: its mass and inertia add up), and a child gets a collider only from this option. `false`: a body
      * that does not collide (a particle).
      */
-    collider?: ColliderSpec | false;
+    collider?: ColliderSpec | boolean;
     /** When the collider starts touching another one (throws without a collider). */
     onCollisionStart?: CollisionCallback;
     /** When it stops touching it (throws without a collider). */
@@ -213,6 +223,7 @@ export class World implements Plugin {
     readonly #renderer = new ShapeRenderer();
     readonly #bounds = new Rect();
     readonly #mass: MassProperties = { mass: 0, area: 0, centerX: 0, centerY: 0, inertia: 0 };
+    readonly #parts: number[] = [];
     #physics: PhysicsEngine | null = null;
 
     readonly #isAlive = (index: number): boolean => this.#state[index] === ALIVE;
@@ -381,9 +392,9 @@ export class World implements Plugin {
     public spawn(options: SpawnOptions = {}): Entity {
         const listens = options.onCollisionStart !== undefined || options.onCollisionEnd !== undefined;
 
-        if (options.parent && (options.body || options.collider || listens)) {
+        if (options.parent && options.body) {
             throw new Error(
-                "World.spawn: an entity with a parent cannot have a body or a collider (not supported yet)",
+                "World.spawn: an entity with a parent cannot have a body (join bodies with joints; a child collider adds to its parent's body)",
             );
         }
 
@@ -497,8 +508,31 @@ export class World implements Plugin {
      */
     public setParent(index: number, parent: number | null, options: SetParentOptions = {}): this {
         this.#assertAlive(index, "setParent");
+        const before = this.#bodyAbove(index);
         this.#hierarchy.setParent(index, parent ?? -1, options.keepWorld ?? true, options.inherit);
+        const after = this.#bodyAbove(index);
+
+        // the colliders of the moved branch leave one compound body for another
+        if (before !== after) {
+            for (const body of [before, after]) {
+                if (body >= 0) {
+                    this.#updateMass(body);
+                }
+            }
+        }
+
         return this;
+    }
+
+    /** The entity itself when it has a `Body`, else its nearest ancestor that has one, or -1. */
+    #bodyAbove(index: number): number {
+        for (let at = index; at >= 0; at = this.#hierarchy.parentOf(at)) {
+            if (this.has(at, Body)) {
+                return at;
+            }
+        }
+
+        return -1;
     }
 
     /** Changes what a child takes from its parent's rotation and scale (see {@link SpawnOptions.inherit}). */
@@ -554,8 +588,8 @@ export class World implements Plugin {
     }
 
     /**
-     * The collider of a shape: `shape`, or else the entity's `Shape`; a polygon gets its bounding circle (until
-     * polygon colliders). Null when there is none.
+     * The collider of a shape: `shape`, or else the entity's `Shape`; a polygon gets its convex hull, cut down to 8
+     * vertices. Null when there is none.
      */
     #shapeCollider(index: number, shape?: ShapeSpec): ColliderSpec | null {
         if (shape?.type === "circle") {
@@ -566,11 +600,26 @@ export class World implements Plugin {
             return { type: "box", width: shape.width, height: shape.height };
         }
 
+        if (shape?.type === "polygon") {
+            return { type: "polygon", points: simplifyHull(convexHull(shape.points), MAX_POLYGON_VERTICES) };
+        }
+
         const s = this.fields(Shape);
         const kind = shape || !this.has(index, Shape) ? undefined : s.kind[index];
 
-        if (shape?.type === "polygon" || kind === ShapeKind.Polygon || kind === ShapeKind.Circle) {
+        if (kind === ShapeKind.Circle) {
             return { type: "circle", radius: s.radius[index] as number };
+        }
+
+        if (kind === ShapeKind.Polygon) {
+            const flat = s.points[index] ?? new Float64Array(0);
+            const points: Vec2Like[] = [];
+
+            for (let i = 0; i + 1 < flat.length; i += 2) {
+                points.push({ x: flat[i] as number, y: flat[i + 1] as number });
+            }
+
+            return { type: "polygon", points: simplifyHull(convexHull(points), MAX_POLYGON_VERTICES) };
         }
 
         if (kind === ShapeKind.Rect) {
@@ -580,7 +629,7 @@ export class World implements Plugin {
         return null;
     }
 
-    /** Whether `spawn(options)` gives the entity a collider: its own, or the one of its shape. */
+    /** Whether `spawn(options)` gives the entity a collider: its own, or (a root only) the one of its shape. */
     #getsCollider(options: SpawnOptions): boolean {
         if (options.collider !== undefined) {
             return options.collider !== false;
@@ -588,7 +637,7 @@ export class World implements Plugin {
 
         const type = options.shape?.type;
         const shaped = type === "circle" || type === "rect" || type === "polygon";
-        return shaped;
+        return shaped && !options.parent;
     }
 
     #spawnBody(index: number, options: SpawnOptions): void {
@@ -596,12 +645,18 @@ export class World implements Plugin {
             typeof options.body === "string" ? { type: options.body } : (options.body ?? { type: "static" });
         let spec: ColliderSpec | null = null;
 
-        if (options.collider) {
+        if (options.collider === true) {
+            spec = this.#shapeCollider(index, options.shape);
+
+            if (!spec) {
+                throw new Error("World.spawn: collider: true needs a circle, rect or polygon shape");
+            }
+        } else if (options.collider) {
             const own = options.collider;
             // without a type, the geometry of the shape given to spawn
             const shape = own.type === undefined ? this.#shapeCollider(index, options.shape) : null;
             spec = shape ? { ...own, ...shape } : own;
-        } else if (options.collider === undefined) {
+        } else if (options.collider === undefined && !options.parent) {
             spec = this.#shapeCollider(index, options.shape);
         }
 
@@ -617,7 +672,10 @@ export class World implements Plugin {
             }
         }
 
-        this.setBody(index, { type: "dynamic", ...settings });
+        // a child's collider is a part of its ancestor's body: set by setParent, right after
+        if (!options.parent) {
+            this.setBody(index, { type: "dynamic", ...settings });
+        }
     }
 
     /**
@@ -661,10 +719,14 @@ export class World implements Plugin {
         }
 
         this.add(index, Body, values);
-        const hasCollider = this.has(index, Collider);
+        // its own collider and those of its children without a body (compound)
+        const colliders = bodyColliders(this, index, this.#parts);
+        const hasCollider = colliders.length > 0;
 
-        if (hasCollider && settings.density !== undefined) {
-            this.fields(Collider).density[index] = settings.density;
+        if (settings.density !== undefined) {
+            for (const e of colliders) {
+                this.fields(Collider).density[e] = settings.density;
+            }
         }
 
         let explicit = settings.mass;
@@ -684,19 +746,27 @@ export class World implements Plugin {
     #updateMass(index: number, mass?: number): void {
         const b = this.fields(Body);
         const props = this.#mass;
+        const colliders = bodyColliders(this, index, this.#parts);
 
-        if (this.has(index, Collider)) {
+        if (colliders.length > 0) {
             massProperties(this, index, props);
 
             if (mass !== undefined && props.mass > 0) {
                 const scale = mass / props.mass;
                 const c = this.fields(Collider);
-                c.density[index] = (c.density[index] as number) * scale;
+
+                for (const e of colliders) {
+                    c.density[e] = (c.density[e] as number) * scale;
+                }
+
                 props.inertia *= scale;
             }
 
             if (mass !== undefined) {
                 props.mass = mass;
+            } else if (props.mass <= 0) {
+                // segments only: no area, the mass of a point
+                props.mass = DEFAULT_DENSITY * POINT_AREA;
             }
         } else {
             props.mass = mass ?? (b.mass[index] as number);
@@ -717,9 +787,10 @@ export class World implements Plugin {
     }
 
     /**
-     * Sets the collision shape of an entity (`Collider` added if missing); a body's mass properties follow. Without
-     * `type`, the geometry comes from the entity's shape: a circle, a box for a rectangle, the bounding circle of a
-     * polygon (until polygon colliders).
+     * Sets the collision shape of an entity (`Collider` added if missing); the mass properties of the body that carries
+     * it follow (the entity's own, or its ancestor's for a child without a body: a compound body). Without `type`, the
+     * geometry comes from the entity's shape: a circle, a box for a rectangle, the convex hull of a polygon (cut down
+     * to 8 vertices). A `polygon` collider is the convex hull of its points, which must have 8 vertices at most.
      */
     public setCollider(index: number, spec: ColliderSpec): this {
         const values: Partial<Values<typeof Collider.schema>> = {
@@ -739,10 +810,31 @@ export class World implements Plugin {
             values.width = geometry.width;
             values.height = geometry.height;
             values.radius = Math.hypot(geometry.width, geometry.height) / 2;
+        } else if (geometry?.type === "polygon") {
+            const hull = convexHull(geometry.points);
+
+            if (hull.length < 3 || hull.length > MAX_POLYGON_VERTICES) {
+                throw new Error(
+                    `World.setCollider: a polygon collider needs 3 to ${MAX_POLYGON_VERTICES} vertices on its convex hull, not ${hull.length}`,
+                );
+            }
+
+            this.#placeColliderPoints(values, hull);
+            values.kind = ColliderKind.Polygon;
+        } else if (geometry?.type === "capsule") {
+            values.kind = ColliderKind.Capsule;
+            values.radius = geometry.radius;
+            values.width = geometry.radius * 2;
+            values.height = Math.max(geometry.height, geometry.radius * 2);
+        } else if (geometry?.type === "segment") {
+            this.#placeColliderPoints(values, [geometry.a, geometry.b]);
+            values.kind = ColliderKind.Segment;
         } else if (geometry) {
             // JavaScript callers: a type of a later version, or a typo, rather than a box of NaN
             const type = String((geometry as { type: unknown }).type);
-            throw new Error(`World.setCollider: unknown collider type "${type}" (supported: "circle", "box")`);
+            throw new Error(
+                `World.setCollider: unknown collider type "${type}" (supported: "circle", "box", "polygon", "capsule", "segment")`,
+            );
         } else {
             throw new Error(
                 "World.setCollider: no collider type, and no circle, rect or polygon shape to take it from",
@@ -763,11 +855,42 @@ export class World implements Plugin {
 
         this.add(index, Collider, values);
 
-        if (this.has(index, Body)) {
-            this.#updateMass(index);
+        if (values.points === undefined) {
+            this.fields(Collider).points[index] = undefined;
+        }
+
+        const body = this.#bodyAbove(index);
+
+        if (body >= 0) {
+            this.#updateMass(body);
         }
 
         return this;
+    }
+
+    /** The points of a polygon or a segment collider, and its size: the box around them, the farthest one. */
+    #placeColliderPoints(values: Partial<Values<typeof Collider.schema>>, list: readonly Vec2Like[]): void {
+        const points = new Float64Array(list.length * 2);
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        let radius = 0;
+
+        list.forEach((p: Vec2Like, i: number) => {
+            points[i * 2] = p.x;
+            points[i * 2 + 1] = p.y;
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+            radius = Math.max(radius, Math.hypot(p.x, p.y));
+        });
+
+        values.points = points;
+        values.width = maxX - minX;
+        values.height = maxY - minY;
+        values.radius = radius;
     }
 
     /** Sets the geometry of an entity's `Shape` (added if missing). */
@@ -1311,6 +1434,9 @@ export class World implements Plugin {
     }
 
     #release(index: number): void {
+        // a part of a compound body: the body loses its mass
+        const part = this.has(index, Collider) && !this.has(index, Body);
+        const carrier = part ? this.#bodyAbove(this.#hierarchy.parentOf(index)) : -1;
         this.#hierarchy.onRelease(index);
 
         for (const store of this.#stores) {
@@ -1329,6 +1455,10 @@ export class World implements Plugin {
         this.#generation[index] = nextGeneration >>> 0;
         this.#facades[index] = undefined;
         this.#free.push(index);
+
+        if (carrier >= 0 && this.#state[carrier] === ALIVE) {
+            this.#updateMass(carrier);
+        }
     }
 
     /** Runs `fn` with structural removals deferred until it returns. */
