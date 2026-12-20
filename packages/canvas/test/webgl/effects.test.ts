@@ -10,8 +10,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { FilterSource } from "../../src/render/filter";
 import { type Effect, effect } from "../../src/webgl/effect";
 import { bloom, blur, chromaticAberration, colorGrading, crt, pixelate, vignette } from "../../src/webgl/effects";
+import { createTarget } from "../../src/webgl/post-process";
+import { SCRATCH_UNIT } from "../../src/webgl/shaders";
 import { WebglRenderer, type WebglRendererOptions } from "../../src/webgl/webgl-renderer";
-import { createFakeGl, type FakeGl } from "./fake-gl";
+import { createFakeGl, type FakeGl, type GlCall } from "./fake-gl";
 import "../helpers/env";
 
 const PASSTHROUGH = "vec4 effect(vec2 uv) { return texture(uScene, uv); }";
@@ -332,5 +334,19 @@ describe("WebglRenderer effects and the units of the images", () => {
         const unbinds = fake.calls.slice(last).filter(call => call.name === "bindTexture" && call.args[1] === null);
         // the image of the scene, the source of the pass, the normals of the scene
         expect(unbinds).toHaveLength(3);
+    });
+
+    it("makes the images on the scratch unit and leaves them unbound, whatever unit a batch left active", () => {
+        const fake = createFakeGl();
+        const gl = fake.gl;
+        gl.activeTexture(gl.TEXTURE0 + 1);
+        fake.calls.length = 0;
+        createTarget(gl, 4, 4, { normals: true });
+        const units = fake.named("activeTexture").map((call: GlCall) => call.args[0]);
+        const binds = fake.named("bindTexture").map((call: GlCall) => call.args[1]);
+        // bound on unit 1, the image of the scene would be read by the batch drawn into it: a feedback loop
+        expect(new Set(units)).toEqual(new Set([gl.TEXTURE0 + SCRATCH_UNIT]));
+        expect(binds.at(-1)).toBeNull();
+        expect(binds.filter((texture: unknown) => texture === null)).toHaveLength(2);
     });
 });

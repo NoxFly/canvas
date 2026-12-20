@@ -12,6 +12,7 @@ import type { ComponentType } from "../world/component";
 import {
     componentNamed as findComponent,
     registerComponent as nameComponent,
+    registerPrefab as namePrefab,
     refNamed,
     registerRef,
 } from "../world/registry";
@@ -82,6 +83,14 @@ export function registerBehavior(name: string, behavior: Behavior): void {
  */
 export function registerComponent(type: ComponentType, alias: string = type.name): void {
     nameComponent(type, alias);
+}
+
+/**
+ * Names a prefab: an actor made from it (`scene.spawn`) is then saved with this name (`"prefab": "knight"`), and a load
+ * finds the prefab again (`actor.prefab`, its skins). Like the behaviors, give the same names on both sides of a file.
+ */
+export function registerPrefab(name: string, prefab: Prefab): void {
+    namePrefab(name, prefab);
 }
 
 /** @internal */

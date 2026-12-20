@@ -84,6 +84,19 @@ function loadCached(kind: string, url: string, spec: AssetSpec): Promise<unknown
             const otherUrl = siblingUrl(url, other);
             return loadCached(otherKind, otherUrl, { ...options, url: otherUrl }) as Promise<AssetKinds[K]>;
         },
+        loadEntry: (entry: AssetEntry): Promise<unknown> => {
+            const other = toSpec(entry);
+            const otherUrl = siblingUrl(url, other.url);
+            const otherKind = other.type ?? kindOfUrl(otherUrl);
+
+            if (otherKind === undefined) {
+                return Promise.reject(
+                    new Error(`cannot tell the kind of "${other.url}" from its address: give a \`type\``),
+                );
+            }
+
+            return loadCached(otherKind, otherUrl, { ...other, url: otherUrl });
+        },
     };
     const promise = loader(context);
     cache.set(key, promise);

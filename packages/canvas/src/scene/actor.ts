@@ -8,11 +8,15 @@
 
 import { Entity } from "../world/entity";
 import type { World } from "../world/world";
-import type { Skin, SkinPart } from "./prefab";
+import type { Prefab, Skin, SkinPart } from "./prefab";
 
-/** What every part of an actor shares: its skins, held by the root. @internal */
+/** What every part of an actor shares: its skins and its prefab, held by the root. @internal */
 export interface ActorShared {
     readonly skins: Readonly<Record<string, Skin>>;
+    /** The prefab of `scene.spawn`, or `null`. */
+    readonly prefab: Prefab | null;
+    /** The skins are the prefab's, not changed by the overrides of `spawn`: a file names the prefab instead. */
+    readonly prefabSkins: boolean;
 }
 
 /**
@@ -98,6 +102,21 @@ export class Actor extends Entity {
         return true;
     }
 
+    /** The prefab it was made from (`scene.spawn`, or a file that names it); `null` for `scene.actor()` and for a part. */
+    public get prefab(): Prefab | null {
+        return this.#root ? null : this.#shared.prefab;
+    }
+
+    /** @internal Every skin of the actor, `default` included. */
+    public get skins(): Readonly<Record<string, Skin>> {
+        return this.#shared.skins;
+    }
+
+    /** @internal Whether its skins are the ones of its prefab: a file names the prefab and leaves them out. */
+    public get prefabSkins(): boolean {
+        return this.#shared.prefab !== null && this.#shared.prefabSkins;
+    }
+
     /** The names of the skins. */
     public get skinNames(): string[] {
         return Object.keys(this.#shared.skins);
@@ -126,6 +145,15 @@ export class Actor extends Entity {
     /** @internal */
     public attach(name: string, part: Actor): void {
         this.#parts.set(name, part);
+    }
+
+    /** @internal Takes the name of a skin without touching the look (a load: the look is in the components already). */
+    public keepSkin(name: string): void {
+        this.#skin = name;
+
+        for (const part of this.#parts.values()) {
+            part.keepSkin(name);
+        }
     }
 
     #applySkin(name: string, skin: Skin): void {

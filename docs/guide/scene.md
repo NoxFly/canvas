@@ -196,3 +196,12 @@ scene.billboard(hero, {
 - It is an entity, child of the target (`scene.billboard()` returns it): it is destroyed with the target, and hidden while the target is (`entity.visible = false`). `billboard.get(Billboard).visible = 0` hides only the billboard.
 - It has no shape: the world does not draw it. The scene draws them in one pass after the world, **after the lights** (a name stays readable in the dark), for each camera, clipped to its viewport.
 - The pass runs in the `drawHud` hook of the scene: they are over what the sketch draws in `drawCameraHud`, under what it draws in `drawHud`.
+
+## Saved scenes
+
+A scene is saved and loaded as a whole with `saveScene` and `loadScene` of [`@noxfly/canvas/save`](./save.md#scenes): its entities, its actors (names, parts, tags, skins), its cameras, its physics settings and its lights.
+
+- `registerPrefab(name, prefab)` names a prefab: the actors made from it are saved with this name, and found again with it on load. `actor.prefab` is the prefab an actor was made from (`null` for `scene.actor()` and for the parts).
+- `scene.addCamera(options)` adds a camera to the sketch that is removed with the scene, once the scene is used by a sketch (the `cameras` option does it before); a loaded file adds this way the cameras the sketch does not have.
+- A level is a file loaded by the scene manager (`preload` with `sceneLoader`), then by `loadScene` in `create`: see [level files](./save.md#level-files).
+

@@ -7,7 +7,7 @@
  */
 
 import { Behavior, Shape, Transform, Transient } from "../world/builtins";
-import type { ComponentType } from "../world/component";
+import type { ComponentType, NumericField } from "../world/component";
 import { Entity } from "../world/entity";
 import { Local, Parent, Scale } from "../world/hierarchy";
 import { encodeRef, RefEncoder } from "../world/ref-codec";
@@ -103,7 +103,47 @@ function numberOf(value: number, kind: string): number | string {
     return kind === "f32" ? shortF32(value) : value;
 }
 
-/** The values of one component of one entity. */
+/** The arrays of the numeric fields: a default is written as its column keeps it (`0.1` of an `f32` as `0.1`). */
+const ARRAYS: Readonly<Record<NumericField, new (length: number) => { [index: number]: number }>> = {
+    f32: Float32Array,
+    f64: Float64Array,
+    i8: Int8Array,
+    u8: Uint8Array,
+    i16: Int16Array,
+    u16: Uint16Array,
+    i32: Int32Array,
+    u32: Uint32Array,
+};
+
+/**
+ * The default of each field of a component as the file writes it: a number, or a plain value of a `"ref"` field
+ * (string, number, boolean, `null`). A field whose default is an object or `undefined` has none: always written
+ * (`undefined` is never written anyway).
+ */
+function defaultsOf(type: ComponentType): Map<string, unknown> {
+    const defaults = new Map<string, unknown>();
+    const given = type.defaults as Readonly<Record<string, unknown>>;
+
+    for (const field of type.fields) {
+        const kind = type.schema[field] as string;
+        const value = given[field];
+
+        if (kind !== "ref") {
+            const column = new ARRAYS[kind as NumericField](1);
+            column[0] = (value as number | undefined) ?? 0;
+            defaults.set(field, numberOf(column[0] as number, kind));
+        } else if (
+            value === null
+            || (typeof value !== "object" && typeof value !== "function" && value !== undefined)
+        ) {
+            defaults.set(field, value);
+        }
+    }
+
+    return defaults;
+}
+
+/** The values of one component of one entity, but the fields at their default (gathered in `omitted`). */
 function encodeComponent(
     world: World,
     type: ComponentType,
@@ -112,6 +152,8 @@ function encodeComponent(
     encoder: RefEncoder,
     id: number,
     skip: string | null,
+    defaults: ReadonlyMap<string, unknown>,
+    omitted: Record<string, unknown>,
 ): Record<string, unknown> {
     const columns = world.fields(type) as unknown as Record<string, ArrayLike<unknown>>;
     const transient = type.options.transient ?? [];
@@ -127,12 +169,10 @@ function encodeComponent(
         const value = columns[field]?.[slot];
         encoder.path = `entity ${id} › ${type.name}.${field}`;
 
-        if (kind === "ref") {
-            const encoded = encodeRef(value, encoder);
+        let encoded: unknown;
 
-            if (encoded !== undefined) {
-                values[field] = encoded;
-            }
+        if (kind === "ref") {
+            encoded = encodeRef(value, encoder);
         } else if (entities.includes(field)) {
             const target = value as number;
             const targetId = ids.get(target);
@@ -141,9 +181,18 @@ function encodeComponent(
                 encoder.warn(`entity ${target} is not saved`);
             }
 
-            values[field] = targetId ?? -1;
+            // an id of the file is not a slot: only "none" (-1) can be the default
+            encoded = targetId ?? -1;
         } else {
-            values[field] = numberOf(value as number, kind);
+            encoded = numberOf(value as number, kind);
+        }
+
+        const atDefault = defaults.has(field) && defaults.get(field) === encoded;
+
+        if (atDefault && (!entities.includes(field) || encoded === -1)) {
+            omitted[field] = encoded;
+        } else if (encoded !== undefined) {
+            values[field] = encoded;
         }
     }
 
@@ -178,15 +227,42 @@ function encodeBehavior(
  * ```
  */
 export function saveWorld(world: World, options: SaveWorldOptions = {}): SaveData {
+    const warnings = new Warnings("saveWorld", options);
+    const data = writeWorld(world, options, warnings, "world");
+    warnings.flush();
+    return data;
+}
+
+/** @internal What a scene file adds to the file of its World, with the same ids and the same encoder. */
+export interface WorldWriter {
+    readonly ids: ReadonlyMap<number, number>;
+    readonly encoder: RefEncoder;
+    /** The entry of each saved slot. */
+    readonly entries: ReadonlyMap<number, SavedEntity>;
+}
+
+/**
+ * @internal {@link saveWorld} with the warnings of the caller; `extend` returns the keys to add to the file, written
+ * before the shared objects are gathered (they share them).
+ */
+export function writeWorld(
+    world: World,
+    options: SaveWorldOptions,
+    warnings: Warnings,
+    kind: SaveData["kind"],
+    extend?: (writer: WorldWriter) => Partial<SaveData>,
+): SaveData {
+    const label = kind === "world" ? "saveWorld" : "saveScene";
+
     if (!(world instanceof World)) {
-        throw new Error("saveWorld: the first argument must be a World (createWorld)");
+        const expected = kind === "world" ? "World (createWorld)" : "Scene (createScene)";
+        throw new Error(`${label}: the first argument must be a ${expected}`);
     }
 
     if (options.version !== undefined && (!Number.isInteger(options.version) || options.version < 1)) {
-        throw new Error("saveWorld: version must be an integer from 1");
+        throw new Error(`${label}: version must be an integer from 1`);
     }
 
-    const warnings = new Warnings("saveWorld", options);
     const slots = slotsToSave(world, options);
     const ids = new Map<number, number>();
 
@@ -196,13 +272,18 @@ export function saveWorld(world: World, options: SaveWorldOptions = {}): SaveDat
 
     const encoder = new RefEncoder({ world, assets: options.assets, onWarning: warnings.add, ids });
     const typesByName = new Map<string, ComponentType>();
+    const defaultsByType = new Map<ComponentType, Map<string, unknown>>();
+    // the defaults the file relies on, by component: a default changed later does not change the meaning of the file
+    const omitted: Record<string, Record<string, unknown>> = {};
     const entities: SavedEntity[] = [];
+    const entries = new Map<number, SavedEntity>();
 
     for (const slot of slots) {
         const id = ids.get(slot) as number;
         const parentSlot = world.parentOf(slot);
         const parentId = ids.get(parentSlot);
-        const entry: SavedEntity = { id, components: {} };
+        // the keys in the order they read best: what the entity is, then what it holds
+        const entry = { id } as SavedEntity;
 
         if (parentId !== undefined) {
             entry.parent = parentId;
@@ -222,6 +303,8 @@ export function saveWorld(world: World, options: SaveWorldOptions = {}): SaveDat
             }
         }
 
+        entry.components = {};
+
         for (const type of world.componentsOf(slot)) {
             const isChild = parentId !== undefined;
             const derived = isChild && (type === Transform || type === Scale);
@@ -234,12 +317,22 @@ export function saveWorld(world: World, options: SaveWorldOptions = {}): SaveDat
             const known = typesByName.get(type.name);
 
             if (known && known !== type) {
-                throw new Error(`saveWorld: two different components are named "${type.name}": rename one of them`);
+                throw new Error(`${label}: two different components are named "${type.name}": rename one of them`);
             }
 
             typesByName.set(type.name, type);
             const named = type === Behavior && typeof world.fields(Behavior).name[slot] === "string";
-            const values = encodeComponent(world, type, slot, ids, encoder, id, named ? "update" : null);
+            let defaults = defaultsByType.get(type);
+
+            if (!defaults) {
+                defaults = defaultsOf(type);
+                defaultsByType.set(type, defaults);
+            }
+
+            omitted[type.name] ??= {};
+            const left = omitted[type.name] as Record<string, unknown>;
+            const skip = named ? "update" : null;
+            const values = encodeComponent(world, type, slot, ids, encoder, id, skip, defaults, left);
 
             if (named) {
                 encodeBehavior(world, slot, id, values, encoder);
@@ -249,28 +342,38 @@ export function saveWorld(world: World, options: SaveWorldOptions = {}): SaveDat
         }
 
         entities.push(entry);
+        entries.set(slot, entry);
     }
 
     const components: Record<string, number> = {};
+    const defaults: Record<string, Record<string, unknown>> = {};
 
     for (const [name, type] of typesByName) {
         components[name] = type.version;
+        const fields = omitted[name] as Record<string, unknown>;
+
+        // in the order of the schema, whatever entity left them out first
+        if (Object.keys(fields).length > 0) {
+            defaults[name] = Object.fromEntries(
+                type.fields.filter(field => field in fields).map(field => [field, fields[field]]),
+            );
+        }
     }
 
+    const extra = extend?.({ ids, encoder, entries }) ?? {};
     const shared = encoder.shared();
     // the keys in the order they read best: what the file is, then what it holds
-    const data: SaveData = {
+    return {
         format: SAVE_FORMAT,
         version: FORMAT_VERSION,
-        kind: "world",
+        kind,
         ...(options.version === undefined ? {} : { appVersion: options.version }),
         ...(options.meta ? { meta: options.meta } : {}),
         components,
+        ...(Object.keys(defaults).length > 0 ? { defaults } : {}),
         world: { time: world.time, stepCount: world.stepCount },
+        ...extra,
         ...(shared.length > 0 ? { shared } : {}),
         entities,
     };
-
-    warnings.flush();
-    return data;
 }
