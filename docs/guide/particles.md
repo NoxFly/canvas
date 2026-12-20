@@ -1,5 +1,5 @@
 ---
-description: "Particle emitters described in plain data (rate, bursts, size and color over the life, forces), moved on the CPU and drawn in one go with Canvas2D or WebGL2, from @noxfly/canvas/particles."
+description: "Particle emitters described in plain data (rate, bursts, size and color over the life, forces, textures), moved on the CPU and drawn in one go with Canvas2D or WebGL2, alone or carried by the entities of a World, from @noxfly/canvas/particles."
 ---
 
 # Particles
@@ -58,9 +58,11 @@ createSketch({ background: "#10141c", plugins: [particles] });
 | `angle`, `spin`, `align` | radians at birth; radians per second; the angle follows the speed | 0 |
 | `size` | diameter, in units of the world | required |
 | `color`, `alpha` | the color over the life; multiplies its alpha | white, 1 |
-| `shape` | `"circle"`, `"square"`, `"spark"` (a streak along the speed, `speed × stretch` long) | `"circle"` |
+| `shape` | `"circle"`, `"square"`, `"spark"` (a streak along the speed, `speed × stretch` long), `"sprite"` (a frame of `texture`) | `"circle"`, `"sprite"` with a `texture` |
 | `softness` | 0: a sharp edge; up to 1: the edge fades over the size of the particle (smoke, glow) | 0 |
 | `blend` | a `globalCompositeOperation` name, or `"normal"`, `"add"` (`lighter`) | `"normal"` |
+| `texture`, `frames`, `frameMode` | the key of a picture or a sprite sheet ([below](#textures)); its frames by number or name; `"random"` or `"life"` | none, all, `"random"` |
+| `layer` | in a World, the layer of the entity that draws the emitter ([below](#in-a-world)) | 0 |
 
 Angles are in radians, anticlockwise when Y goes up: `direction: Math.PI / 2` (the default) is up.
 
@@ -154,9 +156,58 @@ particles.add(snow, {
 
 `p` has `x`, `y`, `vx`, `vy`, `angle`, `age`, `life`, `size`, `alpha` and `kill()`. It is a cursor that moves from a particle to the next: do not keep it. `e.forEach(fn)` visits them outside a step, and `e.particles` gives the columns themselves (`Float32Array`), the oldest first.
 
+## Textures
+
+`texture` names a picture or a [sprite sheet](./sprites): each particle is drawn as a frame of it, its longest side as long as `size`, turned by `angle`, `spin` or `align`, and multiplied by its color (white, the default, keeps the picture as it is). The description holds the key; the pictures are given apart, to the system or to one emitter:
+
+```js
+const sheet = SpriteSheet.atlas(await loadImage("fx.png"), atlasJson);
+const particles = createParticles({ textures: { fx: sheet, glow: await loadImage("glow.png") } });
+
+particles.add({
+    max: 200, rate: 40, life: [1, 2], speed: [20, 60], spread: Math.PI * 2, spin: [-3, 3],
+    size: [12, 20], texture: "fx", frames: ["leaf1", "leaf2", "leaf3"],   // a frame at random for each particle
+    color: ["#ffffff", "#ffffff00"],
+});
+
+particles.add({ max: 50, rate: 10, life: 1, size: 32, texture: "fx", frames: [0, 1, 2, 3, 4, 5], frameMode: "life" }); // played over the life
+particles.add(smoke, { textures: { puff: puffImage } });                 // the textures of one emitter
+```
+
+- `frameMode: "random"` (default) gives each particle one frame, `"life"` shows the frames in turn over its life (an animated puff, a flipbook).
+- WebGL2 draws them as image instances, in the same batch as the rest. Canvas2D draws each frame multiplied by each step of the gradient once (a white emitter draws the picture itself), then one `drawImage` per particle: a picture drawn on afterwards is not seen in those copies.
+- The frames of an atlas that the packer rotated are refused; trimmed ones are drawn as they are stored (their transparent edges cut).
+
+## In a World
+
+A particle is never an entity: an **emitter** is. `createParticles({ world })` lets the entities of a [World](./world) carry emitters: each is drawn by an entity, at its `layer` among the others, and moved by a system of the `postUpdate` phase, once the [hierarchy](./world#hierarchy) has placed the children. The World steps and draws them: no other plugin is needed, and `world.paused` freezes them.
+
+```js
+import { createWorld } from "@noxfly/canvas/world";
+import { createParticles, defineEmitter } from "@noxfly/canvas/particles";
+
+const world = createWorld();
+const particles = createParticles({ world, textures: { shards } });
+
+defineEmitter("thrust", { max: 400, rate: 200, life: [0.25, 0.5], speed: [90, 150], direction: -Math.PI / 2,
+    spread: 0.45, inherit: 0.7, size: { from: 7, to: 1 }, color: ["#fff4c2", "#ff5a1f00"], blend: "add", layer: -1 });
+
+const flame = particles.attach(ship, "thrust", { offset: { x: 0, y: -8 } }); // follows the ship, drawn under it
+flame.emitting = thrusting;
+
+particles.burst("explosion", x, y);                                          // an entity of its own, at the layer of the description
+```
+
+- `attach(entity, config, options)` makes a **child entity** at `offset` (and `rotation`, which turns `direction`) with a `ParticleEmitter`, and returns the emitter. It follows the entity everywhere the hierarchy goes: a moving body, a [scene](./scene) action, the part of an actor. Its `layer` (the option, else the `layer` of the description) orders it inside the actor: `-1` under the ship.
+- `space: "world"` (default): the particles stay where they are born, a trail; the emitter sweeps its emission along the motion of the entity in the step, and not along a `teleport`. `space: "local"`: they move with the entity, in its space (its rotation and scale included), a halo.
+- When the entity dies, the emitter stops and its last particles live their life out on an entity of their own, then it goes (`keepAlive: false`: they go with it).
+- `burst(config, x, y, count?)` with a World is an entity too (`Transient`: not saved), taken away once its particles are dead.
+- **The component**: `ParticleEmitter` (`config`: a name given to `defineEmitter` or a description, `emitting`, `keepAlive`, and `emitter`, the emitter made). Added by hand, by a [prefab](./scene#a-prefab-with-particles) or by a file, it gets its emitter at the next step of the World, and its entity draws it. A save writes the name and `Shape.draw` by name (`"particles/draw"`): call `createParticles({ world })` and `defineEmitter` before loading.
+- `particles.remove(emitter)` takes away the entity made for it, or the `ParticleEmitter` of an entity of yours; `particles.update(dt)` by hand does not step the emitters of the World (the World does).
+
 ## Rendering and cost
 
-- WebGL2 draws the particles of an emitter in one batch, with the instance program of the circles and rectangles. The softness is the soft edge of that program: no texture.
+- WebGL2 draws the particles of an emitter in one batch, with the instance program of the circles, rectangles and images. The softness is the soft edge of that program: no texture.
 - Canvas2D draws them from sprites: each emitter makes, once, a small atlas of its shape at a few steps of its color, then one `drawImage` per particle. Both renderers look the same.
 - The particles out of the view of the camera are not drawn (the emitter checks the box around them first).
 - Another renderer draws them shape by shape, through `Graphics`: correct, slower.
@@ -171,4 +222,4 @@ Measured on a laptop (Radeon 780M, Chrome), particles of 1 to 6 px moved and dra
 
 The step costs about 0.07 µs per particle without forces; `turbulence` is the most costly force (two noise samples per particle). Large particles cost more to fill than to move: a smoke of 200 soft particles of 80 px weighs more than 5 000 sparks of 2 px.
 
-See the examples [Particles](https://noxfly.github.io/canvas/examples/#emitters), [Fireworks](https://noxfly.github.io/canvas/examples/#fireworks) and [Campfire](https://noxfly.github.io/canvas/examples/#campfire).
+See the examples [Particles](https://noxfly.github.io/canvas/examples/#emitters), [Particles in a World](https://noxfly.github.io/canvas/examples/#particles-world), [Asteroids](https://noxfly.github.io/canvas/examples/#asteroids), [Fireworks](https://noxfly.github.io/canvas/examples/#fireworks) and [Campfire](https://noxfly.github.io/canvas/examples/#campfire).

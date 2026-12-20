@@ -855,4 +855,36 @@ export const scenes = [
             drawPath(g, findPath(grid, from, to, { smooth: true }), { width: 3 });
         },
     },
+    {
+        name: "particles-sprites",
+        draw(g) {
+            g.noStroke().fill("#101820").rect(-150, -110, 300, 220);
+            const sheet = SpriteSheet.grid(sheetOfFrames(), { frameWidth: 16, frameHeight: 16 });
+            // seeded and prewarmed: white frames at random, turned; frames played over the life, tinted
+            const looks = [
+                { frames: [0, 1, 2, 3, 4, 5, 6, 7], color: "#ffffff", angle: [0, Math.PI * 2] },
+                { frames: [0, 1, 2, 3], frameMode: "life", color: ["#ffffff", "#ff7043"], alpha: { from: 1, to: 0.5 } },
+            ];
+
+            looks.forEach((look, i) => {
+                const e = emitter(
+                    {
+                        seed: 3 + i,
+                        max: 40,
+                        rate: 16,
+                        life: 2,
+                        prewarm: 1.8,
+                        speed: [30, 60],
+                        spread: 0.8,
+                        size: 18,
+                        texture: "sheet",
+                        ...look,
+                    },
+                    { x: -60 + i * 120, y: -90, textures: { sheet } },
+                );
+                e.paused = true;
+                e.draw(g);
+            });
+        },
+    },
 ];

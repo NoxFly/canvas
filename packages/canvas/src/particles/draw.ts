@@ -6,6 +6,8 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+// through the entry of the core, not its module: see emitter.ts
+import { Color } from "../index";
 import { type AnyCanvas, type Context2D, create2d } from "../render/canvas-factory";
 import type { Graphics } from "../render/graphics";
 import type { ParticleRun, Renderer } from "../render/renderer";
@@ -35,11 +37,16 @@ function coverage(d: number, softness: number, pixel: number): number {
     return Math.min(Math.max(0.5 - d / pixel, 0), 1);
 }
 
+/** What draws the particles of an emitter in Canvas2D: {@link ParticleSprites}, or the frames of its texture. */
+export interface SpriteDrawer {
+    draw(ctx: Context2D, run: ParticleRun, steps: Uint8Array): void;
+}
+
 /**
  * The sprites of the particles of an emitter in Canvas2D, in one image: a disc (or a square) per step of its
  * gradient, opaque and of the color of that step; the opacity of each particle goes into `globalAlpha`.
  */
-export class ParticleSprites {
+export class ParticleSprites implements SpriteDrawer {
     readonly #c: Compiled;
     #canvas: AnyCanvas | null = null;
     /** The side of a sprite, in pixels: grows with the particles on the screen, never shrinks. */
@@ -176,7 +183,7 @@ export class ParticleSprites {
 }
 
 /** Draws a run with the renderer of `g`: in one go when it can, by sprites in Canvas2D, else shape by shape. */
-export function drawRun(g: Graphics, run: ParticleRun, steps: Uint8Array, sprites: ParticleSprites): void {
+export function drawRun(g: Graphics, run: ParticleRun, steps: Uint8Array, sprites: SpriteDrawer): void {
     const renderer = g.renderer;
 
     if (renderer.particles) {
@@ -188,8 +195,13 @@ export function drawRun(g: Graphics, run: ParticleRun, steps: Uint8Array, sprite
     }
 }
 
-/** Any other renderer (a future SVG one): circles, squares and round segments, one by one. Slow, but right. */
+/** Any other renderer (a future SVG one): circles, squares, round segments and images, one by one. Slow, but right. */
 function drawShapes(renderer: Renderer, run: ParticleRun): void {
+    if (run.shape === "sprite") {
+        drawImages(renderer, run);
+        return;
+    }
+
     const base = renderer.alpha;
 
     for (let i = 0; i < run.count; i++) {
@@ -225,6 +237,48 @@ function drawShapes(renderer: Renderer, run: ParticleRun): void {
             renderer.setStroke(null);
             renderer.circle(x, y, size / 2);
         }
+    }
+
+    renderer.setAlpha(base);
+}
+
+/** The frames of a textured run, one `image()` each, tinted by the color of its particle. */
+function drawImages(renderer: Renderer, run: ParticleRun): void {
+    const { image, rects, frames } = run;
+
+    if (!image || !rects || !frames) {
+        return;
+    }
+
+    const base = renderer.alpha;
+    const upright = run.upright === true;
+
+    for (let i = 0; i < run.count; i++) {
+        const o = (frames[i] as number) * 4;
+        const crop = {
+            x: rects[o] as number,
+            y: rects[o + 1] as number,
+            width: rects[o + 2] as number,
+            height: rects[o + 3] as number,
+        };
+        const longest = Math.max(crop.width, crop.height);
+
+        if (!(longest > 0)) {
+            continue;
+        }
+
+        const scale = (run.sizes[i] as number) / longest;
+        const width = crop.width * scale;
+        const height = crop.height * scale;
+        const color = run.colors[i] as number;
+        const tint = new Color((color & 255) / 255, ((color >>> 8) & 255) / 255, ((color >>> 16) & 255) / 255);
+        const turn = Math.atan2(run.sin[i] as number, run.cos[i] as number);
+        renderer.setAlpha((base * (color >>> 24)) / 255);
+        renderer.save();
+        renderer.translate(run.xs[i] as number, run.ys[i] as number);
+        renderer.rotate(turn);
+        renderer.image(image, -width / 2, -height / 2, width, height, upright, crop, tint);
+        renderer.restore();
     }
 
     renderer.setAlpha(base);

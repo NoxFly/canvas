@@ -11,9 +11,12 @@ import type { Camera } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
 import type { Ticker } from "../sketch/ticker";
+import type { Entity } from "../world/entity";
 import { refNamed, registerRef } from "../world/registry";
-import type { CpuEmitter, Emitter, EmitterConfig, EmitterOptions, ParticleBackend } from "./config";
+import type { World } from "../world/world";
+import type { CpuEmitter, Emitter, EmitterConfig, EmitterOptions, ParticleBackend, ParticleTexture } from "./config";
 import { PoolEmitter } from "./emitter";
+import { type AttachOptions, type ParticleOwner, WorldParticles } from "./world";
 
 /** The CPU backend: runs every description, callbacks included. */
 export const cpu: ParticleBackend = {
@@ -32,9 +35,9 @@ function keyOf(name: string): string {
 }
 
 /**
- * Names a description: `particles.add("thrust")`, `particles.burst("explosion", x, y)` and, later, the files of
- * `save` and the components of a World use the name instead of the object. Naming it again replaces it for the
- * emitters made after.
+ * Names a description: `particles.add("thrust")`, `particles.burst("explosion", x, y)`, `particles.attach(ship,
+ * "thrust")`, the `ParticleEmitter` of a prefab and the files of `save` use the name instead of the object. Naming
+ * it again replaces it for the emitters made after.
  */
 export function defineEmitter(name: string, config: EmitterConfig): EmitterConfig {
     registerRef(keyOf(name), config);
@@ -69,6 +72,13 @@ export interface ParticlesOptions {
     draw?: boolean;
     /** Who makes the emitters: the first that can run a description. Default `[cpu]`. */
     backends?: readonly ParticleBackend[];
+    /**
+     * The World whose entities carry emitters: `attach()`, `burst()` and the `ParticleEmitter` component. Its
+     * emitters move with its steps (a system of the `postUpdate` phase) and are drawn at their layer.
+     */
+    world?: World;
+    /** What the `texture` of the descriptions names, for every emitter of the system (an emitter can add its own). */
+    textures?: Readonly<Record<string, ParticleTexture>>;
 }
 
 /**
@@ -84,19 +94,30 @@ export interface ParticleSystem extends Plugin {
     timeScale: number;
     /** A new emitter, moved and drawn by the system. */
     add(config: EmitterConfig | string, options?: EmitterOptions): Emitter;
-    /** `count` particles at once at (x, y) (default `max`): an emitter of its own, taken away once they are dead. */
+    /**
+     * `count` particles at once at (x, y) (default `max`): an emitter of its own, taken away once they are dead. With
+     * a `world`, it is an entity of the World at the `layer` of the description.
+     */
     burst(config: EmitterConfig | string, x: number, y: number, count?: number): Emitter;
+    /** The World of `attach()` and of the `ParticleEmitter` component, or `null`. */
+    readonly world: World | null;
+    /**
+     * An emitter carried by an entity of the World: a child entity at `offset` that follows it (hierarchy, actions,
+     * actors) and draws the particles at its `layer`. When the entity dies, the emitter stops and its particles live
+     * their life out (`keepAlive: false`: they go with it).
+     */
+    attach(entity: Entity, config: EmitterConfig | string, options?: AttachOptions): Emitter;
     /** Takes an emitter away, and disposes of it. */
     remove(emitter: Emitter): void;
     /** Takes every emitter away. */
     clear(): void;
-    /** One step of every emitter: what the plugin does after `update`. */
+    /** One step of every emitter but those of the World (stepped with it): what the plugin does after `update`. */
     update(dt: number): void;
     /** Draws every emitter, between the last two steps: what the plugin does when `draw` is not `false`. */
     draw(g: Graphics, alpha?: number): void;
 }
 
-class Particles implements ParticleSystem {
+class Particles implements ParticleSystem, ParticleOwner {
     public readonly name = "particles";
     public paused = false;
     public timeScale = 1;
@@ -106,6 +127,8 @@ class Particles implements ParticleSystem {
     readonly #backends: readonly ParticleBackend[];
     readonly #layer: "front" | "back";
     readonly #draws: boolean;
+    readonly #textures: Readonly<Record<string, ParticleTexture>> | undefined;
+    readonly #world: WorldParticles | null;
     /** The last step it made: several sketches on one ticker move the emitters once. */
     #ticker: Ticker | null = null;
     #step = -1;
@@ -114,14 +137,24 @@ class Particles implements ParticleSystem {
         this.#backends = options.backends ?? [cpu];
         this.#layer = options.layer ?? "front";
         this.#draws = options.draw !== false;
+        this.#textures = options.textures;
+        this.#world = options.world ? new WorldParticles(options.world, this) : null;
+    }
+
+    public get world(): World | null {
+        return this.#world?.world ?? null;
     }
 
     public get emitters(): readonly Emitter[] {
-        return this.#emitters;
+        if (!this.#world) {
+            return this.#emitters;
+        }
+
+        return [...this.#emitters, ...this.#world.emitters];
     }
 
     public get count(): number {
-        let total = 0;
+        let total = this.#world?.count ?? 0;
 
         for (const emitter of this.#emitters) {
             total += emitter.count;
@@ -131,20 +164,45 @@ class Particles implements ParticleSystem {
     }
 
     public add(config: EmitterConfig | string, options: EmitterOptions = {}): Emitter {
-        const description = describe(config);
-        const backend = this.#backends.find(candidate => candidate.unsupported(description, options) === null);
-
-        if (!backend) {
-            const reasons = this.#backends.map(candidate => candidate.unsupported(description, options)).join("; ");
-            throw new Error(`particles: no backend can run this emitter (${reasons})`);
-        }
-
-        const made = backend.create(description, options);
+        const made = this.make(describe(config), options);
         this.#emitters.push(made);
         return made;
     }
 
+    /** @internal A new emitter of the first backend that can run it, with the textures of the system. */
+    public make(description: EmitterConfig, options: EmitterOptions): Emitter {
+        const shared = this.#textures;
+        const both = shared && options.textures ? { ...shared, ...options.textures } : null;
+        const textures = both ?? options.textures ?? shared;
+        const settings = textures ? { ...options, textures } : options;
+        const backend = this.#backends.find(candidate => candidate.unsupported(description, settings) === null);
+
+        if (!backend) {
+            const reasons = this.#backends.map(candidate => candidate.unsupported(description, settings)).join("; ");
+            throw new Error(`particles: no backend can run this emitter (${reasons})`);
+        }
+
+        return backend.create(description, settings);
+    }
+
+    /** @internal */
+    public describe(config: EmitterConfig | string): EmitterConfig {
+        return describe(config);
+    }
+
+    public attach(entity: Entity, config: EmitterConfig | string, options: AttachOptions = {}): Emitter {
+        if (!this.#world) {
+            throw new Error("particles.attach: the particles have no World (createParticles({ world }))");
+        }
+
+        return this.#world.attach(entity, config, options);
+    }
+
     public burst(config: EmitterConfig | string, x: number, y: number, count?: number): Emitter {
+        if (this.#world) {
+            return this.#world.burst(config, x, y, count);
+        }
+
         const description = describe(config);
         const made = this.add(description, { x, y });
         made.emitting = false;
@@ -154,6 +212,10 @@ class Particles implements ParticleSystem {
     }
 
     public remove(emitter: Emitter): void {
+        if (this.#world?.remove(emitter)) {
+            return;
+        }
+
         const index = this.#emitters.indexOf(emitter);
 
         if (index >= 0) {
@@ -166,6 +228,8 @@ class Particles implements ParticleSystem {
         for (const emitter of this.#emitters.splice(0)) {
             emitter.dispose();
         }
+
+        this.#world?.clear();
     }
 
     public update(dt: number): void {
@@ -226,7 +290,7 @@ class Particles implements ParticleSystem {
     }
 
     public debugInfo(): readonly string[] {
-        return [`particles: ${this.count} in ${this.#emitters.length} emitters`];
+        return [`particles: ${this.count} in ${this.emitters.length} emitters`];
     }
 }
 

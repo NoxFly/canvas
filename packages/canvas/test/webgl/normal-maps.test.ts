@@ -353,6 +353,42 @@ describe("the G-buffer of normals, on", () => {
         expect(lastBuffers()).toEqual([gl.COLOR_ATTACHMENT0, gl.NONE]);
     });
 
+    it("gives the textured particles a flat normal, even when their picture has a normal map", () => {
+        const image = canvasOf(16, 16);
+        declare(image, canvasOf(16, 16));
+        const run: ParticleRun = {
+            count: 2,
+            xs: new Float32Array([0, 10]),
+            ys: new Float32Array([0, 10]),
+            cos: new Float32Array([1, 1]),
+            sin: new Float32Array(2),
+            sizes: new Float32Array([4, 4]),
+            stretches: new Float32Array(2),
+            colors: new Uint32Array(2).fill(packRgba(255, 255, 255, 255)),
+            shape: "sprite",
+            softness: 0,
+            image,
+            rects: new Float32Array([0, 0, 16, 16]),
+            frames: new Uint16Array(2),
+        };
+        const setup = lit({ normals: true });
+        const gl = setup.fake.gl;
+
+        frame(setup, renderer => {
+            renderer.particles(run);
+        });
+
+        const sprite = packed(setup.fake, 1);
+        expect(sprite.kind).toBe(InstanceKind.Image);
+        expect(sprite.normal).toBe(0);
+        const buffers = setup.fake.calls.filter(call => call.name === "drawBuffers").at(-1)?.args[0];
+        expect(buffers).toEqual([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+
+        for (const source of usedFragments(setup.fake).filter(source => !source.includes("vec4 effect(vec2"))) {
+            expect(source).toContain("layout(location = 1) out vec4 outNormal");
+        }
+    });
+
     it("binds the normal map of a textured mesh on its own unit", () => {
         const image = canvasOf(8, 8);
         declare(image, canvasOf(8, 8), { format: "directx" });
