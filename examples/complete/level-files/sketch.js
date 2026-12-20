@@ -10,12 +10,13 @@
 // builder) and read by loadScene(). The scene manager loads a level with its loading screen: sceneLoader reads the file,
 // then the assets it lists (the hills behind, shared by the three levels). A file holds entities and actors (the knight of
 // the examples, crates, coins, lamps, lifts, a flag) by the names of their prefabs, the functions they run by name, the
-// lights (seen with WebGL) and the settings of the physics. S saves the game in localStorage with the same saveScene(),
-// L loads it back with the same loadScene(), even from another level. Move with the keys shown, R restarts the level.
+// lights (seen with WebGL) and the settings of the physics. S saves the game in a slot of saveSlots() over localStore()
+// (saveScene underneath), L loads it back (loadScene), even from another level: the list of the slots tells which level
+// without reading the save. Move with the keys shown, R restarts the level.
 import { createSketch, Rect } from "@noxfly/canvas";
 import { registerLoader } from "@noxfly/canvas/assets";
 import { actionMap, axis } from "@noxfly/canvas/controls";
-import { loadScene, saveScene, sceneLoader } from "@noxfly/canvas/save";
+import { loadScene, localStore, saveSlots, sceneLoader } from "@noxfly/canvas/save";
 import { createSceneManager, defineScene, dip } from "@noxfly/canvas/scene";
 import { lighting } from "@noxfly/canvas/webgl";
 import { gait } from "../../shared/characters.js";
@@ -23,11 +24,14 @@ import { events, GRAVITY } from "./prefabs.js";
 
 const RUN = 250;
 const JUMP = 640;
-const SAVE_KEY = "noxfly-canvas/level-files";
+const SLOT = "game";
 const LEVELS = 3;
 const FOLDER = "../../level-files/";
 
 registerLoader("scene", [], sceneLoader);
+
+// the saved game: one slot in localStorage; a scene goes through saveScene / loadScene underneath
+const saves = saveSlots({ store: localStore("noxfly-canvas/level-files"), version: 1 });
 
 // one lighting for the three levels: a level file holds its ambient and its lights, which take the place of the last ones
 const lights = lighting({ maxLights: 8 });
@@ -75,43 +79,64 @@ function takeHero(scene) {
     camera.bounds = new Rect(0, -400, play.meta.width, play.meta.height + 800);
 }
 
-/** Fills the scene from a level file, or from a saved game (the same format). */
-function start(scene, number, data) {
+/** Once a level file or a saved game is in the scene: its meta, and the hero found again. */
+function begin(scene, number, meta) {
     play.number = number;
-    play.meta = data.meta;
-    play.time = data.meta.time ?? 0;
+    play.meta = meta;
+    play.time = meta.time ?? 0;
     play.won = false;
-    // the hills are an asset: a saved game names them, the level file loaded them (sceneLoader)
-    loadScene(scene, data, { assets: { hills: play.hills } });
     takeHero(scene);
 }
 
-function saveGame(scene) {
-    const meta = { ...play.meta, level: play.number, time: play.time };
-    const data = saveScene(scene, { assets: { hills: play.hills }, manifest: { hills: "hills.json" }, meta });
-    const text = JSON.stringify(data);
-    localStorage.setItem(SAVE_KEY, text);
-    say(`Saved: ${(text.length / 1024).toFixed(0)} kB in localStorage`);
+/** Fills the scene from a level file. */
+function start(scene, number, data) {
+    // the hills are an asset: the level file loaded them (sceneLoader), a saved game names them
+    loadScene(scene, data, { assets: { hills: play.hills } });
+    begin(scene, number, data.meta);
 }
 
-function loadGame(scene) {
-    const text = localStorage.getItem(SAVE_KEY);
+/** The info of the saved game, read from the list of the slots: in clear, without reading the save. */
+async function savedGame() {
+    const slots = await saves.list();
+    return slots.find(info => info.slot === SLOT);
+}
 
-    if (!text) {
+/** Fills the scene from the saved game (saves.load calls loadScene). */
+async function resume(scene, info) {
+    await saves.load(SLOT, scene, { assets: { hills: play.hills } });
+    begin(scene, info.meta.level, info.meta);
+    say("Loaded");
+}
+
+async function saveGame(scene) {
+    const meta = { ...play.meta, level: play.number, time: play.time };
+    const assets = { hills: play.hills };
+    const info = await saves.save(SLOT, scene, { assets, manifest: { hills: "hills.json" }, meta });
+    say(`Saved: ${(info.size / 1024).toFixed(0)} kB in localStorage`);
+}
+
+async function loadGame(scene) {
+    const info = await savedGame();
+
+    if (!info) {
         say(`Nothing saved yet (${actions.label("save")} saves)`);
         return;
     }
 
-    const data = JSON.parse(text);
-
-    if (data.meta.level === play.number) {
-        start(scene, play.number, data);
-        say("Loaded");
+    if (info.meta.level === play.number) {
+        await resume(scene, info);
         return;
     }
 
-    // a game saved in another level: that level, filled from the save
-    flow.go(`level${data.meta.level}`, { transition: dip(0.5, "#0b0d1a"), params: { save: data } });
+    // a game saved in another level: that level, then the save over it
+    flow.go(`level${info.meta.level}`, { transition: dip(0.5, "#0b0d1a"), params: { resume: info } });
+}
+
+/** Runs a save or a load, and tells what went wrong. */
+function attempt(task) {
+    task.catch(error => {
+        say(error.message);
+    });
 }
 
 /** The knight walks, jumps and turns: its parts swing from their pivots (see the puppet example). */
@@ -146,11 +171,11 @@ function update(dt, scene) {
     }
 
     if (actions.justPressed("save") && !play.won) {
-        saveGame(scene);
+        attempt(saveGame(scene));
     }
 
     if (actions.justPressed("load")) {
-        loadGame(scene);
+        attempt(loadGame(scene));
         return;
     }
 
@@ -240,7 +265,12 @@ function level(number) {
         },
         create(scene, assets, params) {
             play.hills = assets.hills;
-            start(scene, number, params?.save ?? assets.level);
+            start(scene, number, assets.level);
+
+            if (params?.resume) {
+                attempt(resume(scene, params.resume));
+            }
+
             events.flag = () => {
                 if (number < LEVELS) {
                     flow.go(`level${number + 1}`, { transition: dip(0.6, "#0b0d1a") });

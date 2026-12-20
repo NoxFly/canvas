@@ -10,8 +10,9 @@
  * `@noxfly/canvas/save`: a World written as JSON and read back (`saveWorld`, `loadWorld`), a scene with its actors,
  * cameras, physics and lights (`saveScene`, `loadScene`, `sceneLoader`), prefabs as files (`savePrefab`,
  * `loadPrefab`, `prefabOf`), with versions and migrations (`migrateSave`), named values and codecs for the objects held
- * in components (`registerRef`, `registerCodec`), the hooks run after a load (`registerAfterLoad`) and a persistent
- * `EntityId`. Without side effects.
+ * in components (`registerRef`, `registerCodec`), the hooks run after a load (`registerAfterLoad`), a persistent
+ * `EntityId`, and named save slots over a store (`saveSlots`, `localStore`, `indexedDbStore`, `fileStore`). Without
+ * side effects.
  */
 export type { AfterLoad, AfterLoadHook, Codec, DecodeContext, EncodeContext } from "../world/registry";
 export { registerAfterLoad, registerCodec, registerRef } from "../world/registry";
@@ -38,3 +39,7 @@ export type { LoadSceneOptions, LoadSceneResult, SaveSceneOptions } from "./save
 export { loadScene, saveScene, sceneLoader } from "./save-scene";
 export type { SaveWorldOptions } from "./save-world";
 export { saveWorld } from "./save-world";
+export type { SaveSlots, SaveSlotsOptions, SlotLoadOptions, SlotSaveOptions, SlotTarget } from "./slots";
+export { saveSlots } from "./slots";
+export type { FileStoreOptions, SaveStore, SlotInfo, StoredSave } from "./stores";
+export { fileStore, indexedDbStore, localStore } from "./stores";
