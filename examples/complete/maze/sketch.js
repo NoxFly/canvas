@@ -6,11 +6,13 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-// Maze generation by randomized depth-first search (recursive backtracker, with a stack), then its solution by A*.
-// The maze is a NavGrid where walls are blocked cells: a room is every other cell, and carving a passage frees the
-// cell between two rooms. Once carved, a PathSearch develops a few cells per update (search.step(budget)): the
-// explored cells light up by their distance from the entrance, the frontier glows, then the path appears.
-// A seeded Random makes each maze reproducible. S: solve again. Click: a new maze.
+// Maze generation by randomized depth-first search (recursive backtracker, with a stack), then its solution by A*
+// or by Jump Point Search. The maze is a NavGrid where walls are blocked cells: a room is every other cell, and
+// carving a passage frees the cell between two rooms. Once carved, a PathSearch develops a few nodes per update
+// (search.step(budget)): the explored nodes light up by their distance from the entrance, the frontier glows, then
+// the path appears. A* develops every cell it reaches; Jump Point Search ({ algorithm: "jps" }) runs along the
+// corridors and develops only the cells where a way branches off: the same path, far fewer nodes.
+// A seeded Random makes each maze reproducible. S: solve again. J: A* or Jump Point Search. Click: a new maze.
 import { Color, createSketch, Random, randomInt } from "@noxfly/canvas";
 import { drawPath, NavGrid, PathSearch } from "@noxfly/canvas/pathfinding";
 
@@ -30,6 +32,9 @@ let grid;
 let visited;
 let stack;
 let search = null;
+// the search shown, and the nodes each one develops to solve this maze
+let algorithm = "astar";
+let nodes = null;
 let budget = 4;
 let carving = 6;
 let seed = 1;
@@ -53,6 +58,7 @@ function start(s) {
     visited[0] = 1;
     grid.setCost(1, 1, 1);
     search = null;
+    nodes = null;
     // a few seconds to carve and to solve, whatever the size of the window
     carving = Math.max(6, Math.round((columns * rows) / 140));
     budget = Math.max(3, Math.round((columns * rows) / 260));
@@ -90,8 +96,24 @@ function exit() {
     return grid.cellToWorld(2 * columns - 1, 2 * rows - 1);
 }
 
+/** The name of a search, as shown. */
+function label(name) {
+    return name === "jps" ? "JPS" : "A*";
+}
+
 function solve() {
-    search = new PathSearch(grid, entrance(), exit(), { diagonal: false });
+    // both searches run to the end once, for their counts; the one shown then goes a few nodes per update
+    if (!nodes) {
+        nodes = {};
+
+        for (const name of ["astar", "jps"]) {
+            const whole = new PathSearch(grid, entrance(), exit(), { algorithm: name });
+            whole.step();
+            nodes[name] = whole.expanded;
+        }
+    }
+
+    search = new PathSearch(grid, entrance(), exit(), { algorithm });
 }
 
 createSketch({
@@ -112,6 +134,11 @@ createSketch({
 
     update(_dt, s) {
         if (s.input.justPressed("s") && stack.length === 0) {
+            solve();
+        }
+
+        if (s.input.justPressed("j") && stack.length === 0) {
+            algorithm = algorithm === "astar" ? "jps" : "astar";
             solve();
         }
 
@@ -190,13 +217,29 @@ createSketch({
         let progress = `carving · stack depth ${stack.length}`;
 
         if (search?.status === "pending") {
-            progress = `A* exploring · ${explored} cells`;
+            progress = `${label(algorithm)} exploring · ${explored} nodes`;
         } else if (search?.status === "found") {
             const length = (search.cells?.length ?? 1) - 1;
-            progress = `path of ${length} cells · ${search.expanded} explored`;
+            progress = `${label(algorithm)} · path of ${length} cells`;
         }
 
+        const top = area.y + area.height;
         g.noStroke().fill("#8b9bb0").textSize(14).textFont("monospace").textAlign("center", "bottom");
-        g.text(`seed ${seed} · ${progress} · S: solve again · click: new maze`, 0, area.y + area.height + 14);
+        g.text(
+            `seed ${seed} · ${progress} · S: solve again · J: ${label(algorithm === "astar" ? "jps" : "astar")} · click: new maze`,
+            0,
+            top + 14,
+        );
+
+        // the nodes each search develops to solve this maze: the one shown in bright
+        if (nodes) {
+            g.textAlign("center", "bottom")
+                .fill("#5c6b80")
+                .text("vs", 0, top + 34);
+            g.textAlign("right", "bottom").fill(algorithm === "astar" ? "#ffd166" : "#5c6b80");
+            g.text(`A*: ${nodes.astar} nodes developed`, -20, top + 34);
+            g.textAlign("left", "bottom").fill(algorithm === "jps" ? "#ffd166" : "#5c6b80");
+            g.text(`JPS: ${nodes.jps} nodes developed`, 20, top + 34);
+        }
     },
 });

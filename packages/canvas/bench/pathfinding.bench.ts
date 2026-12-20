@@ -76,3 +76,14 @@ test("distance-field-256", async ({ bench }) => {
         distanceField(grid, targets);
     });
 });
+
+/** The search of `astar-256` by Jump Point Search: the same path, far fewer nodes developed. */
+test("jps-256", async ({ bench }) => {
+    const grid = mazeOfWalls();
+    const from = grid.cellToWorld(0, 0);
+    const to = grid.cellToWorld(SIZE - 1, SIZE - 1);
+
+    await measure(bench, "jps-256", () => {
+        findPath(grid, from, to, { algorithm: "jps" });
+    });
+});

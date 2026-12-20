@@ -344,8 +344,8 @@ const complete = [
     ["game-of-life", "Game of Life", "Conway's cellular automaton. Click to draw, space to pause, R to reset."],
     [
         "maze",
-        "Maze: generation and A*",
-        "A maze carved by a randomized depth-first search into a NavGrid, step by step, then solved by a PathSearch a few cells per update: the explored cells light up, then the path. S, click.",
+        "Maze: generation, A* and JPS",
+        "A maze carved by a randomized depth-first search into a NavGrid, step by step, then solved by a PathSearch a few nodes per update: the explored nodes light up, then the path. J compares A* and Jump Point Search (nodes developed). S, J, click.",
     ],
     ["flow-field", "Flow field", "Particles following a Perlin noise vector field."],
     ["terrain", "Terrain", "An island from fbm noise with domain warping, altitude colors and hillshading."],

@@ -78,10 +78,25 @@ The grid sits in the world like everything else: **Y up** by default, the rows r
 | `radius` | 0 | Size of the agent: cells without that much room around their center are avoided |
 | `nearest` | `false` | A goal blocked or out of reach gives a path to the reachable cell nearest to it, instead of `null` |
 | `maxCost` | `Infinity` | Gives up beyond this cost |
+| `algorithm` | `"astar"` | `"jps"`: [Jump Point Search](#jump-point-search), the same path with far fewer cells developed, on a grid where every free cell costs the same |
 
 The path is an array of `Vec2`: the start point as given, the centers of the cells in between, and the goal point as given. When two paths cost the same, the search prefers the one that goes straight on (ties go to the cell that has walked the farthest), so a path across an open room is a line, not a staircase.
 
 `findPath` keeps one set of working arrays per grid (a mark per search instead of clearing them): searching again costs no allocation but the path itself.
+
+## Jump Point Search
+
+On a grid where every free cell costs the same (walls and open ground, no mud), `algorithm: "jps"` finds a path exactly as short as A\*, but develops far fewer nodes: from a cell, it runs along each row, column and diagonal without stopping, and puts in the open list only the cells where a way branches off beside a wall (the "jump points"). The cells in between are crossed, never stored.
+
+```js
+findPath(grid, from, to, { algorithm: "jps" });
+const search = new PathSearch(grid, from, to, { algorithm: "jps" });
+search.algorithm; // "jps", or "astar" when the search fell back
+```
+
+- It holds with eight neighbours and no corner cut (the defaults), with `radius`, `smooth`, `weight`, `maxCost` and `step(budget)`. `path` and `cells` are the same as with A\*: every cell of the way, not only the jump points.
+- Elsewhere the search falls back on A\* without a word: a `NavGraph` or a space of your own, `diagonal: false`, `nearest: true` (the nearest cell may lie between two jump points), or cells of different costs. `search.algorithm` says which one ran. The check of the costs is made once per `grid.version`.
+- `expanded`, `step(budget)` and `forEachVisited` count the jump points only. A jump point weighs more than a cell of A\* (it scans its lines), so the time gained is smaller than the nodes saved: on open ground, a handful of nodes instead of thousands; on a grid of 256 × 256 with 30 % of walls scattered at random (a jump point at nearly every step), less than half the nodes and about 60 % of the time.
 
 ## Smoothing
 
@@ -227,9 +242,9 @@ The lines keep their width on the screen, whatever the zoom; only the cells in v
 - A search develops each cell once: a 256 × 256 grid with 30 % of walls, from one corner to the other, takes a few milliseconds. Spread long searches with `PathSearch.step(budget)`.
 - `findPath` does not smooth by default: the path from cell to cell is exact and predictable. Smooth for agents that move freely.
 - The start may be in a blocked cell (an agent pushed into a wall): the path leaves it. The goal must be free, or use `nearest`.
-- To move along a path, or as a flock, see [Steering](./steering.md) (`followPath(path)`, `avoidObstacles({ grid })`). Agents of the World that walk their path and replan, flow fields for crowds and Jump Point Search are planned next.
+- To move along a path, or as a flock, see [Steering](./steering.md) (`followPath(path)`, `avoidObstacles({ grid })`). Agents of the World that walk their path and replan, and flow fields for crowds, are planned next.
 
 ## Examples
 
 - [Pathfinding](https://noxfly.github.io/canvas/examples/#pathfinding): one grid, three searches (`{ diagonal: false }`, `{ diagonal: true }`, `{ smooth: true }`) toward a goal that moves.
-- [Maze](https://noxfly.github.io/canvas/examples/#maze): a maze carved into a `NavGrid`, then solved by a `PathSearch` a few cells per update.
+- [Maze](https://noxfly.github.io/canvas/examples/#maze): a maze carved into a `NavGrid`, then solved by a `PathSearch` a few nodes per update; J compares A\* and Jump Point Search.

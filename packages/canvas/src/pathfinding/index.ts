@@ -28,6 +28,6 @@ export type {
     TileArea,
 } from "./nav-grid";
 export { NavGrid } from "./nav-grid";
-export type { PathOptions, PathStatus } from "./path-search";
+export type { PathAlgorithm, PathOptions, PathStatus } from "./path-search";
 export { findPath, PathSearch } from "./path-search";
 export type { HeuristicFunction, HeuristicName, NeighborQuery, SearchSpace } from "./search-space";
