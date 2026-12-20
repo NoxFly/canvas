@@ -1,12 +1,12 @@
 ---
-description: "Named actions and camera controls for @noxfly/canvas: one table binds the keyboard, the mouse and the gamepads to jump, fire or move, with remapping, saving and labels; pan, zoom and rotate the view with the mouse, fingers and keys."
+description: "Named actions and camera controls for @noxfly/canvas: one table binds the keyboard, the mouse and the gamepads to jump, fire or move, with remapping, saving and labels; pan, zoom and rotate the view with the mouse, fingers and keys; an on-screen joystick and buttons for touch screens."
 ---
 
 # Controls
 
 `@noxfly/canvas/controls` lets a game read **actions** instead of keys: `jump` instead of `Space || KeyW || ArrowUp || gamepad button 0`. One table binds each action to its keys, mouse buttons and gamepad sources; the player can change them, the game saves them, and the labels follow the device in use (`Space` on the keyboard, `A` on an Xbox pad, `✕` on a PlayStation one).
 
-It also moves the camera for you: `cameraControls()` pans, zooms and rotates the view with the mouse, the fingers and the keys (see [Camera controls](#camera-controls)).
+It also moves the camera for you: `cameraControls()` pans, zooms and rotates the view with the mouse, the fingers and the keys (see [Camera controls](#camera-controls)). On a touch screen, `touchControls()` draws a joystick and buttons that drive the actions (see [Touch controls](#touch-controls)).
 
 Both read the sketch's [input](./input), which stays available for everything else.
 
@@ -133,6 +133,21 @@ actions.load(JSON.parse(localStorage.getItem("controls") ?? "{}"));
 
 `JSON.stringify(actions)` keeps only the actions that differ from the table, so a new version of the game can change its defaults. `load()` skips unknown actions, other kinds of binding and invalid entries: old or broken saved data does no harm.
 
+## Driving an action yourself
+
+`actions.drive(name, x, y)` feeds an action from a control of your own, such as a button drawn on the canvas: `x` for a button or an axis, (`x`, `y`) for a vector, `y` up on screen. The value adds to the real sources and holds until driven again; `drive(name, 0)` lets go. A drive from 0 makes the edges, even when it lets go before the next step.
+
+```js
+// ES module: a button of your own
+sketch.input.on("pointerdown", e => {
+    if (insideJumpButton(e.x, e.y)) {
+        actions.drive("jump", 1);
+    }
+});
+
+sketch.input.on("pointerup", () => actions.drive("jump", 0));
+```
+
 ## Several maps, menus
 
 Several maps can live in a sketch: one per player, or one for the menus. `actions.enabled = false` makes every action of a map read 0; enabling it again makes no `justPressed` for the keys still held. A map is read in `update`: a sketch without `update` still evaluates it at each step, but edges are only meant for `update`.
@@ -165,9 +180,38 @@ Each option takes `true`, `false` or an object of settings. The settings stay li
 - A pointer claimed by another plugin never pans (see [Claiming a pointer](./input.md#claiming-a-pointer)). With `interaction(world)`, dragging an entity moves it and dragging the empty space moves the view; with `selection(world)`, the left button selects, so the view pans with the middle or right button.
 - The glide and the smooth zoom advance at each update step.
 
+## Touch controls
+
+`touchControls(actions, options)` draws a floating joystick and buttons for touch screens. They drive the action map (see [Driving an action yourself](#driving-an-action-yourself)), so the game reads its actions as usual: the keys, a gamepad and the fingers move the same player.
+
+```js
+// ES module
+import { createSketch } from "@noxfly/canvas";
+import { actionMap, LEFT_STICK, touchControls, vector, WASD } from "@noxfly/canvas/controls";
+
+const actions = actionMap({ move: vector(WASD, LEFT_STICK), jump: ["Space", "PadSouth"] });
+const touch = touchControls(actions, {
+    stick: { action: "move" },
+    buttons: [{ action: "jump", label: "A" }],
+});
+
+createSketch({ plugins: [actions, touch] });
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `stick` | none | `{ action, side: "left", radius: 60, zone }`: a joystick that appears under the finger touching its zone (the half given by `side`), and drives a vector action, or an axis one with its horizontal part. `zone` (`{ x, y, width, height }`) keeps a menu free |
+| `buttons` | `[]` | `{ action, label, x, y, radius: 36 }` each: held while a finger is on it. Placed in a row from the bottom-right corner unless `x` and `y` are given |
+| `visible` | `"touch"` | `"touch"`: drawn while the fingers are the device in use (`actions.device`), and pressed by fingers and pens only; `true`: always drawn, and the mouse presses them too; `false`: never drawn |
+| `style` | white | `{ color, opacity: 0.3, activeOpacity: 0.6 }` |
+
+Positions are CSS pixels from the left or top, from the right or bottom when negative (`x: -70`), or a share of the canvas as a string (`"50%"`). The controls are drawn in `drawHud`, over everything.
+
+They claim their fingers (see [Claiming a pointer](./input.md#claiming-a-pointer)): a finger on the stick never pans the camera nor drags an entity. Add `touchControls` **before** `interaction` and `selection` in `plugins`, so that it claims first.
+
 ## Global mode
 
-In global mode, `actionMap`, `vector`, `axis`, the groups and `cameraControls` are globals. Pass the plugins to `createCanvas`:
+In global mode, `actionMap`, `vector`, `axis`, the groups, `cameraControls` and `touchControls` are globals. Pass the plugins to `createCanvas`:
 
 ```js
 const actions = actionMap({ jump: ["Space", "PadSouth"], move: vector(WASD, ARROWS, LEFT_STICK) });
@@ -188,4 +232,5 @@ function update(dt) {
 - [Remap](https://noxfly.github.io/canvas/examples/#remap): a controls menu with `listen()`, saved in the browser.
 - [Platformer](https://noxfly.github.io/canvas/examples/#platformer) and [Split screen](https://noxfly.github.io/canvas/examples/#split-screen) (one map per player).
 - [Camera controls](https://noxfly.github.io/canvas/examples/#camera-controls): pan, zoom, pinch, rotation and keys with nothing to code.
+- [Touch controls](https://noxfly.github.io/canvas/examples/#touch-controls): a joystick and buttons that drive the actions; [Platformer](https://noxfly.github.io/canvas/examples/#platformer) and [Remap](https://noxfly.github.io/canvas/examples/#remap) are playable with the fingers.
 - [Sandbox](https://noxfly.github.io/canvas/examples/#sandbox) (camera controls next to `interaction`) and [Solar system](https://noxfly.github.io/canvas/examples/#solar-system) (a pan stops the follow).

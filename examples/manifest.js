@@ -59,6 +59,11 @@ const notions = [
         "Actions",
         "actionMap(): named actions from keys, mouse and gamepads: a vector, a button, an axis, an analog trigger, and labels that follow the device.",
     ],
+    [
+        "touch-controls",
+        "Touch controls",
+        "touchControls(): a floating joystick and buttons for touch screens that drive the action map: the code reads its actions as usual.",
+    ],
     ["text", "Text", "textFont, textSize, textAlign, measureText and multi-line text."],
     ["transforms", "Transforms", "translate, rotate and scale, nested with push() and pop()."],
     ["camera", "Camera", "Zoom around the mouse, pan, eased moves, rotation, shake and bounds; exact screenToWorld."],
@@ -235,7 +240,7 @@ const complete = [
     [
         "remap",
         "Remap",
-        "A controls menu over a small stage: actions.listen() takes the next key, mouse or gamepad button, a taken source swaps rows, the choice is saved in the browser, and the prompts follow the device.",
+        "A controls menu over a small stage: actions.listen() takes the next key, mouse or gamepad button, a taken source swaps rows, the choice is saved in the browser, and the prompts follow the device. Playable with the fingers (touchControls).",
     ],
     [
         "shared-world",
@@ -320,7 +325,7 @@ const complete = [
     [
         "platformer",
         "Platformer 1: physics",
-        "A text-map level: moving kinematic platforms, pushable crates, coin and flag sensors, camera follow.",
+        "A text-map level: moving kinematic platforms, pushable crates, coin and flag sensors, camera follow. Playable with the fingers (touchControls).",
     ],
     [
         "assets",

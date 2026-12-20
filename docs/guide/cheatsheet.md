@@ -14,7 +14,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/world` | `createWorld`, `createPhysics`, components (`Transform`, `Velocity`…), parents and children |
 | `@noxfly/canvas/scene` | `createScene`, actors made of parts, skins, prefabs (`definePrefab`), `defineScene` and `createSceneManager` (`go`, `push`, `pop`, `dip`), helpers (`GridHelper`, `ColliderHelper`…), billboards (`scene.billboard`) |
 | `@noxfly/canvas/interaction` | `pick`, `pickAll`, `interaction(world)`: `ix.on(entity, "click" / "drag"…)`, `Interactive` (cursor, hit area, priority), bubbling up the actors; `selection(world)`: click, Shift, rectangle, move with grid and entity snapping, `boundsOf` |
-| `@noxfly/canvas/controls` | `actionMap`: named actions from keys, mouse and gamepads (`vector(WASD, ARROWS, LEFT_STICK)`, `axis(...)`), remapping (`bind`, `listen`), saving (`JSON.stringify`, `load`), labels for the device in use; `cameraControls()`: pan with inertia, zoom around the pointer, pinch, rotation, keys |
+| `@noxfly/canvas/controls` | `actionMap`: named actions from keys, mouse and gamepads (`vector(WASD, ARROWS, LEFT_STICK)`, `axis(...)`), remapping (`bind`, `listen`), saving (`JSON.stringify`, `load`), labels for the device in use; `cameraControls()`: pan with inertia, zoom around the pointer, pinch, rotation, keys; `touchControls(actions, { stick, buttons })`: on-screen joystick and buttons driving the actions |
 | `@noxfly/canvas/assets` | `loadAssets`, `loadingScreen`, `registerLoader`, `importSvg`, `loadSvg`, `spawnSvg` |
 | `@noxfly/canvas/tilemap` | `Tilemap`, `Tileset`, `TileLayer`, `tileColliders`, `spawnTileColliders`, `loadTiled`, `loadLdtk`, `spawnObjects` |
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |
@@ -62,6 +62,7 @@ Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fal
 | Scene manager | `go()` unloads every scene, `push()` stacks one over the current (frozen) one and `pop()` takes it away; each returns a promise and queues behind the one running. Nothing updates during a transition. See [Scenes and actors](./scene#scene-manager). |
 | Actions | An `actionMap` is a plugin: add it to `plugins`, read it in `update`. Gamepad buttons are named by place (`PadSouth` is A on Xbox, ✕ on PlayStation); `vector()` gives up = up on screen whatever `yUp`. See [Controls](./controls). |
 | Camera controls | `cameraControls()` never pans with a pointer claimed by `interaction` or `selection` (`input.claim`): with `selection`, the view pans with the middle or right button. A pan stops `camera.follow`. `camera.fit(rect)` frames an area. |
+| Touch controls | `touchControls` drives the action map (`actions.drive`): the game code does not change. It shows while fingers are in use (`visible: true` to try it with the mouse). Put it before `interaction` / `selection` in `plugins`. |
 | Many WebGL canvases | Browsers allow few WebGL contexts per page: destroy the sketches you stop showing. |
 | v1 snippets | v2 is a rewrite. Ignore v1 code found online; see [Migrating from v1](./migrating-from-v1). |
 

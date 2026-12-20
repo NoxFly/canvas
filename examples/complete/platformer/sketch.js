@@ -14,9 +14,10 @@
 //   holds the player's collision layer, so that only the player picks them up (onCollisionStart),
 //   not the crates or the platforms.
 // The camera follows the player. The game reads actions (run, jump, restart): keys or a gamepad, labelled for the device in
-// use. Move with the keys shown on screen, R restarts, F3 shows the colliders.
+// use. Move with the keys shown on screen, R restarts, F3 shows the colliders. On a touch screen, touchControls() draws a stick
+// and buttons that drive the same actions.
 import { createSketch, debugPlugin, Rect } from "@noxfly/canvas";
-import { actionMap, axis } from "@noxfly/canvas/controls";
+import { actionMap, axis, touchControls } from "@noxfly/canvas/controls";
 import { createPhysics, createWorld, Transform } from "@noxfly/canvas/world";
 
 // # ground · = moving platform (horizontal) · | moving platform (vertical) · B crate · o coin · P start · F flag
@@ -55,6 +56,15 @@ const actions = actionMap({
     ),
     jump: ["Space", "KeyW", "ArrowUp", "PadSouth"],
     restart: ["r", "PadStart"],
+});
+// the stick drives the "run" axis with its horizontal part
+const touch = touchControls(actions, {
+    stick: { action: "run" },
+    buttons: [
+        { action: "jump", label: "A" },
+        { action: "restart", label: "R", x: -48, y: 48, radius: 24 },
+    ],
+    style: { color: "#1b263b" },
 });
 
 let player;
@@ -243,7 +253,7 @@ function carrier() {
 
 createSketch({
     background: "#87b5d9",
-    plugins: [debugPlugin({ visible: false, stats: false, guides: false }), actions, world],
+    plugins: [debugPlugin({ visible: false, stats: false, guides: false }), actions, touch, world],
 
     setup(s) {
         sketch = s;

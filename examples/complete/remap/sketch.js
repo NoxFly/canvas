@@ -9,9 +9,10 @@
 // Remap: a controls menu over a small stage. The game only reads actions (walk, jump, attack, dash); the menu changes their
 // sources with actions.listen() (the next key, mouse button or gamepad button pressed), and keeps them in the browser with
 // JSON.stringify(actions) / actions.load(). A source taken by another row swaps with it, so no key does two things. The prompts
-// follow the device used last: keyboard keys in the player's layout, or the buttons of the gamepad's brand.
+// follow the device used last: keyboard keys in the player's layout, or the buttons of the gamepad's brand. On a touch screen,
+// touchControls() adds a stick and buttons on the stage, its zone kept clear of the menu.
 import { createSketch } from "@noxfly/canvas";
-import { actionMap, axis } from "@noxfly/canvas/controls";
+import { actionMap, axis, touchControls } from "@noxfly/canvas/controls";
 import { createScene } from "@noxfly/canvas/scene";
 import { circle, gait, knight, rect, SIDE_VIEW } from "../../shared/characters.js";
 
@@ -48,6 +49,17 @@ const COLUMNS = [
     { pad: true, x: 284, width: 104, title: "Gamepad" },
 ];
 const RESET = { x: MENU.x + 16, width: MENU.width - 32, height: 36 };
+const touch = touchControls(actions, {
+    // right of the menu, the stick drives "walk" with its horizontal part
+    // the prompt bar at the bottom stays clear
+    stick: { action: "walk", zone: { x: MENU.x + MENU.width + 16, width: 260, height: -90 } },
+    buttons: [
+        { action: "jump", label: "A", x: -70, y: -170 },
+        { action: "attack", label: "B", x: -160, y: -220 },
+        { action: "dash", label: "R1", x: -250, y: -170 },
+    ],
+    style: { color: "#1b263b" },
+});
 let waiting = null;
 
 const isPad = source => source.startsWith("Pad");
@@ -177,7 +189,7 @@ let dashCooldown = 0;
 
 createSketch({
     background: "#87b5d9",
-    plugins: [actions, scene],
+    plugins: [actions, touch, scene],
 
     setup(s) {
         s.input.on("click", e => {
