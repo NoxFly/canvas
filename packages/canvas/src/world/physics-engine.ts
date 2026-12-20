@@ -217,6 +217,8 @@ export interface PhysicsDebug {
     joints: boolean;
     /** Sleeping bodies dimmed. Default `true`. */
     sleeping: boolean;
+    /** Contact normals drawn thicker with the impulse they passed in the last step (`features.impulses`). Default `false`. */
+    impulses: boolean;
 }
 
 export interface PhysicsStats {

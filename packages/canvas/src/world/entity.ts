@@ -522,6 +522,18 @@ export class Entity {
     }
 
     /**
+     * Normal impulse of a contact in one step (mass × units/s) from which it calls `Collider.onImpulse` and the
+     * `contactImpulse` listeners; the lower one of the two bodies counts. Infinity (default, and without `Body`): never.
+     */
+    public get impulseThreshold(): number {
+        return this.#read(Body, "impulseThreshold", Number.POSITIVE_INFINITY);
+    }
+
+    public set impulseThreshold(value: number) {
+        this.#body().impulseThreshold[this.index] = value;
+    }
+
+    /**
      * Adds a force (mass × units per second²) for the next step. At a `point` of the world away from the center of
      * mass, it also turns the body.
      */

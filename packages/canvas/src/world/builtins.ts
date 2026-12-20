@@ -14,6 +14,7 @@ import type { Paint } from "../render/paint";
 import type { FrameRef, SpriteAnimation, SpriteSheet } from "../render/sprite";
 import { defineComponent, type Ref } from "./component";
 import type { Entity } from "./entity";
+import type { ContactImpulse } from "./physics-engine";
 import type { World } from "./world";
 
 /**
@@ -184,8 +185,21 @@ export const Body = defineComponent(
         torque: "f64",
         /** 1: the body never turns (characters); its `invInertia` is then 0. */
         lockRotation: "u8",
+        /**
+         * Normal impulse of a contact in one step (mass × units/s) from which it calls `Collider.onImpulse` and the
+         * `contactImpulse` listeners; the lower threshold of the two bodies counts. Infinity (default): never.
+         */
+        impulseThreshold: "f32",
     },
-    { type: BodyType.Dynamic, mass: 1, invMass: 1, restitution: 0.1, friction: 0.4, gravityScale: 1 },
+    {
+        type: BodyType.Dynamic,
+        mass: 1,
+        invMass: 1,
+        restitution: 0.1,
+        friction: 0.4,
+        gravityScale: 1,
+        impulseThreshold: Number.POSITIVE_INFINITY,
+    },
     { transient: ["forceX", "forceY", "torque"] },
 );
 
@@ -216,6 +230,12 @@ export interface Contact {
 export type CollisionCallback = (other: Entity, contact: Contact) => void;
 
 /**
+ * Called with the other entity of a contact whose impulse reached the threshold (`Body.impulseThreshold`), after the
+ * step; the normal goes from this collider to the other one. The object is reused: copy what you keep.
+ */
+export type ImpulseCallback = (other: Entity, impulse: ContactImpulse) => void;
+
+/**
  * Collision shape of a `Body`, centered on its position (plus the offset). Two colliders meet when
  * each one's `layer` bits match the other's `mask` (32 categories with the built-in engine, see
  * `features.layerBits`; keep to the first 16 for code that runs under any engine). A sensor reports collisions
@@ -240,6 +260,8 @@ export const Collider = defineComponent(
         sensor: "u8",
         onStart: "ref" as Ref<CollisionCallback>,
         onEnd: "ref" as Ref<CollisionCallback>,
+        /** After the step, when a contact passed the threshold of `Body.impulseThreshold` (`features.impulses`). */
+        onImpulse: "ref" as Ref<ImpulseCallback>,
     },
     { kind: ColliderKind.Circle, layer: 1, mask: 0xffffffff, density: 0.001 },
 );
@@ -260,10 +282,22 @@ export interface BodyOptions {
     angularDamping?: number;
     /** The body never turns (characters that must stay upright). Default false. */
     lockRotation?: boolean;
+    /**
+     * Normal impulse of a contact in one step (mass × units/s) from which it calls `Collider.onImpulse` and the
+     * `contactImpulse` listeners; the lower one of the two bodies counts. Default Infinity: never.
+     */
+    impulseThreshold?: number;
 }
 
-/** Collision shape in `world.spawn({ collider })`; by default it follows the entity's shape. */
-export type ColliderSpec = ({ type: "circle"; radius: number } | { type: "box"; width: number; height: number }) & {
+/**
+ * Collision shape in `world.spawn({ collider })`; by default it follows the entity's shape. Without `type`, the
+ * shape is the entity's one and only the other settings are given (`collider: { onImpulse }`).
+ */
+export type ColliderSpec = (
+    | { type: "circle"; radius: number }
+    | { type: "box"; width: number; height: number }
+    | { type?: undefined }
+) & {
     /** Offset on the body, in its space (it turns with the body). */
     offset?: Vec2Like;
     /** Rotation of the shape on the body, radians. Default 0. */
@@ -273,4 +307,6 @@ export type ColliderSpec = ({ type: "circle"; radius: number } | { type: "box"; 
     /** Bits of the categories it collides with. Default all. */
     mask?: number;
     sensor?: boolean;
+    /** When a contact passes the threshold of `Body.impulseThreshold`, after the step. */
+    onImpulse?: ImpulseCallback;
 };

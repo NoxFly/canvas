@@ -76,6 +76,7 @@ Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x
 | Character falls over | Physics bodies turn: a box hero tips over the edge of a platform. Give it `body: { lockRotation: true }` (or `entity.lockRotation = true`): it never turns, crates still do. See [Physics](./physics#rotation). |
 | Effects of `/shaders` | They go in `webgl({ effects })`, like `bloom()`. Their sizes are in pixels of the canvas (smaller on a dense screen). `fog()` and `vhs()` are for the whole screen only (`scope: "screen"`). See [Shader library](./shader-library#effects). |
 | Particles | Angles in radians, `direction: Math.PI / 2` (default) is up. Setting `e.x` / `e.y` jumps; `e.moveTo(x, y)` spreads the particles along the way (a trail). The `p` of `onUpdate(p)` is a cursor: do not keep it. See [Particles](./particles). |
+| Breakable object | Read the impulse of the hit, not a speed: `body: { impulseThreshold: 60 }` and `collider: { onImpulse: (other, hit) => shatter() }` (or `physics.on("contactImpulse")`). It fires after the step, never in `collisionStart`; the default threshold `Infinity` never fires. See [Physics](./physics#contact-impulses). |
 
 ## For AI coding agents
 

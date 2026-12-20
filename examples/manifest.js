@@ -235,6 +235,11 @@ const notions = [
         "Normal map",
         "normalMap(coin, normals): an image in relief under a light of lighting() that has a height. The normals of the coin are computed from its height in a few lines; mirrored and turned, the relief follows. WebGL2 only: Canvas2D draws the coins flat.",
     ],
+    [
+        "physics-impulse",
+        "Physics: impulses",
+        "How hard a contact pushed, after the step: crates dropped from higher and higher and the impulse of their landing (contactsOf), a bottle that breaks above its impulseThreshold (onImpulse), sparks as big as the shock (contactImpulse, maxNormalImpulse). R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -364,7 +369,7 @@ const complete = [
     [
         "slingshot",
         "Slingshot",
-        "Fling a ball at towers of planks and stone to pop the pigs: dynamic bodies, stacking, friction and restitution, collision callbacks that read the impact speed. Drag, R, N.",
+        "Fling a ball at towers of planks, stone and glass to pop the pigs: dynamic bodies, stacking, friction and restitution; contact impulses break the glass into shards, pop the pigs and throw sparks off the stone, for a score. Drag, R, N.",
     ],
     [
         "platformer",

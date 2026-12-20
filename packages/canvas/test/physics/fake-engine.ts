@@ -65,6 +65,7 @@ const FEATURES: PhysicsFeatures = {
     snapshots: false,
     determinism: "local",
     sensorContacts: "approximate",
+    // no solver: impulses at 0 in contactsOf / forEachContact, no contactImpulse (the conformance suite checks it)
     impulses: false,
     oneWay: false,
     hooks: false,

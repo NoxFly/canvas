@@ -21,7 +21,7 @@ import {
     type ShapeRayHit,
 } from "../../src/world/collider-geometry";
 import type { Entity } from "../../src/world/entity";
-import type { PhysicsEngine, PhysicsEngineOptions } from "../../src/world/physics-engine";
+import type { ContactImpulse, PhysicsEngine, PhysicsEngineOptions } from "../../src/world/physics-engine";
 import { createWorld, type World } from "../../src/world/world";
 
 export type EngineFactory = (world: World, options?: PhysicsEngineOptions) => PhysicsEngine;
@@ -40,6 +40,11 @@ function box(world: World, x: number, y: number, width: number, height: number, 
 
 function ball(world: World, x: number, y: number, radius: number, sensor = false): Entity {
     return world.spawn({ x, y, body: "dynamic", collider: { type: "circle", radius, sensor } });
+}
+
+/** The collider of a 10 × 10 box. */
+function box10x10(): { type: "box"; width: number; height: number } {
+    return { type: "box", width: 10, height: 10 };
 }
 
 /** Copies the moving state of every entity: what a game saves next to the engine snapshot. */
@@ -295,6 +300,57 @@ export function conformance(name: string, create: EngineFactory): void {
                 layer[e.index] = 2 ** bits;
                 expect(() => steps(world, 1)).toThrow(/categories/);
             }
+        });
+
+        const impulses = create(createWorld()).features.impulses;
+
+        it.runIf(impulses)("passes about m·g·dt through a resting contact, and fires above the lower threshold", () => {
+            const world = createWorld();
+            const engine = create(world, { gravity: { x: 0, y: -100 } });
+            const floor = world.spawn({ body: { type: "static", restitution: 0 }, collider: box10x10() });
+            const resting = world.spawn({
+                y: 7,
+                body: { restitution: 0, impulseThreshold: Number.POSITIVE_INFINITY },
+                collider: { type: "circle", radius: 2 },
+            });
+            const hits: number[] = [];
+
+            engine.on("contactImpulse", (_a: Entity, _b: Entity, hit: ContactImpulse) => {
+                hits.push(hit.normalImpulse);
+            });
+
+            steps(world, 60);
+            const contact = engine.contactsOf(resting)[0];
+            const expected = resting.mass * 100 * DT;
+            expect(contact?.normalImpulse).toBeGreaterThan(expected * 0.95);
+            expect(contact?.normalImpulse).toBeLessThan(expected * 1.05);
+            expect(contact?.maxNormalImpulse).toBeGreaterThan(0);
+            expect(hits).toEqual([]);
+            // the floor's threshold is the lower one: one event per step
+            floor.impulseThreshold = expected / 2;
+            steps(world, 3);
+            expect(hits).toHaveLength(3);
+        });
+
+        it.runIf(!impulses)("leaves the impulses at 0 and fires no impulse event without features.impulses", () => {
+            const world = createWorld();
+            const engine = create(world, { gravity: { x: 0, y: -100 } });
+            world.spawn({ body: { type: "static", impulseThreshold: 0 }, collider: box10x10() });
+            const resting = world.spawn({
+                y: 6,
+                body: { impulseThreshold: 0 },
+                collider: { type: "circle", radius: 2 },
+            });
+            let events = 0;
+
+            engine.on("contactImpulse", () => {
+                events++;
+            });
+
+            steps(world, 30);
+            const contact = engine.contactsOf(resting)[0];
+            expect([contact?.normalImpulse, contact?.tangentImpulse, contact?.maxNormalImpulse]).toEqual([0, 0, 0]);
+            expect(events).toBe(0);
         });
 
         it("stops moving the bodies once destroyed", () => {

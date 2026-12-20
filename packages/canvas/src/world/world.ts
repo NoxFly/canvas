@@ -121,8 +121,9 @@ export interface SpawnOptions {
     /** A physical body (see `createPhysics` of `@noxfly/canvas/physics`): a type, or settings. Adds `Body` and `Velocity`. */
     body?: "static" | "dynamic" | "kinematic" | BodyOptions;
     /**
-     * Collision shape; by default the shape's (a polygon gets its bounding circle). A collider
-     * without `body` makes a static body. `false`: a body that does not collide (a particle).
+     * Collision shape; by default the shape's (a polygon gets its bounding circle). Without `type`, the shape's with
+     * the settings given (`collider: { onImpulse }`). A collider without `body` makes a static body. `false`: a body
+     * that does not collide (a particle).
      */
     collider?: ColliderSpec | false;
     /** When the collider starts touching another one (throws without a collider). */
@@ -552,6 +553,33 @@ export class World implements Plugin {
         this.#facades[index] = entity;
     }
 
+    /**
+     * The collider of a shape: `shape`, or else the entity's `Shape`; a polygon gets its bounding circle (until
+     * polygon colliders). Null when there is none.
+     */
+    #shapeCollider(index: number, shape?: ShapeSpec): ColliderSpec | null {
+        if (shape?.type === "circle") {
+            return { type: "circle", radius: shape.radius };
+        }
+
+        if (shape?.type === "rect") {
+            return { type: "box", width: shape.width, height: shape.height };
+        }
+
+        const s = this.fields(Shape);
+        const kind = shape || !this.has(index, Shape) ? undefined : s.kind[index];
+
+        if (shape?.type === "polygon" || kind === ShapeKind.Polygon || kind === ShapeKind.Circle) {
+            return { type: "circle", radius: s.radius[index] as number };
+        }
+
+        if (kind === ShapeKind.Rect) {
+            return { type: "box", width: s.width[index] as number, height: s.height[index] as number };
+        }
+
+        return null;
+    }
+
     /** Whether `spawn(options)` gives the entity a collider: its own, or the one of its shape. */
     #getsCollider(options: SpawnOptions): boolean {
         if (options.collider !== undefined) {
@@ -569,17 +597,12 @@ export class World implements Plugin {
         let spec: ColliderSpec | null = null;
 
         if (options.collider) {
-            spec = options.collider;
-        } else if (options.collider === undefined && options.shape) {
-            const shape = options.shape;
-
-            if (shape.type === "circle") {
-                spec = { type: "circle", radius: shape.radius };
-            } else if (shape.type === "rect") {
-                spec = { type: "box", width: shape.width, height: shape.height };
-            } else if (shape.type === "polygon") {
-                spec = { type: "circle", radius: this.fields(Shape).radius[index] as number };
-            }
+            const own = options.collider;
+            // without a type, the geometry of the shape given to spawn
+            const shape = own.type === undefined ? this.#shapeCollider(index, options.shape) : null;
+            spec = shape ? { ...own, ...shape } : own;
+        } else if (options.collider === undefined) {
+            spec = this.#shapeCollider(index, options.shape);
         }
 
         if (spec) {
@@ -620,7 +643,14 @@ export class World implements Plugin {
             values.type = BodyType.Dynamic;
         }
 
-        for (const key of ["restitution", "friction", "gravityScale", "damping", "angularDamping"] as const) {
+        for (const key of [
+            "restitution",
+            "friction",
+            "gravityScale",
+            "damping",
+            "angularDamping",
+            "impulseThreshold",
+        ] as const) {
             if (settings[key] !== undefined) {
                 values[key] = settings[key];
             }
@@ -686,7 +716,11 @@ export class World implements Plugin {
         b.centerY[index] = props.centerY;
     }
 
-    /** Sets the collision shape of an entity (`Collider` added if missing); a body's mass properties follow. */
+    /**
+     * Sets the collision shape of an entity (`Collider` added if missing); a body's mass properties follow. Without
+     * `type`, the geometry comes from the entity's shape: a circle, a box for a rectangle, the bounding circle of a
+     * polygon (until polygon colliders).
+     */
     public setCollider(index: number, spec: ColliderSpec): this {
         const values: Partial<Values<typeof Collider.schema>> = {
             offsetX: spec.offset?.x ?? 0,
@@ -694,16 +728,29 @@ export class World implements Plugin {
             angle: spec.angle ?? 0,
             sensor: spec.sensor ? 1 : 0,
         };
+        const geometry = spec.type === undefined ? this.#shapeCollider(index) : spec;
 
-        if (spec.type === "circle") {
+        if (geometry?.type === "circle") {
             values.kind = ColliderKind.Circle;
-            values.radius = spec.radius;
-            values.width = values.height = spec.radius * 2;
-        } else {
+            values.radius = geometry.radius;
+            values.width = values.height = geometry.radius * 2;
+        } else if (geometry?.type === "box") {
             values.kind = ColliderKind.Box;
-            values.width = spec.width;
-            values.height = spec.height;
-            values.radius = Math.hypot(spec.width, spec.height) / 2;
+            values.width = geometry.width;
+            values.height = geometry.height;
+            values.radius = Math.hypot(geometry.width, geometry.height) / 2;
+        } else if (geometry) {
+            // JavaScript callers: a type of a later version, or a typo, rather than a box of NaN
+            const type = String((geometry as { type: unknown }).type);
+            throw new Error(`World.setCollider: unknown collider type "${type}" (supported: "circle", "box")`);
+        } else {
+            throw new Error(
+                "World.setCollider: no collider type, and no circle, rect or polygon shape to take it from",
+            );
+        }
+
+        if (spec.onImpulse !== undefined) {
+            values.onImpulse = spec.onImpulse;
         }
 
         if (spec.layer !== undefined) {

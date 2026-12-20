@@ -21,7 +21,9 @@ import type { Entity } from "./entity";
 import type { ConvexOutline } from "./gjk";
 import type {
     CollisionListener,
+    ContactImpulse,
     ContactView,
+    ImpulseListener,
     PhysicsDebug,
     PhysicsEngine,
     PhysicsEvents,
@@ -32,7 +34,16 @@ import type { World } from "./world";
 
 /** Debug drawing by default. */
 export function debugDefaults(debug: Partial<PhysicsDebug> = {}): PhysicsDebug {
-    return { colliders: true, contacts: true, velocities: false, aabbs: false, joints: true, sleeping: true, ...debug };
+    return {
+        colliders: true,
+        contacts: true,
+        velocities: false,
+        aabbs: false,
+        joints: true,
+        sleeping: true,
+        impulses: false,
+        ...debug,
+    };
 }
 
 /** A new view for `forEachContact`. */
@@ -253,8 +264,9 @@ export function approximateContact(
 }
 
 /**
- * The listeners of an engine, and the collision events in the order of the contract: `Collider.onStart` / `onEnd`
- * of each side, then the listeners of `physics.on`. An entity destroyed by a callback gets no more calls.
+ * The listeners of an engine, and the collision and impulse events in the order of the contract: `Collider.onStart`
+ * / `onEnd` (`onImpulse`) of each side, then the listeners of `physics.on`. An entity destroyed by a callback gets
+ * no more calls.
  */
 export class CollisionDispatcher {
     public readonly listeners: { [K in keyof PhysicsEvents]: PhysicsEvents[K][] } = {
@@ -265,6 +277,8 @@ export class CollisionDispatcher {
     };
 
     readonly #world: World;
+    /** The one object given to the impulse callbacks (its bodies set before each call). */
+    readonly #hit = createImpulseData() as ContactImpulse;
 
     public constructor(world: World) {
         this.#world = world;
@@ -347,6 +361,75 @@ export class CollisionDispatcher {
             }
         }
     }
+
+    /** Whether an impulse event between `a` and `b` would call anything. */
+    public wantsImpulse(a: number, b: number): boolean {
+        const on = this.#world.fields(Collider).onImpulse;
+        return this.listeners.contactImpulse.length > 0 || on[a] !== undefined || on[b] !== undefined;
+    }
+
+    /**
+     * Fires `Collider.onImpulse` of `a`, then of `b` (each with the normal from itself to the other), then the
+     * `contactImpulse` listeners (the normal from a to b), through one reused {@link ContactImpulse}. The engine
+     * has checked the threshold.
+     */
+    public impulse(a: number, b: number, data: ImpulseData, bodyA = a, bodyB = b): void {
+        const world = this.#world;
+
+        if (!world.isAlive(a) || !world.isAlive(b) || !this.wantsImpulse(a, b)) {
+            return;
+        }
+
+        const on = world.fields(Collider).onImpulse;
+        const onA = on[a];
+        const onB = on[b];
+        const ea = world.entity(a);
+        const eb = world.entity(b);
+        const ba = world.entity(bodyA);
+        const bb = world.entity(bodyB);
+        const hit = this.#hit;
+
+        const seen = (sign: number, body: Entity, otherBody: Entity): ContactImpulse => {
+            Object.assign(hit, data);
+            // + 0 turns -0 into 0
+            hit.normalX = data.normalX * sign + 0;
+            hit.normalY = data.normalY * sign + 0;
+            hit.body = body;
+            hit.otherBody = otherBody;
+            return hit;
+        };
+
+        if (onA) {
+            onA(eb, seen(1, ba, bb));
+        }
+
+        if (onB && world.isAlive(a) && world.isAlive(b)) {
+            onB(ea, seen(-1, bb, ba));
+        }
+
+        for (const listener of this.listeners.contactImpulse.slice() as ImpulseListener[]) {
+            if (world.isAlive(a) && world.isAlive(b)) {
+                listener(ea, eb, seen(1, ba, bb));
+            }
+        }
+    }
+}
+
+/** What an engine tells {@link CollisionDispatcher.impulse} about a contact: a {@link ContactImpulse} without its bodies. */
+export type ImpulseData = Omit<ContactImpulse, "body" | "otherBody">;
+
+/** A new {@link ImpulseData}, for an engine to fill. */
+export function createImpulseData(): ImpulseData {
+    return {
+        normalX: 0,
+        normalY: 0,
+        x: 0,
+        y: 0,
+        normalImpulse: 0,
+        tangentImpulse: 0,
+        maxNormalImpulse: 0,
+        approachSpeed: 0,
+    };
 }
 
 const debugOutline = createOutline();
@@ -354,7 +437,8 @@ const debugBox = new Rect();
 
 /**
  * The debug drawing of an engine, through the collider geometry and `forEachContact`: colliders (dynamic green,
- * static grey, kinematic blue, sensors yellow), bounding boxes, velocities and contacts.
+ * static grey, kinematic blue, sensors yellow), bounding boxes, velocities and contacts (their normals thicker with
+ * their impulse, with `debug.impulses`).
  */
 export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEngine, colliders: Query): void {
     const { debug, world } = engine;
@@ -410,12 +494,20 @@ export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEng
 
     if (debug.contacts) {
         g.stroke("#ff4d6d");
+        const impulses = debug.impulses;
 
         engine.forEachContact(contact => {
             const endX = contact.x + contact.normalX * 8 * px;
             const endY = contact.y + contact.normalY * 8 * px;
+
+            if (impulses) {
+                // the normal grows thicker with what the contact passed: a resting body, a hit
+                const weight = Math.min(8, 1 + Math.sqrt(contact.normalImpulse) / 4);
+                g.strokeWeight(weight * px);
+            }
+
             g.line(contact.x, contact.y, endX, endY);
-            g.circle(contact.x, contact.y, 2 * px);
+            g.strokeWeight(px).circle(contact.x, contact.y, 2 * px);
         });
     }
 }
