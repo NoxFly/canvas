@@ -7,6 +7,7 @@
  */
 
 import { Rect } from "../core/geometry/rect";
+import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
 import type { Input, SketchDragEvent, SketchPointerEvent } from "../sketch/input";
@@ -47,7 +48,15 @@ export interface SelectionOptions {
 }
 
 export type SelectionEventType = "change" | "move";
-export type SelectionListener = (selected: readonly Entity[]) => void;
+
+/** What a `"move"` event adds: where the moved entities were when the drag began (an undoable move, see `history.track`). */
+export interface SelectionMove {
+    /** The position of each moved entity before the drag. */
+    readonly from: ReadonlyMap<Entity, Vec2Like>;
+}
+
+/** Gets the selection; a `"move"` listener also gets {@link SelectionMove}. */
+export type SelectionListener = (selected: readonly Entity[], move?: SelectionMove) => void;
 
 /** A press, from the button going down until the click or the end of the drag. */
 interface Press {
@@ -152,17 +161,27 @@ export class Selection implements Plugin {
         this.#replace([]);
     }
 
-    /** Listens to `"change"` (the selection is not the same) or `"move"` (a drag moved it); returns the function that removes the listener. */
-    public on(type: SelectionEventType, listener: SelectionListener): () => void {
+    /**
+     * Listens to `"change"` (the selection is not the same) or `"move"` (a drag moved it, with where each entity began:
+     * `from`); returns the function that removes the listener.
+     */
+    public on(type: "move", listener: (selected: readonly Entity[], move: SelectionMove) => void): () => void;
+    public on(type: SelectionEventType, listener: SelectionListener): () => void;
+    public on(
+        type: SelectionEventType,
+        listener: (selected: readonly Entity[], move: SelectionMove) => void,
+    ): () => void {
+        // a "move" listener is only called with its move
+        const stored = listener as SelectionListener;
         const set = this.#listeners.get(type) ?? new Set();
-        set.add(listener);
+        set.add(stored);
         this.#listeners.set(type, set);
-        return (): boolean => set.delete(listener);
+        return (): boolean => set.delete(stored);
     }
 
-    #emit(type: SelectionEventType): void {
+    #emit(type: SelectionEventType, move?: SelectionMove): void {
         for (const listener of [...(this.#listeners.get(type) ?? [])]) {
-            listener(this.#selected);
+            listener(this.#selected, move);
         }
     }
 
@@ -333,7 +352,7 @@ export class Selection implements Plugin {
         this.#guides.length = 0;
 
         if (press?.mode === "move") {
-            this.#emit("move");
+            this.#emit("move", { from: press.starts });
         }
     };
 

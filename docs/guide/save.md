@@ -1,5 +1,5 @@
 ---
-description: "Save and load a World or a Scene of @noxfly/canvas as JSON: saveWorld, loadWorld, saveScene, loadScene, prefabs as files, level files, versions and migrations, named values and codecs, save slots over localStorage, IndexedDB, files or a server; exact snapshots in memory for replays and rewind."
+description: "Save and load a World or a Scene of @noxfly/canvas as JSON: saveWorld, loadWorld, saveScene, loadScene, prefabs as files, level files, versions and migrations, named values and codecs, save slots over localStorage, IndexedDB, files or a server; exact snapshots in memory for replays and rewind; undo and redo by commands."
 ---
 
 # Save and load
@@ -16,7 +16,7 @@ const { entities, byId, warnings } = loadWorld(world, JSON.parse(text), { assets
 
 `saveWorld` returns an object made of plain data: store it where you want (`localStorage`, a file, a server), after `JSON.stringify`, or let [save slots](#save-slots) do it. `loadWorld` replaces the entities of the World by those of the file (`mode: "add"` adds them instead), then the physics engine forgets its state (`world.physics.reset()`) and the [hooks after a load](#after-a-load) run.
 
-To go back in time rather than to a file, [`snapshot` and `restore`](#snapshots) keep the exact state of a World in memory.
+To go back in time rather than to a file, [`snapshot` and `restore`](#snapshots) keep the exact state of a World in memory; to undo the changes of an editor one by one, a [history](#undo-and-redo) runs them as commands.
 
 ## What is written
 
@@ -158,7 +158,7 @@ What cannot be written or read is not lost in silence: a function without a name
 
 ## Persistent ids
 
-The `id` of a file changes at each save. For an id that stays (an editor, references kept across saves), add `EntityId` (`{ value: "u32" }`) to the entities: it is saved like any component. Loaded in `"add"` mode, a value already taken gets a new one (reported).
+The `id` of a file changes at each save. For an id that stays (an editor, references kept across saves), add `EntityId` (`{ value: "u32" }`) to the entities: it is saved like any component. Loaded in `"add"` mode, a value already taken gets a new one (reported). The commands of a [history](#undo-and-redo) give one to the entities they change.
 
 ## After a load
 
@@ -408,6 +408,83 @@ A replay is a snapshot of the start, the inputs recorded step by step, a fixed s
 | Refs | encoded (names, codecs, assets) | the same objects (or encoded for a worker) |
 | Physics engine | `reset()` | its own state, contacts included |
 
+## Undo and redo
+
+A history keeps the changes made to a World or a scene as **commands**, and takes them back one by one. It does not copy the World: each command knows how to do and undo its change.
+
+```js
+import { createHistory, set } from "@noxfly/canvas/save";
+
+const history = createHistory(world, { limit: 200 });   // or createHistory(scene)
+
+history.run(set(box, { x: 120, fill: "tomato" }), "Recolor");   // does it, and keeps it
+history.undo();
+history.redo();
+history.canUndo;  history.undoLabel;        // "Recolor", for an Edit menu
+history.entries;  history.index;            // the list, and how many of its entries are done
+history.goto(2);                            // undoes or redoes until 2 entries are done
+history.dirty;    history.markSaved();      // "modified" since the last save
+history.on("change", () => updateMenus());
+```
+
+A command is `{ label, do(context), undo(context), merge?(next) }`; one of your own:
+
+```js
+history.run({
+    label: "Shuffle",
+    do() { /* … */ },
+    undo() { /* … */ },
+});
+```
+
+| Command | Does | Undoes |
+| --- | --- | --- |
+| `set(target, props)` | `target[key] = value` by the setters: an entity (`x`, `rotation`, `scale`, `fill`, `layer`, `visible`…), a camera, a light, an engine; or a list of targets | sets back the values read before |
+| `setComponent(entity, Type, values)` | raw fields of a component (yours, in an inspector) | the same |
+| `addComponent(entity, Type, values?)` / `removeComponent(entity, Type)` | adds / removes it | removes it / adds it back with its values |
+| `spawn(data, { offset, parent })` or `spawn(() => entities)` | loads a file in `"add"` mode (a paste, a duplicate: the copies get new `EntityId`s), or calls a function that makes entities | saves and destroys them; a redo loads them back |
+| `destroy(entities)` | destroys them with their descendants | loads them back, under the same parent |
+| `reparent(entity, parent, options)` | `setParent` | the parent, `inherit` and place before |
+
+The commands hold entities by their [`EntityId`](#persistent-ids), given when they have none: after a deletion undone, the entities are new objects but the same ids, and the commands that hold them work again. With `createHistory(scene)`, `spawn` and `destroy` save and load the actors with their entities (names, parts, prefab), not the cameras, physics settings or lights of the scene. Give `createHistory` the `assets` the entities use (`{ assets }`), for their `$asset` values.
+
+### Gestures, transactions, merging
+
+```js
+history.begin("Drag");                      // everything run until end() is one entry
+history.run(set(box, { x, y }));            // at each step of a drag: merged with the previous one
+history.end();                              // or history.cancel() (Escape): what it did is undone
+
+history.transaction("Align left", () => {   // one entry; if it throws, what it did is undone, and the error goes on
+    for (const entity of selected) {
+        history.run(set(entity, { x: left }));
+    }
+});
+
+history.run(set(box, { x: box.x + 1 }), { mergeKey: "nudge" });   // the same key within 1 s: one entry
+```
+
+- Two `set` on the same targets and the same properties merge into one command (the first "before", the last "after"), only inside a gesture or under one `mergeKey`: two drags one after the other stay two entries.
+- `mergeWindow` (seconds, default 1) is how long a `mergeKey` waits; a save (`markSaved`) closes its entry.
+- `undo` and `redo` do nothing while a gesture is open; a new change drops what can be redone; `limit` (default 100) drops the oldest entries.
+- `history.enabled = false` while a game plays in an editor: `run` only does the commands; `history.clear()` after a load.
+
+### With a selection
+
+`history.track(selection)` makes each drag of a [`selection(world)`](./interaction#selection) one entry, "Move 3 entities", from the positions where the drag began (`from`, given by its `"move"` event); `{ selection: true }` keeps the changes of the selection too (merged while they follow each other). Copy and paste go through a file of the selected entities:
+
+```js
+history.track(sel);
+
+const copy = spawn(saveScene(scene, { entities: sel.selected }), { offset: { x: 24, y: 0 } });
+history.run(copy, "Duplicate");
+sel.select(copy.entities);
+
+history.run(destroy(sel.selected));          // Delete
+```
+
+An editor plays its scene between a [snapshot](#snapshots) and its `restore` (Play, Stop), with the history disabled meanwhile.
+
 ## What is not saved
 
 - Systems, draw systems, plugins, debug overlays, the settings of the sketch: code, made again by the code.
@@ -416,4 +493,4 @@ A replay is a snapshot of the start, the inputs recorded step by step, a fixed s
 - Running tweens and camera animations, input edges, the state of action maps (which have their own `toJSON()`).
 - The code of a scene: its systems, its `update` and `create` of the scene manager, the scenes of the manager.
 
-Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save), [Save slots](https://noxfly.github.io/canvas/examples/#save-slots), [Level files](https://noxfly.github.io/canvas/examples/#level-files), [Snapshots](https://noxfly.github.io/canvas/examples/#snapshot), [Rewind](https://noxfly.github.io/canvas/examples/#rewind). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save), [Save slots](https://noxfly.github.io/canvas/examples/#save-slots), [Level files](https://noxfly.github.io/canvas/examples/#level-files), [Snapshots](https://noxfly.github.io/canvas/examples/#snapshot), [Rewind](https://noxfly.github.io/canvas/examples/#rewind), [Undo and redo](https://noxfly.github.io/canvas/examples/#undo), [Sandbox](https://noxfly.github.io/canvas/examples/#sandbox). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
