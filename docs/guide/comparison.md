@@ -47,7 +47,7 @@ Not promised, and in no fixed order, but on the roadmap. Each piece would be an 
 
 - **Assets, sprites and tilemaps**: an asset loader, texture atlases (Aseprite, TexturePacker), 9-slice, tint, render textures, sprite animation states, tilemaps, and import of Tiled, LDtk and Aseprite files.
 - **Scenes and actors**: a scene object that gathers the world, cameras and lights, a scene manager, and actors made of several parts (each with its own shader or skin), with helpers to see lights, actors and cameras.
-- **Inputs and controls**: on-screen touch controls. The [action map](./controls) (bind "jump" to a key or a gamepad button) and the [camera controls](./controls#camera-controls) (drag, wheel, pinch) are there.
+- **Inputs and controls**: the [action map](./controls) (bind "jump" to a key or a gamepad button), the [camera controls](./controls#camera-controls) (drag, wheel, pinch) and the [on-screen touch controls](./controls#touch-controls) are there.
 - **Audio**: a thin layer over Web Audio, with 2D panning from the camera.
 - **A shader library**: ready-made paints (fire, lava, water, plasma…) and effects (sobel, fog, VHS…), with reusable GLSL chunks such as noise and SDFs.
 - **Particles, tweens and capture**: emitters, a tween and timeline manager, PNG, GIF and video recording.

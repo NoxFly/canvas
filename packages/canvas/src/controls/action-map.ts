@@ -63,6 +63,11 @@ interface Action {
     down: boolean;
     pressed: boolean;
     released: boolean;
+    /** Set by {@link ActionMap.drive}: x, and y up on screen. */
+    drivenX: number;
+    drivenY: number;
+    /** Driven from 0 since the last evaluation: a tap shorter than a step still makes its edges. */
+    drivenTap: boolean;
 }
 
 interface Listening {
@@ -151,6 +156,9 @@ export class ActionMap<A extends string = string> implements Plugin {
                 down: false,
                 pressed: false,
                 released: false,
+                drivenX: 0,
+                drivenY: 0,
+                drivenTap: false,
             });
         }
     }
@@ -244,6 +252,24 @@ export class ActionMap<A extends string = string> implements Plugin {
     public labelOf(source: string): string {
         const keyLabel = (code: string): string => this.#input?.keyLabel(code) ?? code;
         return sourceLabel(parseSource(source), this.#family, keyLabel);
+    }
+
+    /**
+     * Drives an action from a control of your own, such as an on-screen button or stick (`touchControls`
+     * does it): `x` for a button or an axis, (`x`, `y`) for a vector, `y` up on screen. It adds to
+     * the real sources and holds until driven again; `drive(name, 0)` lets go.
+     */
+    public drive(name: A, x: number, y = 0): this {
+        const action = this.#get(name);
+        const idle = action.drivenX === 0 && action.drivenY === 0;
+
+        if (idle && (x !== 0 || y !== 0)) {
+            action.drivenTap = true;
+        }
+
+        action.drivenX = x;
+        action.drivenY = y;
+        return this;
     }
 
     // ── remapping ────────────────────────────────────────────────────────
@@ -408,7 +434,9 @@ export class ActionMap<A extends string = string> implements Plugin {
             const wasDown = action.down;
             const down = Math.abs(action.value) >= this.#pressPoint;
             // a key pressed and released between two steps still makes both edges
-            const tapped = !resync && action.sources.some(list => list.some(source => this.#tapped(source, input)));
+            const tappedSource = action.sources.some(list => list.some(source => this.#tapped(source, input)));
+            const tapped = !resync && (action.drivenTap || tappedSource);
+            action.drivenTap = false;
             action.pressed = !resync && !wasDown && (down || tapped);
             action.released = !resync && ((wasDown && !down) || (!wasDown && !down && tapped));
             action.down = down;
@@ -419,17 +447,18 @@ export class ActionMap<A extends string = string> implements Plugin {
         const s = action.sources;
 
         if (action.kind === "button") {
-            action.value = this.#highest(s[0]);
+            action.value = Math.max(this.#highest(s[0]), Math.abs(action.drivenX));
             return;
         }
 
         if (action.kind === "axis") {
-            action.value = this.#highest(s[1]) - this.#highest(s[0]);
+            const value = this.#highest(s[1]) - this.#highest(s[0]) + action.drivenX;
+            action.value = Math.min(Math.max(value, -1), 1);
             return;
         }
 
-        let x = this.#highest(s[3]) - this.#highest(s[2]);
-        let y = (this.#highest(s[0]) - this.#highest(s[1])) * ySign;
+        let x = this.#highest(s[3]) - this.#highest(s[2]) + action.drivenX;
+        let y = this.#highest(s[0]) - this.#highest(s[1]) + action.drivenY;
         const length = Math.hypot(x, y);
 
         // two keys at once give a diagonal of 1, not 1.41
@@ -438,7 +467,7 @@ export class ActionMap<A extends string = string> implements Plugin {
             y /= length;
         }
 
-        action.vector.set(x, y);
+        action.vector.set(x, y * ySign);
         action.value = Math.min(length, 1);
     }
 

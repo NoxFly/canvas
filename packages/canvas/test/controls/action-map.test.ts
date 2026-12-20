@@ -334,3 +334,52 @@ describe("actionMap: listen", () => {
         expect(actions.listening).toBe(false);
     });
 });
+
+describe("actionMap: driven by a control of your own", () => {
+    it("adds a driven value to the sources, with its edges, even for a tap between two steps", () => {
+        const actions = install({ jump: ["Space"], throttle: axis(["q"], ["e"]), move: vector(WASD) });
+        actions.drive("jump", 1);
+
+        step(actions, () => {
+            expect([actions.isDown("jump"), actions.justPressed("jump")]).toEqual([true, true]);
+        });
+
+        actions.drive("jump", 0);
+
+        step(actions, () => {
+            expect([actions.isDown("jump"), actions.justReleased("jump")]).toEqual([false, true]);
+        });
+
+        actions.drive("jump", 1);
+        actions.drive("jump", 0);
+
+        step(actions, () => {
+            expect([actions.justPressed("jump"), actions.justReleased("jump")]).toEqual([true, true]);
+        });
+
+        key("keydown", "KeyE", "e");
+        actions.drive("throttle", 0.5);
+
+        step(actions, () => {
+            expect(actions.axis("throttle")).toBe(1);
+        });
+    });
+
+    it("drives a vector with y up on screen, whatever the axis of the sketch, capped to 1", () => {
+        const actions = install({ move: vector(WASD) });
+        actions.drive("move", 0.6, 0.8);
+
+        step(actions, () => {
+            expect(actions.vector("move").toArray()).toEqual([0.6, 0.8]);
+        });
+
+        yUp = false;
+        key("keydown", "KeyD", "d");
+
+        step(actions, () => {
+            const move = actions.vector("move");
+            expect(move.y).toBeLessThan(0);
+            expect(move.magnitude).toBeCloseTo(1);
+        });
+    });
+});
