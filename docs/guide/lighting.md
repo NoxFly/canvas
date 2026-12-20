@@ -1,5 +1,5 @@
 ---
-description: "2D lights and hard shadows with lighting() in @noxfly/canvas: ambient light, point lights, cones, and occluders taken from the world or given by hand."
+description: "2D lights and hard shadows with lighting() in @noxfly/canvas: ambient light, point lights, cones, relief from normal maps, and occluders taken from the world or given by hand."
 ---
 
 # Lighting
@@ -32,7 +32,7 @@ createSketch({
 
 ## Lights
 
-`lights.add(options)` returns a `Light` whose fields you change between frames: `x`, `y`, `radius`, `color`, `intensity`, `angle`, `spread`, `softness`, `shadows` and `enabled`. `lights.remove(light)` and `lights.clear()` remove them.
+`lights.add(options)` returns a `Light` whose fields you change between frames: `x`, `y`, `radius`, `color`, `intensity`, `angle`, `spread`, `softness`, `shadows`, `height`, `specular`, `shininess` and `enabled`. `lights.remove(light)` and `lights.clear()` remove them.
 
 | Option | Meaning |
 |---|---|
@@ -43,10 +43,31 @@ createSketch({
 | `angle` | the direction of the cone, in radians in the world (0 points to +x, `π/2` up) |
 | `softness` | how much of the cone fades toward its edge, from 0 (hard) to 1. Default 0.3 |
 | `shadows` | whether occluders stop it. Default `true`: `false` is cheaper |
+| `height` | how high it is above the picture, in world units: it then lights the relief of the [normal maps](./normal-maps). Default `null`: flat light |
+| `specular` | how bright its reflection on the relief is (Blinn-Phong), from 0 (none, the default) |
+| `shininess` | how small and sharp that reflection is. Default 32 |
 
 A light fades smoothly from its center to `radius`. Colors add up: two lights over the same spot make it brighter, and a colored light tints what it lights.
 
 At most `maxLights` lights count in a frame (default 8, at most 16): the first ones, in order. A light that is `enabled = false` does not count, so a pool of lights can be switched on near the player and off elsewhere.
+
+## Relief
+
+A light with a `height` lights the picture as if it stood above it: the faces of the [normal maps](./normal-maps) turned toward it are brighter, the others darker (Lambert), and `specular` adds a reflection (Blinn-Phong) whose size `shininess` sets. The flat pixels, those of the images without a normal map, of the shapes and of the text, are lit a little less the farther they are from the light. A light without `height` ignores the relief, as before.
+
+```js
+const lights = lighting({ ambient: "#2a2f45" });
+const lamp = lights.add({ x: 0, y: 0, radius: 420, color: "#ffe2b0", height: 70, specular: 0.6, shininess: 24 });
+```
+
+About a quarter of the radius is a natural height: lower, the light grazes the relief; higher, it flattens it.
+
+The relief needs the normals of the picture, drawn into a second image the size of the canvas (the *G-buffer*) while the world is drawn, at no extra pass. `lighting({ normals })` says when to make it:
+
+- `"auto"` (default): while a normal map is declared and a light that is on has a `height`. A normal map with no light that has a height warns once: the relief would not show.
+- `true`: always, `false`: never (the heights are then ignored).
+
+`lights.showNormals = true` shows the normals as colors instead of lighting the picture: flat is mauve (`#8080ff`), a face turned to the right is pinker, one turned up greener. It is the way to check a normal map and its format.
 
 ## Shadows
 
@@ -54,15 +75,15 @@ Lights are stopped by **occluders**. Three ways to give them, together if you li
 
 - `lights.boxes = [x0, y0, x1, y1, …]`: axis-aligned boxes in the world.
 - `lights.segments = [x1, y1, x2, y2, …]`: segments, for walls of any direction.
-- `lights.occludeWorld(world)`: the colliders of a [world](./world), read at each frame. A box collider is a box, a circle one is a polygon (`circleSides`, default 10). Only the **static** bodies by default (the walls and the floor); `{ dynamic: true }` adds the ones that move (the sensors never cast shadows).
+- `lights.occludeWorld(world)`: the colliders of a [world](./world), read at each frame. A box collider is a box (turned by its body or its `angle`, its four sides), a convex polygon is its sides, a circle is the polygon drawn around it (`circleSides`, default 10: its shadow is a little larger than the circle), a segment or a capsule is its segment. Only the **static** bodies by default (the walls and the floor); `{ dynamic: true }` adds the ones that move (the sensors never cast shadows). Only the colliders near enough to the view for a light to throw their shadow into it are read, so a large level costs what its visible part costs.
 
-A pixel *inside* a box is not shadowed by that box, so a wall lit from the side is lit as a whole rather than black inside. The light of a light that is inside a box is not stopped by it either (the player carries a lantern).
+A pixel *inside* a box, a polygon or a circle of the world is not shadowed by it, so a wall lit from the side is lit as a whole rather than black inside (loose `segments` have no inside). The light of a light that is inside a box is not stopped by it either (the player carries a lantern).
 
 The shadows are hard. Their cost is a test per pixel, light and occluder: keep the reach of the lights short, turn `shadows` off for the ones that do not need them (ornamental glows), and keep `maxBoxes` and `maxSegments` (64 each by default) as low as the scene allows. Beyond them the occluders are dropped, with a warning.
 
 ## With the camera
 
-The lights are given in world units and follow the camera: its position, its zoom (the reach scales with it) and its Y axis. With a *rotated* camera the boxes are drawn as segments (a box is no longer aligned with the screen), which makes their inside shadowed. With several cameras the **main** one sets the lights (the effect runs once over the whole picture): the others show them as the main camera sees them, so light a scene seen by one camera.
+The lights are given in world units and follow the camera: its position, its zoom (the reach scales with it) and its Y axis. With a *rotated* camera the boxes are drawn by their sides (a box is no longer aligned with the screen), which still do not shade their inside, up to 31 such shapes in a frame, polygons and circles of the world included (beyond, with a warning, they shade their own face). With several cameras the **main** one sets the lights (the effect runs once over the whole picture): the others show them as the main camera sees them, so light a scene seen by one camera.
 
 ## Combined with other effects
 

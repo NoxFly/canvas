@@ -330,6 +330,7 @@ describe("WebglRenderer effects and the units of the images", () => {
         const calls = fake.calls.map(call => call.name);
         const last = calls.lastIndexOf("drawArrays");
         const unbinds = fake.calls.slice(last).filter(call => call.name === "bindTexture" && call.args[1] === null);
-        expect(unbinds).toHaveLength(2);
+        // the image of the scene, the source of the pass, the normals of the scene
+        expect(unbinds).toHaveLength(3);
     });
 });

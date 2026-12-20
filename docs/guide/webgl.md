@@ -84,5 +84,6 @@ The [world](./world) hands its circles and rectangles to the renderer in runs, a
 
 - The shadow of an **image** is its silhouette, not blurred (a warning tells it once): a `shadow()` with a blur around an `image()` is drawn as if the blur were 0.
 - The blurred shadow of a filled outline that crosses itself or has holes (the stencil case) has a hard inner edge.
+- **Normal maps** ([normalMap](./normal-maps)) only exist here: Canvas2D draws the images flat, and the [lights](./lighting) are WebGL only. While a light with a `height` is on, the world is drawn with its normals into a second image (the G-buffer, written by the same draw calls); a blend mode other than `source-over` leaves the normals below as they were. An image with a normal map takes two of the 8 texture units of a batch, so a scene that mixes many such images sends more batches.
 
 A native `Path2D` only works with Canvas2D: use a `Path` or an SVG string, which both renderers draw. `graphics.context` throws and the `context` global is `null` with this renderer: there is no native 2D context. See [the native context](./drawing#the-native-context).

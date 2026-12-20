@@ -9,20 +9,13 @@
 import { warnOnce } from "../render/paint";
 import type { Shader } from "../render/shader";
 import { TEXTURE_UNITS } from "./instance-batch";
-import {
-    type CustomGlsl,
-    createMeshProgram,
-    createShapeProgram,
-    type Locations,
-    locate,
-    SCRATCH_UNIT,
-} from "./shaders";
+import { type CustomGlsl, createMeshProgram, createShapeProgram, type Locations, locate, UNITS } from "./shaders";
 import type { TextureEntry } from "./textures";
 
 /** The texture units of the images a shader reads: after the ones of the paints and of the uploads. */
-export const SHADER_UNIT: number = SCRATCH_UNIT + 1;
+export const SHADER_UNIT: number = UNITS.shaderImages.first;
 /** Images a shader can read. */
-export const SHADER_SAMPLERS = 2;
+export const SHADER_SAMPLERS: number = UNITS.shaderImages.count;
 
 export type UniformType = "float" | "bool" | "vec2" | "vec3" | "vec4" | "sampler2D";
 
@@ -36,8 +29,10 @@ export interface UniformEntry {
 }
 
 /** A program (the shapes and the triangles) and where its uniforms are. */
-interface Variant {
+export interface Variant {
     readonly program: WebGLProgram;
+    /** Whether it writes the normals of the G-buffer. */
+    readonly normals: boolean;
     readonly locations: Locations;
     readonly uniforms: (WebGLUniformLocation | null)[];
     readonly time: WebGLUniformLocation | null;
@@ -49,6 +44,10 @@ interface Programs {
     readonly failed: boolean;
     readonly instance: Variant | null;
     readonly mesh: Variant | null;
+    readonly glsl: CustomGlsl | null;
+    readonly layout: readonly UniformEntry[];
+    /** Their variants that write normals, made the first time the G-buffer is on. */
+    readonly normals: { instance?: Variant; mesh?: Variant };
 }
 
 /** A shader of the user, with the layout of its uniforms and the two programs of its source. @internal */
@@ -60,7 +59,10 @@ export interface CompiledShader {
     readonly failed: boolean;
     readonly instance: Variant | null;
     readonly mesh: Variant | null;
+    readonly programs: Programs;
 }
+
+const FAILED: Programs = { failed: true, instance: null, mesh: null, glsl: null, layout: [], normals: {} };
 
 export function typeOf(value: unknown): UniformType {
     if (typeof value === "number") {
@@ -191,7 +193,7 @@ export class CustomShaders {
         if (!compiled) {
             let layout: UniformEntry[] = [];
             let size = 0;
-            let programs: Programs = { failed: true, instance: null, mesh: null };
+            let programs: Programs = FAILED;
 
             try {
                 const made = layoutOf(shader.uniforms);
@@ -202,11 +204,44 @@ export class CustomShaders {
                 this.#warn(error);
             }
 
-            compiled = { shader, layout, size, ...programs };
+            const { failed, instance, mesh } = programs;
+            compiled = { shader, layout, size, failed, instance, mesh, programs };
             this.#compiled.set(shader, compiled);
         }
 
         return compiled;
+    }
+
+    /**
+     * The program of the shader for the instances or for the triangles. With `normals`, its variant that writes the
+     * normals of the G-buffer, built the first time; when it does not build, the plain one (it writes no normal).
+     */
+    public variant(compiled: CompiledShader, mesh: boolean, normals: boolean): Variant | null {
+        const plain = mesh ? compiled.mesh : compiled.instance;
+        const programs = compiled.programs;
+
+        if (!normals || !plain || !programs.glsl) {
+            return plain;
+        }
+
+        const key = mesh ? "mesh" : "instance";
+        let variant = programs.normals[key];
+
+        if (!variant) {
+            try {
+                const program = mesh
+                    ? createMeshProgram(this.#gl, programs.glsl, true)
+                    : createShapeProgram(this.#gl, programs.glsl, true);
+                variant = this.#variant(program, programs.layout, !mesh, true);
+            } catch (error) {
+                this.#warn(error);
+                variant = plain;
+            }
+
+            programs.normals[key] = variant;
+        }
+
+        return variant;
     }
 
     /** Whether the shader can run: false when its code did not compile. */
@@ -259,7 +294,10 @@ export class CustomShaders {
     /** Deletes the programs, each once whatever the number of shaders that share it. */
     public dispose(): void {
         for (const programs of this.#programs.values()) {
-            for (const variant of [programs.instance, programs.mesh]) {
+            const { instance, mesh, normals } = programs;
+            const variants = new Set([instance, mesh, normals.instance, normals.mesh]);
+
+            for (const variant of variants) {
                 if (variant) {
                     this.#gl.deleteProgram(variant.program);
                 }
@@ -276,12 +314,12 @@ export class CustomShaders {
 
         if (!programs) {
             try {
-                const instance = this.#variant(createShapeProgram(this.#gl, glsl), layout, true);
-                const mesh = this.#variant(createMeshProgram(this.#gl, glsl), layout, false);
-                programs = { failed: false, instance, mesh };
+                const instance = this.#variant(createShapeProgram(this.#gl, glsl), layout, true, false);
+                const mesh = this.#variant(createMeshProgram(this.#gl, glsl), layout, false, false);
+                programs = { failed: false, instance, mesh, glsl, layout, normals: {} };
             } catch (error) {
                 this.#warn(error);
-                programs = { failed: true, instance: null, mesh: null };
+                programs = FAILED;
             }
 
             this.#programs.set(key, programs);
@@ -298,7 +336,7 @@ export class CustomShaders {
         );
     }
 
-    #variant(program: WebGLProgram, layout: readonly UniformEntry[], shapes: boolean): Variant {
+    #variant(program: WebGLProgram, layout: readonly UniformEntry[], shapes: boolean, normals: boolean): Variant {
         const gl = this.#gl;
         gl.useProgram(program);
         const locations = locate(gl, program);
@@ -311,6 +349,7 @@ export class CustomShaders {
 
         return {
             program,
+            normals,
             locations,
             uniforms: layout.map(entry => gl.getUniformLocation(program, entry.name)),
             time: gl.getUniformLocation(program, "uTime"),

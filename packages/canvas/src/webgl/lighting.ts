@@ -7,13 +7,15 @@
  */
 
 import { Color } from "../core/color/color";
+import { Rect } from "../core/geometry/rect";
 import type { Graphics } from "../render/graphics";
+import { normalMapCount } from "../render/normal-map";
 import { warnOnce } from "../render/paint";
 import type { Camera } from "../sketch/camera";
 import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
 import { Body, BodyType, Collider, Transform } from "../world/builtins";
-import { colliderOutline, createOutline } from "../world/collider-geometry";
+import { colliderOutline, createOutline, outlineAabb } from "../world/collider-geometry";
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
 import { Effect } from "./effect";
@@ -37,6 +39,16 @@ export interface LightOptions {
     softness?: number;
     /** Whether the occluders stop it. Default `true`. */
     shadows?: boolean;
+    /**
+     * How high it is above the picture, in world units (like `radius`): it then lights the relief of the normal maps,
+     * and the flat pixels less the farther they are (Lambert). Default `null`: it ignores the normals, as a light
+     * without height always did. About a quarter of the radius looks natural.
+     */
+    height?: number | null;
+    /** How bright its reflection is on the relief (Blinn-Phong), added to the color. Default 0: none, and no cost. */
+    specular?: number;
+    /** How small and sharp that reflection is. Default 32. */
+    shininess?: number;
 }
 
 /** A light of a {@link Lighting}: change its fields between frames to move it, turn it, or turn it off. */
@@ -50,6 +62,10 @@ export class Light {
     public spread: number | null;
     public softness: number;
     public shadows: boolean;
+    /** Height above the picture, in world units; `null`: the light ignores the normals. */
+    public height: number | null;
+    public specular: number;
+    public shininess: number;
     /** A light that is off costs nothing. */
     public enabled = true;
 
@@ -63,6 +79,9 @@ export class Light {
         this.spread = options.spread ?? null;
         this.softness = options.softness ?? 0.3;
         this.shadows = options.shadows ?? true;
+        this.height = options.height ?? null;
+        this.specular = options.specular ?? 0;
+        this.shininess = options.shininess ?? 32;
     }
 }
 
@@ -75,6 +94,11 @@ export interface LightingOptions {
     maxBoxes?: number;
     /** Segments that cast shadows in a frame. Default 64. */
     maxSegments?: number;
+    /**
+     * The G-buffer of normals the relief needs (one more image of the size of the canvas): `"auto"` (default) makes it
+     * while a normal map is declared and a light that is on has a `height`; `true` always, `false` never.
+     */
+    normals?: "auto" | boolean;
 }
 
 export interface OccludeWorldOptions {
@@ -84,10 +108,15 @@ export interface OccludeWorldOptions {
     circleSides?: number;
 }
 
-const LIGHT_VECTORS = 3;
+const LIGHT_VECTORS = 4;
 const MAX_LIGHTS = 16;
+/** Convex occluders that do not shade their own face, in a frame: two of them per `vec4`, one bit each in the shader. */
+const MAX_POLYGONS = 32;
 
 const FRAGMENT = `
+uniform sampler2D uNormals;
+uniform float uHasNormals;
+
 bool inside(vec2 p, vec4 box) {
     return p.x > box.x && p.x < box.z && p.y > box.y && p.y < box.w;
 }
@@ -122,18 +151,71 @@ bool segmentBlocks(vec2 a, vec2 b, vec4 s) {
     return t > 0.0 && t < 1.0 && u >= 0.0 && u <= 1.0;
 }
 
+// a run of segments: its first one, and how many; more than 0, the sides of a convex occluder
+vec2 run(int j) {
+    vec4 h = uPolygons[j / 2];
+    return (j & 1) == 0 ? h.xy : h.zw;
+}
+
+// whether p is on the same side of every side of the convex occluder: inside it
+bool insidePolygon(vec2 p, int first, int count) {
+    float side = 0.0;
+
+    for (int k = first; k < first + count; k++) {
+        vec4 s = uSegments[k];
+        vec2 e = s.zw - s.xy;
+        vec2 w = p - s.xy;
+        float c = e.x * w.y - e.y * w.x;
+
+        if (c * side < 0.0) {
+            return false;
+        }
+
+        side = side == 0.0 ? c : side;
+    }
+
+    return true;
+}
+
 vec4 effect(vec2 uv) {
     vec4 scene = texture(uScene, uv);
     vec2 p = uv * uResolution;
+    // which way the pixel faces: written with the picture by the G-buffer, flat without it
+    vec3 n = vec3(0.0, 0.0, 1.0);
+
+    if (uHasNormals > 0.5) {
+        vec4 stored = texture(uNormals, uv);
+
+        if (stored.a > 1e-3) {
+            n = normalize(stored.rgb / stored.a * 2.0 - 1.0);
+        }
+    }
+
+    if (uShowNormals > 0.5) {
+        return vec4((n * 0.5 + 0.5) * scene.a, scene.a);
+    }
+
     vec3 light = uAmbient;
+    vec3 shine = vec3(0.0);
     int lights = int(uLightCount);
     int boxes = int(uBoxCount);
-    int segments = int(uSegmentCount);
+    int polygons = int(uPolygonCount);
+    // the occluders the pixel is inside: they do not shade their own face
+    uint own = 0u;
+
+    for (int j = 0; j < polygons; j++) {
+        vec2 r = run(j);
+
+        if (r.y > 0.0 && insidePolygon(p, int(r.x), int(r.y))) {
+            own |= 1u << uint(j);
+        }
+    }
 
     for (int i = 0; i < lights; i++) {
-        vec4 a = uLights[i * 3];
-        vec4 b = uLights[i * 3 + 1];
-        vec4 d = uLights[i * 3 + 2];
+        vec4 a = uLights[i * 4];
+        vec4 b = uLights[i * 4 + 1];
+        vec4 d = uLights[i * 4 + 2];
+        vec4 e = uLights[i * 4 + 3];
         vec2 toPixel = p - a.xy;
         float dist = length(toPixel);
 
@@ -151,6 +233,20 @@ vec4 effect(vec2 uv) {
             }
         }
 
+        float lit = a.w * smoothstep(0.0, 1.0, 1.0 - dist / a.z) * cone;
+        float diffuse = 1.0;
+        vec3 toLight = vec3(0.0);
+
+        // a light with a height lights the relief: Lambert, then the reflection of Blinn-Phong
+        if (e.x >= 0.0) {
+            toLight = normalize(vec3(-toPixel, max(e.x, 1e-3)));
+            diffuse = dot(n, toLight);
+
+            if (diffuse <= 0.0) {
+                continue;
+            }
+        }
+
         if (b.w > 0.5) {
             bool blocked = false;
 
@@ -158,8 +254,18 @@ vec4 effect(vec2 uv) {
                 blocked = boxBlocks(a.xy, p, uBoxes[j]);
             }
 
-            for (int j = 0; j < segments && !blocked; j++) {
-                blocked = segmentBlocks(a.xy, p, uSegments[j]);
+            for (int j = 0; j < polygons && !blocked; j++) {
+                if ((own & (1u << uint(j))) != 0u) {
+                    continue;
+                }
+
+                vec2 r = run(j);
+                int first = int(r.x);
+                int last = first + int(abs(r.y));
+
+                for (int k = first; k < last && !blocked; k++) {
+                    blocked = segmentBlocks(a.xy, p, uSegments[k]);
+                }
             }
 
             if (blocked) {
@@ -167,11 +273,16 @@ vec4 effect(vec2 uv) {
             }
         }
 
-        float fall = smoothstep(0.0, 1.0, 1.0 - dist / a.z);
-        light += b.rgb * (a.w * fall * cone);
+        if (e.x >= 0.0 && e.y > 0.0) {
+            vec3 halfway = normalize(toLight + vec3(0.0, 0.0, 1.0));
+            shine += b.rgb * (lit * e.y * pow(max(dot(n, halfway), 0.0), e.z));
+        }
+
+        light += b.rgb * (lit * diffuse);
     }
 
-    return vec4(min(scene.rgb * light, vec3(1.0)), scene.a);
+    // the reflection is added to the color of the surface, not multiplied by it
+    return vec4(min(scene.rgb * light + shine * scene.a, vec3(1.0)), scene.a);
 }`;
 
 function ambientOf(value: Color | string | number): Color {
@@ -185,7 +296,8 @@ function ambientOf(value: Color | string | number): Color {
 /**
  * 2D lights over the world: an ambient light, point lights and cones that stop at the occluders. It is a plugin
  * of the sketch with the WebGL renderer, which applies it as the first of its effects: what you draw is the
- * *unlit* picture, the lights multiply it. Create it with {@link lighting}.
+ * *unlit* picture, the lights multiply it. A light with a `height` also lights the relief of the images that have a
+ * normal map (`normalMap`). Create it with {@link lighting}.
  */
 export class Lighting implements Plugin {
     public readonly name = "lighting";
@@ -194,6 +306,10 @@ export class Lighting implements Plugin {
     /** Segments that cast shadows, as `[x1, y1, x2, y2, …]` in the world: yours to fill. */
     public segments: number[] = [];
     public ambient: Color | string | number;
+    /** When the G-buffer of normals is made: see {@link LightingOptions.normals}. */
+    public normals: "auto" | boolean;
+    /** Shows the normals of the picture (as colors) instead of lighting it: to check a normal map. */
+    public showNormals = false;
 
     readonly #lights: Light[] = [];
     readonly #effect: Effect;
@@ -203,7 +319,12 @@ export class Lighting implements Plugin {
     readonly #lightData: Float32Array;
     readonly #boxData: Float32Array;
     readonly #segmentData: Float32Array;
+    /** The runs of segments: two per `vec4`, (first, count), the count above 0 for the sides of a convex occluder. */
+    readonly #polygonData = new Float32Array(MAX_POLYGONS * 2);
     readonly #point = { x: 0, y: 0 };
+    /** What the camera sees, grown by the reach of the farthest light: the colliders outside it cast nothing seen. */
+    readonly #reach = new Rect();
+    readonly #box = new Rect();
     #world: World | null = null;
     #worldQuery: Query | null = null;
     #worldOptions: Required<OccludeWorldOptions> = { dynamic: false, circleSides: 10 };
@@ -211,9 +332,14 @@ export class Lighting implements Plugin {
     #renderer: WebglRenderer | null = null;
     #boxCount = 0;
     #segmentCount = 0;
+    #polygonCount = 0;
+    /** The run of segments being written: where it starts, and whether it is a convex occluder. */
+    #runStart = -1;
+    #runClosed = false;
 
     public constructor(options: LightingOptions = {}) {
         this.ambient = options.ambient ?? 0.15;
+        this.normals = options.normals ?? "auto";
         this.#maxLights = Math.min(Math.max(1, options.maxLights ?? 8), MAX_LIGHTS);
         this.#maxBoxes = Math.max(1, options.maxBoxes ?? 64);
         this.#maxSegments = Math.max(1, options.maxSegments ?? 64);
@@ -222,9 +348,29 @@ export class Lighting implements Plugin {
         this.#segmentData = new Float32Array(this.#maxSegments * 4);
         this.#effect = new Effect(
             [{ scale: 1, fragment: FRAGMENT }],
-            { uAmbient: [1, 1, 1], uLightCount: 0, uBoxCount: 0, uSegmentCount: 0 },
-            { uLights: this.#lightData, uBoxes: this.#boxData, uSegments: this.#segmentData },
+            { uAmbient: [1, 1, 1], uLightCount: 0, uBoxCount: 0, uPolygonCount: 0, uShowNormals: 0 },
+            {
+                uLights: this.#lightData,
+                uBoxes: this.#boxData,
+                uSegments: this.#segmentData,
+                uPolygons: this.#polygonData,
+            },
+            { name: "lighting", scope: "screen" },
         );
+        this.#effect.normals = (): boolean => this.#wantsNormals();
+    }
+
+    /** Whether the world is drawn with its normals this frame: asked by the renderer before it is drawn. */
+    #wantsNormals(): boolean {
+        if (this.normals !== "auto") {
+            return this.normals || this.showNormals;
+        }
+
+        if (this.showNormals) {
+            return true;
+        }
+
+        return normalMapCount() > 0 && this.#lights.some(light => light.enabled && light.height !== null);
     }
 
     /** Turns the whole lighting off, which leaves the picture as it was drawn. */
@@ -261,8 +407,10 @@ export class Lighting implements Plugin {
     }
 
     /**
-     * Makes the colliders of a world cast shadows, read at each frame: the boxes as boxes, the circles as polygons. Only the
-     * bodies that do not move by default, which are the walls and the floor.
+     * Makes the colliders of a world cast shadows, read at each frame: the boxes as boxes, the convex polygons by their
+     * sides, the circles as the polygons drawn around them, the segments and the capsules by their segment. A box, a
+     * polygon or a circle does not shade its own face. Only the bodies that do not move by default, which are the walls
+     * and the floor, and only those near enough to the view for a light to throw their shadow into it.
      */
     public occludeWorld(world: World | null, options: OccludeWorldOptions = {}): this {
         this.#world = world;
@@ -303,9 +451,13 @@ export class Lighting implements Plugin {
         const ambient = ambientOf(this.ambient);
         const uniforms = this.#effect.uniforms;
         uniforms.uAmbient = [ambient.r, ambient.g, ambient.b];
+        uniforms.uShowNormals = this.showNormals ? 1 : 0;
 
         const scale = camera.zoom * ratio;
         let count = 0;
+        let reach = 0;
+        let shadows = false;
+        let raised = false;
 
         for (const light of this.#lights) {
             if (!light.enabled || light.radius <= 0 || light.intensity <= 0) {
@@ -321,11 +473,19 @@ export class Lighting implements Plugin {
             }
 
             this.#writeLight(light, count++, camera, ratio, height, scale);
+            reach = Math.max(reach, light.radius);
+            shadows ||= light.shadows;
+            raised ||= light.height !== null;
+        }
+
+        if (!raised && normalMapCount() > 0 && this.normals === "auto") {
+            warnOnce("lighting-height", "lighting(): the normal maps only show under a light with a `height`.");
         }
 
         uniforms.uLightCount = count;
         this.#boxCount = 0;
         this.#segmentCount = 0;
+        this.#polygonCount = 0;
         const turned = camera.rotation !== 0;
 
         for (let i = 0; i + 3 < this.boxes.length; i += 4) {
@@ -341,6 +501,8 @@ export class Lighting implements Plugin {
             );
         }
 
+        this.#beginRun(false);
+
         for (let i = 0; i + 3 < this.segments.length; i += 4) {
             this.#addSegment(
                 this.segments[i] as number,
@@ -353,9 +515,66 @@ export class Lighting implements Plugin {
             );
         }
 
-        this.#addWorld(turned, camera, ratio, height);
+        this.#endRun();
+
+        if (shadows) {
+            // what lights a pixel on the screen is at most the largest radius away from it
+            camera.visibleBounds(this.#reach);
+            this.#reach.set(
+                this.#reach.x - reach,
+                this.#reach.y - reach,
+                this.#reach.width + reach * 2,
+                this.#reach.height + reach * 2,
+            );
+            this.#addWorld(turned, camera, ratio, height);
+        }
+
         uniforms.uBoxCount = this.#boxCount;
-        uniforms.uSegmentCount = this.#segmentCount;
+        uniforms.uPolygonCount = this.#polygonCount;
+    }
+
+    /**
+     * Starts a run of segments: the sides of one convex occluder (`closed`), whose inside does not shade itself, or
+     * loose segments. Past {@link MAX_POLYGONS} occluders, the next ones are loose: they shade their own face.
+     */
+    #beginRun(closed: boolean): void {
+        this.#endRun();
+        const convex = closed && this.#polygonCount < MAX_POLYGONS - 1;
+
+        if (closed && !convex) {
+            warnOnce(
+                "lighting-polygons",
+                `lighting(): past ${MAX_POLYGONS - 1} round or turned occluders, the next ones shade their own face.`,
+            );
+        }
+
+        this.#runStart = this.#segmentCount;
+        this.#runClosed = convex;
+    }
+
+    /** Writes the run of segments being made, if it has any; loose segments right after loose ones join them. */
+    #endRun(): void {
+        const start = this.#runStart;
+        const length = this.#segmentCount - start;
+        this.#runStart = -1;
+
+        if (start < 0 || length === 0) {
+            return;
+        }
+
+        const data = this.#polygonData;
+        const last = (this.#polygonCount - 1) * 2;
+        const lastCount = data[last + 1] as number;
+        const joins = !this.#runClosed && last >= 0 && lastCount < 0 && (data[last] as number) - lastCount === start;
+
+        if (joins) {
+            data[last + 1] = lastCount - length;
+            return;
+        }
+
+        const o = this.#polygonCount++ * 2;
+        data[o] = start;
+        data[o + 1] = this.#runClosed ? length : -length;
     }
 
     /** Where a point of the world is on the canvas: device pixels, from the bottom-left corner. */
@@ -382,6 +601,11 @@ export class Lighting implements Plugin {
         data[o + 5] = color.g;
         data[o + 6] = color.b;
         data[o + 7] = light.shadows ? 1 : 0;
+        // the height in device pixels, like the radius; below 0, none
+        data[o + 12] = light.height === null ? -1 : Math.max(0, light.height) * scale;
+        data[o + 13] = Math.max(0, light.specular);
+        data[o + 14] = Math.max(1, light.shininess);
+        data[o + 15] = 0;
 
         if (light.spread === null) {
             data[o + 8] = 0;
@@ -419,11 +643,13 @@ export class Lighting implements Plugin {
         height: number,
     ): void {
         if (turned) {
-            // a turned camera makes the box a diamond: its four sides are segments
+            // a turned camera makes the box a diamond: its four sides are segments, around an inside of its own
+            this.#beginRun(true);
             this.#addSegment(x0, y0, x1, y0, camera, ratio, height);
             this.#addSegment(x1, y0, x1, y1, camera, ratio, height);
             this.#addSegment(x1, y1, x0, y1, camera, ratio, height);
             this.#addSegment(x0, y1, x0, y0, camera, ratio, height);
+            this.#endRun();
             return;
         }
 
@@ -463,7 +689,7 @@ export class Lighting implements Plugin {
         this.#segmentData[o + 3] = b.y;
     }
 
-    /** A polygon outline: an upright box as a box, any other polygon by its sides. */
+    /** A polygon outline: an upright box as a box, any other polygon by its sides, which do not shade its inside. */
     #addOutline(turned: boolean, camera: Camera, ratio: number, height: number): void {
         const points = this.#outline.points;
         const count = this.#outline.count;
@@ -481,12 +707,16 @@ export class Lighting implements Plugin {
             return;
         }
 
+        this.#beginRun(true);
+
         for (let i = 0; i < count; i++) {
             const j = (i + 1) % count;
             const ax = points[i * 2] as number;
             const ay = points[i * 2 + 1] as number;
             this.#addSegment(ax, ay, points[j * 2] as number, points[j * 2 + 1] as number, camera, ratio, height);
         }
+
+        this.#endRun();
     }
 
     #addWorld(turned: boolean, camera: Camera, ratio: number, height: number): void {
@@ -511,6 +741,10 @@ export class Lighting implements Plugin {
             colliderOutline(world, e, outline);
             const points = outline.points;
 
+            if (!outlineAabb(outline, this.#box).intersects(this.#reach)) {
+                continue;
+            }
+
             if (outline.count >= 3) {
                 this.#addOutline(turned, camera, ratio, height);
                 continue;
@@ -520,14 +754,18 @@ export class Lighting implements Plugin {
                 // a segment, or the core of a capsule
                 const ax = points[0] as number;
                 const ay = points[1] as number;
+                this.#beginRun(false);
                 this.#addSegment(ax, ay, points[2] as number, points[3] as number, camera, ratio, height);
+                this.#endRun();
                 continue;
             }
 
             const x = points[0] as number;
             const y = points[1] as number;
-            const radius = outline.radius;
             const sides = this.#worldOptions.circleSides;
+            // the polygon around the circle, not inside it: the whole of the round body is inside its occluder
+            const radius = outline.radius / Math.cos(Math.PI / sides);
+            this.#beginRun(true);
 
             for (let k = 0; k < sides; k++) {
                 const a0 = (k / sides) * Math.PI * 2;
@@ -542,6 +780,8 @@ export class Lighting implements Plugin {
                     height,
                 );
             }
+
+            this.#endRun();
         }
     }
 }
@@ -551,6 +791,8 @@ export class Lighting implements Plugin {
  * ```
  * const lights = lighting({ ambient: "#202840" });
  * const torch = lights.add({ x: 0, y: 0, radius: 300, color: "#ffb347" });
+ * // above the picture, it lights the relief of the normal maps, with a reflection
+ * const lamp = lights.add({ x: 200, y: 0, radius: 400, height: 80, specular: 0.5 });
  * lights.occludeWorld(world);
  * ```
  */

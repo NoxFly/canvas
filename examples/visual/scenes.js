@@ -19,6 +19,7 @@ import {
     colorGrading,
     effect,
     lighting,
+    normalMap,
     pixelate,
     vignette,
 } from "@noxfly/canvas/webgl";
@@ -767,6 +768,32 @@ export const scenes = [
                 e.paused = true;
                 e.draw(g);
             });
+        },
+    },
+    {
+        name: "normal-maps",
+        // the G-buffer of the normals is on, without a light: every program also writes the normals, and the colors
+        // must stay as Canvas2D draws them
+        plugins: () => [lighting({ ambient: 1, normals: true })],
+        draw(g) {
+            const picture = quadrants(32, 40);
+            const other = quadrants(32, 160);
+            normalMap(picture, quadrants(16, 200));
+            normalMap(other, quadrants(32, 280), { format: "directx" });
+            const sheet = SpriteSheet.grid(sheetOfFrames(), { frameWidth: 16, frameHeight: 16 });
+            normalMap(sheet, sheetOfFrames());
+            g.noStroke().fill("#34495e").rect(-150, -110, 300, 220);
+            g.image(picture, -140, 30, 64, 64);
+            g.image(other, -60, 30, 64, 64);
+            g.sprite(sheet, 2, 60, 60, { scale: 3, rotation: 0.6, flipX: true });
+            g.sprite(sheet, 5, 120, 60, { scale: 2, flipY: true });
+            g.fill("#e67e22").stroke("#fff").strokeWeight(3).circle(-100, -40, 30);
+            g.noStroke().fill("#2ecc71").polygon([-40, -80, 20, -80, -10, -20]);
+            g.fill("#fff").textSize(16).text("relief", 30, -60);
+            // a shadow writes no normal, a glow is not a surface
+            g.shadow("rgba(0, 0, 0, 0.6)", 0, 6, -6).fill("#9b59b6").rect(60, -100, 50, 40).noShadow();
+            g.blendMode("lighter").fill("rgba(52, 152, 219, 0.5)").circle(100, -20, 30).blendMode("source-over");
+            g.mesh({ vertices: [-140, -100, -80, -100, -140, -60], uvs: [0, 1, 1, 1, 0, 0], image: picture });
         },
     },
 ];

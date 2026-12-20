@@ -33,9 +33,25 @@ export const InstanceKind = {
 
 export type InstanceKind = (typeof InstanceKind)[keyof typeof InstanceKind];
 
+/**
+ * Where the fields of the packed kind of an instance start, in bits: the kind (3 bits), the texture unit (3 bits),
+ * the paints (2 bits), then the normal. The shaders read them by these names too.
+ */
+export const UNIT_SHIFT = 3;
+export const PAINT_SHIFT = 6;
+export const NORMAL_SHIFT = 8;
+
 /** Set in the kind of an instance to paint its fill with the paint slot 0, and its stroke with the slot 1. */
-export const FILL_PAINT = 64;
-export const STROKE_PAINT = 128;
+export const FILL_PAINT: number = 1 << PAINT_SHIFT;
+export const STROKE_PAINT: number = 2 << PAINT_SHIFT;
+
+/**
+ * The normal an instance writes when the G-buffer is on: 0 flat, 1 + unit for a normal map read up the picture
+ * (OpenGL), 1 + 8 + unit for one read down it (DirectX), {@link NO_NORMAL} for none (a shadow is not a surface).
+ */
+export const FLAT_NORMAL = 0;
+export const DIRECTX_NORMAL = 8;
+export const NO_NORMAL = 17;
 
 /** Texture units a batch can use. */
 export const TEXTURE_UNITS = 8;
@@ -60,8 +76,8 @@ export function fadePacked(packed: number, opacity: number): number {
  * floats: the matrix from the shape's space to device pixels (`a b c d e f`, computed in double
  * precision before it is rounded to float), the half size, four parameters that depend on the
  * kind (corner radii, the half length of a segment, the texture rectangle), the stroke width, the
- * kind with its texture unit, the fill and stroke colors as bytes, then how far the edge of a shadow
- * is blurred. No WebGL here, so it can be tested alone. @internal
+ * kind with its texture unit, its paints and its normal, the fill and stroke colors as bytes, then how far the
+ * edge of a shadow is blurred. No WebGL here, so it can be tested alone. @internal
  */
 export class InstanceBatch {
     #floats = new Float32Array(INITIAL_INSTANCES * INSTANCE_FLOATS);
@@ -101,6 +117,7 @@ export class InstanceBatch {
         fill: number,
         stroke: number,
         blur = 0,
+        normal = FLAT_NORMAL,
     ): void {
         if ((this.#count + 1) * INSTANCE_FLOATS > this.#floats.length) {
             this.#grow();
@@ -121,7 +138,7 @@ export class InstanceBatch {
         f[o + 10] = p2;
         f[o + 11] = p3;
         f[o + 12] = strokeWidth;
-        f[o + 13] = kind + unit * 8 + paints;
+        f[o + 13] = kind + (unit << UNIT_SHIFT) + paints + (normal << NORMAL_SHIFT);
         this.#words[o + 14] = fill;
         this.#words[o + 15] = stroke;
         f[o + 16] = blur;

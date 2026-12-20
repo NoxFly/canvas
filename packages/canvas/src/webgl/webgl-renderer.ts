@@ -12,6 +12,7 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { type AnyCanvas, measureContext } from "../render/canvas-factory";
 import { Gradient, Pattern } from "../render/gradient";
 import { type MeshData, meshTriangles } from "../render/mesh";
+import { type NormalMapFormat, normalMapOf } from "../render/normal-map";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "../render/paint";
 import { Path } from "../render/path";
 import {
@@ -27,7 +28,7 @@ import {
 } from "../render/renderer";
 import { Shader } from "../render/shader";
 import { type BlendFactor, type BlendFunc, blendFuncOf, REPLACE, SOURCE_OVER } from "./blend";
-import { CustomShaders } from "./custom-shader";
+import { CustomShaders, type Variant } from "./custom-shader";
 import { type ClipBox, DrawState } from "./draw-state";
 import type { Effect } from "./effect";
 import {
@@ -46,13 +47,16 @@ import {
     strokePolyline,
 } from "./geometry";
 import {
+    DIRECTX_NORMAL,
     FILL_PAINT,
+    FLAT_NORMAL,
     fadePacked,
     INSTANCE_BYTES,
     INSTANCE_FLOATS,
     InstanceBatch,
     InstanceKind,
     MAX_INSTANCES,
+    NO_NORMAL,
     packRgba,
     STROKE_PAINT,
     TEXTURE_UNITS,
@@ -69,6 +73,7 @@ import {
     locate,
     MESH_ATTRIBUTES,
     MESH_COLORED,
+    MESH_NORMAL_UNIT,
     MESH_TEXTURED,
     MESH_UNIT,
     SCRATCH_UNIT,
@@ -95,6 +100,18 @@ const PARTICLE_KINDS: Readonly<Record<ParticleShape, InstanceKind>> = {
 interface Contour {
     points: number[];
     closed: boolean;
+}
+
+/** How the textured mesh waiting reads its normal map (`uMeshNormalKind`): none, OpenGL, DirectX. */
+const MESH_NORMAL_KIND = { opengl: 1, directx: 2 } as const;
+
+/** One of the two programs of the scene and where its uniforms are; `normals`: it writes those of the G-buffer. */
+type ProgramVariant = Pick<Variant, "program" | "locations" | "normals">;
+
+/** The program of the instances and the one of the triangles. */
+interface ProgramPair {
+    readonly instance: ProgramVariant;
+    readonly mesh: ProgramVariant;
 }
 
 /** What the renderer is made with. */
@@ -269,6 +286,18 @@ export class WebglRenderer implements Renderer {
     #meshProgram: WebGLProgram | null = null;
     /** The image the triangles waiting are drawn with, when they are those of a textured mesh. */
     #meshTexture: TextureEntry | null = null;
+    /** Its normal map, while the G-buffer is on. */
+    #meshNormals: { entry: TextureEntry; kind: number } | null = null;
+    /** The format of the normal map `#normalTexture` found last. */
+    #normalFormat: NormalMapFormat = "opengl";
+    /** Whether the world is drawn with the G-buffer of the lighting: the programs also write its normals. */
+    #normalsOn = false;
+    /** The variants of the two programs that write the normals, made the first time the G-buffer is on. */
+    #normalVariants: ProgramPair | null = null;
+    /** The two programs of the scene, as variants. */
+    #plain: ProgramPair | null = null;
+    /** What `drawBuffers` has now, while the G-buffer is on: colors and normals, or colors only; `undefined`: unknown. */
+    #glNormals: boolean | undefined;
     #meshLocations: Locations | null = null;
     #meshBuffer: WebGLBuffer | null = null;
     #indexBuffer: WebGLBuffer | null = null;
@@ -324,6 +353,8 @@ export class WebglRenderer implements Renderer {
             this.#sceneBound = this.#post.bind(this.canvas.width, this.canvas.height);
         }
 
+        this.#normalsOn = this.#sceneBound && this.#post.normals;
+        this.#glNormals = undefined;
         return !this.#lost;
     }
 
@@ -356,6 +387,7 @@ export class WebglRenderer implements Renderer {
 
         this.#flush();
         this.#sceneBound = false;
+        this.#normalsOn = false;
 
         if (!this.#lost) {
             this.#post.run(this.canvas.width, this.canvas.height, this.#time, this.#frame);
@@ -369,8 +401,9 @@ export class WebglRenderer implements Renderer {
     public clear(): void {
         this.#flush();
         const gl = this.#gl;
-        // a clear is not clipped
+        // a clear is not clipped, and it clears the normals too
         this.#applyClip(null);
+        this.#applyNormals(true);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
     }
@@ -1061,6 +1094,8 @@ export class WebglRenderer implements Renderer {
             0,
             color,
             0,
+            0,
+            this.#casting ? NO_NORMAL : FLAT_NORMAL,
         );
     }
 
@@ -1094,9 +1129,17 @@ export class WebglRenderer implements Renderer {
             this.#textures.setFilter(entry, state.smoothing);
         }
 
-        this.#reserveUnit(entry);
+        const normals = this.#normalsOn ? this.#normalTexture(source, entry, state.smoothing) : null;
+        this.#reserveUnit(entry, normals ?? undefined);
         this.#startBatch(false, null, null);
         const unit = this.#unitOf(entry);
+        let normal = FLAT_NORMAL;
+
+        if (normals) {
+            const offset = this.#normalFormat === "directx" ? DIRECTX_NORMAL : 0;
+            normal = 1 + offset + this.#unitOf(normals);
+        }
+
         // the part of the texture to show, in [0, 1]
         const u0 = crop && entry.width > 0 ? crop.x / entry.width : 0;
         const u1 = crop && entry.width > 0 ? (crop.x + crop.width) / entry.width : 1;
@@ -1133,10 +1176,64 @@ export class WebglRenderer implements Renderer {
                 0,
                 shadow,
                 0,
+                0,
+                NO_NORMAL,
             );
         }
 
-        this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, u0, top, u1, bottom, 0, tinted, 0);
+        const batch = this.#batch;
+        batch.add(
+            InstanceKind.Image,
+            unit,
+            0,
+            matrix,
+            halfWidth,
+            halfHeight,
+            u0,
+            top,
+            u1,
+            bottom,
+            0,
+            tinted,
+            0,
+            0,
+            normal,
+        );
+    }
+
+    /**
+     * The texture of the normal map of an image (`color` is its own), as it is (not multiplied by its alpha), or null
+     * without one; its format goes to `#normalFormat`. Looked up once per frame and kept on `color`: the next
+     * sprites of the frame allocate nothing and search no registry.
+     */
+    #normalTexture(source: CanvasImageSource, color: TextureEntry, linear: boolean): TextureEntry | null {
+        let lookup = color.normal;
+
+        if (!lookup) {
+            lookup = { frame: -1, entry: null, format: "opengl" };
+            color.normal = lookup;
+        }
+
+        if (lookup.frame !== this.#frame) {
+            const map = normalMapOf(source);
+            lookup.frame = this.#frame;
+            lookup.entry = map ? this.#textures.acquire(map.normals, this.#frame, linear, true) : null;
+            lookup.format = map ? map.format : "opengl";
+        }
+
+        const entry = lookup.entry;
+
+        if (!entry) {
+            return null;
+        }
+
+        if (entry.linear !== linear) {
+            this.#flush();
+            this.#textures.setFilter(entry, linear);
+        }
+
+        this.#normalFormat = lookup.format;
+        return entry;
     }
 
     public loadPixels(): ImageData {
@@ -1232,6 +1329,8 @@ export class WebglRenderer implements Renderer {
             }
         }
 
+        const normals = image && entry && this.#normalsOn ? this.#normalTexture(image, entry, state.smoothing) : null;
+
         if (this.#hasShadow()) {
             warnOnce("webgl-mesh-shadow", "WebGL: a mesh casts no shadow.");
         }
@@ -1259,6 +1358,7 @@ export class WebglRenderer implements Renderer {
 
         if (entry) {
             this.#meshTexture = entry;
+            this.#meshNormals = normals ? { entry: normals, kind: MESH_NORMAL_KIND[this.#normalFormat] } : null;
         }
 
         const batch = this.#mesh;
@@ -1362,6 +1462,10 @@ export class WebglRenderer implements Renderer {
             );
         }
 
+        this.#plain = {
+            instance: { program, locations: this.#instanceLocations, normals: false },
+            mesh: { program: this.#meshProgram, locations: this.#meshLocations, normals: false },
+        };
         gl.enable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -1383,11 +1487,74 @@ export class WebglRenderer implements Renderer {
         gl.deleteVertexArray(this.#meshVao);
         this.#program = null;
         this.#meshProgram = null;
+        this.#releaseNormalVariants();
         this.#buffer = null;
         this.#meshBuffer = null;
         this.#indexBuffer = null;
         this.#instanceVao = null;
         this.#meshVao = null;
+    }
+
+    /** The programs of the scene, or their variants that write the normals of the G-buffer (made the first time). */
+    #variants(normals: boolean): ProgramPair {
+        const plain = this.#plain as ProgramPair;
+
+        if (!normals) {
+            return plain;
+        }
+
+        if (!this.#normalVariants) {
+            const gl = this.#gl;
+
+            try {
+                const instance = createShapeProgram(gl, null, true);
+                const mesh = createMeshProgram(gl, null, true);
+                gl.useProgram(instance);
+                const instanceLocations = locate(gl, instance);
+
+                for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
+                    gl.uniform1i(gl.getUniformLocation(instance, `uTexture${unit}`), unit);
+                }
+
+                gl.useProgram(mesh);
+                const meshLocations = locate(gl, mesh);
+                this.#normalVariants = {
+                    instance: { program: instance, locations: instanceLocations, normals: true },
+                    mesh: { program: mesh, locations: meshLocations, normals: true },
+                };
+            } catch (error) {
+                // not expected: the plain programs build. The world is drawn without its relief
+                warnOnce("webgl-normals", `WebGL: the normals cannot be drawn, the relief is flat.\n${String(error)}`);
+                this.#normalVariants = plain;
+            }
+        }
+
+        return this.#normalVariants;
+    }
+
+    #releaseNormalVariants(): void {
+        const variants = this.#normalVariants;
+
+        if (variants?.instance.normals) {
+            this.#gl.deleteProgram(variants.instance.program);
+            this.#gl.deleteProgram(variants.mesh.program);
+        }
+
+        this.#normalVariants = null;
+    }
+
+    /**
+     * While the G-buffer is on, whether the batch sent next writes its normals: only a program that writes them, in
+     * the normal blend mode (a `lighter` glow is not a surface). Nothing at all while it is off.
+     */
+    #applyNormals(write: boolean): void {
+        if (!this.#normalsOn || this.#glNormals === write) {
+            return;
+        }
+
+        const gl = this.#gl;
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, write ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
+        this.#glNormals = write;
     }
 
     readonly #onLost = (event: Event): void => {
@@ -1405,6 +1572,7 @@ export class WebglRenderer implements Renderer {
         this.#ramps.reset();
         this.#shaders.reset();
         this.#post.reset();
+        this.#normalVariants = null;
         this.#setup();
         this.#lost = false;
         // what was on the canvas is gone
@@ -1440,8 +1608,10 @@ export class WebglRenderer implements Renderer {
         this.#applyBlend(this.#batchBlend);
         this.#applyClip(this.#batchClip);
         const use = this.#paints.shaderUse;
-        const variant = use ? use.compiled.instance : null;
-        gl.useProgram(variant ? variant.program : this.#program);
+        const variant = use ? this.#shaders.variant(use.compiled, false, this.#normalsOn) : null;
+        const program = variant ?? this.#variants(this.#normalsOn).instance;
+        this.#applyNormals(program.normals && this.#batchBlend === SOURCE_OVER);
+        gl.useProgram(program.program);
         gl.bindVertexArray(this.#instanceVao);
 
         for (let unit = 0; unit < this.#unitCount; unit++) {
@@ -1449,7 +1619,7 @@ export class WebglRenderer implements Renderer {
             gl.bindTexture(gl.TEXTURE_2D, (this.#units[unit] as TextureEntry).texture);
         }
 
-        const locations = variant ? variant.locations : (this.#instanceLocations as Locations);
+        const locations = program.locations;
         gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
         this.#paints.upload(locations);
 
@@ -1482,24 +1652,38 @@ export class WebglRenderer implements Renderer {
         this.#drawMesh(this.#mesh);
         this.#mesh.clear();
         this.#meshTexture = null;
+        this.#meshNormals = null;
     }
 
     /** Sends the triangles of `batch`, with the blend mode and the clip applied. */
     #drawMesh(batch: MeshBatch): void {
         const gl = this.#gl;
         const use = this.#paints.shaderUse;
-        const variant = use ? use.compiled.mesh : null;
-        const locations = variant ? variant.locations : (this.#meshLocations as Locations);
-        gl.useProgram(variant ? variant.program : this.#meshProgram);
+        const variant = use ? this.#shaders.variant(use.compiled, true, this.#normalsOn) : null;
+        const program = variant ?? this.#variants(this.#normalsOn).mesh;
+        const locations = program.locations;
+        this.#applyNormals(program.normals && this.#batchBlend === SOURCE_OVER);
+        gl.useProgram(program.program);
         gl.bindVertexArray(this.#meshVao);
         gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
         this.#paints.upload(locations);
+        const textured = batch === this.#mesh && this.#meshTexture !== null;
 
-        if (batch === this.#mesh && this.#meshTexture) {
-            const program = (variant ? variant.program : this.#meshProgram) as WebGLProgram;
+        if (textured && this.#meshTexture) {
             gl.activeTexture(gl.TEXTURE0 + MESH_UNIT);
             gl.bindTexture(gl.TEXTURE_2D, this.#meshTexture.texture);
-            gl.uniform1i(gl.getUniformLocation(program, "uMeshTexture"), MESH_UNIT);
+            gl.uniform1i(gl.getUniformLocation(program.program, "uMeshTexture"), MESH_UNIT);
+        }
+
+        if (program.normals) {
+            const normals = textured ? this.#meshNormals : null;
+
+            if (normals) {
+                gl.activeTexture(gl.TEXTURE0 + MESH_NORMAL_UNIT);
+                gl.bindTexture(gl.TEXTURE_2D, normals.entry.texture);
+            }
+
+            gl.uniform1i(locations.meshNormal, normals ? normals.kind : 0);
         }
 
         if (use && variant) {
@@ -1597,6 +1781,7 @@ export class WebglRenderer implements Renderer {
     #placeMesh(mesh: MeshBatch): void {
         const state = this.#state;
         mesh.matrix.set(state.matrix);
+        mesh.shadow = this.#casting;
 
         if (this.#casting) {
             mesh.matrix[4] = (mesh.matrix[4] as number) + state.shadowX;
@@ -1967,9 +2152,15 @@ export class WebglRenderer implements Renderer {
         this.#batchClip = clip;
     }
 
-    /** Sends the batch if `entry` needs a unit and all are taken, so that it cannot happen between two steps of a draw. */
-    #reserveUnit(entry: TextureEntry): void {
-        if (this.#unitCount === TEXTURE_UNITS && !this.#units.includes(entry)) {
+    /**
+     * Sends the batch if `entry` (and `second`, its normal map) need units and not enough are free, so that it cannot
+     * happen between two steps of a draw.
+     */
+    #reserveUnit(entry: TextureEntry, second?: TextureEntry): void {
+        const first = this.#units.includes(entry) ? 0 : 1;
+        const other = second && second !== entry && !this.#units.includes(second) ? 1 : 0;
+
+        if (this.#unitCount + first + other > TEXTURE_UNITS) {
             this.#flush();
         }
     }
@@ -2086,6 +2277,7 @@ export class WebglRenderer implements Renderer {
             fill,
             stroke,
             this.#casting ? this.#state.shadowBlur : 0,
+            this.#casting ? NO_NORMAL : FLAT_NORMAL,
         );
     }
 

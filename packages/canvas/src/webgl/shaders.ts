@@ -7,16 +7,54 @@
  */
 
 import { LINE_MARK } from "../render/glsl-lines";
-import { TEXTURE_UNITS } from "./instance-batch";
+import { NO_NORMAL, NORMAL_SHIFT, PAINT_SHIFT, TEXTURE_UNITS, UNIT_SHIFT } from "./instance-batch";
 import { RAMP_WIDTH } from "./paints";
 
+/** A range of texture units. */
+export interface UnitRange {
+    readonly first: number;
+    readonly count: number;
+    /** The range it shares its units with, when two uses can never meet in one draw: the reason is in {@link UNITS}. */
+    readonly shares?: UnitUse;
+}
+
+/** The uses of the texture units, named. @internal */
+export type UnitUse = "images" | "ramp" | "patterns" | "scratch" | "shaderImages" | "mesh" | "meshNormals";
+
+/**
+ * Every texture unit the programs of the scene use: WebGL2 guarantees 16 (0 to 15). A new fixed unit is taken here
+ * and nowhere else. Two ranges share a unit only when they cannot meet in one draw: a textured mesh is never painted
+ * by a shader (its picture is its paint), so the image of a mesh and its normal map take the units of the images a
+ * shader paint reads. Unit 14 is kept for the copy of the backdrop of the blend modes that read it, 15 in reserve;
+ * past that, a texture goes through the pool of the images. The passes of the effects have their own programs, so
+ * their own units. @internal
+ */
+export const UNITS: Readonly<Record<UnitUse, UnitRange>> = {
+    /** The pool of the images of a batch: pictures, normal maps, the text atlas. */
+    images: { first: 0, count: TEXTURE_UNITS },
+    /** The ramps of the gradients. */
+    ramp: { first: TEXTURE_UNITS, count: 1 },
+    /** The patterns of the fill and of the stroke. */
+    patterns: { first: TEXTURE_UNITS + 1, count: 2 },
+    /** Where the textures are bound to be filled: none of the units above. */
+    scratch: { first: TEXTURE_UNITS + 3, count: 1 },
+    /** The images a shader paint reads (`uniform sampler2D`). */
+    shaderImages: { first: TEXTURE_UNITS + 4, count: 2 },
+    /** The image of a textured mesh. */
+    mesh: { first: TEXTURE_UNITS + 4, count: 1, shares: "shaderImages" },
+    /** The normal map of a textured mesh. */
+    meshNormals: { first: TEXTURE_UNITS + 5, count: 1, shares: "shaderImages" },
+};
+
 /** Texture units of the paints: the ramps of the gradients, the patterns of the fill and of the stroke. */
-export const RAMP_UNIT: number = TEXTURE_UNITS;
-export const PATTERN_UNIT: number = TEXTURE_UNITS + 1;
+export const RAMP_UNIT: number = UNITS.ramp.first;
+export const PATTERN_UNIT: number = UNITS.patterns.first;
 /** Where the textures of the images are bound to be filled: none of the units above. */
-export const SCRATCH_UNIT: number = TEXTURE_UNITS + 3;
+export const SCRATCH_UNIT: number = UNITS.scratch.first;
 /** The image of a textured mesh: one for each batch of triangles. */
-export const MESH_UNIT: number = TEXTURE_UNITS + 4;
+export const MESH_UNIT: number = UNITS.mesh.first;
+/** The normal map of a textured mesh. */
+export const MESH_NORMAL_UNIT: number = UNITS.meshNormals.first;
 /** Slots of a mesh vertex past the paints (0 is its own color, 1 and 2 the fill and the stroke): its color times the mesh texture, and its color alone. */
 export const MESH_TEXTURED = 3;
 export const MESH_COLORED = 4;
@@ -33,6 +71,54 @@ export interface CustomGlsl {
 
 /** Marks where the code of the user starts in a fragment shader: its lines are counted from there. */
 export const USER_MARK = "// ---- code of the shader ----";
+
+/** Defined in the variant of a program that also writes the normal of its pixels: the G-buffer is on. */
+const NORMALS_DEFINE = "#define NOX_NORMALS";
+
+/**
+ * Part of the contract of every program that draws into the scene: with `NOX_NORMALS` defined (the variant made
+ * while the G-buffer of the lighting is on), a second output, the normal of the pixel on the screen, and what writes
+ * it. Its output 0 must then be declared `layout(location = 0) out vec4 outColor`. A program writes
+ * `flatNormal(coverage)` for a flat surface, `vec4(0.0)` for what is not a surface (a shadow): the normal under it
+ * stays. Without `NOX_NORMALS`, nothing is declared. @internal
+ */
+export const NORMAL_OUTPUT = `
+#ifdef NOX_NORMALS
+layout(location = 1) out vec4 outNormal;
+
+// a normal of the screen (x right, y up, z toward the eye) as the G-buffer keeps it: premultiplied by the coverage
+vec4 packNormal(vec3 n, float coverage) {
+    return vec4((n * 0.5 + 0.5) * coverage, coverage);
+}
+
+vec4 flatNormal(float coverage) {
+    return vec4(0.5, 0.5, 1.0, 1.0) * coverage;
+}
+
+// a normal of a normal map (x right, y up the picture) turned onto the screen. q is where the pixel is in the picture,
+// in texels, y going up it: its derivatives on the screen are the frame of the picture there (rotation, mirrors,
+// stretch); the scale is taken out, so that a zoom does not change the relief
+vec3 orientNormal(vec3 n, vec2 q) {
+    vec2 dx = dFdx(q);
+    vec2 dy = dFdy(q);
+    float scale = sqrt(max(abs(dx.x * dy.y - dx.y * dy.x), 1e-12));
+    vec2 xy = vec2(dot(dx, n.xy), dot(dy, n.xy)) / scale;
+    return normalize(vec3(xy, n.z));
+}
+
+// the normal of a texel of a normal map: OpenGL convention, or DirectX (green down the picture) when directx is true
+vec3 decodeNormal(vec4 texel, bool directx) {
+    vec3 n = texel.rgb * 2.0 - 1.0;
+    return directx ? vec3(n.x, -n.y, n.z) : n;
+}
+#endif
+`;
+
+/** The source of a program with `NOX_NORMALS` defined: its variant that writes normals. */
+export function withNormals(source: string): string {
+    const end = source.indexOf("\n") + 1;
+    return `${source.slice(0, end)}${NORMALS_DEFINE}\n${source.slice(end)}`;
+}
 
 function customGlsl(custom: CustomGlsl): string {
     return `
@@ -187,6 +273,9 @@ flat out int vKind;
 flat out int vUnit;
 flat out int vPaint;
 flat out float vBlur;
+#ifdef NOX_NORMALS
+flat out int vNormal;
+#endif
 
 void main() {
     // the four corners of the quad, as a triangle strip
@@ -208,10 +297,13 @@ void main() {
     vFill = vec4(aFill.rgb * aFill.a, aFill.a);
     vStroke = vec4(aStroke.rgb * aStroke.a, aStroke.a);
     vKind = kind;
-    vUnit = (packedKind >> 3) & 7;
+    vUnit = (packedKind >> ${UNIT_SHIFT}) & 7;
     // which of the fill and the stroke are painted with the paint slots
-    vPaint = packedKind >> 6;
+    vPaint = (packedKind >> ${PAINT_SHIFT}) & 3;
     vBlur = aBlur;
+#ifdef NOX_NORMALS
+    vNormal = packedKind >> ${NORMAL_SHIFT};
+#endif
 }
 `;
 
@@ -219,6 +311,7 @@ function textureSelector(): string {
     const uniforms: string[] = [];
     const branches: string[] = [];
     const bounded: string[] = [];
+    const sizes: string[] = [];
 
     for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
         uniforms.push(`uniform sampler2D uTexture${unit};`);
@@ -226,6 +319,7 @@ function textureSelector(): string {
         bounded.push(
             `    if (unit == ${unit}) { vec2 h = 0.5 / vec2(textureSize(uTexture${unit}, 0)); return textureLod(uTexture${unit}, clamp(uv, lo + h, hi - h), 0.0); }`,
         );
+        sizes.push(`    if (unit == ${unit}) { return textureSize(uTexture${unit}, 0); }`);
     }
 
     // GLSL ES 3.00 cannot index an array of samplers with a variable
@@ -240,7 +334,14 @@ ${branches.join("\n")}
 vec4 sampleWithin(int unit, vec2 uv, vec2 lo, vec2 hi) {
 ${bounded.join("\n")}
     return vec4(0.0);
-}`;
+}
+#ifdef NOX_NORMALS
+
+ivec2 unitSize(int unit) {
+${sizes.join("\n")}
+    return ivec2(1);
+}
+#endif`;
 }
 
 function instanceFragment(custom: CustomGlsl | null): string {
@@ -258,11 +359,33 @@ flat in int vKind;
 flat in int vUnit;
 flat in int vPaint;
 flat in float vBlur;
+#ifdef NOX_NORMALS
+flat in int vNormal;
+#endif
 
-out vec4 outColor;
-
+layout(location = 0) out vec4 outColor;
+${NORMAL_OUTPUT}
 ${paintGlsl(custom)}
 ${textureSelector()}
+#ifdef NOX_NORMALS
+
+// the normal of a flat shape, or none for a shadow
+vec4 shapeNormal(float coverage) {
+    return vNormal == ${NO_NORMAL} ? vec4(0.0) : flatNormal(coverage);
+}
+
+// the normal of a pixel of an image at uv: the one of its normal map (its unit and its convention in vNormal), or flat
+vec4 imageNormal(vec2 uv, vec2 lo, vec2 hi, float coverage) {
+    if (vNormal == 0 || vNormal == ${NO_NORMAL}) {
+        return shapeNormal(coverage);
+    }
+
+    int unit = (vNormal - 1) & 7;
+    vec3 n = decodeNormal(sampleWithin(unit, uv, lo, hi), vNormal > 8);
+    vec2 q = uv * vec2(unitSize(unit)) * vec2(1.0, -1.0);
+    return packNormal(orientNormal(n, q), coverage);
+}
+#endif
 
 // how much of the pixel at distance d (in the units of the shape) from the edge is inside: a sharp edge one pixel wide,
 // or, for a shadow, the edge of a blur: the Gaussian of sigma = blur / 2, as the logistic curve that looks like it
@@ -297,7 +420,13 @@ void main() {
 
     if (vKind == 4) {
         vec2 t = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
-        outColor = sampleWithin(vUnit, mix(vP.xy, vP.zw, t), min(vP.xy, vP.zw), max(vP.xy, vP.zw)) * vFill;
+        vec2 uv = mix(vP.xy, vP.zw, t);
+        vec2 lo = min(vP.xy, vP.zw);
+        vec2 hi = max(vP.xy, vP.zw);
+        outColor = sampleWithin(vUnit, uv, lo, hi) * vFill;
+#ifdef NOX_NORMALS
+        outNormal = imageNormal(uv, lo, hi, outColor.a);
+#endif
         return;
     }
 
@@ -306,6 +435,9 @@ void main() {
         vec2 t = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
         vec4 paint = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
         outColor = paint * sampleUnit(vUnit, mix(vP.xy, vP.zw, t)).a;
+#ifdef NOX_NORMALS
+        outNormal = shapeNormal(outColor.a);
+#endif
         return;
     }
 
@@ -336,6 +468,9 @@ void main() {
     }
 
     outColor = color;
+#ifdef NOX_NORMALS
+    outNormal = shapeNormal(color.a);
+#endif
 }
 `;
 }
@@ -419,6 +554,9 @@ out vec3 vEdge;
 out vec4 vColor;
 out float vCover;
 flat out int vSlot;
+#ifdef NOX_NORMALS
+flat out int vShadow;
+#endif
 
 void main() {
     gl_Position = vec4(aPosition.x / uViewport.x * 2.0 - 1.0, 1.0 - aPosition.y / uViewport.y * 2.0, 0.0, 1.0);
@@ -427,6 +565,10 @@ void main() {
     vCover = aMisc.x;
     // 0: the color of the vertex; 1: the fill paint; 2: the stroke paint
     vSlot = int(aMisc.y * 255.0 + 0.5);
+#ifdef NOX_NORMALS
+    // a shadow is not a surface: it writes no normal
+    vShadow = int(aMisc.z * 255.0 + 0.5);
+#endif
 }
 `;
 
@@ -440,14 +582,41 @@ in vec3 vEdge;
 in vec4 vColor;
 in float vCover;
 flat in int vSlot;
+#ifdef NOX_NORMALS
+flat in int vShadow;
+#endif
 
-out vec4 outColor;
+layout(location = 0) out vec4 outColor;
 uniform sampler2D uMeshTexture;
+${NORMAL_OUTPUT}
 ${paintGlsl(custom)}
+#ifdef NOX_NORMALS
+// the normal map of a textured mesh, and how to read it: 0 none, 1 OpenGL, 2 DirectX
+uniform sampler2D uMeshNormals;
+uniform int uMeshNormalKind;
+
+vec4 meshNormal(bool textured, vec2 uv, float coverage) {
+    if (vShadow != 0) {
+        return vec4(0.0);
+    }
+
+    if (!textured || uMeshNormalKind == 0) {
+        return flatNormal(coverage);
+    }
+
+    vec3 n = decodeNormal(textureLod(uMeshNormals, uv, 0.0), uMeshNormalKind == 2);
+    vec2 q = uv * vec2(textureSize(uMeshNormals, 0)) * vec2(1.0, -1.0);
+    return packNormal(orientNormal(n, q), coverage);
+}
+#endif
+
 void main() {
     if (vSlot >= ${MESH_TEXTURED}) {
         // a triangle of a mesh: the texture coordinates are in vEdge.xy, the color of the vertex multiplies the picture
         outColor = (vSlot == ${MESH_TEXTURED} ? textureLod(uMeshTexture, vEdge.xy, 0.0) : vec4(1.0)) * vColor * vCover;
+#ifdef NOX_NORMALS
+        outNormal = meshNormal(vSlot == ${MESH_TEXTURED}, vEdge.xy, outColor.a);
+#endif
         return;
     }
 
@@ -455,6 +624,9 @@ void main() {
     float coverage = vCover * clamp((vEdge.y - abs(vEdge.x) + 0.5 * vEdge.z) / vEdge.z, 0.0, 1.0);
     vec4 color = vSlot == 0 ? vColor : paintColor(vSlot - 1, vColor);
     outColor = color * coverage;
+#ifdef NOX_NORMALS
+    outNormal = meshNormal(false, vEdge.xy, outColor.a);
+#endif
 }
 `;
 }
@@ -521,14 +693,37 @@ export function createProgram(
     return program;
 }
 
-/** The program that draws the instances. Throws with the compiler's message when it does not build. */
-export function createShapeProgram(gl: WebGL2RenderingContext, custom: CustomGlsl | null = null): WebGLProgram {
-    return createProgram(gl, VERTEX, instanceFragment(custom), custom);
+/**
+ * The program that draws the instances; with `normals`, its variant that also writes the normals of the G-buffer.
+ * Throws with the compiler's message when it does not build.
+ */
+export function createShapeProgram(
+    gl: WebGL2RenderingContext,
+    custom: CustomGlsl | null = null,
+    normals = false,
+): WebGLProgram {
+    const fragment = instanceFragment(custom);
+
+    if (normals) {
+        return createProgram(gl, withNormals(VERTEX), withNormals(fragment), custom);
+    }
+
+    return createProgram(gl, VERTEX, fragment, custom);
 }
 
-/** The program that draws the triangles of the mesh. */
-export function createMeshProgram(gl: WebGL2RenderingContext, custom: CustomGlsl | null = null): WebGLProgram {
-    return createProgram(gl, MESH_VERTEX, meshFragment(custom), custom);
+/** The program that draws the triangles of the mesh; with `normals`, its variant for the G-buffer. */
+export function createMeshProgram(
+    gl: WebGL2RenderingContext,
+    custom: CustomGlsl | null = null,
+    normals = false,
+): WebGLProgram {
+    const fragment = meshFragment(custom);
+
+    if (normals) {
+        return createProgram(gl, withNormals(MESH_VERTEX), withNormals(fragment), custom);
+    }
+
+    return createProgram(gl, MESH_VERTEX, fragment, custom);
 }
 
 /** Where the uniforms of a program are: the size of the surface, and the paint slots. */
@@ -539,6 +734,8 @@ export interface Locations {
     b: WebGLUniformLocation | null;
     p: WebGLUniformLocation | null;
     q: WebGLUniformLocation | null;
+    /** How the normal map of a textured mesh is read, in the variant of the G-buffer. */
+    meshNormal: WebGLUniformLocation | null;
 }
 
 /** Finds the uniforms of `program`, and points its samplers of paints at their units. The program must be in use. */
@@ -546,6 +743,8 @@ export function locate(gl: WebGL2RenderingContext, program: WebGLProgram): Locat
     gl.uniform1i(gl.getUniformLocation(program, "uRamp"), RAMP_UNIT);
     gl.uniform1i(gl.getUniformLocation(program, "uPattern0"), PATTERN_UNIT);
     gl.uniform1i(gl.getUniformLocation(program, "uPattern1"), PATTERN_UNIT + 1);
+    // only in the variant of the G-buffer of a mesh: elsewhere the location is null, and setting it does nothing
+    gl.uniform1i(gl.getUniformLocation(program, "uMeshNormals"), MESH_NORMAL_UNIT);
     return {
         viewport: gl.getUniformLocation(program, "uViewport"),
         kind: gl.getUniformLocation(program, "uPaintKind"),
@@ -553,5 +752,6 @@ export function locate(gl: WebGL2RenderingContext, program: WebGLProgram): Locat
         b: gl.getUniformLocation(program, "uPaintB"),
         p: gl.getUniformLocation(program, "uPaintP"),
         q: gl.getUniformLocation(program, "uPaintQ"),
+        meshNormal: gl.getUniformLocation(program, "uMeshNormalKind"),
     };
 }

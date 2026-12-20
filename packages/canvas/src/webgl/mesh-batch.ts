@@ -19,13 +19,16 @@ const INITIAL_VERTICES = 1024;
  * The triangles waiting to be sent: what the instances cannot draw (polygons, paths, outlines with
  * joins and dashes). Each vertex is {@link VERTEX_WORDS} words: its position in device pixels, three
  * values the fragment shader turns into the coverage of the edge (see `MESH_FRAGMENT`), the color
- * as four bytes, then the coverage factor and the paint slot as two bytes. The points given to
- * {@link MeshBatch.vertex} are in the space of `matrix`, which this class applies in double precision.
+ * as four bytes, then the coverage factor, the paint slot and whether it is a shadow as three bytes. The
+ * points given to {@link MeshBatch.vertex} are in the space of `matrix`, which this class applies in double
+ * precision.
  * No WebGL here, so it can be tested alone. @internal
  */
 export class MeshBatch {
     /** From the space the vertices are given in to device pixels: `a b c d e f`. */
     public readonly matrix = new Float64Array([1, 0, 0, 1, 0, 0]);
+    /** The vertices added now are a shadow: they write no normal into the G-buffer of the lighting. */
+    public shadow = false;
     #floats = new Float32Array(INITIAL_VERTICES * VERTEX_WORDS);
     #words = new Uint32Array(this.#floats.buffer);
     #indices = new Uint32Array(INITIAL_VERTICES * 3);
@@ -87,7 +90,8 @@ export class MeshBatch {
         f[o + 3] = halfWidth;
         f[o + 4] = soft;
         this.#words[o + 5] = color;
-        this.#words[o + 6] = (Math.round(Math.min(Math.max(cover, 0), 1) * 255) | (slot << 8)) >>> 0;
+        const coverage = Math.round(Math.min(Math.max(cover, 0), 1) * 255);
+        this.#words[o + 6] = (coverage | (slot << 8) | (this.shadow ? 1 << 16 : 0)) >>> 0;
         return this.#vertices++;
     }
 
