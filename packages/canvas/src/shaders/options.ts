@@ -31,6 +31,11 @@ export function colorUniform(value: ColorInput): number[] {
     return [value[0] ?? 0, value[1] ?? 0, value[2] ?? 0];
 }
 
+/** The color of `index` of a list, or `fallback`, as a `vec3` uniform. @internal */
+export function colorAt(colors: readonly ColorInput[] | undefined, index: number, fallback: ColorInput): number[] {
+    return colorUniform(colors?.[index] ?? fallback);
+}
+
 /** The color of a `vec3` uniform, with `alpha`: a fallback for Canvas2D. @internal */
 export function colorOf(rgb: readonly number[], alpha = 1): Color {
     return new Color(rgb[0], rgb[1], rgb[2], alpha);

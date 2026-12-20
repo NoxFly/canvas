@@ -85,7 +85,7 @@ A shader can have a `name` (`shader({ fragment, name: "water" })`, `"shader"` by
 
 ## Ready-made paints and chunks
 
-The [shader library](./shader-library) (`@noxfly/canvas/shaders`) has ready-made paints (`stripes()`, `noiseField()`, `grid()`…), chunks of GLSL (noise, SDF, palettes) to join to your code with `glsl(FBM, code)`, and the way to write a shader in a `.frag` file of its own, with `#include <fbm>`.
+The [shader library](./shader-library) (`@noxfly/canvas/shaders`) has ready-made paints (patterns such as `stripes()` or `noiseField()`, materials such as `fire()`, `water()` or `planet()`), chunks of GLSL (noise, SDF, palettes) to join to your code with `glsl(FBM, code)`, and the way to write a shader in a `.frag` file of its own, with `#include <fbm>`.
 
 ## With the world
 

@@ -203,7 +203,7 @@ const notions = [
     [
         "shader-library",
         "Shader library",
-        "@noxfly/canvas/shaders: ready-made paints with typed uniforms, filled like a color: stripes(), noiseField() and flowGradient(). Canvas2D paints their fallback colors.",
+        "@noxfly/canvas/shaders: ready-made paints with typed uniforms, filled like a color: patterns (stripes(), noiseField(), flowGradient()) and materials (fire(), water(), hexShield()). Canvas2D paints their fallback colors.",
     ],
     [
         "glsl-chunks",
@@ -366,6 +366,11 @@ const complete = [
         "lit-platformer",
         "Platformer 6: lighting",
         "The platformer at night, textured with patterns and lit: a lantern, a flashlight toward the mouse, glowing coins, shadows. Arrows, Space, L, R.",
+    ],
+    [
+        "shader-gallery",
+        "Shader gallery",
+        "Every paint of @noxfly/canvas/shaders (patterns and materials: fire, lava, water, plasma, planet…) on one WebGL2 canvas. Click one to tune its uniforms and copy the call; ?entry=fire opens it directly.",
     ],
 ];
 

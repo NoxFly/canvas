@@ -23,9 +23,22 @@ const entry = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "
  * already has the core (`Shader`, `Color`: kept out of the bundle).
  */
 const ENTRY_BUDGET = 1800;
-/** The entries that take a noise chunk (value noise, fbm: about 1 kB) go past the target: their ceiling. */
-const NOISE_BUDGET = 2300;
-const NOISY = new Set(["noiseField"]);
+/**
+ * The entries that take chunks of GLSL go past the target: their ceiling. `FBM` weighs about 1 kB, `HASH` and `HEX`
+ * 0.5 kB; the balls (`lava`, `plasma`, `planet`) add `SPHERE`.
+ */
+const CEILINGS: Readonly<Record<string, number>> = {
+    noiseField: 2300,
+    fire: 2300,
+    portal: 2300,
+    aurora: 2300,
+    dissolve: 2300,
+    hexShield: 2300,
+    lava: 2600,
+    plasma: 2600,
+    nebula: 2600,
+    planet: 2600,
+};
 
 /** The code of a bundle that imports `names` from `/shaders`. */
 async function bundleOf(...names: string[]): Promise<string> {
@@ -75,13 +88,38 @@ describe("tree-shaking of @noxfly/canvas/shaders", () => {
         expect(code).not.toContain("NOX_FBM");
     });
 
-    it.each(["stripes", "noiseField", "flowGradient", "checker", "dots", "grid", "radialGlow"])(
-        "makes %s alone smaller than its target",
-        async (name: string) => {
-            const code = await bundleOf(name);
-            const size = gzipSync(code).length;
-            const budget = NOISY.has(name) ? NOISE_BUDGET : ENTRY_BUDGET;
-            expect(size).toBeLessThanOrEqual(budget);
-        },
-    );
+    it("keeps only fire when only fire is imported, and none of the patterns", async () => {
+        const code = await bundleOf("fire");
+        expect(code).toContain("shaders/fire");
+        expect(code).not.toContain("shaders/lava");
+        expect(code).not.toContain("shaders/stripes");
+        expect(code).not.toContain("NOX_SPHERE");
+        expect(code).not.toContain("NOX_HEX");
+    });
+
+    it.each([
+        "stripes",
+        "noiseField",
+        "flowGradient",
+        "checker",
+        "dots",
+        "grid",
+        "radialGlow",
+        "fire",
+        "lava",
+        "water",
+        "plasma",
+        "portal",
+        "aurora",
+        "nebula",
+        "planet",
+        "foil",
+        "dissolve",
+        "hexShield",
+    ])("makes %s alone smaller than its target", async (name: string) => {
+        const code = await bundleOf(name);
+        const size = gzipSync(code).length;
+        const budget = CEILINGS[name] ?? ENTRY_BUDGET;
+        expect(size).toBeLessThanOrEqual(budget);
+    });
 });
