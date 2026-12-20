@@ -18,6 +18,13 @@ export interface AssetKinds {
     // biome-ignore lint/suspicious/noExplicitAny: a `.json` file is an atlas or any data, known only when read
     json: any;
     text: string;
+    /**
+     * A shader written in a file of its own, its `#include "./other.glsl"` lines replaced by those files (relative
+     * to the file that includes them, each file once) and the lines of each file marked, so that an error of the
+     * compiler names the file and the line. `#include <fbm>` lines are left to `resolveIncludes()` of
+     * `@noxfly/canvas/shaders`.
+     */
+    glsl: string;
     font: FontFace;
     atlas: SpriteSheet;
 }
@@ -33,7 +40,9 @@ export interface AssetExtensions {
     svg: "image";
     json: "json";
     txt: "text";
-    glsl: "text";
+    glsl: "glsl";
+    frag: "glsl";
+    vert: "glsl";
     woff: "font";
     woff2: "font";
     ttf: "font";

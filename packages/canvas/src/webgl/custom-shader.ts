@@ -44,15 +44,22 @@ interface Variant {
     readonly resolution: WebGLUniformLocation | null;
 }
 
-/** A shader of the user, built into the two programs of the renderer, with the layout of its uniforms. @internal */
+/** The two programs built from one source (code and declarations of the uniforms), shared by its shaders. */
+interface Programs {
+    readonly failed: boolean;
+    readonly instance: Variant | null;
+    readonly mesh: Variant | null;
+}
+
+/** A shader of the user, with the layout of its uniforms and the two programs of its source. @internal */
 export interface CompiledShader {
     readonly shader: Shader;
     readonly layout: readonly UniformEntry[];
     /** Values of a snapshot of its uniforms. */
     readonly size: number;
-    failed: boolean;
-    instance: Variant | null;
-    mesh: Variant | null;
+    readonly failed: boolean;
+    readonly instance: Variant | null;
+    readonly mesh: Variant | null;
 }
 
 export function typeOf(value: unknown): UniformType {
@@ -164,12 +171,14 @@ export function uploadUniforms(
 
 /**
  * The shaders of the users that were drawn with: built into programs the first time, with the values of their
- * uniforms kept as snapshots, so that shapes with the same ones share a batch. @internal
+ * uniforms kept as snapshots, so that shapes with the same ones share a batch. The programs are shared by source:
+ * ten `fire()` paints with the same code and uniforms are compiled once. @internal
  */
 export class CustomShaders {
     readonly #gl: WebGL2RenderingContext;
     #compiled = new WeakMap<Shader, CompiledShader>();
-    readonly #all = new Set<CompiledShader>();
+    /** The programs of each source, deleted once each. */
+    readonly #programs = new Map<string, Programs>();
 
     public constructor(gl: WebGL2RenderingContext) {
         this.#gl = gl;
@@ -180,19 +189,21 @@ export class CustomShaders {
         let compiled = this.#compiled.get(shader);
 
         if (!compiled) {
+            let layout: UniformEntry[] = [];
+            let size = 0;
+            let programs: Programs = { failed: true, instance: null, mesh: null };
+
             try {
-                compiled = this.#build(shader);
+                const made = layoutOf(shader.uniforms);
+                layout = made.layout;
+                size = made.size;
+                programs = this.#programsOf({ declarations: made.declarations, code: shader.fragment }, layout);
             } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                warnOnce(
-                    `webgl-shader-${this.#all.size}`,
-                    `WebGL: a shader cannot be used, its fallback color is used.\n${message}`,
-                );
-                compiled = { shader, layout: [], size: 0, failed: true, instance: null, mesh: null };
+                this.#warn(error);
             }
 
+            compiled = { shader, layout, size, ...programs };
             this.#compiled.set(shader, compiled);
-            this.#all.add(compiled);
         }
 
         return compiled;
@@ -242,13 +253,13 @@ export class CustomShaders {
     /** Forgets every program: they died with the context. */
     public reset(): void {
         this.#compiled = new WeakMap();
-        this.#all.clear();
+        this.#programs.clear();
     }
 
-    /** Deletes the programs. */
+    /** Deletes the programs, each once whatever the number of shaders that share it. */
     public dispose(): void {
-        for (const compiled of this.#all) {
-            for (const variant of [compiled.instance, compiled.mesh]) {
+        for (const programs of this.#programs.values()) {
+            for (const variant of [programs.instance, programs.mesh]) {
                 if (variant) {
                     this.#gl.deleteProgram(variant.program);
                 }
@@ -258,17 +269,36 @@ export class CustomShaders {
         this.reset();
     }
 
-    #build(shader: Shader): CompiledShader {
-        const { layout, declarations, size } = layoutOf(shader.uniforms);
-        const compiled: CompiledShader = { shader, layout, size, failed: false, instance: null, mesh: null };
-        const glsl: CustomGlsl = { declarations, code: shader.fragment };
+    /** The programs of a source, built the first time it is met; a source that does not compile warns once. */
+    #programsOf(glsl: CustomGlsl, layout: readonly UniformEntry[]): Programs {
+        const key = `${glsl.declarations}\n${glsl.code}`;
+        let programs = this.#programs.get(key);
 
-        compiled.instance = this.#variant(createShapeProgram(this.#gl, glsl), compiled, true);
-        compiled.mesh = this.#variant(createMeshProgram(this.#gl, glsl), compiled, false);
-        return compiled;
+        if (!programs) {
+            try {
+                const instance = this.#variant(createShapeProgram(this.#gl, glsl), layout, true);
+                const mesh = this.#variant(createMeshProgram(this.#gl, glsl), layout, false);
+                programs = { failed: false, instance, mesh };
+            } catch (error) {
+                this.#warn(error);
+                programs = { failed: true, instance: null, mesh: null };
+            }
+
+            this.#programs.set(key, programs);
+        }
+
+        return programs;
     }
 
-    #variant(program: WebGLProgram, compiled: CompiledShader, shapes: boolean): Variant {
+    #warn(error: unknown): void {
+        const message = error instanceof Error ? error.message : String(error);
+        warnOnce(
+            `webgl-shader-${this.#programs.size}`,
+            `WebGL: a shader cannot be used, its fallback color is used.\n${message}`,
+        );
+    }
+
+    #variant(program: WebGLProgram, layout: readonly UniformEntry[], shapes: boolean): Variant {
         const gl = this.#gl;
         gl.useProgram(program);
         const locations = locate(gl, program);
@@ -282,7 +312,7 @@ export class CustomShaders {
         return {
             program,
             locations,
-            uniforms: compiled.layout.map(entry => gl.getUniformLocation(program, entry.name)),
+            uniforms: layout.map(entry => gl.getUniformLocation(program, entry.name)),
             time: gl.getUniformLocation(program, "uTime"),
             resolution: gl.getUniformLocation(program, "uResolution"),
         };

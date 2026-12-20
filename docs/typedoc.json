@@ -9,7 +9,9 @@
         "../packages/canvas/src/scene/index.ts",
         "../packages/canvas/src/interaction/index.ts",
         "../packages/canvas/src/controls/index.ts",
-        "../packages/canvas/src/physics/index.ts"
+        "../packages/canvas/src/physics/index.ts",
+        "../packages/canvas/src/webgl/index.ts",
+        "../packages/canvas/src/shaders/index.ts"
     ],
     "tsconfig": "../packages/canvas/tsconfig.json",
     "out": ".vitepress/dist-api",

@@ -62,6 +62,8 @@ const stripes = shader({
 stripes.uniforms.uStripes = 12; // the shapes drawn from now on use 12
 ```
 
+In TypeScript the uniforms are typed from the ones given: `stripes.uniforms.uStripes` is a `number`, and a misspelled name (`stripes.uniforms.uStripe`) does not compile.
+
 | Value | Type in GLSL |
 |---|---|
 | a number | `float` |
@@ -79,6 +81,12 @@ floor.uniforms.uMouse = [input.pointer.world.x, input.pointer.world.y];
 
 An image uniform is read with `texture(uNoise, uv)`; its origin is its top-left, as for any image of the library.
 
+A shader can have a `name` (`shader({ fragment, name: "water" })`, `"shader"` by default), for warnings and tools; the paints of the [shader library](./shader-library) are named `"shaders/<entry>"`.
+
+## Ready-made paints and chunks
+
+The [shader library](./shader-library) (`@noxfly/canvas/shaders`) has ready-made paints (`stripes()`, `noiseField()`, `grid()`…), chunks of GLSL (noise, SDF, palettes) to join to your code with `glsl(FBM, code)`, and the way to write a shader in a `.frag` file of its own, with `#include <fbm>`.
+
 ## With the world
 
 A shader is a paint, so `spawn({ fill: water })` works, and so does `stroke`. The entities of a [world](./world) that share the same shader and the same values are sent together.
@@ -89,13 +97,13 @@ A shader is a paint, so `spawn({ fill: water })` works, and so does `stroke`. Th
 - A batch is drawn with one program: a shape painted with another shader, or with the same one after a change of a uniform, sends what waited. Changing a uniform once per frame is free; changing it between each of a thousand shapes is not. Set what varies per shape in the shape (its color, its transform), or read `world`.
 - Shapes painted with a color or a gradient can share the batch of a shader: they are drawn by the same program.
 - A shape whose fill and stroke have two different shaders is sent as two shapes, one after the other (the stroke over the fill).
-- A shader is compiled the first time it is used, in two programs (shapes and outlines): this takes a few milliseconds, then it is kept.
+- A shader is compiled the first time it is used, in two programs (shapes and outlines): this takes a few milliseconds, then it is kept. Two shaders with the same code and the same uniforms share their programs: ten instances are compiled once. They are still two batches.
 
 ## Errors
 
-When the code does not compile, the browser's message is shown once in the console, with the line of **your** code (`your shader, line 3`), and the shapes are drawn with the `fallback` color. The same color is used with Canvas2D, so choose one that looks right: it is what a visitor without WebGL2 sees. The default is a transparent grey.
+When the code does not compile, the browser's message is shown once in the console, with the line of **your** code (`your shader, line 3`, or `marble.frag, line 12` for a [file](./shader-library#shaders-in-their-own-file)), and the shapes are drawn with the `fallback` color. The same color is used with Canvas2D, so choose one that looks right: it is what a visitor without WebGL2 sees. The default is a transparent grey.
 
-`shader()` itself throws when the code has no `vec4 paint(vec2, vec2)`, when a name is not allowed or when a vector does not have 2 to 4 numbers.
+`shader()` itself throws when the code has no `vec4 paint(vec2, vec2)`, when it still has an `#include` line (see [shaders in their own file](./shader-library#shaders-in-their-own-file)), when a name is not allowed or when a vector does not have 2 to 4 numbers.
 
 ## Example
 

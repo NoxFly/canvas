@@ -26,6 +26,7 @@
         "@types/node": "^26.6.12",
         "happy-dom": "^21.0.4",
         "oxc-parser": "^0.162.0",
+        "rolldown": "^1.5.0",
         "typescript": "^7.0.2",
         "vitest": "^5.1.2"
     }

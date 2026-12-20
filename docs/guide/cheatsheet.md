@@ -20,6 +20,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/webgl` | `webgl`, `lighting`, effects (`bloom`, `vignette`, `crt`, `effect`…) |
 | `@noxfly/canvas/global` | Global (p5-like) mode: every export becomes a global |
 | `@noxfly/canvas/physics` | `createPhysics` (the built-in engine): bodies, contacts, events, queries (`raycast`, `overlap`, `shapeCast`, `closestPoint`…), settings as data, snapshots |
+| `@noxfly/canvas/shaders` | Ready-made shader paints (`stripes`, `noiseField`, `flowGradient`, `checker`, `dots`, `grid`, `radialGlow`), GLSL chunks (`FBM`, `SDF`, `PALETTE`…) joined by `glsl()`, `resolveIncludes` for `#include <fbm>` in a `.frag` file, `colorUniform` |
 
 ## Skeleton
 
@@ -66,6 +67,7 @@ Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fal
 | Touch controls | `touchControls` drives the action map (`actions.drive`): the game code does not change. It shows while fingers are in use (`visible: true` to try it with the mouse). Put it before `interaction` / `selection` in `plugins`. |
 | Many WebGL canvases | Browsers allow few WebGL contexts per page: destroy the sketches you stop showing. |
 | v1 snippets | v2 is a rewrite. Ignore v1 code found online; see [Migrating from v1](./migrating-from-v1). |
+| Shader in a `.frag` file | `#include <fbm>` needs `resolveIncludes(source)` of `@noxfly/canvas/shaders`; `#include "./file.glsl"` is read by `loadAssets()` only. No `#version` nor `main()` in the file. See [Shader library](./shader-library#shaders-in-their-own-file). |
 
 ## For AI coding agents
 

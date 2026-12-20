@@ -12,27 +12,24 @@ import type { Renderer, RendererFactory } from "../render/renderer";
 import type { Effect } from "./effect";
 import { WebglRenderer } from "./webgl-renderer";
 
+export type { EffectOptions, EffectSettings } from "./effect";
+export { Effect, effect } from "./effect";
 export type {
     BloomOptions,
+    BloomUniforms,
     BlurOptions,
     ChromaticAberrationOptions,
+    ChromaticAberrationUniforms,
     ColorGradingOptions,
+    ColorGradingUniforms,
     CrtOptions,
-    EffectOptions,
+    CrtUniforms,
     PixelateOptions,
+    PixelateUniforms,
     VignetteOptions,
-} from "./effect";
-export {
-    bloom,
-    blur,
-    chromaticAberration,
-    colorGrading,
-    crt,
-    Effect,
-    effect,
-    pixelate,
-    vignette,
-} from "./effect";
+    VignetteUniforms,
+} from "./effects";
+export { bloom, blur, chromaticAberration, colorGrading, crt, pixelate, vignette } from "./effects";
 export type { LightingOptions, LightOptions, OccludeWorldOptions } from "./lighting";
 export { Light, Lighting, lighting } from "./lighting";
 export { WebglRenderer } from "./webgl-renderer";
