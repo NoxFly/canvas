@@ -24,7 +24,7 @@ pnpm --filter examples visual   # visual test in Chrome, see below
 
 ### Visual test
 
-[examples/visual-test.mjs](examples/visual-test.mjs) draws every scene of [examples/visual/scenes.js](examples/visual/scenes.js) with Canvas2D and with WebGL2 and compares the pixels (the images of a scene that fails go to `tmp/visual/`), checks that a lost WebGL2 context comes back, then opens the examples on WebGL2, several at once, and fails on an error, a shader that does not compile or what the renderer does not draw yet. The CI runs it on every pull request (the examples it touches, plus a few witnesses) and on every push to `main` and `v2` (all the examples).
+[examples/visual-test.mjs](examples/visual-test.mjs) draws every scene of [examples/visual/scenes.js](examples/visual/scenes.js) with Canvas2D and with WebGL2 and compares the pixels (the images of a scene that fails go to `tmp/visual/`), checks that a lost WebGL2 context comes back, then opens the examples on WebGL2, several at once (alone for those listed in `SOLO`, which wait a lot on the GPU), and fails on an error, a shader that does not compile or what the renderer does not draw yet. The CI runs it on every pull request (the examples it touches, plus a few witnesses) and on every push to `main` and `v2` (all the examples).
 
 | Variable | Effect |
 | --- | --- |
@@ -32,7 +32,7 @@ pnpm --filter examples visual   # visual test in Chrome, see below
 | `VISUAL_EXAMPLES` | `all` (default); `changed`: the examples changed since `VISUAL_BASE`, committed or not, plus the witnesses listed in the script (all of them when a file the examples share changed); or a list such as `maze,notions/shapes` |
 | `VISUAL_BASE` | the git ref `changed` compares to (default `origin/v2`) |
 | `VISUAL_JOBS` | examples open at once (default: the CPU count, from 2 to 6) |
-| `VISUAL_TIMEOUT` | milliseconds a scene or an example gets before it fails (default 30000) |
+| `VISUAL_TIMEOUT` | milliseconds a scene or an example gets before it fails (default 60000) |
 | `VISUAL_KEEP=1` | writes the images of every scene, not only of those that fail |
 | `VISUAL_STRICT=0` | what the WebGL renderer does not draw yet only warns |
 | `CHROME_PATH` | the Chrome to use (default: the one of the machine; in CI, the one Playwright installs) |

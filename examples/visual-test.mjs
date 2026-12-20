@@ -20,7 +20,7 @@
 //   plus the witnesses below; all of them when a file they share changed), or a list (`maze,notions/shapes`).
 // - `VISUAL_BASE`: the git ref `changed` compares to (default `origin/v2`).
 // - `VISUAL_JOBS`: examples open at once (default: the CPU count, from 2 to 6).
-// - `VISUAL_TIMEOUT`: milliseconds an example or a scene gets before it fails (default 30000).
+// - `VISUAL_TIMEOUT`: milliseconds an example or a scene gets before it fails (default 60000).
 // - `VISUAL_KEEP=1`: writes the images of every scene, not only of those that fail.
 // - `VISUAL_STRICT=0`: what the WebGL renderer does not draw yet only warns.
 // - `CHROME_PATH`: the Chrome to use. Otherwise, the one of the machine (`channel: "chrome"`), or in CI
@@ -40,9 +40,18 @@ const MAX_MEAN_ERROR = 1;
 const MIXED = new Set(["webgl-bench"]);
 /** Time an example runs for in the smoke test. */
 const SMOKE_MS = 1200;
-const TIMEOUT_MS = Number(process.env.VISUAL_TIMEOUT) || 30_000;
+// a GitHub runner is about 3.5 times slower than a desktop: the slowest examples take about 30 s there
+const TIMEOUT_MS = Number(process.env.VISUAL_TIMEOUT) || 60_000;
 const JOBS = Number(process.env.VISUAL_JOBS) || Math.min(6, Math.max(2, availableParallelism()));
 const STRICT = process.env.VISUAL_STRICT !== "0";
+
+/**
+ * Examples opened alone, the others waiting. The pages of the browser share its GPU process, where SwiftShader
+ * draws on the CPU: each call that waits for the GPU (a shader compiled, a uniform looked up) waits behind what
+ * the other pages draw. The shader gallery compiles about thirty programs in its first frame: 1.3 s alone,
+ * 7 s beside three other examples on a desktop of four cores, more than 30 s on a GitHub runner.
+ */
+const SOLO = new Set(["complete/shader-gallery"]);
 
 /**
  * Examples always opened in `changed` mode, whatever the branch touches: together they load every
@@ -176,9 +185,27 @@ async function pool(items, jobs, task, report) {
     await Promise.all(workers);
 }
 
+/** Cuts the list of examples where SOLO ones are, to open them alone while keeping the order of the list. */
+function batches(ids) {
+    const list = [];
+
+    for (const id of ids) {
+        const last = list.at(-1);
+
+        if (SOLO.has(id) || !last || last.solo) {
+            list.push({ solo: SOLO.has(id), ids: [id] });
+        } else {
+            last.ids.push(id);
+        }
+    }
+
+    return list;
+}
+
 /** Opens an example on WebGL2 in its own context, and tells whether it draws without an error. */
 async function smoke(browser, base, id) {
     const slug = id.split("/")[1];
+    const opened = Date.now();
     const context = await browser.newContext();
     const page = await context.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
@@ -227,7 +254,8 @@ async function smoke(browser, base, id) {
     const ok = webgl && errors.length === 0 && (!STRICT || unsupported.length === 0);
     const notDrawn = unsupported.length > 0 ? ` (not drawn yet: ${unsupported.join(", ")})` : "";
     const detail = webgl ? errors.join(" | ") || notDrawn : "not on a WebGL2 canvas";
-    return { ok, line: `${ok ? "ok  " : "FAIL"} ${id}${ok ? notDrawn : `: ${detail}`}` };
+    const seconds = ((Date.now() - opened) / 1000).toFixed(1);
+    return { ok, line: `${ok ? "ok  " : "FAIL"} ${id} (${seconds} s)${ok ? notDrawn : `: ${detail}`}` };
 }
 
 const started = Date.now();
@@ -324,18 +352,20 @@ try {
         const smokeStarted = Date.now();
         console.log(`examples: ${ids.length} of ${examples.length} (${reason}), ${JOBS} at once`);
 
-        await pool(
-            ids,
-            JOBS,
-            id => smoke(browser, base, id),
-            ({ ok, line }) => {
-                console.log(line);
+        for (const batch of batches(ids)) {
+            await pool(
+                batch.ids,
+                batch.solo ? 1 : JOBS,
+                id => smoke(browser, base, id),
+                ({ ok, line }) => {
+                    console.log(line);
 
-                if (!ok) {
-                    failures++;
-                }
-            },
-        );
+                    if (!ok) {
+                        failures++;
+                    }
+                },
+            );
+        }
 
         console.log(`(examples: ${((Date.now() - smokeStarted) / 1000).toFixed(1)} s)`);
     }

@@ -46,8 +46,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # a pull request is compared to its base branch
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          # a pull request is compared to its base branch: the whole history (`cond && 0 || 1` would give 1, as 0 is falsy)
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
