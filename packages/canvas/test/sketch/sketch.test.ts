@@ -644,6 +644,7 @@ describe("plugins", () => {
             name,
             beforeUpdate: log(`${name}.beforeUpdate`),
             afterUpdate: log(`${name}.afterUpdate`),
+            beforeFrame: log(`${name}.beforeFrame`),
             beforeDraw: log(`${name}.beforeDraw`),
             afterDraw: log(`${name}.afterDraw`),
             drawHud: log(`${name}.drawHud`),
@@ -664,6 +665,8 @@ describe("plugins", () => {
             "update",
             "a.afterUpdate",
             "b.afterUpdate",
+            "a.beforeFrame",
+            "b.beforeFrame",
             "a.beforeDraw",
             "b.beforeDraw",
             "draw",
@@ -673,6 +676,31 @@ describe("plugins", () => {
             "a.drawHud",
             "b.drawHud",
         ]);
+    });
+
+    it("runs beforeFrame once per frame with alpha, before the cameras are placed, redraw() included", async () => {
+        const alphas: number[] = [];
+        const zooms: number[] = [];
+        const sketch = make({
+            plugins: [
+                {
+                    name: "zoomer",
+                    beforeFrame(alpha: number, s: Sketch): void {
+                        alphas.push(alpha);
+                        s.camera.zoom = 2;
+                    },
+                },
+            ],
+            draw(_g: Graphics, _alpha: number, camera: Camera): void {
+                zooms.push(camera.zoom);
+            },
+        });
+        await sketch.ready;
+        frame();
+        sketch.redraw();
+        expect(alphas).toHaveLength(2);
+        expect(alphas[1]).toBe(sketch.ticker.alpha);
+        expect(zooms).toEqual([2, 2]);
     });
 
     it("installs, finds and removes a plugin", () => {

@@ -14,6 +14,7 @@ import type { Sketch } from "./sketch";
  * Extends a sketch: `sketch.use(plugin)`. Every hook is optional; hooks run in the order the
  * plugins were added, around the sketch's own callbacks:
  * - `beforeUpdate` → `update` → `afterUpdate`, at each simulation step;
+ * - `beforeFrame`, once per frame, before the cameras move and anything is drawn;
  * - per camera, in world space: `beforeDraw` → `draw` → `afterDraw`;
  * - in screen space, after the sketch's `drawHud`: `drawHud`.
  *
@@ -29,6 +30,11 @@ export interface Plugin {
     install?(sketch: Sketch): (() => void) | undefined;
     beforeUpdate?(dt: number, sketch: Sketch): void;
     afterUpdate?(dt: number, sketch: Sketch): void;
+    /**
+     * Once per rendered frame (`redraw()` included), before the cameras are updated: `alpha` is the share of the step
+     * elapsed, as `draw` gets it. To write a value between two steps, such as a smoothed camera move.
+     */
+    beforeFrame?(alpha: number, sketch: Sketch): void;
     beforeDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
     afterDraw?(g: Graphics, camera: Camera, sketch: Sketch): void;
     drawHud?(g: Graphics, sketch: Sketch): void;

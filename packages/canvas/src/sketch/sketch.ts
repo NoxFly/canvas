@@ -667,11 +667,12 @@ export class Sketch {
         }
     }
 
-    #updateHooks(hook: "beforeUpdate" | "afterUpdate", dt: number): boolean {
+    /** The hooks that take a number and the sketch: `dt` for the update hooks, `alpha` for `beforeFrame`. */
+    #updateHooks(hook: "beforeUpdate" | "afterUpdate" | "beforeFrame", value: number): boolean {
         for (const { plugin } of this.#plugins) {
             const fn = plugin[hook];
 
-            if (fn && !this.#guard("plugin", () => fn.call(plugin, dt, this))) {
+            if (fn && !this.#guard("plugin", () => fn.call(plugin, value, this))) {
                 return false;
             }
         }
@@ -724,7 +725,9 @@ export class Sketch {
         const start = performance.now();
 
         try {
-            this.#drawFrame(alpha, frameTime);
+            if (this.#updateHooks("beforeFrame", alpha)) {
+                this.#drawFrame(alpha, frameTime);
+            }
         } finally {
             this.renderer.endFrame();
             this.#drawTime = performance.now() - start;

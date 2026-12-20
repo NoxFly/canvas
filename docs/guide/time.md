@@ -69,6 +69,10 @@ The [Easings](https://noxfly.github.io/canvas/examples/#easings) example draws a
 
 ## Tweening
 
+::: tip A tween manager
+[`@noxfly/canvas/tween`](./tweens.md) does this for you: `tw.to(ball, { x: 200 }, { duration: 0.8, easing: "outBack" })` animates numbers, colors, vectors, entities and the camera, in sequence or in parallel with timelines, on the fixed step. Below, the same thing by hand.
+:::
+
 To animate a value from `from` to `to` over `duration`: divide the elapsed time by the duration, clamp it, ease it, then interpolate with `lerp`.
 
 Global mode, on the sketch time (the animation stops when the sketch pauses):
@@ -125,7 +129,7 @@ function click(e) {
 }
 ```
 
-See [Camera](./camera.md).
+See [Camera](./camera.md). To put a camera move in a sequence with other animations, tween the camera with a [timeline](./tweens.md#the-camera).
 
 ## Examples
 

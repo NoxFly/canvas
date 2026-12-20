@@ -25,6 +25,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/particles` | `createParticles` (plugin: `add(config, { x, y })`, `burst(config, x, y)`), `emitter` (driven by hand), `defineEmitter` (named descriptions), emitters described as JSON (rate, bursts, curves over the life, forces, `softness`, `blend`, `texture` / `frames` / `frameMode`); in a World (`createParticles({ world })`): `attach(entity, config, { offset })`, the `ParticleEmitter` component |
 | `@noxfly/canvas/text` | `textBlock` (wrapping, alignments, ellipsis, padding and background, markup `[b]` `[color=…]`, drawn by `g.text(block, x, y)`), `parseMarkup`, `textTemplate` (slots filled from `values`), `registerTextFormat` |
 | `@noxfly/canvas/pathfinding` | `NavGrid` (`fromRows`, `fromTilemap` + `syncWith`, costs, `clearance`, `lineOfSight`, `changedSince`), `findPath` and `PathSearch` (A\*, `step(budget)`, `smooth`, `radius`, `nearest`), `NavGraph`, `distanceField`, `drawNavGrid`, `drawPath`, `NavGridHelper`, `PathHelper` |
+| `@noxfly/canvas/tween` | `tweens()` (plugin: `to`, `from`, `fromTo`, `set`, `timeline()`, `killTweensOf`), `component(world, entity, Component)`; numbers, `"+=20"`, CSS colors, `Vec2` / `Color` in place, entities, the camera; timelines with `at`, labels, `parallel`, `call`, `wait`, `seek`, `reverse`, repeats |
 
 ## Skeleton
 
@@ -82,6 +83,7 @@ Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x
 | Breakable object | Read the impulse of the hit, not a speed: `body: { impulseThreshold: 60 }` and `collider: { onImpulse: (other, hit) => shatter() }` (or `physics.on("contactImpulse")`). It fires after the step, never in `collisionStart`; the default threshold `Infinity` never fires. See [Physics](./physics#contact-impulses). |
 | Pathfinding | A `NavGrid` is Y up like the world, its rows run **down** the screen; `origin` defaults to `"center"`. A cost is at least 1, `Infinity` blocks. `findPath` does not smooth unless `smooth: true`; a goal in a wall gives `null` unless `nearest: true`. Call `grid.syncWith(map)` after changing a tile map. See [Pathfinding](./pathfinding). |
 | Save slots | The `version` of your application goes once in `saveSlots({ version })`: `load` refuses a save of a newer version. `list()` shows the `meta` of each slot in clear, without decoding: never put a secret there. `fileStore()` opens the file picker: call `load` from a click or a key. See [Save and load](./save#save-slots). |
+| Tweens | They move at the fixed step, after `update`: `update` reads the values of the previous step. Entities are interpolated by the World; plain objects and the camera are written again at each frame (`beforeFrame`), then put back before the next step. The start value is read when the tween starts, after `delay`; a new tween on a property takes it from the running one (`overwrite`). See [Tweens](./tweens). |
 
 ## For AI coding agents
 
