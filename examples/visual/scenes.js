@@ -10,6 +10,7 @@
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
 import { SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { importSvg } from "@noxfly/canvas/assets";
+import { emitter } from "@noxfly/canvas/particles";
 import { createScene } from "@noxfly/canvas/scene";
 import {
     bloom,
@@ -732,6 +733,40 @@ export const scenes = [
             );
             g.svg(svg, -70, 0, 2);
             g.svg(svg, 90, 40, 0.8);
+        },
+    },
+    {
+        name: "particles",
+        draw(g) {
+            g.noStroke().fill("#101820").rect(-150, -110, 300, 220);
+            // seeded and prewarmed: both renderers draw the same particles
+            const shapes = ["circle", "square", "spark"];
+
+            shapes.forEach((shape, i) => {
+                const e = emitter(
+                    {
+                        seed: 7 + i,
+                        max: 60,
+                        rate: 30,
+                        life: 2,
+                        prewarm: 1.5,
+                        speed: [30, 60],
+                        direction: Math.PI / 2,
+                        spread: 0.6,
+                        size: { from: 12, to: 4 },
+                        color: ["#f1c40f", "#e74c3c"],
+                        alpha: { from: 1, to: 0.4 },
+                        spin: [-2, 2],
+                        stretch: 0.15,
+                        shape,
+                        blend: i === 1 ? "add" : "normal",
+                        softness: i === 0 ? 0.5 : 0,
+                    },
+                    { x: -90 + i * 90, y: -90 },
+                );
+                e.paused = true;
+                e.draw(g);
+            });
         },
     },
 ];

@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as controls from "../src/controls/index";
 import type { Sketch } from "../src/index";
 import * as L from "../src/index";
+import * as particles from "../src/particles/index";
 import { ctxLog, record } from "./helpers/env";
 
 const g = globalThis as unknown as Record<string, unknown> & {
@@ -98,6 +99,8 @@ describe("global mode", () => {
         expect(g.createSketch).toBe(L.createSketch);
         expect(g.actionMap).toBe(controls.actionMap);
         expect(g.WASD).toBe(controls.WASD);
+        expect(g.createParticles).toBe(particles.createParticles);
+        expect(g.emitter).toBe(particles.emitter);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {

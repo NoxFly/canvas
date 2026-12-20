@@ -155,6 +155,8 @@ export type { RenderTextureOptions } from "./render/render-texture";
 export { createRenderTexture, RenderTexture } from "./render/render-texture";
 export type {
     ArcMode,
+    ParticleRun,
+    ParticleShape,
     Points,
     Renderer,
     RendererFactory,

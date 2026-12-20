@@ -225,12 +225,21 @@ const notions = [
         "Effect library",
         'Ready-made effects of @noxfly/canvas/shaders, given to webgl({ effects }): the same little scene under sobel({ color: "neon" }), halftone() and gameBoy(). WebGL2.',
     ],
+    [
+        "emitters",
+        "Particles",
+        'createParticles(): emitters described as data. A steady stream (rate: 120), burst(80) every 2 seconds, soft particles added up into a flame (blend: "add" and a gradient over the life).',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
 const complete = [
     ["bouncing-balls", "Bouncing balls", "Balls bouncing on the borders of the screen."],
-    ["particles", "Particle fountain", "Particles with gravity, life time and color fading. Hold the mouse to emit."],
+    [
+        "particles",
+        "Particle fountain",
+        "One emitter of @noxfly/canvas/particles: gravity, life time and a gradient over the life. Hold the mouse to emit.",
+    ],
     ["particle-network", "Particle network", "Drifting points linked to their neighbours, attracted by the mouse."],
     ["boids", "Boids", "Flocking: separation, alignment and cohesion, with a Quadtree for the neighbours."],
     ["game-of-life", "Game of Life", "Conway's cellular automaton. Click to draw, space to pause, R to reset."],
@@ -391,6 +400,16 @@ const complete = [
         "dominoes",
         "Dominoes",
         "A chain of dominoes that winds down four shelves: a marble starts it, each domino tips the next one over, balls carry it from one shelf to the next, and at the bottom it grows: each domino a third bigger than the last. Space or click, R.",
+    ],
+    [
+        "fireworks",
+        "Fireworks",
+        "Rockets that drag trails of sparks (an emitter moved with moveTo), shells thrown by particles.burst(): streaks, rings and golden willows with drag and gravity, added up. A city and its reflection in the river. Click: a rocket.",
+    ],
+    [
+        "campfire",
+        "Campfire",
+        "Four emitters described as data: smoke, soft flames added up, embers stretched along their speed and carried by turbulence, snow over the scene. Space: a gust of wind.",
     ],
 ];
 

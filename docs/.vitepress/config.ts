@@ -63,6 +63,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Lighting", link: "/guide/lighting" },
             { text: "Plugins", link: "/guide/plugins" },
             { text: "Shader library", link: "/guide/shader-library" },
+            { text: "Particles", link: "/guide/particles" },
         ],
     },
     {
@@ -153,6 +154,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas\/controls$/, replacement: librarySource("controls/index.ts") },
                 { find: /^@noxfly\/canvas\/physics$/, replacement: librarySource("physics/index.ts") },
                 { find: /^@noxfly\/canvas\/shaders$/, replacement: librarySource("shaders/index.ts") },
+                { find: /^@noxfly\/canvas\/particles$/, replacement: librarySource("particles/index.ts") },
                 { find: /^@noxfly\/canvas$/, replacement: librarySource("index.ts") },
                 { find: /^@noxfly\/canvas\/save$/, replacement: librarySource("save/index.ts") },
             ],

@@ -72,6 +72,7 @@ export default defineConfig({
             { find: /^@noxfly\/canvas\/shaders$/, replacement: src("shaders/index.ts") },
             { find: /^@noxfly\/canvas\/global\.webgl$/, replacement: src("global-webgl.ts") },
             { find: /^@noxfly\/canvas\/physics$/, replacement: src("physics/index.ts") },
+            { find: /^@noxfly\/canvas\/particles$/, replacement: src("particles/index.ts") },
             { find: /^@noxfly\/canvas$/, replacement: src("index.ts") },
             { find: /^@noxfly\/canvas\/save$/, replacement: src("save/index.ts") },
         ],
