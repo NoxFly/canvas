@@ -23,7 +23,7 @@ import type { Entity } from "./entity";
 import type { World } from "./world";
 
 export type BodyTypeName = "static" | "dynamic" | "kinematic";
-export type ColliderShapeName = "circle" | "box" | "polygon" | "capsule" | "segment";
+export type ColliderShapeName = "circle" | "box" | "polygon" | "capsule" | "segment" | "chain";
 export type JointTypeName = "distance" | "revolute" | "prismatic" | "weld" | "mouse" | "wheel";
 
 /** Geometry of a collider or of a query shape, in its own space (centered on its placement). */
@@ -237,6 +237,7 @@ export interface PhysicsStats {
 export interface PhysicsFeatures {
     /** Bodies turn (inertia, torque); boxes turn with their body. */
     readonly rotation: boolean;
+    /** The collider shapes it handles: another one throws at the next step. */
     readonly shapes: readonly ColliderShapeName[];
     /** Colliders on children without a body, attached to the body of their ancestor. */
     readonly compound: boolean;
@@ -255,7 +256,7 @@ export interface PhysicsFeatures {
     readonly sensorContacts: "exact" | "approximate";
     /** Impulses in `contactsOf` / `forEachContact`, `contactImpulse` and `onImpulse`. */
     readonly impulses: boolean;
-    /** `OneWay` colliders and `Body.dropThrough`. */
+    /** `OneWay` colliders and `Body.dropThrough`; without it, a `OneWay` collider throws at the next step. */
     readonly oneWay: boolean;
     /** `physics.hooks` (`filterPair`, `preSolve`). */
     readonly hooks: boolean;

@@ -65,6 +65,8 @@ export const K_K11 = 9;
 export const K_K12 = 10;
 export const K_K22 = 11;
 export const K_BLOCK = 12;
+/** Relative speed of the surfaces along the tangent that friction aims at (conveyor belts), units/s. */
+export const K_TANGENT_SPEED = 13;
 /** Where the points start, `PS` numbers each. */
 export const K_POINT = 14;
 export const PS = 14;
@@ -147,7 +149,8 @@ export function integrate(s: Float64Array, types: Uint8Array, n: number, h: numb
 }
 
 /**
- * Builds constraint `m` from contact `k` of `c`: the bodies, the normal, friction, restitution, and for each point
+ * Builds constraint `m` from contact `k` of `c`: the bodies, the normal, friction, restitution, the speed of the
+ * surfaces along the tangent (`tangentSpeed`, which friction aims at instead of 0), and for each point
  * its arms from the centers of mass, separation, effective masses, approach speed, and the impulses to start from:
  * those of the point with the same feature key in contact `was` of `prev`, the same pair in the last step (-1: none).
  * False when neither body can move: nothing to solve.
@@ -162,6 +165,7 @@ export function prepareConstraint(
     was: number,
     friction: number,
     restitution: number,
+    tangentSpeed = 0,
 ): boolean {
     const oa = (c.ia[k] as number) * STRIDE;
     const ob = (c.ib[k] as number) * STRIDE;
@@ -184,6 +188,7 @@ export function prepareConstraint(
     q[o + K_NY] = ny;
     q[o + K_FRICTION] = friction;
     q[o + K_RESTITUTION] = restitution;
+    q[o + K_TANGENT_SPEED] = tangentSpeed;
     q[o + K_SOFT] = mA === 0 || mB === 0 ? 3 : 0;
     q[o + K_POINTS] = count;
     q[o + K_CONTACT] = k;
@@ -498,7 +503,7 @@ export function solveContacts(q: Float64Array, constraints: number, s: Float64Ar
             // friction, along the normal turned clockwise
             dvx = vbx - wb * rby - vax + wa * ray;
             dvy = vby + wb * rbx - vay - wa * rax;
-            const vt = dvx * ny - dvy * nx;
+            const vt = dvx * ny - dvy * nx - (q[o + K_TANGENT_SPEED] as number);
             const limit = (q[o + K_FRICTION] as number) * total;
             const oldT = q[p + P_TANGENT] as number;
             const unclampedT = oldT - vt * (q[p + P_TANGENT_MASS] as number);
@@ -650,6 +655,7 @@ export function solveContacts(q: Float64Array, constraints: number, s: Float64Ar
         }
 
         const friction = q[o + K_FRICTION] as number;
+        const tangentSpeed = q[o + K_TANGENT_SPEED] as number;
         // tangent: the normal turned clockwise
         const tx = ny;
         const ty = -nx;
@@ -661,7 +667,7 @@ export function solveContacts(q: Float64Array, constraints: number, s: Float64Ar
             const rby = q[p + P_RBY] as number;
             const dvx = vbx - wb * rby - (vax - wa * ray);
             const dvy = vby + wb * rbx - (vay + wa * rax);
-            const vt = dvx * tx + dvy * ty;
+            const vt = dvx * tx + dvy * ty - tangentSpeed;
             const normal = q[p + P_NORMAL] as number;
             const limit = friction * normal;
             const old = q[p + P_TANGENT] as number;

@@ -20,6 +20,11 @@ export interface ConvexOutline {
     points: Float64Array;
     count: number;
     radius: number;
+    /**
+     * Not 0 for the outline of a `chain` collider: its `count` points are segments end to end, not a convex shape
+     * (2: the last point joins the first one). GJK does not take it: one segment at a time (`chainSegment()`).
+     */
+    chain?: number;
 }
 
 /** What {@link shapeDistance} finds: the closest points of the two outlines, and the direction from a to b. */

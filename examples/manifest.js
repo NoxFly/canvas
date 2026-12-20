@@ -305,6 +305,16 @@ const notions = [
         "Undo and redo",
         "@noxfly/canvas/save: createHistory(world) and history.track(selection): each drag of three squares is one entry, undone and redone with the buttons or Ctrl+Z / Ctrl+Y (by character); the list of entries, a click goes to one (history.goto).",
     ],
+    [
+        "one-way",
+        "Physics: one-way platforms and contact hooks",
+        "Platforms you jump up through and land on (collider oneWay), a crate that drops through them (dropThrough); conveyor belts (tangentSpeed); a wall of light that lets only the blue balls through (physics.hooks.filterPair) and a pad that bounces at 1.2 (preSolve). R to start again.",
+    ],
+    [
+        "physics-chain",
+        "Physics: chains",
+        "The same floor twice: 8 separate segments, where a sliding crate catches on a joint and tumbles, and one chain collider, whose segments know their neighbours (ghost vertices), where it slides over the joints. R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -447,7 +457,7 @@ const complete = [
     [
         "platformer",
         "Platformer 1: physics",
-        "A text-map level: moving kinematic platforms, pushable crates, coin and flag sensors, camera follow. Playable with the fingers (touchControls).",
+        "A text-map level: moving kinematic platforms and walkways you jump up through (one-way) and drop through (down), a conveyor belt, pushable crates, coin and flag sensors, camera follow. Playable with the fingers (touchControls).",
     ],
     [
         "assets",
@@ -457,7 +467,7 @@ const complete = [
     [
         "tilemap-platformer",
         "Platformer 3: tilemap",
-        "A platformer on a tile map: the solid tiles of the ground layer become a few merged physics boxes, parallax mountains, torches and water that animate, swimming in the lakes, an animated hero. Arrows, Space, E, M, C, R.",
+        "A platformer on a tile map: the solid tiles of the ground layer become a few physics chains (or boxes, M), its planks one-way platforms, parallax mountains, torches and water that animate, swimming in the lakes, an animated hero. Arrows, Space, down, E, M, C, R.",
     ],
     [
         "tiled",
@@ -523,6 +533,11 @@ const complete = [
         "lit-dungeon",
         "Lit dungeon",
         "The Tiled level at night, as a dungeon: its tileset has a normal map (made with the Normal baker, named by a property of the tileset), the hero of the atlas gets one from normalFromAlpha(). Torches that flicker, a lantern, shadows of the solid tiles, a camera that follows. WebGL2 for the lights.",
+    ],
+    [
+        "factory",
+        "Factory",
+        "A sorting line of physics bodies: kinematic pistons push crates onto belts that converge (tangentSpeed), and a plate that only orange crates touch (physics.hooks.filterPair) sorts them into two bins that count them. R to start again.",
     ],
 ];
 

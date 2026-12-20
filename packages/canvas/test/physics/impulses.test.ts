@@ -375,7 +375,7 @@ describe("colliders by type", () => {
         const world = createWorld();
         const wedge = { type: "wedge", points: [] } as unknown as { type: "circle"; radius: number };
         expect(() => world.spawn({ body: "dynamic", collider: wedge })).toThrow(
-            /unknown collider type "wedge" \(supported: "circle", "box", "polygon", "capsule", "segment"\)/,
+            /unknown collider type "wedge" \(supported: "circle", "box", "polygon", "capsule", "segment", "chain"\)/,
         );
         expect(() => world.spawn({ body: "dynamic", collider: { sensor: true } })).toThrow(/no collider type/);
     });

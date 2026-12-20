@@ -369,5 +369,101 @@ export function conformance(name: string, create: EngineFactory): void {
             // the four walls of bounds are gone
             expect(world.query([Body]).count).toBe(before - 4);
         });
+
+        const features = create(createWorld()).features;
+
+        it.runIf(features.oneWay)("lets a body through a OneWay segment from below, and holds it from above", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -400 } });
+            world.spawn({
+                body: "static",
+                collider: { type: "segment", a: { x: -50, y: 0 }, b: { x: 50, y: 0 }, oneWay: true },
+            });
+            const jumper = world.spawn({
+                y: -20,
+                velocity: { x: 0, y: 400 },
+                body: "dynamic",
+                collider: { type: "circle", radius: 4 },
+            });
+            steps(world, 240);
+            expect(jumper.y).toBeGreaterThan(2);
+            expect(jumper.y).toBeLessThan(6);
+            expect(Math.abs(jumper.vy)).toBeLessThan(5);
+        });
+
+        it.runIf(!features.oneWay)("refuses a OneWay collider at the step without features.oneWay", () => {
+            const world = createWorld();
+            create(world);
+            world.spawn({ body: "static", collider: { type: "box", width: 10, height: 2, oneWay: true } });
+            expect(() => steps(world, 1)).toThrow(/features.oneWay/);
+        });
+
+        it.runIf(features.hooks)(
+            "asks hooks.filterPair for the flagged pairs only, and keeps out the refused ones",
+            () => {
+                const world = createWorld();
+                const engine = create(world, { gravity: { x: 0, y: -100 } });
+                const calls: number[] = [];
+                engine.hooks.filterPair = (a: number, b: number): boolean => {
+                    calls.push(a, b);
+                    return false;
+                };
+                world.spawn({ body: "static", collider: { type: "box", width: 100, height: 10, hooks: 1 } });
+                const through = ball(world, -20, 10, 2);
+                const other = world.spawn({ x: 200, body: "static", collider: box10x10() });
+                const resting = ball(world, 200, 8, 2);
+                steps(world, 60);
+                expect(through.y).toBeLessThan(-5);
+                expect(resting.y).toBeGreaterThan(5);
+                expect(calls.length).toBeGreaterThan(0);
+                expect(calls.includes(other.index)).toBe(false);
+            },
+        );
+
+        it.runIf(features.tangentSpeed)("carries a body resting on a moving surface (Collider.tangentSpeed)", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -100 } });
+            world.spawn({ body: "static", collider: { type: "box", width: 400, height: 10, tangentSpeed: 30 } });
+            const crate = world.spawn({ y: 10, body: "dynamic", collider: box10x10() });
+            steps(world, 120);
+            expect(crate.vx).toBeGreaterThan(25);
+            expect(crate.vx).toBeLessThan(31);
+        });
+
+        const chains = features.shapes.includes("chain");
+
+        it.runIf(chains)("holds a ball on a chain and lets it through from behind", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -400 } });
+            const points = [
+                { x: -100, y: 0 },
+                { x: 0, y: 0 },
+                { x: 100, y: 0 },
+            ];
+            world.spawn({ body: "static", collider: { type: "chain", points } });
+            const above = ball(world, -50, 10, 4);
+            const below = world.spawn({
+                x: 50,
+                y: -20,
+                velocity: { x: 0, y: 300 },
+                body: "dynamic",
+                collider: { type: "circle", radius: 4 },
+            });
+            steps(world, 120);
+            expect(above.y).toBeGreaterThan(2);
+            expect(above.y).toBeLessThan(6);
+            expect(below.y).toBeGreaterThan(2);
+        });
+
+        it.runIf(!chains)("refuses a chain collider at the step without the shape in features.shapes", () => {
+            const world = createWorld();
+            create(world);
+            const points = [
+                { x: -10, y: 0 },
+                { x: 10, y: 0 },
+            ];
+            world.spawn({ body: "static", collider: { type: "chain", points } });
+            expect(() => steps(world, 1)).toThrow(/features.shapes/);
+        });
     });
 }

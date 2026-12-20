@@ -104,16 +104,29 @@ With WebGL, a map whose tilesets have a [normal map](#normal-maps) draws its til
 
 ## Colliders
 
-The solid tiles of a layer become [physics](./physics) boxes:
+The solid tiles of a layer become static [physics](./physics) colliders:
 
 ```js
-import { spawnTileColliders, tileColliders } from "@noxfly/canvas/tilemap";
+import { spawnTileColliders, tileColliders, tileContours } from "@noxfly/canvas/tilemap";
 
-const boxes = tileColliders(map.layer("ground")); // Rect[], in world units
-const bodies = spawnTileColliders(world, map.layer("ground")); // static box entities
+const bodies = spawnTileColliders(world, map.layer("ground")); // one chain around each area of solid tiles
+const loops = tileContours(map.layer("ground")); // the same outlines, as loops of points in world units
+const boxes = tileColliders(map.layer("ground")); // or rectangles: Rect[], in world units
 ```
 
-Unless `merge: false`, neighbouring solid cells are joined: a run of cells in a row is one box, and identical runs in the rows below join it. 3 900 tiles of ground are about fifty boxes, and a body that slides along the ground never catches on the seam between two tiles, as it does with one box per tile. `solid(id, column, row)` replaces the tileset's `solid`; `layer` and `mask` of `spawnTileColliders` set the collision categories.
+By default (`shape: "chain"`), `spawnTileColliders` goes around each area of solid tiles with one closed [chain](./physics.md#chains): it follows the edges between a solid tile and an empty one and keeps only the corners, so 3 900 tiles of ground can be a single collider of a few dozen segments, and a body slides from tile to tile without ever catching on a joint, steps and holes included. Two tiles that touch by a corner only are two outlines. `shape: "box"` makes boxes instead: unless `merge: false`, a run of cells in a row is one box and identical runs in the rows below join it (a body may catch where two boxes meet).
+
+`solid(id, column, row)` replaces the tileset's `solid`; `layer` and `mask` of `spawnTileColliders` set the collision categories.
+
+### One-way tiles
+
+Planks you jump up through: `oneWay(id, column, row)` picks them. They are never joined with the solid tiles (whatever `solid` says of them): each run of them in a row becomes a [one-way](./physics.md#one-way-platforms) segment along its top, solid toward the top of the screen.
+
+```js
+spawnTileColliders(world, map.layer("ground"), { oneWay: id => planks.has(id) });
+```
+
+`oneWayTileSegments(layer, options)` gives these segments, to draw them or to make them yourself.
 
 The colliders are made once: change the layer, and destroy the entities `spawnTileColliders` returned to make them again.
 

@@ -103,6 +103,7 @@ export function colliderOutline(world: World, e: number, out: ConvexOutline = cr
     const { x, y, rotation } = colliderPose(world, e, pose);
     const kind = c.kind[e];
     out.radius = 0;
+    out.chain = 0;
 
     if (kind === ColliderKind.Circle) {
         const points = reserve(out, 1);
@@ -134,7 +135,11 @@ export function colliderOutline(world: World, e: number, out: ConvexOutline = cr
         return out;
     }
 
-    // a polygon or a segment: its points, placed
+    if (kind === ColliderKind.Chain) {
+        out.chain = c.loop[e] === 1 ? 2 : 1;
+    }
+
+    // a polygon, a segment or a chain: its points, placed
     const local = c.points[e] ?? EMPTY;
     const count = local.length / 2;
     const points = reserve(out, count);
@@ -174,6 +179,7 @@ export function shapeOutline(shape: ShapeGeometry, at: Placement, out: ConvexOut
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
     out.radius = 0;
+    out.chain = 0;
 
     switch (shape.type) {
         case "circle": {
@@ -217,6 +223,31 @@ function placePoints(points: Float64Array, local: readonly number[], at: Placeme
         points[i] = at.x + lx * cos - ly * sin;
         points[i + 1] = at.y + lx * sin + ly * cos;
     }
+}
+
+/** How many segments a chain outline has (0 for any other outline). */
+export function chainSegmentCount(chain: ConvexOutline): number {
+    if (!chain.chain) {
+        return 0;
+    }
+
+    return chain.chain === 2 ? chain.count : chain.count - 1;
+}
+
+/**
+ * Segment `i` of a chain outline, as an outline of two points (from vertex i to the next one): GJK, casts and
+ * distances take it. Its solid side is the left of the way it runs.
+ */
+export function chainSegment(chain: ConvexOutline, i: number, out: ConvexOutline = createOutline()): ConvexOutline {
+    const j = i + 1 < chain.count ? i + 1 : 0;
+    const points = reserve(out, 2);
+    points[0] = chain.points[i * 2] as number;
+    points[1] = chain.points[i * 2 + 1] as number;
+    points[2] = chain.points[j * 2] as number;
+    points[3] = chain.points[j * 2 + 1] as number;
+    out.radius = 0;
+    out.chain = 0;
+    return out;
 }
 
 /** The bounding box of an outline. */
@@ -287,8 +318,12 @@ function insidePolygon(points: Float64Array, count: number, x: number, y: number
 
 const projection: ShapeProjection = { x: 0, y: 0, distance: 0, inside: false };
 
-/** Whether an outline holds a point. */
+/** Whether an outline holds a point (a segment or a chain never does). */
 export function outlineContains(outline: ConvexOutline, x: number, y: number): boolean {
+    if (outline.chain) {
+        return false;
+    }
+
     if (outline.count >= 3 && insidePolygon(outline.points, outline.count, x, y)) {
         return true;
     }
@@ -306,14 +341,19 @@ export function closestPointOnShape(
     const points = outline.points;
     const count = outline.count;
     const r = outline.radius;
-    const insideCore = count >= 3 && insidePolygon(points, count, x, y);
+    const closed = count >= 3 && !outline.chain;
+    const insideCore = closed && insidePolygon(points, count, x, y);
     // the closest point of the core's boundary
     let qx = points[0] as number;
     let qy = points[1] as number;
     let best = Infinity;
     let edgeNormalX = 0;
     let edgeNormalY = 0;
-    const edges = count >= 3 ? count : count - 1;
+    let edges = count - 1;
+
+    if (closed || outline.chain === 2) {
+        edges = count;
+    }
 
     for (let i = 0; i < edges; i++) {
         const j = (i + 1) % count;
@@ -544,6 +584,10 @@ export function raycastShape(
     const dx = to.x - from.x;
     const dy = to.y - from.y;
 
+    if (outline.chain) {
+        return rayChain(outline, from.x, from.y, dx, dy, out);
+    }
+
     if (outlineContains(outline, from.x, from.y)) {
         if (!solid) {
             return false;
@@ -597,6 +641,46 @@ export function raycastShape(
     out.normalX = rayCast.normalX;
     out.normalY = rayCast.normalY;
     return true;
+}
+
+/** A chain: the nearest of its segments met from their solid side (the left of the way they run); the rest is crossed. */
+function rayChain(
+    chain: ConvexOutline,
+    fromX: number,
+    fromY: number,
+    dx: number,
+    dy: number,
+    out: ShapeRayHit,
+): boolean {
+    const points = chain.points;
+    const segments = chainSegmentCount(chain);
+    let found = false;
+    out.fraction = Infinity;
+
+    for (let i = 0; i < segments; i++) {
+        const j = i + 1 < chain.count ? i + 1 : 0;
+        const ax = points[i * 2] as number;
+        const ay = points[i * 2 + 1] as number;
+        const bx = points[j * 2] as number;
+        const by = points[j * 2 + 1] as number;
+        // the start must be on the solid side, the left of a→b: (-ey, ex) · (from - a) > 0 (Box2D's one-sided segments)
+        const offset = (bx - ax) * (fromY - ay) - (by - ay) * (fromX - ax);
+
+        if (offset <= 0) {
+            continue;
+        }
+
+        if (raySegment(ax, ay, bx, by, fromX, fromY, dx, dy, sideHit) && sideHit.fraction < out.fraction) {
+            out.fraction = sideHit.fraction;
+            out.x = sideHit.x;
+            out.y = sideHit.y;
+            out.normalX = sideHit.normalX;
+            out.normalY = sideHit.normalY;
+            found = true;
+        }
+    }
+
+    return found;
 }
 
 /** A capsule: its two end circles and its two sides, the nearest hit wins. */

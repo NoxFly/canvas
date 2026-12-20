@@ -15,7 +15,7 @@ import { Body, BodyType, Collider, Transform } from "../world/builtins";
 import { colliderOutline, createOutline } from "../world/collider-geometry";
 import type { Entity } from "../world/entity";
 import { colliderBody } from "../world/mass";
-import { drawOutline } from "../world/physics-shared";
+import { drawOutline, drawSolidSide, oneWayOf } from "../world/physics-shared";
 import type { Actor } from "./actor";
 import type { Scene } from "./scene";
 
@@ -449,6 +449,8 @@ export class LightHelper extends Helper {
 }
 
 const outline = createOutline();
+/** The `OneWay` of the collider being drawn. */
+const oneWay = { normalX: 0, normalY: 1, margin: 0 };
 
 /** The colliders of the world, by the collider geometry: sensors dashed, static ones in another color. */
 export class ColliderHelper extends Helper {
@@ -477,7 +479,9 @@ export class ColliderHelper extends Helper {
             const color = fixed ? this.staticColor : this.color;
             g.stroke(...paintArgs(sensor ? this.sensorColor : color));
             g.lineDash(sensor ? [4 * unit, 3 * unit] : []);
-            drawOutline(g, colliderOutline(world, e, outline));
+            const shape = colliderOutline(world, e, outline);
+            drawOutline(g, shape);
+            drawSolidSide(g, shape, oneWayOf(world, e, oneWay) ? oneWay : null, unit);
         }
 
         g.lineDash([]);

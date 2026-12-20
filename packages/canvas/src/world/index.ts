@@ -28,6 +28,8 @@ export {
     BodyType,
     Collider,
     ColliderKind,
+    ContactHooks,
+    OneWay,
     Shape,
     ShapeKind,
     Sprite,
@@ -45,6 +47,8 @@ export type {
 } from "./collider-geometry";
 export {
     castShape,
+    chainSegment,
+    chainSegmentCount,
     closestPointOnShape,
     colliderAabb,
     colliderOutline,

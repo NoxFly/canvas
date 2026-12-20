@@ -4,7 +4,7 @@ description: "2D rigid-body physics for the @noxfly/canvas world: circles and bo
 
 # Physics
 
-`createPhysics(world)`, from `@noxfly/canvas/physics`, adds rigid bodies to a [world](./world.md): circles and boxes that fall, bounce, slide, roll, tip over, stack and report their collisions. This guide covers bodies, rotation, colliders, materials, layers, sensors, collision events, queries, bounds, settings, the debug overlay and how the physics follows the simulation step. The engine sits behind an interface, `PhysicsEngine`: see [Physics engines](./physics-engines.md).
+`createPhysics(world)`, from `@noxfly/canvas/physics`, adds rigid bodies to a [world](./world.md): circles and boxes that fall, bounce, slide, roll, tip over, stack and report their collisions. This guide covers bodies, rotation, colliders, chains, one-way platforms, contact hooks and conveyor belts, materials, layers, sensors, collision events, queries, bounds, settings, the debug overlay and how the physics follows the simulation step. The engine sits behind an interface, `PhysicsEngine`: see [Physics engines](./physics-engines.md).
 
 ## Adding physics to a world
 
@@ -118,12 +118,14 @@ crate.applyImpulse(0, 400, { x: crate.x + 18, y: crate.y }); // up, on its right
 
 By default, the collider follows the shape: a `circle` gives a circle, a `rect` a box that turns with the entity, a `polygon` its convex hull (cut down to 8 vertices if it has more: the widest ones are kept). `collider` sets it explicitly, with these settings:
 
-- the geometry, centered on the entity (see [Shapes](#shapes)): `{ type: "circle", radius }`, `{ type: "box", width, height }`, `{ type: "polygon", points }`, `{ type: "capsule", radius, height }` or `{ type: "segment", a, b }`;
+- the geometry, centered on the entity (see [Shapes](#shapes)): `{ type: "circle", radius }`, `{ type: "box", width, height }`, `{ type: "polygon", points }`, `{ type: "capsule", radius, height }`, `{ type: "segment", a, b }` or `{ type: "chain", points, loop }`;
 - `offset`: `{ x, y }` from the entity's position, in the body's space: it turns with the body;
 - `angle`: the collider turned on its body, in radians (a slanted part of a static decor, for instance);
 - `layer` and `mask`: see [Layers and masks](#layers-and-masks);
 - `sensor`: see [Sensors](#sensors);
-- `onImpulse`: see [Contact impulses](#contact-impulses).
+- `onImpulse`: see [Contact impulses](#contact-impulses);
+- `oneWay`: see [One-way platforms](#one-way-platforms);
+- `hooks` and `tangentSpeed`: see [Filter and modify contacts](#filter-and-modify-contacts) and [Conveyor belts](#conveyor-belts).
 
 Without `type`, the collider keeps the shape's geometry and takes the other settings: `collider: { sensor: true }`, `collider: { onImpulse }`; `collider: true` is the shape's geometry with no other setting (it is how a [part of a compound body](#compound-bodies) gets one). An unknown type throws a clear error, rather than giving a collider of `NaN`.
 
@@ -147,6 +149,7 @@ Besides circles and boxes, a collider can be:
 | `{ type: "polygon", points }` | a convex polygon: the convex hull of the points, in the entity's space (Y up), 3 to 8 vertices (more throws: an explicit collider is never simplified behind your back) |
 | `{ type: "capsule", radius, height }` | two half circles of `radius` joined by straight sides, upright, `height` from top to bottom; `rotation` (or `angle`) lays it down. Rolls on its round ends, slides on its sides: a character, a log, a pill |
 | `{ type: "segment", a, b }` | a line from `a` to `b`, with no thickness and no mass: a slope, a wall of a decor. Best on a static or kinematic body |
+| `{ type: "chain", points, loop }` | segments joined end to end (2 points at least; `loop: true` closes it, 3 at least), solid on one side only: a ground, a hill, the outline of a level. Static or kinematic bodies; see [Chains](#chains) |
 
 ```js
 const triangle = [{ x: -20, y: -12 }, { x: 20, y: -12 }, { x: 0, y: 22 }];
@@ -155,9 +158,32 @@ world.spawn({ x: 80, rotation: Math.PI / 2, collider: { type: "capsule", radius:
 world.spawn({ collider: { type: "segment", a: { x: -300, y: 100 }, b: { x: 300, y: -50 } }, body: "static" });
 ```
 
-A capsule or a segment has no shape to draw it: draw it in `onDraw` (a rounded `rect`, a `line`), or turn on the [debug overlay](#debug-overlay-and-stats). The mass and the inertia come from the area (a polygon, a capsule); a segment weighs nothing, so a dynamic body made only of segments gets the mass of a point. Two pieces of a ground made of separate segments, end to end, can catch a body sliding over their joint (Box2D does the same): make a flat ground of one segment or one box.
+A capsule or a segment has no shape to draw it: draw it in `onDraw` (a rounded `rect`, a `line`), or turn on the [debug overlay](#debug-overlay-and-stats). The mass and the inertia come from the area (a polygon, a capsule); a segment weighs nothing, so a dynamic body made only of segments gets the mass of a point. Two pieces of a ground made of separate segments (or boxes), end to end, catch a body sliding over their joint (Box2D does the same): make a ground of several pieces one [chain](#chains).
 
 The collisions of every pair of shapes use the separating axis and the clipping of the closest edges: two contact points for a face on a face (a box, a polygon or a capsule lying down stays still), one for a corner or a round end.
+
+## Chains
+
+A chain is one collider made of segments joined end to end. Each segment knows the one before it and the one after it (its *ghost vertices*, as in Box2D): a contact whose normal belongs to a neighbour is dropped, one that points into a hollow corner is turned to the segment's own normal, and a corner that sticks out stays a corner. A body slides from one segment to the next without catching on the joint, where separate segments or boxes stop it ("ghost collisions").
+
+```js
+// a ground with a bump, listed from left to right: solid on the left of the way it runs, the top here
+const points = [{ x: -400, y: 0 }, { x: -100, y: 0 }, { x: 0, y: 30 }, { x: 100, y: 0 }, { x: 400, y: 0 }];
+world.spawn({ collider: { type: "chain", points }, body: "static" });
+
+// a closed outline, clockwise around the solid area: solid all around the outside
+const rock = [{ x: -50, y: -50 }, { x: -50, y: 50 }, { x: 50, y: 50 }, { x: 50, y: -50 }];
+world.spawn({ x: 300, y: 200, collider: { type: "chain", points: rock, loop: true }, body: "static" });
+```
+
+- **One side**: a chain collides on the left of the way its points run (Y up), and lets bodies through from the other side: it is also a natural one-way ground. List a ground from left to right, a closed outline clockwise around the solid area.
+- **Ends**: an open chain ends as the corner of a box (a body falls off the end); a loop has none.
+- **Pairs**: a chain meets circles, capsules, boxes and polygons; never a segment or another chain. It has no mass: put it on a static or kinematic body.
+- **Contacts**: one per segment touched: `contactsOf` may list two at a joint. The events count the chain and the body as one pair: `collisionStart` when the body first touches any of its segments, `collisionEnd` when it touches none, one `contactImpulse` per step at most.
+- **Queries**: segment by segment; a ray or a cast from behind goes through, `overlap` sees every segment.
+- **Tile maps**: `spawnTileColliders` makes one chain around each area of solid tiles (see [Tile maps](./tilemaps.md#colliders)).
+
+Engines announce chains in `features.shapes` (`"chain"`); another one throws a clear error at the step.
 
 ## Compound bodies
 
@@ -178,6 +204,65 @@ world.spawn({ parent: bar, x: -44, y: 40, shape: { type: "rect", width: 22, heig
 ## Restitution and friction
 
 When two bodies touch, the larger restitution of the two is used, and the geometric mean of their frictions: a body with no friction slides on everything. Contacts that approach slower than 30 units/s do not bounce, so resting bodies settle instead of jittering.
+
+## One-way platforms
+
+A collider with `oneWay` is solid from one side only: bodies jump up through it from below and the sides, and land on it from above. `oneWay: true` is solid toward +y (a segment: on the left of `a` → `b`); `oneWay: { normal, margin }` sets the solid side (in the collider's space: it turns with the body) and how far a body may sink in it and still be held (default 4 units). It adds the `OneWay` component; `oneWay: false` removes it.
+
+```js
+world.spawn({ y: 120, shape: { type: "rect", width: 160, height: 10 }, body: "static", collider: { oneWay: true } });
+world.spawn({ collider: { type: "segment", a: { x: -80, y: 0 }, b: { x: 80, y: 0 }, oneWay: true }, body: "static" });
+
+// down: through the platform the hero stands on, for 0.25 s (dropThrough(0.5) for a thick one)
+if (actions.justPressed("down") && grounded) {
+    hero.dropThrough();
+}
+```
+
+At each step, a pair with a one-way collider is decided again:
+
+1. while `Body.dropThrough` is above 0 (`entity.dropThrough(seconds)`, counted down by the engine), the body passes;
+2. a pair that was solid at the last step stays solid: a body standing on the platform never sinks through, however loaded;
+3. otherwise it becomes solid when the lowest point of the body along the normal is no more than `margin` under the highest point of the platform, and the body does not move away from it.
+
+A pair that passes has no contact at all: no push, no bounce, no event (a body that starts half inside a platform is not thrown up; it lands on it once it is above). A solid pair keeps its speculative contacts: a fast body does not go through a thin platform from above. A moving platform carries what stands on it; its solid side turns with it. When `dropThrough` lets a body go, its pair gets a `collisionEnd`.
+
+`raycast`, `raycastAll` and `shapeCast` follow the same rule (`oneWay: false` in their options: like any collider); `entitiesAt`, `entitiesIn`, `overlap` and `closestPoint` see the whole shape. A sensor ignores `OneWay`. Engines announce it with `features.oneWay`; another one throws a clear error at the step.
+
+## Filter and modify contacts
+
+For what layers and masks cannot say (the state of the game decides), `physics.hooks` calls your code during the step, only for the pairs with a collider flagged in `Collider.hooks`:
+
+| Flag | Hook | Use |
+| --- | --- | --- |
+| `ContactHooks.Filter` | `filterPair(a, b)`: false and the pair gets no contact this step | a wall of light that lets only the blue balls through, a bullet that ignores its shooter |
+| `ContactHooks.Modify` | `preSolve(contact)`: change `enabled`, `friction`, `restitution`, `tangentSpeed` of one contact for this step | a trampoline, ice, a door that opens |
+
+```js
+import { ContactHooks } from "@noxfly/canvas/world";
+
+const gate = world.spawn({ shape: gateShape, body: "static", collider: { hooks: ContactHooks.Filter } });
+physics.hooks.filterPair = (a, b) => !blue.has(a === gate.index ? b : a);
+
+const pad = world.spawn({ shape: padShape, body: "static", collider: { hooks: ContactHooks.Modify } });
+physics.hooks.preSolve = contact => {
+    contact.restitution = 1.2;
+};
+```
+
+- `filterPair(a, b)` gets the slots of the two colliders, for every pair whose boxes overlap, at every step: nothing is cached, the game may change its mind at any time. A pair that touched and is refused gets its `collisionEnd`.
+- `preSolve(contact)` sees each contact before it is solved, speculative ones included, after the one-way rule: `a`, `b`, `bodyA`, `bodyB` (slots), the normal from a to b, its points (`pointX(i)`, `pointY(i)`, `separation(i)`) and `approachSpeed`. `enabled = false` leaves the contact out of the solver for this step (its events do not change). The same object is passed each time: copy what you keep.
+- **Cost**: nothing for the colliders without a flag (a test of a bit per pair); one call per flagged pair otherwise. `hooks` is code: it is not saved, set it again after a load. Engines announce them with `features.hooks`.
+
+## Conveyor belts
+
+`Collider.tangentSpeed` (units/s) makes the surface of a collider run along itself, clockwise when positive: the top of a belt runs toward +x, its underside toward -x. Friction carries what touches it, up to that speed: a crate without friction stays put. It costs nothing to the other colliders and is saved with the collider (`features.tangentSpeed`).
+
+```js
+world.spawn({ shape: { type: "rect", width: 400, height: 16 }, body: "static", collider: { tangentSpeed: 90 } });
+```
+
+A character that sets its own velocity (no friction) adds the belt's speed to its own, as it does for a moving platform.
 
 ## Layers and masks
 
@@ -310,7 +395,7 @@ The queries ask what is where, without moving anything. They test the exact shap
 | `shapeCast(shape, at, to, options?, out?)` | the first hit of a shape moved from `at` to `to` (a thick ray: ground checks, line of sight) |
 | `closestPoint(x, y, options?, out?)` | the closest point of the nearest outline, its `distance` and whether the point is `inside` |
 
-A shape is `{ type: "circle", radius }`, `{ type: "box", width, height }`, `{ type: "capsule", radius, height }`, `{ type: "segment", a, b }` or `{ type: "polygon", points }` (its convex hull). A hit gives `entity`, `body`, the point `x`, `y`, the normal `normalX`, `normalY` (out of the surface), `fraction` (0 at `from`, 1 at `to`) and `distance`. A ray that starts inside a collider hits it at fraction 0; `solid: false` ignores it instead.
+A shape is `{ type: "circle", radius }`, `{ type: "box", width, height }`, `{ type: "capsule", radius, height }`, `{ type: "segment", a, b }` or `{ type: "polygon", points }` (its convex hull). A hit gives `entity`, `body`, the point `x`, `y`, the normal `normalX`, `normalY` (out of the surface), `fraction` (0 at `from`, 1 at `to`) and `distance`. A ray that starts inside a collider hits it at fraction 0; `solid: false` ignores it instead. A [one-way](#one-way-platforms) collider stops a ray or a cast only from its solid side (`oneWay: false`: from any side); a [chain](#chains) only from its front.
 
 The filter, and the options that extend it, keep part of the colliders: `mask` (the category bits seen), `sensors` (`false` by default: **sensors are left out**, `entitiesAt` included), `bodies` (`["dynamic"]`…), `exclude` (an entity or a list, such as the player itself) and `predicate` (a last test).
 
@@ -340,7 +425,7 @@ function fitBounds(sketch) {
 
 ## Debug overlay and stats
 
-When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay (F3 to show or hide) draws the colliders (dynamic green, static grey, kinematic blue, sensors yellow) and the contacts (red points and normals), and adds a line with the contact count and the time of the physics step. Change what it draws through `physics.debug`:
+When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay (F3 to show or hide) draws the colliders (dynamic green, static grey, kinematic blue, sensors yellow; an arrow toward the solid side of a one-way collider, a tick on the solid side of each segment of a chain) and the contacts (red points and normals), and adds a line with the contact count and the time of the physics step. Change what it draws through `physics.debug`:
 
 | Flag | Default | Draws |
 | --- | --- | --- |
@@ -364,4 +449,4 @@ Set velocities in `onUpdate` or in an `update` system: they apply in the same st
 
 When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts). `physics.destroy()` removes the physics from its world.
 
-Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Physics: impulses](https://noxfly.github.io/canvas/examples/#physics-impulse), [Slingshot](https://noxfly.github.io/canvas/examples/#slingshot), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Physics: impulses](https://noxfly.github.io/canvas/examples/#physics-impulse), [Slingshot](https://noxfly.github.io/canvas/examples/#slingshot), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench), [One-way platforms and hooks](https://noxfly.github.io/canvas/examples/#one-way), [Chains](https://noxfly.github.io/canvas/examples/#physics-chain), [Factory](https://noxfly.github.io/canvas/examples/#factory). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
