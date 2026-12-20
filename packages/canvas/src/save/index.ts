@@ -11,8 +11,8 @@
  * cameras, physics and lights (`saveScene`, `loadScene`, `sceneLoader`), prefabs as files (`savePrefab`,
  * `loadPrefab`, `prefabOf`), with versions and migrations (`migrateSave`), named values and codecs for the objects held
  * in components (`registerRef`, `registerCodec`), the hooks run after a load (`registerAfterLoad`), a persistent
- * `EntityId`, and named save slots over a store (`saveSlots`, `localStore`, `indexedDbStore`, `fileStore`). Without
- * side effects.
+ * `EntityId`, named save slots over a store (`saveSlots`, `localStore`, `indexedDbStore`, `fileStore`), and exact
+ * states in memory (`snapshot`, `restore`). Without side effects.
  */
 export type { AfterLoad, AfterLoadHook, Codec, DecodeContext, EncodeContext } from "../world/registry";
 export { registerAfterLoad, registerCodec, registerRef } from "../world/registry";
@@ -41,5 +41,15 @@ export type { SaveWorldOptions } from "./save-world";
 export { saveWorld } from "./save-world";
 export type { SaveSlots, SaveSlotsOptions, SlotLoadOptions, SlotSaveOptions, SlotTarget } from "./slots";
 export { saveSlots } from "./slots";
+export type {
+    RestoreOptions,
+    Snapshotable,
+    SnapshotOptions,
+    SnapshotPart,
+    SnapshotTarget,
+    StateHolder,
+    WorldSnapshot,
+} from "./snapshot";
+export { restore, snapshot } from "./snapshot";
 export type { FileStoreOptions, SaveStore, SlotInfo, StoredSave } from "./stores";
 export { fileStore, indexedDbStore, localStore } from "./stores";

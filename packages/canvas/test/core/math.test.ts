@@ -96,6 +96,24 @@ describe("Random", () => {
         expect(a.seed(42).next()).toBe(seqA[0]);
     });
 
+    it("reads and sets its state: the same sequence goes on from there, gaussians included", () => {
+        const a = new L.Random(5);
+        a.next();
+        a.gaussian();
+        const saved = a.state;
+        expect(saved).toHaveLength(5);
+        expect(JSON.parse(JSON.stringify(saved))).toEqual(saved);
+        const ahead = [a.gaussian(), a.next(), a.int(100)];
+        const b = new L.Random(99);
+        b.state = saved;
+        expect([b.gaussian(), b.next(), b.int(100)]).toEqual(ahead);
+        a.state = saved;
+        expect(a.gaussian()).toBe(ahead[0]);
+        saved[0] = 0;
+        expect(a.state[0]).not.toBe(0);
+        expect(new L.Random(1).state).toHaveLength(4);
+    });
+
     it("pins the xoshiro128** sequence (cross-platform reproducibility)", () => {
         const r = new L.Random(1);
         expect(Array.from({ length: 4 }, () => r.nextUint32())).toMatchInlineSnapshot(`

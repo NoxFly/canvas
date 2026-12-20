@@ -47,6 +47,7 @@ import {
     debugDefaults,
     drawPhysicsDebug,
     integratePoints,
+    type WallsState,
 } from "../world/physics-shared";
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
@@ -149,6 +150,8 @@ const FEATURES: PhysicsFeatures = {
 interface BuiltinState {
     contacts: ContactsState;
     silent: boolean;
+    /** The walls of `bounds`: entities of the world, given back with it. */
+    walls: WallsState;
 }
 
 /** A collider over more grid cells than this is tested against every other one. */
@@ -506,7 +509,7 @@ export class Physics implements PhysicsEngine {
     }
 
     public snapshot(): PhysicsSnapshot {
-        const data: BuiltinState = { contacts: this.#contacts.save(), silent: this.#silent };
+        const data: BuiltinState = { contacts: this.#contacts.save(), silent: this.#silent, walls: this.#walls.save() };
         return { engine: this.kind, data };
     }
 
@@ -518,6 +521,7 @@ export class Physics implements PhysicsEngine {
         const data = state.data as BuiltinState;
         this.#previous.clear();
         this.#contacts.load(data.contacts);
+        this.#walls.load(data.walls);
         this.#silent = data.silent;
     }
 

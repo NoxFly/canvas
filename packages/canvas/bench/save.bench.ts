@@ -8,8 +8,8 @@
 
 // @vitest-environment node
 
-import { loadWorld, saveWorld } from "@noxfly/canvas/save";
-import { createWorld, type Entity, type ShapeSpec, type World } from "@noxfly/canvas/world";
+import { loadWorld, restore, saveWorld, snapshot } from "@noxfly/canvas/save";
+import { createWorld, type Entity, type ShapeSpec, Transform, Velocity, type World } from "@noxfly/canvas/world";
 import { test } from "vitest";
 import { measure } from "./measure";
 
@@ -53,5 +53,60 @@ test("load-world-1k", async ({ bench }) => {
 
     await measure(bench, "load-world-1k", () => {
         loadWorld(target, JSON.parse(text));
+    });
+});
+
+/** What the snapshots are compared to: one step of the same World. */
+test("step-1k", async ({ bench }) => {
+    const world = gameWorld();
+
+    await measure(bench, "step-1k", () => {
+        world.step(1 / 60);
+    });
+});
+
+/** A full snapshot of it: every component, the facades, the order of the queries. */
+test("snapshot-full-1k", async ({ bench }) => {
+    const world = gameWorld();
+
+    await measure(bench, "snapshot-full-1k", () => {
+        snapshot(world);
+    });
+});
+
+/** Giving it back. */
+test("restore-full-1k", async ({ bench }) => {
+    const world = gameWorld();
+    const snap = snapshot(world);
+
+    await measure(bench, "restore-full-1k", () => {
+        restore(world, snap);
+    });
+});
+
+/** A frame of a rewind: Transform and Velocity only. */
+test("snapshot-partial-1k", async ({ bench }) => {
+    const world = gameWorld();
+
+    await measure(bench, "snapshot-partial-1k", () => {
+        snapshot(world, { components: [Transform, Velocity] });
+    });
+});
+
+test("restore-partial-1k", async ({ bench }) => {
+    const world = gameWorld();
+    const snap = snapshot(world, { components: [Transform, Velocity] });
+
+    await measure(bench, "restore-partial-1k", () => {
+        restore(world, snap);
+    });
+});
+
+/** A snapshot to copy to a worker: refs through the codecs, then structuredClone. */
+test("snapshot-transfer-1k", async ({ bench }) => {
+    const world = gameWorld();
+
+    await measure(bench, "snapshot-transfer-1k", () => {
+        structuredClone(snapshot(world, { refs: "encode" }));
     });
 });

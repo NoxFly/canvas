@@ -90,6 +90,12 @@ export function applyCommonSettings(engine: PhysicsEngine, settings: Partial<Phy
  * Four static boxes around an area, as thick as it is large: nothing gets through. Kept in place, and back after
  * `world.clear()`.
  */
+/** The walls of an engine in its snapshot: their slots, and the area they were made for. */
+export interface WallsState {
+    readonly slots: readonly number[];
+    readonly area: readonly number[];
+}
+
 export class BoundsWalls {
     readonly #world: World;
     #walls: Entity[] = [];
@@ -120,6 +126,22 @@ export class BoundsWalls {
 
         this.#for.set(bounds.x, bounds.y, bounds.width, bounds.height);
         this.#walls = spawnBoundsWalls(this.#world, bounds);
+    }
+
+    public save(): WallsState {
+        const slots = this.#walls.map((wall: Entity): number => wall.index);
+        const area = [this.#for.x, this.#for.y, this.#for.width, this.#for.height];
+        return { slots, area };
+    }
+
+    /** After the world was restored: the walls are the entities of these slots again (not new ones). */
+    public load(state: WallsState): void {
+        const world = this.#world;
+        const [x = Number.NaN, y = 0, width = 0, height = 0] = state.area;
+        this.#walls = state.slots
+            .filter((slot: number): boolean => world.isAlive(slot))
+            .map((slot: number): Entity => world.entity(slot));
+        this.#for.set(x, y, width, height);
     }
 
     public destroy(): void {

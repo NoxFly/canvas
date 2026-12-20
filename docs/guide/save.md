@@ -1,5 +1,5 @@
 ---
-description: "Save and load a World or a Scene of @noxfly/canvas as JSON: saveWorld, loadWorld, saveScene, loadScene, prefabs as files, level files, versions and migrations, named values and codecs, save slots over localStorage, IndexedDB, files or a server."
+description: "Save and load a World or a Scene of @noxfly/canvas as JSON: saveWorld, loadWorld, saveScene, loadScene, prefabs as files, level files, versions and migrations, named values and codecs, save slots over localStorage, IndexedDB, files or a server; exact snapshots in memory for replays and rewind."
 ---
 
 # Save and load
@@ -15,6 +15,8 @@ const { entities, byId, warnings } = loadWorld(world, JSON.parse(text), { assets
 ```
 
 `saveWorld` returns an object made of plain data: store it where you want (`localStorage`, a file, a server), after `JSON.stringify`, or let [save slots](#save-slots) do it. `loadWorld` replaces the entities of the World by those of the file (`mode: "add"` adds them instead), then the physics engine forgets its state (`world.physics.reset()`) and the [hooks after a load](#after-a-load) run.
+
+To go back in time rather than to a file, [`snapshot` and `restore`](#snapshots) keep the exact state of a World in memory.
 
 ## What is written
 
@@ -166,7 +168,7 @@ The `id` of a file changes at each save. For an id that stays (an editor, refere
 import { registerAfterLoad } from "@noxfly/canvas/save";
 
 const stop = registerAfterLoad((world, { kind, entities }) => {
-    // kind: "replace" or "add"; entities: the slots loaded
+    // kind: "replace", "add" or "restore" (a full snapshot); entities: the slots loaded
 });
 ```
 
@@ -338,12 +340,80 @@ const saves = saveSlots({
 
 The value is text here (base64): `JSON.stringify` cannot carry a `Uint8Array` to the server. AES-GCM also checks the data: a save changed by hand fails to decrypt (`load` throws) instead of loading something wrong.
 
+## Snapshots
+
+A file is for later; a **snapshot** is for now: the exact state of a World in memory, to give back a moment later. Replays, a rewind, the "Stop" button of an editor, a level started again.
+
+```js
+import { restore, snapshot } from "@noxfly/canvas/save";
+
+const start = snapshot(world); // or snapshot(scene)
+// … play
+restore(world, start); // exactly as it was
+```
+
+A **full** snapshot (the default) keeps everything the World holds: the slots and their generations, the free slots, every component, the entity objects, the order of the queries (so the order of drawing), the parents and children, the clock, and the state of the physics engine (`world.physics.snapshot()`: its contacts, so the run after a restore is the same). `restore` gives it all back: an entity destroyed since is alive again **with the same object** (an `Actor` you kept works again), the entities made since are gone, and the [hooks after a load](#after-a-load) run with `kind: "restore"`. An engine without snapshots is `reset()` instead. `snapshot(scene)` also keeps the actors of the scene by name and tag. The values of `"ref"` fields are kept as they are (the same objects): nothing is encoded, so a snapshot is fast: about 0.15 ms each way for a World of 1 000 entities, 0.04 ms for a partial one of two components.
+
+The particles are not in a snapshot: after a restore, an emitter still there keeps its particles as they are, an entity whose emitter has gone since gets a new one, empty, and a burst that had ended is not played again.
+
+Neither can be done inside a system (they throw): take them in `update`, around `world.step(dt)`, or outside the sketch.
+
+### A rewind: partial snapshots
+
+A **partial** snapshot keeps the values of some components only. It is much lighter, a frame of a rewind:
+
+```js
+const frames = [];
+
+createSketch({
+    update(dt, s) {
+        if (s.input.isDown("r") && frames.length > 1) {
+            frames.pop();
+            restore(world, frames.at(-1)); // the values, and the clock
+        } else {
+            world.step(dt);
+            frames.push(snapshot(world, { components: [Transform, Velocity] }));
+        }
+    },
+});
+```
+
+`restore` writes its values back to the entities that are still the same (same slot, same generation) and still have the component; it does not bring back an entity destroyed since, nor removes one made since: use a pool (entities taken in turn) rather than spawning, or a full snapshot from time to time. The physics engine keeps its contacts: call `world.physics.reset()` when the play goes on. Going back one step at a time, draw the World with `1 - alpha` (`world.draw(g, 1 - alpha)`): between the frame restored and the one before it, the motion stays smooth.
+
+### Replays: what is not in the World
+
+What changes outside the components goes along with `with`: a `Random` (its [`state`](./math.md#random-numbers)), or any object with `snapshot()` and `restore(state)` (`Snapshotable`), such as a timer of the game.
+
+```js
+const rng = new Random(42);
+const cannon = { next: 0, snapshot() { return this.next; }, restore(next) { this.next = next; } };
+
+const start = snapshot(world, { with: [rng, cannon] });
+restore(world, start); // the same shots again, at the same moments
+```
+
+A replay is a snapshot of the start, the inputs recorded step by step, a fixed step (`update(dt)` already is) and the generators in `with`: play the inputs again from the start and the World goes the same way.
+
+### To a worker: `refs: "encode"`
+
+`snapshot(world, { refs: "encode" })` encodes the values of `"ref"` fields as a file does (entities by slot, assets by key with `assets`, [named values and codecs](#values-held-in-ref-fields)); what cannot be encoded is reported. The snapshot is then plain data and typed arrays: copy it to a worker with `postMessage(snap, snap.transfer)` (its buffers are moved, not copied), and `restore(world, snap, { assets, with })` there, in a World whose components are defined by the same modules. The objects of `with` are not sent: pass them again to `restore`, in the same order.
+
+### Snapshot or file?
+
+| | `saveWorld` | `snapshot` |
+| --- | --- | --- |
+| For | later, elsewhere: a saved game, a level | now, here: a replay, a rewind, Stop in an editor |
+| Form | JSON, readable, versioned and migrated | typed arrays in memory |
+| Entities | numbered again, `Transient` ones left out | the same slots, generations and objects, everything |
+| Refs | encoded (names, codecs, assets) | the same objects (or encoded for a worker) |
+| Physics engine | `reset()` | its own state, contacts included |
+
 ## What is not saved
 
 - Systems, draw systems, plugins, debug overlays, the settings of the sketch: code, made again by the code.
-- The internal state of the physics engine (contacts, broadphase): rebuilt by `reset()`.
+- The internal state of the physics engine (contacts, broadphase): rebuilt by `reset()` (a full [snapshot](#snapshots) keeps it).
 - `Transient` entities.
 - Running tweens and camera animations, input edges, the state of action maps (which have their own `toJSON()`).
 - The code of a scene: its systems, its `update` and `create` of the scene manager, the scenes of the manager.
 
-Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save), [Save slots](https://noxfly.github.io/canvas/examples/#save-slots), [Level files](https://noxfly.github.io/canvas/examples/#level-files). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Save and load](https://noxfly.github.io/canvas/examples/#save), [Save slots](https://noxfly.github.io/canvas/examples/#save-slots), [Level files](https://noxfly.github.io/canvas/examples/#level-files), [Snapshots](https://noxfly.github.io/canvas/examples/#snapshot), [Rewind](https://noxfly.github.io/canvas/examples/#rewind). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

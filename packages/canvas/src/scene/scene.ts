@@ -33,6 +33,15 @@ import {
     type SkinPart,
 } from "./prefab";
 
+/** @internal The tables of actors of a scene, in a snapshot. */
+export interface SceneState {
+    readonly roots: readonly Actor[];
+    readonly names: readonly (readonly [string, Actor])[];
+    readonly tags: readonly (readonly [string, readonly Actor[]])[];
+    readonly billboards: readonly Entity[];
+    readonly counter: number;
+}
+
 /** Settings of {@link createScene}. */
 export interface SceneOptions {
     /** Plugin name, unique within a sketch. Default `"scene"`. */
@@ -372,6 +381,37 @@ export class Scene implements Plugin {
         }
 
         return actor;
+    }
+
+    // ── snapshots ────────────────────────────────────────────────────────
+
+    /** @internal What `snapshot(scene)` of `@noxfly/canvas/save` keeps besides the world: the tables of actors. */
+    public snapshotState(): SceneState {
+        const tags = [...this.#tags].map(([tag, list]: [string, Actor[]]): [string, Actor[]] => [tag, [...list]]);
+        return {
+            roots: [...this.#roots],
+            names: [...this.#names],
+            tags,
+            billboards: [...this.#billboards],
+            counter: this.#counter,
+        };
+    }
+
+    /** @internal Gives the tables of actors back, after the world (`restore` of `@noxfly/canvas/save`). */
+    public restoreState(state: SceneState): void {
+        this.#roots.splice(0, this.#roots.length, ...state.roots);
+        this.#billboards.splice(0, this.#billboards.length, ...state.billboards);
+        this.#names.clear();
+        this.#tags.clear();
+        this.#counter = state.counter;
+
+        for (const [name, actor] of state.names) {
+            this.#names.set(name, actor);
+        }
+
+        for (const [tag, list] of state.tags) {
+            this.#tags.set(tag, [...list]);
+        }
     }
 
     // ── plugin ───────────────────────────────────────────────────────────

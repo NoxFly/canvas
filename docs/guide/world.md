@@ -338,6 +338,8 @@ const Health = defineComponent("Health", { hp: "f32", target: "i32", path: "ref"
 
 A field added with a default needs nothing: old files load, the field gets its default. Built-in components already say what is derived (`Transform.prevX`, `Body.forceX`…). Tag with `Transient` the entities your code makes again by itself (helpers, generated colliders): a save leaves them out, a load keeps them.
 
+To go back in time in memory (a replay, a rewind, an editor that stops the play), [`snapshot(world)` and `restore(world, snap)`](./save.md#snapshots) keep the exact state of a world: the same slots, the same entity objects, the same order of drawing; `snapshot(world, { components: [Transform, Velocity] })` keeps only some values, for a frame of a rewind.
+
 ## Debugging and sharing
 
 With the [debug plugin](./plugins.md) in the same sketch, the overlay shows the entity count of the world (and the physics overlays); `world.addDebugOverlay({ info, draw })` adds your own lines and drawing, and returns a function that removes them.

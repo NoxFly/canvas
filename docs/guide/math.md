@@ -217,6 +217,15 @@ rng.shuffle(deck); // in place
 
 `rng.seed(seed)` restarts a generator, `rng.gaussian(mean, std)` draws a normal value, `rng.next()` a float in [0, 1). Functions that take a generator, such as [`poissonDisk`](./geometry.md#poisson-disk-sampling), accept a seeded `Random` for a repeatable result.
 
+`rng.state` is where the sequence is: a copy, as plain numbers (four words, and the second value of a `gaussian()` pair when one is kept). Set it back to draw the same values again from there: a replay, a rewind ([snapshots](./save.md#snapshots) take it with `with: [rng]`).
+
+```js
+const saved = rng.state;
+const a = rng.float();
+rng.state = saved;
+rng.float() === a; // true
+```
+
 ## Statistics
 
 `sum`, `mean`, `median`, `mode`, `variance` and `std` take an array (or any array-like, typed arrays included) and never modify it. An empty input gives `NaN`, except `sum` which gives 0. `variance` and `std` are population statistics; pass `{ sample: true }` for the sample ones. `mode` keeps the value seen first on a tie.

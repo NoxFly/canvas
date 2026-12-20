@@ -71,6 +71,28 @@ export class Random {
         return this;
     }
 
+    /**
+     * Where the sequence is: the four words of the generator, and the second gaussian kept by `gaussian()` when there
+     * is one. A copy, plain numbers (JSON or a snapshot): set it back to replay the same sequence from there.
+     */
+    public get state(): number[] {
+        const state = [this.s0, this.s1, this.s2, this.s3];
+
+        if (this.spareGaussian !== null) {
+            state.push(this.spareGaussian);
+        }
+
+        return state;
+    }
+
+    public set state(state: readonly number[]) {
+        this.s0 = state[0] ?? 0;
+        this.s1 = state[1] ?? 0;
+        this.s2 = state[2] ?? 0;
+        this.s3 = state[3] ?? 0;
+        this.spareGaussian = state[4] ?? null;
+    }
+
     /** Next 32-bit unsigned integer. */
     public nextUint32(): number {
         const rotated = rotl(Math.imul(this.s1, 5), 7);

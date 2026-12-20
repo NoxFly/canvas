@@ -150,6 +150,27 @@ export interface SetParentOptions {
     inherit?: InheritOptions;
 }
 
+/** @internal What {@link World.raw} gives: the world's own arrays, written by a restore. */
+export interface WorldRaw {
+    readonly capacity: number;
+    /** Slots in use: the ones above have never been. */
+    readonly next: number;
+    readonly count: number;
+    /** Inside a system: a snapshot is not taken then. */
+    readonly locked: boolean;
+    /** By slot: 0 free, 1 alive (2 dying, inside a system only). */
+    readonly state: Uint8Array;
+    readonly generation: Uint32Array;
+    /** Free slots, the next one taken last. */
+    readonly free: number[];
+    /** By component id. */
+    readonly stores: readonly (Store | undefined)[];
+    readonly facades: (Entity | undefined)[];
+    readonly queries: readonly Query[];
+    /** Its `lists()` of children. */
+    readonly hierarchy: Hierarchy;
+}
+
 /** Extra lines and drawing for the debug plugin (see `world.addDebugOverlay`). */
 export interface DebugOverlay {
     info?(): readonly string[];
@@ -276,6 +297,64 @@ export class World implements Plugin {
     public setTime(time: number, stepCount: number): void {
         this.#time = time;
         this.#stepCount = stepCount;
+    }
+
+    /**
+     * @internal The inner state, for the exact snapshots of `@noxfly/canvas/save` and the workers: the arrays are the
+     * world's own (write into them, then call {@link resync}). Grows the world to `capacity` first.
+     */
+    public raw(capacity = 0): WorldRaw {
+        if (capacity > this.#capacity) {
+            this.#grow(capacity);
+        }
+
+        return {
+            capacity: this.#capacity,
+            next: this.#next,
+            count: this.#count,
+            locked: this.#locked > 0,
+            state: this.#state,
+            generation: this.#generation,
+            free: this.#free,
+            stores: this.#stores,
+            facades: this.#facades,
+            queries: [...this.#queries.values()],
+            hierarchy: this.#hierarchy,
+        };
+    }
+
+    /**
+     * @internal After the arrays of {@link raw} were written: the slots in use and the living count, the queries (in
+     * the order given, or else matched again in slot order) and the lists of children.
+     */
+    public resync(
+        next: number,
+        count: number,
+        orders: ReadonlyMap<Query, ArrayLike<number>>,
+        children?: Int32Array,
+    ): void {
+        this.#next = next;
+        this.#count = count;
+
+        for (const query of this.#queries.values()) {
+            let order = orders.get(query);
+
+            if (!order) {
+                const matching: number[] = [];
+
+                for (let i = 0; i < next; i++) {
+                    if (this.#state[i] === ALIVE && this.#matches(i, query)) {
+                        matching.push(i);
+                    }
+                }
+
+                order = matching;
+            }
+
+            query.reorder(order);
+        }
+
+        this.#hierarchy.rebuild(children);
     }
 
     /** The physics engine of the world (`createPhysics` of `@noxfly/canvas/physics`, or another one), or `null`. */

@@ -198,6 +198,55 @@ export class Query {
         this.#sparse = sparse;
     }
 
+    /** @internal The matching entities in their order: a copy (snapshots). */
+    public order(): Uint32Array {
+        this.compact();
+        return this.#dense.slice(0, this.#end);
+    }
+
+    /**
+     * @internal Sets the matching entities and their order at once (a restored snapshot); the observers are told of the
+     * entities that left and of those that came.
+     */
+    public reorder(order: ArrayLike<number>): void {
+        const before = this.#observers ? this.#members() : null;
+
+        if (this.#dense.length < order.length) {
+            this.#dense = new Uint32Array(order.length);
+        }
+
+        this.#sparse.fill(-1);
+
+        for (let i = 0; i < order.length; i++) {
+            const e = order[i] as number;
+            this.#dense[i] = e;
+            this.#sparse[e] = i;
+        }
+
+        this.#end = order.length;
+        this.#holes = 0;
+
+        if (!before) {
+            return;
+        }
+
+        for (const e of before) {
+            if (!this.has(e)) {
+                this.#notify(e, false);
+            }
+        }
+
+        const kept = new Set(before);
+
+        for (let i = 0; i < order.length; i++) {
+            const e = order[i] as number;
+
+            if (!kept.has(e)) {
+                this.#notify(e, true);
+            }
+        }
+    }
+
     /** @internal Removes the holes, in one stable pass, unless a system is running. */
     public compact(): void {
         if (this.#holes === 0 || this.#isLocked()) {
@@ -240,6 +289,21 @@ export class Query {
                 observer.removed?.(index);
             }
         }
+    }
+
+    /** The members, alive or not: while a snapshot is restored, the world's states may already be the new ones. */
+    #members(): number[] {
+        const members: number[] = [];
+
+        for (let i = 0; i < this.#end; i++) {
+            const e = this.#dense[i] as number;
+
+            if (this.#sparse[e] === i) {
+                members.push(e);
+            }
+        }
+
+        return members;
     }
 
     #settle(): void {
