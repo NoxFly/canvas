@@ -4,7 +4,7 @@ description: "2D rigid-body physics for the @noxfly/canvas world: circles and bo
 
 # Physics
 
-`createPhysics(world)`, from `@noxfly/canvas/physics`, adds rigid bodies to a [world](./world.md): circles and axis-aligned boxes that fall, bounce, slide, stack and report their collisions. This guide covers bodies, colliders, materials, layers, sensors, collision events, queries, bounds, settings, the debug overlay and how the physics follows the simulation step. The engine sits behind an interface, `PhysicsEngine`: see [Physics engines](./physics-engines.md).
+`createPhysics(world)`, from `@noxfly/canvas/physics`, adds rigid bodies to a [world](./world.md): circles and boxes that fall, bounce, slide, roll, tip over, stack and report their collisions. This guide covers bodies, rotation, colliders, materials, layers, sensors, collision events, queries, bounds, settings, the debug overlay and how the physics follows the simulation step. The engine sits behind an interface, `PhysicsEngine`: see [Physics engines](./physics-engines.md).
 
 ## Adding physics to a world
 
@@ -48,7 +48,7 @@ The options, all optional, are also public properties of the `Physics`:
 | `sleep` | `true` | resting bodies fall asleep, once the engine supports it (`features.sleeping`) |
 | `substeps` | `4` | solver substeps per step: more is stiffer, for tall stacks and heavy loads |
 | `cellSize` | `"auto"` | broadphase grid cell in units; `"auto"` follows the average collider size |
-| `slop` | `0.05` | penetration left uncorrected, which keeps resting contacts steady |
+| `slop` | `0.05` | contact tolerance: bodies closer than 4 × `slop` already touch, so resting contacts stay |
 | `contactHertz` | `60` | contact stiffness, capped at a quarter of the substep rate |
 | `contactDamping` | `10` | damping ratio of the contacts: above 1, they push without bouncing |
 | `pushSpeed` | `300` | fastest speed at which overlapping bodies are pushed apart, units/s |
@@ -75,8 +75,10 @@ The settings (`BodyOptions`):
 | `friction` | `0.4` | Coulomb friction |
 | `gravityScale` | `1` | multiplies the gravity for this body |
 | `damping` | `0` | velocity lost per second (air drag) |
+| `angularDamping` | `0` | angular velocity lost per second |
+| `lockRotation` | `false` | never turns (characters): see [Rotation](#rotation) |
 
-On the `Entity`: `bodyType` (`null` without a body; writable), `mass`, `inertia` (read only), `restitution`, `friction`, `gravityScale`, and the velocity `vx`, `vy`. `applyForce(x, y)` adds a force (mass × units/s²) for the next step only; `applyImpulse(x, y)` changes the velocity at once by impulse / mass, so it only affects dynamic bodies.
+On the `Entity`: `bodyType` (`null` without a body; writable), `mass`, `inertia` (read only), `restitution`, `friction`, `gravityScale`, `angularDamping`, `lockRotation`, and the velocity `vx`, `vy`, `angularVelocity`. `applyForce(x, y, point?)` adds a force (mass × units/s²) for the next step only; `applyImpulse(x, y, point?)` changes the velocity at once by impulse / mass, so it only affects dynamic bodies. Given a `point` of the world away from the center of mass, both also turn the body; `applyTorque(torque)` and `applyAngularImpulse(impulse)` only turn it.
 
 ```js
 world.spawn({
@@ -95,16 +97,30 @@ The world computes the mass, the inertia and the center of mass of a body from i
 
 A body without a collider (no shape, or `collider: false`) is a point: it moves with gravity and forces but collides with nothing, which suits particles. It is still kept inside the [bounds](#bounds).
 
-::: tip No rotation
-The physics does not turn the bodies: collisions never change `rotation`. An `angularVelocity` still turns the entity and its drawing, but a box collider stays axis-aligned.
-:::
+## Rotation
+
+Bodies turn: a contact or a friction away from the center of mass makes them spin, so a box tips over the edge of a ledge, a wheel rolls, a tower hit at the top falls. How hard a body is to turn is its `inertia`, computed with the mass from the collider; `rotation` and `angularVelocity` (radians, radians per second, anticlockwise in the Y-up world) are those of the entity, and the collider turns with them. A box is a box at any angle, for the collisions and for the [queries](#queries).
+
+`lockRotation: true` keeps a body upright: it slides, falls and gets pushed, but never turns, whatever it hits. It is what a character controlled by the keys needs: without it, the hero of a platformer tips over the edge of the first platform.
+
+```js
+const hero = world.spawn({
+    shape: { type: "rect", width: 26, height: 36 },
+    body: { friction: 0, lockRotation: true },
+});
+const crate = world.spawn({ x: 80, shape: { type: "rect", width: 36, height: 36 }, body: { friction: 0.5 } });
+crate.applyImpulse(0, 400, { x: crate.x + 18, y: crate.y }); // up, on its right side: it jumps and spins
+```
+
+`entity.lockRotation` can be changed at any time (locking stops the spin). `angularDamping` slows the spin down, like `damping` the motion.
 
 ## Colliders
 
-By default, the collider follows the shape: a `circle` gives a circle, a `rect` an axis-aligned box, a `polygon` its bounding circle. `collider` sets it explicitly, with these settings:
+By default, the collider follows the shape: a `circle` gives a circle, a `rect` a box that turns with the entity, a `polygon` its bounding circle. `collider` sets it explicitly, with these settings:
 
 - `{ type: "circle", radius }` or `{ type: "box", width, height }`, centered on the entity;
-- `offset`: `{ x, y }` from the entity's position;
+- `offset`: `{ x, y }` from the entity's position, in the body's space: it turns with the body;
+- `angle`: a box turned on its body, in radians (a slanted part of a static decor, for instance);
 - `layer` and `mask`: see [Layers and masks](#layers-and-masks);
 - `sensor`: see [Sensors](#sensors).
 
@@ -269,4 +285,4 @@ Set velocities in `onUpdate` or in an `update` system: they apply in the same st
 
 When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts). `physics.destroy()` removes the physics from its world.
 
-Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

@@ -193,7 +193,8 @@ function build() {
         shape: { type: "rect", width: 26, height: 36 },
         fill: "#ff6b6b",
         layer: 2,
-        body: { friction: 0, restitution: 0 },
+        // a character stays upright; the crates turn
+        body: { friction: 0, restitution: 0, lockRotation: true },
         collider: { type: "box", width: 26, height: 36, layer: PLAYER },
         onDraw: (g, e) => {
             // eyes looking where it goes

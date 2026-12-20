@@ -153,7 +153,9 @@ export type BodyType = (typeof BodyType)[keyof typeof BodyType];
 /**
  * A physical body (see `createPhysics` of `@noxfly/canvas/physics`): it also needs `Transform` and `Velocity`, and a
  * `Collider` to collide. The mass properties (`mass`, `inertia`, center) are computed by the world from the collider
- * and its `density`; `invMass` and `invInertia` are 0 for static and kinematic bodies. Forces are cleared after each step.
+ * and its `density`; `invMass` and `invInertia` are 0 for static and kinematic bodies. Dynamic bodies turn
+ * (`Transform.rotation`, `Velocity.angular`) unless `lockRotation`; `Velocity` is the one of the center of mass.
+ * Forces and torque are cleared after each step.
  */
 export const Body = defineComponent(
     "Body",
@@ -176,15 +178,21 @@ export const Body = defineComponent(
         /** Center of mass in the body's own space; computed by the world. */
         centerX: "f64",
         centerY: "f64",
+        /** Angular velocity lost per second, 0 for none. */
+        angularDamping: "f32",
+        /** Consumed and cleared by the engine at each step (mass × units² per second²). */
+        torque: "f64",
+        /** 1: the body never turns (characters); its `invInertia` is then 0. */
+        lockRotation: "u8",
     },
     { type: BodyType.Dynamic, mass: 1, invMass: 1, restitution: 0.1, friction: 0.4, gravityScale: 1 },
-    { transient: ["forceX", "forceY"] },
+    { transient: ["forceX", "forceY", "torque"] },
 );
 
 /** Values of `Collider.kind`. */
 export const ColliderKind = {
     Circle: 1,
-    /** Axis-aligned box: it does not turn with the entity. */
+    /** A box: it turns with its body (and by its own `angle`). */
     Box: 2,
 } as const;
 
@@ -220,8 +228,11 @@ export const Collider = defineComponent(
         radius: "f32",
         width: "f32",
         height: "f32",
+        /** Offset of the shape on its body, in the body's space: it turns with the body. */
         offsetX: "f32",
         offsetY: "f32",
+        /** Rotation of the shape on its body (radians). */
+        angle: "f32",
         /** Mass per square unit, for the mass properties of the body. Default 0.001. */
         density: "f64",
         layer: "u32",
@@ -245,11 +256,18 @@ export interface BodyOptions {
     friction?: number;
     gravityScale?: number;
     damping?: number;
+    /** Angular velocity lost per second. Default 0. */
+    angularDamping?: number;
+    /** The body never turns (characters that must stay upright). Default false. */
+    lockRotation?: boolean;
 }
 
 /** Collision shape in `world.spawn({ collider })`; by default it follows the entity's shape. */
 export type ColliderSpec = ({ type: "circle"; radius: number } | { type: "box"; width: number; height: number }) & {
+    /** Offset on the body, in its space (it turns with the body). */
     offset?: Vec2Like;
+    /** Rotation of the shape on the body, radians. Default 0. */
+    angle?: number;
     /** Bits of the categories this collider belongs to. Default 1. */
     layer?: number;
     /** Bits of the categories it collides with. Default all. */

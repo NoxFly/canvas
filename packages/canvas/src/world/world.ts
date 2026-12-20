@@ -620,10 +620,14 @@ export class World implements Plugin {
             values.type = BodyType.Dynamic;
         }
 
-        for (const key of ["restitution", "friction", "gravityScale", "damping"] as const) {
+        for (const key of ["restitution", "friction", "gravityScale", "damping", "angularDamping"] as const) {
             if (settings[key] !== undefined) {
                 values[key] = settings[key];
             }
+        }
+
+        if (settings.lockRotation !== undefined) {
+            values.lockRotation = settings.lockRotation ? 1 : 0;
         }
 
         this.add(index, Body, values);
@@ -673,10 +677,11 @@ export class World implements Plugin {
 
         const dynamic = b.type[index] === BodyType.Dynamic;
         const massValue = Math.max(props.mass, 1e-9);
+        const turns = dynamic && props.inertia > 0 && b.lockRotation[index] !== 1;
         b.mass[index] = massValue;
         b.invMass[index] = dynamic ? 1 / massValue : 0;
         b.inertia[index] = props.inertia;
-        b.invInertia[index] = dynamic && props.inertia > 0 ? 1 / props.inertia : 0;
+        b.invInertia[index] = turns ? 1 / props.inertia : 0;
         b.centerX[index] = props.centerX;
         b.centerY[index] = props.centerY;
     }
@@ -686,6 +691,7 @@ export class World implements Plugin {
         const values: Partial<Values<typeof Collider.schema>> = {
             offsetX: spec.offset?.x ?? 0,
             offsetY: spec.offset?.y ?? 0,
+            angle: spec.angle ?? 0,
             sensor: spec.sensor ? 1 : 0,
         };
 

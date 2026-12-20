@@ -215,6 +215,11 @@ const notions = [
         "Save and load",
         "@noxfly/canvas/save: saveWorld() writes a World as plain JSON (named behaviors, a gradient, a child, a component of our own), loadWorld() reads it into another World, every second.",
     ],
+    [
+        "physics-rotation",
+        "Physics: rotation",
+        "Bodies turn: a box tips over the edge of a ledge, a wheel rolls down a slope without slipping (speed = ω × radius), a box with lockRotation slides off a ledge upright. R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -376,6 +381,11 @@ const complete = [
         "shader-gallery",
         "Shader gallery",
         "Every paint of @noxfly/canvas/shaders (patterns and materials: fire, lava, water, plasma, planet…) on one WebGL2 canvas. Click one to tune its uniforms and copy the call; ?entry=fire opens it directly.",
+    ],
+    [
+        "dominoes",
+        "Dominoes",
+        "A chain of dominoes that winds down four shelves: a marble starts it, each domino tips the next one over, balls carry it from one shelf to the next, and at the bottom it grows: each domino a third bigger than the last. Space or click, R.",
     ],
 ];
 

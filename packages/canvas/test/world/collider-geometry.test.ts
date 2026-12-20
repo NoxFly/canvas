@@ -46,6 +46,29 @@ describe("collider geometry", () => {
         expect(containsPoint(world, crate.index, 8.9, 20)).toBe(false);
     });
 
+    it("turns the outline with its body, offset included, and by its own angle", () => {
+        const world = createWorld();
+        // a quarter turn: the offset (1, 0) goes up, the 4 × 2 box stands
+        const crate = world.spawn({
+            x: 10,
+            y: 20,
+            rotation: Math.PI / 2,
+            collider: { type: "box", width: 4, height: 2, offset: { x: 1, y: 0 } },
+        });
+        const box = colliderAabb(world, crate.index);
+        expect([box.x, box.y, box.width, box.height].map((value: number) => Number(value.toFixed(6)))).toEqual([
+            9, 19, 2, 4,
+        ]);
+        expect(containsPoint(world, crate.index, 10, 22.9)).toBe(true);
+        expect(containsPoint(world, crate.index, 11.9, 20)).toBe(false);
+        // the same box turned back by its collider's angle: lying again
+        const flat = world.spawn({
+            rotation: Math.PI / 2,
+            collider: { type: "box", width: 4, height: 2, angle: -Math.PI / 2 },
+        });
+        expect(colliderAabb(world, flat.index).width).toBeCloseTo(4);
+    });
+
     it("measures distances with GJK, radii included", () => {
         const a = shapeOutline({ type: "circle", radius: 2 }, { x: 0, y: 0 });
         const b = shapeOutline({ type: "box", width: 2, height: 2 }, { x: 10, y: 10 });

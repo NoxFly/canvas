@@ -26,7 +26,7 @@ export { castShape, shapeDistance } from "./gjk";
 export interface ColliderPose {
     x: number;
     y: number;
-    /** Radians: 0 while colliders do not turn with their body (`features.rotation`). */
+    /** Radians: the rotation of the body plus the collider's `angle`. */
     rotation: number;
 }
 
@@ -64,27 +64,43 @@ function reserve(out: ConvexOutline, count: number): Float64Array {
     return out.points;
 }
 
-/** The pose of a collider: its body's position plus its offset. */
+/**
+ * The pose of a collider: its body's position plus its offset, turned with the body; its rotation is the body's
+ * plus the collider's `angle`.
+ */
 export function colliderPose(world: World, e: number, out: ColliderPose = { x: 0, y: 0, rotation: 0 }): ColliderPose {
     const t = world.fields(Transform);
     const c = world.fields(Collider);
-    out.x = (t.x[e] as number) + (c.offsetX[e] as number);
-    out.y = (t.y[e] as number) + (c.offsetY[e] as number);
-    out.rotation = 0;
+    const turn = t.rotation[e] as number;
+    const ox = c.offsetX[e] as number;
+    const oy = c.offsetY[e] as number;
+    out.x = t.x[e] as number;
+    out.y = t.y[e] as number;
+    out.rotation = turn + (c.angle[e] as number);
+
+    if (ox !== 0 || oy !== 0) {
+        const cos = Math.cos(turn);
+        const sin = Math.sin(turn);
+        out.x += ox * cos - oy * sin;
+        out.y += ox * sin + oy * cos;
+    }
+
     return out;
 }
 
+const pose: ColliderPose = { x: 0, y: 0, rotation: 0 };
+
 /** The outline of a collider in the world. */
 export function colliderOutline(world: World, e: number, out: ConvexOutline = createOutline()): ConvexOutline {
-    const t = world.fields(Transform);
     const c = world.fields(Collider);
-    const x = (t.x[e] as number) + (c.offsetX[e] as number);
-    const y = (t.y[e] as number) + (c.offsetY[e] as number);
+    const { x, y, rotation } = colliderPose(world, e, pose);
 
     if (c.kind[e] === ColliderKind.Box) {
         const halfWidth = (c.width[e] as number) / 2;
         const halfHeight = (c.height[e] as number) / 2;
-        boxPoints(reserve(out, 4), x, y, halfWidth, halfHeight, 1, 0);
+        const cos = rotation === 0 ? 1 : Math.cos(rotation);
+        const sin = rotation === 0 ? 0 : Math.sin(rotation);
+        boxPoints(reserve(out, 4), x, y, halfWidth, halfHeight, cos, sin);
         out.radius = 0;
         return out;
     }

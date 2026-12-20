@@ -24,7 +24,7 @@ describe("the options of defineComponent", () => {
         expect(Plain.version).toBe(1);
         expect(Rich.version).toBe(2);
         expect(Rich.options.transient).toEqual(["a"]);
-        expect(Body.options.transient).toEqual(["forceX", "forceY"]);
+        expect(Body.options.transient).toEqual(["forceX", "forceY", "torque"]);
         expect(Transform.options.transient).toEqual(["prevX", "prevY", "prevRotation"]);
     });
 

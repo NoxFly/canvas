@@ -47,7 +47,43 @@ import {
 } from "../world/physics-shared";
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
+import {
+    boxPolygon,
+    collideCircles,
+    collidePolygonAndCircle,
+    collidePolygons,
+    createManifold,
+    createPolygon,
+} from "./narrowphase";
 import { Contacts, type ContactsState } from "./pairs";
+import {
+    ALPHA,
+    ANGULAR_DAMPING,
+    AX,
+    AY,
+    accelerate,
+    CS,
+    DAMPING,
+    INV_INERTIA,
+    INV_MASS,
+    integrate,
+    MAX_POINTS,
+    prepareConstraint,
+    QC,
+    QS,
+    restitute,
+    type SolveSettings,
+    STRIDE,
+    solveContacts,
+    storeImpulses,
+    TURN,
+    VX,
+    VY,
+    W,
+    warmStart,
+    X,
+    Y,
+} from "./solver";
 
 /** Settings of {@link createPhysics}: the common ones of every engine, and those of the built-in solver. */
 export interface PhysicsOptions extends PhysicsEngineOptions {
@@ -58,7 +94,10 @@ export interface PhysicsOptions extends PhysicsEngineOptions {
     substeps?: number;
     /** Broadphase grid cell, in units; `'auto'` (default) follows the average collider size. */
     cellSize?: number | "auto";
-    /** Penetration left uncorrected, which keeps resting contacts steady. Default 0.05. */
+    /**
+     * Tolerance of the contacts, in units: bodies closer than 4 × slop already get a contact (resting ones never
+     * lose it), and a box keeps its reference face while the other one is not better by 0.1 × slop. Default 0.05.
+     */
     slop?: number;
     /**
      * Stiffness of the contacts, as the frequency of the spring that pushes overlapping bodies
@@ -85,7 +124,7 @@ const OWN_SETTINGS = ["substeps", "cellSize", "slop", "contactHertz", "contactDa
 
 /** What the built-in engine supports, today. */
 const FEATURES: PhysicsFeatures = {
-    rotation: false,
+    rotation: true,
     shapes: ["circle", "box"],
     compound: false,
     sleeping: false,
@@ -115,48 +154,23 @@ const BOUNCE_THRESHOLD = 30;
 /** Gap under which two colliders count as touching (events, contactsOf). */
 const TOUCH = 0.01;
 
-// a record: 8 numbers, one cache line
-const STRIDE = 8;
-const X = 0;
-const Y = 1;
-const VX = 2;
-const VY = 3;
-const INV_MASS = 4;
-/** Acceleration over the step: gravity and forces. */
-const AX = 5;
-const AY = 6;
-/** Velocity factor of the linear damping, per substep. */
-const DAMPING = 7;
-const OX = 0;
-const OY = 1;
-const HW = 2;
-const HH = 3;
-const CIRCLE = 4;
-const SENSOR = 5;
-const LAYER = 6;
-const MASK = 7;
-
-// a constraint: 16 numbers, two cache lines
-const CS = 16;
-const K_A = 0;
-const K_B = 1;
-const K_NX = 2;
-const K_NY = 3;
-const K_MASS = 4;
-const K_RX = 5;
-const K_RY = 6;
-const K_SEP = 7;
-const K_FRICTION = 8;
-const K_NORMAL = 9;
-const K_TANGENT = 10;
-/** Largest impulse added during the step: a contact that never pushed does not bounce. */
-const K_MAX = 11;
-/** Offset of its softness in #soft: 3 when a body cannot move, stiffer. */
-const K_SOFT = 12;
-const K_RESTITUTION = 13;
-/** Normal velocity before the step (negative: approaching), for the restitution. */
-const K_APPROACH = 14;
-const K_CONTACT = 15;
+// a collider's record: its shape placed in the world at the start of the step
+const GS = 12;
+/** Center of the shape. */
+const G_X = 0;
+const G_Y = 1;
+/** Rotation of the shape (the body's plus the collider's angle). */
+const G_COS = 2;
+const G_SIN = 3;
+/** Half sizes; both the radius for a circle. */
+const G_HW = 4;
+const G_HH = 5;
+const G_CIRCLE = 6;
+const G_SENSOR = 7;
+const G_LAYER = 8;
+const G_MASK = 9;
+/** Furthest a point of the shape moves when the body turns by one radian (its distance to the center of mass). */
+const G_REACH = 10;
 
 function hash(cx: number, cy: number): number {
     const mixed = Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663);
@@ -164,11 +178,12 @@ function hash(cx: number, cy: number): number {
 }
 
 /**
- * The built-in physics engine of a {@link World}: circles and axis-aligned boxes, no rotation yet. Each step, in the
- * world's `physics` phase: a broadphase on a sorted uniform grid and the narrowphase, with speculative contacts for
- * the bodies about to meet (nothing goes through a wall, however fast); then a soft step solver (sequential impulses
- * on soft contacts over substeps, with warm starting, friction and a relax pass), and the bounces. Collision events
- * follow. Implements {@link PhysicsEngine}; created by {@link createPhysics}.
+ * The built-in physics engine of a {@link World}: circles and boxes that turn with their bodies (inertia, torque,
+ * `lockRotation`). Each step, in the world's `physics` phase: a broadphase on a sorted uniform grid and the
+ * narrowphase (manifolds of one or two points, boxes by SAT and clipping), with speculative contacts for the bodies
+ * about to meet (nothing goes through a wall, however fast); then Box2D v3's soft step solver (sequential impulses on
+ * soft contacts over substeps, angular terms included, warm started point by point, friction and a relax pass), and
+ * the bounces. Collision events follow. Implements {@link PhysicsEngine}; created by {@link createPhysics}.
  */
 export class Physics implements PhysicsEngine {
     public readonly world: World;
@@ -218,10 +233,10 @@ export class Physics implements PhysicsEngine {
     #maxX = new Float64Array(64);
     #maxY = new Float64Array(64);
     #isBig = new Uint8Array(64);
-    /** Records of the bodies: position, velocity, inverse mass, restitution, friction, type. */
+    /** Records of the bodies (`STRIDE` numbers): center of mass, velocities, inverse masses, accelerations, turn. */
     #s = new Float64Array(64 * STRIDE);
-    /** Records of the shapes: offset, half size, circle, sensor, layer, mask. */
-    #g = new Float64Array(64 * STRIDE);
+    /** Records of the shapes (`GS` numbers): center, rotation, half sizes, circle, sensor, layer, mask, reach. */
+    #g = new Float64Array(64 * GS);
     /** Body type of the records. */
     #type = new Uint8Array(64);
     /** Colliders in the records this step. */
@@ -231,6 +246,10 @@ export class Physics implements PhysicsEngine {
     #m = 0;
     /** Bias rate, mass scale and impulse scale of the soft contacts: between moving bodies, then with a static one. */
     readonly #soft = new Float64Array(6);
+    readonly #solve: SolveSettings = { h: 1 / 240, bias: true, push: 300, soft: this.#soft };
+    readonly #manifold = createManifold();
+    readonly #polygonA = createPolygon();
+    readonly #polygonB = createPolygon();
     #big: number[] = [];
     // grid: the entries (collider, cell) sorted by bucket; a bucket's entries end at start[bucket]
     #cx0 = new Int32Array(64);
@@ -355,7 +374,7 @@ export class Physics implements PhysicsEngine {
             view.normalY = c.ny[k] as number;
             view.depth = c.depth[k] as number;
             view.sensor = c.sensor[k] === 1;
-            view.pointCount = 1;
+            view.pointCount = c.points[k] as number;
             view.normalImpulse = 0;
             view.tangentImpulse = 0;
             view.maxNormalImpulse = 0;
@@ -486,18 +505,27 @@ export class Physics implements PhysicsEngine {
         // a relax pass without it
         const substeps = Math.max(1, Math.round(this.substeps));
         const h = dt / substeps;
+        const q = this.#k;
+        const records = this.#s;
+        const constraints = this.#m;
+        const solve = this.#solve;
         this.#soften(h);
+        solve.h = h;
+        solve.push = this.pushSpeed;
 
         for (let i = 0; i < substeps; i++) {
-            this.#accelerate(h);
-            this.#warmStart();
-            this.#solve(h, true);
-            this.#integrate(h);
-            this.#solve(h, false);
+            accelerate(records, this.#type, this.#n, h);
+            warmStart(q, constraints, records);
+            solve.bias = true;
+            solveContacts(q, constraints, records, solve);
+            integrate(records, this.#type, this.#n, h);
+            solve.bias = false;
+            solveContacts(q, constraints, records, solve);
         }
 
-        this.#restitute();
-        this.#scatter(dt);
+        restitute(q, constraints, records, BOUNCE_THRESHOLD);
+        storeImpulses(q, constraints, this.#contacts);
+        this.#scatter();
         integratePoints(this.world, this.#points, this.gravity, this.bounds, dt);
         this.#fireEvents();
         let touching = 0;
@@ -522,7 +550,7 @@ export class Physics implements PhysicsEngine {
 
     /**
      * Copies the state of the colliders into the step's records, then builds a grid over their boxes
-     * and runs the narrowphase on the overlapping pairs. A record is one cache line, in the order of
+     * and runs the narrowphase on the overlapping pairs. A record is two cache lines, in the order of
      * the collider list: the solver then reads one place per body instead of a column per field.
      */
     #broadphase(): void {
@@ -571,53 +599,105 @@ export class Physics implements PhysicsEngine {
             const hh = circle ? (c.radius[e] as number) : (c.height[e] as number) / 2;
             const ox = c.offsetX[e] as number;
             const oy = c.offsetY[e] as number;
+            const lx = b.centerX[e] as number;
+            const ly = b.centerY[e] as number;
+            const turn = t.rotation[e] as number;
+            const angle = c.angle[e] as number;
+            let cos = 1;
+            let sin = 0;
+
+            // a circle on its center of mass looks the same at any angle: no trigonometry for the balls
+            if (turn !== 0 && !(circle && ox === 0 && oy === 0 && lx === 0 && ly === 0)) {
+                cos = Math.cos(turn);
+                sin = Math.sin(turn);
+            }
+
             const px = t.x[e] as number;
             const py = t.y[e] as number;
+            const centerX = px + lx * cos - ly * sin;
+            const centerY = py + lx * sin + ly * cos;
+            const shapeX = px + ox * cos - oy * sin;
+            const shapeY = py + ox * sin + oy * cos;
+            let shapeCos = cos;
+            let shapeSin = sin;
+
+            if (angle !== 0) {
+                shapeCos = Math.cos(turn + angle);
+                shapeSin = Math.sin(turn + angle);
+            }
+
+            const locked = type === BodyType.Dynamic && b.lockRotation[e] === 1;
             const vx = moving ? (v.x[e] as number) : 0;
             const vy = moving ? (v.y[e] as number) : 0;
+            const w = moving && !locked ? (v.angular[e] as number) : 0;
             const inv = b.invMass[e] as number;
+            const invInertia = b.invInertia[e] as number;
             const o = n2 * STRIDE;
-            s[o + X] = px;
-            s[o + Y] = py;
+            s[o + X] = centerX;
+            s[o + Y] = centerY;
             s[o + VX] = vx;
             s[o + VY] = vy;
+            s[o + W] = w;
             s[o + INV_MASS] = inv;
+            s[o + INV_INERTIA] = invInertia;
+            s[o + QC] = 1;
+            s[o + QS] = 0;
+            s[o + TURN] = 0;
             let ax = 0;
             let ay = 0;
+            let alpha = 0;
             let damping = 1;
+            let angularDamping = 1;
 
             if (type === BodyType.Dynamic) {
                 const scale = b.gravityScale[e] as number;
                 ax = gx * scale + (b.forceX[e] as number) * inv;
                 ay = gy * scale + (b.forceY[e] as number) * inv;
+                alpha = (b.torque[e] as number) * invInertia;
                 damping = 1 / (1 + sub * (b.damping[e] as number));
+                angularDamping = 1 / (1 + sub * (b.angularDamping[e] as number));
                 b.forceX[e] = 0;
                 b.forceY[e] = 0;
+                b.torque[e] = 0;
             }
 
             s[o + AX] = ax;
             s[o + AY] = ay;
+            s[o + ALPHA] = alpha;
             s[o + DAMPING] = damping;
+            s[o + ANGULAR_DAMPING] = angularDamping;
             types[n2] = type;
-            g[o + OX] = ox;
-            g[o + OY] = oy;
-            g[o + HW] = hw;
-            g[o + HH] = hh;
-            g[o + CIRCLE] = circle ? 1 : 0;
-            g[o + SENSOR] = c.sensor[e] as number;
-            g[o + LAYER] = c.layer[e] as number;
-            g[o + MASK] = c.mask[e] as number;
+            // the farthest a point of the shape is from the center of mass
+            // (Math.hypot is much slower than a square root, and these never overflow)
+            const armX = shapeX - centerX;
+            const armY = shapeY - centerY;
+            const arm = Math.sqrt(armX * armX + armY * armY);
+            const reach = circle ? arm : arm + Math.sqrt(hw * hw + hh * hh);
+            const og = n2 * GS;
+            g[og + G_X] = shapeX;
+            g[og + G_Y] = shapeY;
+            g[og + G_COS] = shapeCos;
+            g[og + G_SIN] = shapeSin;
+            g[og + G_HW] = hw;
+            g[og + G_HH] = hh;
+            g[og + G_CIRCLE] = circle ? 1 : 0;
+            g[og + G_SENSOR] = c.sensor[e] as number;
+            g[og + G_LAYER] = c.layer[e] as number;
+            g[og + G_MASK] = c.mask[e] as number;
+            g[og + G_REACH] = reach;
             ents[n2] = e;
-            // swept box: it covers the move of this step, for the speculative contacts
-            const x = px + ox;
-            const y = py + oy;
+            // half sizes of the box around the turned shape
+            const ex = circle ? hw : Math.abs(shapeCos) * hw + Math.abs(shapeSin) * hh;
+            const ey = circle ? hw : Math.abs(shapeSin) * hw + Math.abs(shapeCos) * hh;
+            // swept box: it covers the move of this step, and how far the shape may turn, for the speculative contacts
             const dx = (vx + ax * h) * h;
             const dy = (vy + ay * h) * h;
-            minX[n2] = x - hw - pad + Math.min(dx, 0);
-            minY[n2] = y - hh - pad + Math.min(dy, 0);
-            maxX[n2] = x + hw + pad + Math.max(dx, 0);
-            maxY[n2] = y + hh + pad + Math.max(dy, 0);
-            extent += Math.max(hw, hh) * 2;
+            const spin = Math.min(Math.abs(w) * h, Math.PI) * reach;
+            minX[n2] = shapeX - ex - pad - spin + Math.min(dx, 0);
+            minY[n2] = shapeY - ey - pad - spin + Math.min(dy, 0);
+            maxX[n2] = shapeX + ex + pad + spin + Math.max(dx, 0);
+            maxY[n2] = shapeY + ey + pad + spin + Math.max(dy, 0);
+            extent += Math.max(ex, ey) * 2;
 
             if (moving) {
                 dMinX = Math.min(dMinX, minX[n2] as number);
@@ -812,7 +892,7 @@ export class Physics implements PhysicsEngine {
         }
     }
 
-    /** Tests a pair of colliders (by record) and records a contact. */
+    /** Tests a pair of colliders (by record) and records its manifold. */
     #test(i: number, j: number): void {
         if (
             (this.#maxX[i] as number) < (this.#minX[j] as number)
@@ -825,21 +905,21 @@ export class Physics implements PhysicsEngine {
 
         const s = this.#s;
         const g = this.#g;
-        let oa = i * STRIDE;
-        let ob = j * STRIDE;
         const typeA = this.#type[i] as number;
         const typeB = this.#type[j] as number;
+        let ga = i * GS;
+        let gb = j * GS;
 
         if (typeA !== BodyType.Dynamic && typeB !== BodyType.Dynamic) {
             // only a sensor touched by a kinematic body still counts
-            if ((!g[oa + SENSOR] && !g[ob + SENSOR]) || (typeA === BodyType.Static && typeB === BodyType.Static)) {
+            if ((!g[ga + G_SENSOR] && !g[gb + G_SENSOR]) || (typeA === BodyType.Static && typeB === BodyType.Static)) {
                 return;
             }
         }
 
         if (
-            !((g[oa + LAYER] as number) & (g[ob + MASK] as number))
-            || !((g[ob + LAYER] as number) & (g[oa + MASK] as number))
+            !((g[ga + G_LAYER] as number) & (g[gb + G_MASK] as number))
+            || !((g[gb + G_LAYER] as number) & (g[ga + G_MASK] as number))
         ) {
             return;
         }
@@ -857,137 +937,69 @@ export class Physics implements PhysicsEngine {
             eb = e;
             ia = j;
             ib = i;
-            oa = ia * STRIDE;
-            ob = ib * STRIDE;
+            ga = ia * GS;
+            gb = ib * GS;
         }
 
-        const ax = (s[oa + X] as number) + (g[oa + OX] as number);
-        const ay = (s[oa + Y] as number) + (g[oa + OY] as number);
-        const bx = (s[ob + X] as number) + (g[ob + OX] as number);
-        const by = (s[ob + Y] as number) + (g[ob + OY] as number);
-        const circleA = g[oa + CIRCLE] === 1;
-        const circleB = g[ob + CIRCLE] === 1;
+        const oa = ia * STRIDE;
+        const ob = ib * STRIDE;
+        const sensor = g[ga + G_SENSOR] || g[gb + G_SENSOR] ? 1 : 0;
+        const h = this.#h;
+        const margin = this.#margin;
+        const vax = s[oa + VX] as number;
+        const vay = s[oa + VY] as number;
+        const wa = s[oa + W] as number;
+        const vbx = s[ob + VX] as number;
+        const vby = s[ob + VY] as number;
+        const wb = s[ob + W] as number;
+        // farthest they can close in the step: their relative speed, and how fast their points turn
+        const rvx = vbx - vax;
+        const rvy = vby - vay;
+        const relative = Math.sqrt(rvx * rvx + rvy * rvy);
+        const turning = Math.abs(wa) * (g[ga + G_REACH] as number) + Math.abs(wb) * (g[gb + G_REACH] as number);
+        const reach = sensor ? 0 : margin + (relative + turning) * h;
+        const m = this.#manifold;
+        this.#collide(ga, gb, reach);
 
-        // signed separation along the normal (negative: they overlap), normal from a to b
-        let nx = 0;
-        let ny = 0;
-        let sep = 0;
-        let px = 0;
-        let py = 0;
+        if (m.count === 0) {
+            return;
+        }
 
-        if (circleA && circleB) {
-            const ra = g[oa + HW] as number;
-            const dx = bx - ax;
-            const dy = by - ay;
-            const d = Math.sqrt(dx * dx + dy * dy);
+        const nx = m.normalX;
+        const ny = m.normalY;
+        const cax = s[oa + X] as number;
+        const cay = s[oa + Y] as number;
+        const cbx = s[ob + X] as number;
+        const cby = s[ob + Y] as number;
+        let kept = 0;
 
-            if (d > 1e-9) {
-                nx = dx / d;
-                ny = dy / d;
-            } else {
-                ny = 1;
+        for (let p = 0; p < m.count; p++) {
+            const x = m.x[p] as number;
+            const y = m.y[p] as number;
+            const separation = m.separation[p] as number;
+            let keep = separation <= 0;
+
+            if (!sensor && !keep) {
+                // speculative: kept if the points can meet during this step, or are about to touch (a body at rest
+                // against another one, maybe a rounding error away)
+                const dvx = vbx - wb * (y - cby) - (vax - wa * (y - cay));
+                const dvy = vby + wb * (x - cbx) - (vay + wa * (x - cax));
+                const vn = dvx * nx + dvy * ny;
+                const closing = vn < 0 ? -vn * h : 0;
+                keep = separation <= margin + closing;
             }
 
-            sep = d - ra - (g[ob + HW] as number);
-            px = ax + nx * ra;
-            py = ay + ny * ra;
-        } else if (!circleA && !circleB) {
-            const hwA = g[oa + HW] as number;
-            const hhA = g[oa + HH] as number;
-            const hwB = g[ob + HW] as number;
-            const hhB = g[ob + HH] as number;
-            const dx = bx - ax;
-            const dy = by - ay;
-            const ox = hwA + hwB - Math.abs(dx);
-            const oy = hhA + hhB - Math.abs(dy);
-            // overlapping: out along the shallower axis; apart: along the axis that separates them most
-            const alongX = ox > 0 && oy > 0 ? ox < oy : -ox > -oy;
-
-            if (alongX) {
-                nx = dx >= 0 ? 1 : -1;
-                sep = -ox;
-            } else {
-                ny = dy >= 0 ? 1 : -1;
-                sep = -oy;
-            }
-
-            // the contact point is the middle of the overlap of the two boxes
-            const overlapMinX = Math.max(ax - hwA, bx - hwB);
-            const overlapMaxX = Math.min(ax + hwA, bx + hwB);
-            const overlapMinY = Math.max(ay - hhA, by - hhB);
-            const overlapMaxY = Math.min(ay + hhA, by + hhB);
-            px = (overlapMinX + overlapMaxX) / 2;
-            py = (overlapMinY + overlapMaxY) / 2;
-        } else {
-            // circle against box, then the normal is turned to go from a to b
-            const cx = circleA ? ax : bx;
-            const cy = circleA ? ay : by;
-            const qxBox = circleA ? bx : ax;
-            const qyBox = circleA ? by : ay;
-            const circleRecord = circleA ? oa : ob;
-            const boxRecord = circleA ? ob : oa;
-            const r = g[circleRecord + HW] as number;
-            const hw = g[boxRecord + HW] as number;
-            const hh = g[boxRecord + HH] as number;
-            const qx = Math.max(qxBox - hw, Math.min(cx, qxBox + hw));
-            const qy = Math.max(qyBox - hh, Math.min(cy, qyBox + hh));
-
-            if (qx !== cx || qy !== cy) {
-                const dx = qx - cx;
-                const dy = qy - cy;
-                const d = Math.sqrt(dx * dx + dy * dy);
-                nx = dx / d;
-                ny = dy / d;
-                sep = d - r;
-                px = qx;
-                py = qy;
-            } else {
-                // center inside the box: out through the nearest side
-                const left = cx - (qxBox - hw);
-                const right = qxBox + hw - cx;
-                const bottom = cy - (qyBox - hh);
-                const top = qyBox + hh - cy;
-                const m = Math.min(left, right, bottom, top);
-
-                if (m === left) {
-                    nx = 1;
-                } else if (m === right) {
-                    nx = -1;
-                } else if (m === bottom) {
-                    ny = 1;
-                } else {
-                    ny = -1;
-                }
-
-                sep = -(r + m);
-                px = cx;
-                py = cy;
-            }
-
-            if (!circleA) {
-                nx = -nx;
-                ny = -ny;
+            if (keep) {
+                m.x[kept] = x;
+                m.y[kept] = y;
+                m.separation[kept] = separation;
+                m.id[kept] = m.id[p] as number;
+                kept++;
             }
         }
 
-        const sensor = g[oa + SENSOR] || g[ob + SENSOR] ? 1 : 0;
-
-        if (sep > 0) {
-            if (sensor) {
-                return;
-            }
-
-            // speculative: kept if they can meet during this step, or are about to touch (a body
-            // at rest against another one, maybe a rounding error away)
-            const vn =
-                ((s[ob + VX] as number) - (s[oa + VX] as number)) * nx
-                + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
-
-            const closingDistance = vn < 0 ? -vn * this.#h : 0;
-
-            if (sep > this.#margin + closingDistance) {
-                return;
-            }
+        if (kept === 0) {
+            return;
         }
 
         const c = this.#contacts;
@@ -996,18 +1008,84 @@ export class Physics implements PhysicsEngine {
         c.ib[k] = ib;
         c.nx[k] = nx;
         c.ny[k] = ny;
-        c.depth[k] = -sep;
-        c.px[k] = px;
-        c.py[k] = py;
-        c.rx[k] = (s[ob + X] as number) - (s[oa + X] as number);
-        c.ry[k] = (s[ob + Y] as number) - (s[oa + Y] as number);
         c.sensor[k] = sensor;
+        c.points[k] = kept;
+        let deepest = 0;
+
+        for (let p = 0; p < kept; p++) {
+            const at = k * MAX_POINTS + p;
+            c.x[at] = m.x[p] as number;
+            c.y[at] = m.y[p] as number;
+            c.separation[at] = m.separation[p] as number;
+            c.id[at] = m.id[p] as number;
+
+            if ((m.separation[p] as number) < (m.separation[deepest] as number)) {
+                deepest = p;
+            }
+        }
+
+        c.depth[k] = -(m.separation[deepest] as number);
+        c.px[k] = m.x[deepest] as number;
+        c.py[k] = m.y[deepest] as number;
+    }
+
+    /** The manifold of two shapes (by record), from a to b, in `#manifold`; pairs farther than `reach` have none. */
+    #collide(ga: number, gb: number, reach: number): void {
+        const g = this.#g;
+        const m = this.#manifold;
+        const circleA = g[ga + G_CIRCLE] === 1;
+        const circleB = g[gb + G_CIRCLE] === 1;
+
+        if (circleA && circleB) {
+            const ax = g[ga + G_X] as number;
+            const ay = g[ga + G_Y] as number;
+            const bx = g[gb + G_X] as number;
+            const by = g[gb + G_Y] as number;
+            collideCircles(ax, ay, g[ga + G_HW] as number, bx, by, g[gb + G_HW] as number, reach, m);
+            return;
+        }
+
+        const box = circleA ? gb : ga;
+        const polygon = boxPolygon(
+            this.#polygonA,
+            g[box + G_X] as number,
+            g[box + G_Y] as number,
+            g[box + G_COS] as number,
+            g[box + G_SIN] as number,
+            g[box + G_HW] as number,
+            g[box + G_HH] as number,
+        );
+
+        if (!circleA && !circleB) {
+            const other = boxPolygon(
+                this.#polygonB,
+                g[gb + G_X] as number,
+                g[gb + G_Y] as number,
+                g[gb + G_COS] as number,
+                g[gb + G_SIN] as number,
+                g[gb + G_HW] as number,
+                g[gb + G_HH] as number,
+            );
+            collidePolygons(polygon, other, this.slop, reach, m);
+            return;
+        }
+
+        const round = circleA ? ga : gb;
+        const cx = g[round + G_X] as number;
+        const cy = g[round + G_Y] as number;
+        collidePolygonAndCircle(polygon, cx, cy, g[round + G_HW] as number, reach, m);
+
+        if (circleA) {
+            // from the box to the circle: turned to go from a to b
+            m.normalX = -m.normalX;
+            m.normalY = -m.normalY;
+        }
     }
 
     /**
-     * The solver's constraints, packed side by side (one per contact that pushes, sensors aside):
-     * the bodies, the normal, the effective mass, the separation, the friction, the impulses
-     * (those of the last step for the same pair, to start from), restitution and approach speed.
+     * Finds each contact's pair in the last step, then builds the solver's constraints, packed side by side: one per
+     * manifold that pushes (sensors aside), warm started from the impulses of that pair, friction and restitution
+     * mixed from the bodies.
      */
     #prepare(): void {
         const c = this.#contacts;
@@ -1034,235 +1112,29 @@ export class Physics implements PhysicsEngine {
                 prev.after[was] = k;
             }
 
-            c.normalImpulse[k] = 0;
-            c.tangentImpulse[k] = 0;
+            for (let p = 0; p < (c.points[k] as number); p++) {
+                c.normalImpulse[k * MAX_POINTS + p] = 0;
+                c.tangentImpulse[k * MAX_POINTS + p] = 0;
+            }
 
             if (c.sensor[k]) {
                 continue;
             }
 
-            const oa = (c.ia[k] as number) * STRIDE;
-            const ob = (c.ib[k] as number) * STRIDE;
-            const invA = s[oa + INV_MASS] as number;
-            const invB = s[ob + INV_MASS] as number;
-
-            if (invA + invB === 0) {
-                continue;
-            }
-
-            const nx = c.nx[k] as number;
-            const ny = c.ny[k] as number;
-            const o = m++ * CS;
-            q[o + K_A] = oa;
-            q[o + K_B] = ob;
-            q[o + K_NX] = nx;
-            q[o + K_NY] = ny;
-            q[o + K_MASS] = 1 / (invA + invB);
-            q[o + K_RX] = c.rx[k] as number;
-            q[o + K_RY] = c.ry[k] as number;
-            q[o + K_SEP] = -(c.depth[k] as number);
-            q[o + K_FRICTION] = Math.sqrt((b.friction[a] as number) * (b.friction[bb] as number));
             const warm = was >= 0 && !prev.sensor[was];
-            q[o + K_NORMAL] = warm ? (prev.normalImpulse[was] as number) : 0;
-            q[o + K_TANGENT] = warm ? (prev.tangentImpulse[was] as number) : 0;
-            q[o + K_MAX] = 0;
-            q[o + K_SOFT] = invA === 0 || invB === 0 ? 3 : 0;
+            const friction = Math.sqrt((b.friction[a] as number) * (b.friction[bb] as number));
             // restitution only on impact: bouncing a contact already resting would feed the jitter of
             // piles back as energy
             const resting = warm && this.#touching(prev, was);
-            q[o + K_RESTITUTION] = resting ? 0 : Math.max(b.restitution[a] as number, b.restitution[bb] as number);
-            q[o + K_APPROACH] =
-                ((s[ob + VX] as number) - (s[oa + VX] as number)) * nx
-                + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
-            q[o + K_CONTACT] = k;
+            const restitution = resting ? 0 : Math.max(b.restitution[a] as number, b.restitution[bb] as number);
+            const known = warm ? was : -1;
+
+            if (prepareConstraint(q, m, s, c, k, prev, known, friction, restitution)) {
+                m++;
+            }
         }
 
         this.#m = m;
-    }
-
-    /** Gravity, forces and damping over a substep. */
-    #accelerate(h: number): void {
-        const s = this.#s;
-        const types = this.#type;
-
-        for (let i = 0; i < this.#n; i++) {
-            if (types[i] !== BodyType.Dynamic) {
-                continue;
-            }
-
-            const o = i * STRIDE;
-            const damping = s[o + DAMPING] as number;
-            s[o + VX] = ((s[o + VX] as number) + (s[o + AX] as number) * h) * damping;
-            s[o + VY] = ((s[o + VY] as number) + (s[o + AY] as number) * h) * damping;
-        }
-    }
-
-    /** Applies the accumulated impulses again: the solver starts from the last solution. */
-    #warmStart(): void {
-        const q = this.#k;
-        const s = this.#s;
-        const end = this.#m * CS;
-
-        for (let o = 0; o < end; o += CS) {
-            const pn = q[o + K_NORMAL] as number;
-            const pt = q[o + K_TANGENT] as number;
-
-            if (pn === 0 && pt === 0) {
-                continue;
-            }
-
-            const oa = q[o + K_A] as number;
-            const ob = q[o + K_B] as number;
-            const invA = s[oa + INV_MASS] as number;
-            const invB = s[ob + INV_MASS] as number;
-            const nx = q[o + K_NX] as number;
-            const ny = q[o + K_NY] as number;
-            const ix = nx * pn - ny * pt;
-            const iy = ny * pn + nx * pt;
-            s[oa + VX] = (s[oa + VX] as number) - ix * invA;
-            s[oa + VY] = (s[oa + VY] as number) - iy * invA;
-            s[ob + VX] = (s[ob + VX] as number) + ix * invB;
-            s[ob + VY] = (s[ob + VY] as number) + iy * invB;
-        }
-    }
-
-    /**
-     * One pass of sequential impulses over every constraint, on the current separation: the
-     * detected one, updated with how far the bodies moved since. Apart, they may close the gap
-     * during the substep but not more (speculative contact). Overlapping, with `bias`, a soft
-     * constraint (a damped spring of `contactHertz`) pushes them apart, at `pushSpeed` at most;
-     * without, the relax pass, it only stops the approach, which removes the speed the push gave.
-     */
-    #solve(h: number, bias: boolean): void {
-        const q = this.#k;
-        const s = this.#s;
-        const inv = 1 / h;
-        const slop = this.slop;
-        const push = this.pushSpeed;
-        const soft = this.#soft;
-        const end = this.#m * CS;
-
-        for (let o = 0; o < end; o += CS) {
-            const oa = q[o + K_A] as number;
-            const ob = q[o + K_B] as number;
-            const invA = s[oa + INV_MASS] as number;
-            const invB = s[ob + INV_MASS] as number;
-            const nx = q[o + K_NX] as number;
-            const ny = q[o + K_NY] as number;
-            const mass = q[o + K_MASS] as number;
-            let avx = s[oa + VX] as number;
-            let avy = s[oa + VY] as number;
-            let bvx = s[ob + VX] as number;
-            let bvy = s[ob + VY] as number;
-
-            const sep =
-                ((s[ob + X] as number) - (s[oa + X] as number) - (q[o + K_RX] as number)) * nx
-                + ((s[ob + Y] as number) - (s[oa + Y] as number) - (q[o + K_RY] as number)) * ny
-                + (q[o + K_SEP] as number);
-            let velocityBias = 0;
-            let massScale = 1;
-            let impulseScale = 0;
-
-            if (sep > 0) {
-                velocityBias = sep * inv;
-            } else if (bias) {
-                const at = q[o + K_SOFT] as number;
-                const penetration = Math.min(sep + slop, 0);
-                velocityBias = Math.max((soft[at] as number) * penetration, -push);
-                massScale = soft[at + 1] as number;
-                impulseScale = soft[at + 2] as number;
-            }
-
-            // normal: accumulated impulse kept positive
-            const vn = (bvx - avx) * nx + (bvy - avy) * ny;
-            const old = q[o + K_NORMAL] as number;
-            const unclamped = old - mass * massScale * (vn + velocityBias) - impulseScale * old;
-            const total = Math.max(unclamped, 0);
-            q[o + K_NORMAL] = total;
-            const dn = total - old;
-
-            if (dn > (q[o + K_MAX] as number)) {
-                q[o + K_MAX] = dn;
-            }
-
-            avx -= nx * dn * invA;
-            avy -= ny * dn * invA;
-            bvx += nx * dn * invB;
-            bvy += ny * dn * invB;
-
-            // friction along the tangent, bounded by the normal impulse
-            const vt = (bvy - avy) * nx - (bvx - avx) * ny;
-            const limit = (q[o + K_FRICTION] as number) * total;
-            const oldT = q[o + K_TANGENT] as number;
-            const unclampedT = oldT - vt * mass;
-            const totalT = Math.max(-limit, Math.min(limit, unclampedT));
-            q[o + K_TANGENT] = totalT;
-            const dt = totalT - oldT;
-            // tangent (-ny, nx)
-            s[oa + VX] = avx + ny * dt * invA;
-            s[oa + VY] = avy - nx * dt * invA;
-            s[ob + VX] = bvx - ny * dt * invB;
-            s[ob + VY] = bvy + nx * dt * invB;
-        }
-    }
-
-    /** Moves the colliders over a substep, in their records. */
-    #integrate(h: number): void {
-        const s = this.#s;
-        const types = this.#type;
-
-        for (let i = 0; i < this.#n; i++) {
-            if (types[i] === BodyType.Static) {
-                continue;
-            }
-
-            const o = i * STRIDE;
-            s[o + X] = (s[o + X] as number) + (s[o + VX] as number) * h;
-            s[o + Y] = (s[o + Y] as number) + (s[o + VY] as number) * h;
-        }
-    }
-
-    /**
-     * Bounces, once the bodies have met: the contacts that pushed and were approaching fast get a
-     * separating velocity of restitution × the approach speed before the step. Done after the
-     * motion, so that a speculative contact first brings the bodies together, at full speed. Then
-     * the impulses go back to the contacts, for the next step.
-     */
-    #restitute(): void {
-        const q = this.#k;
-        const s = this.#s;
-        const c = this.#contacts;
-        const end = this.#m * CS;
-
-        for (let o = 0; o < end; o += CS) {
-            const e = q[o + K_RESTITUTION] as number;
-            const approach = q[o + K_APPROACH] as number;
-
-            if (e !== 0 && approach < -BOUNCE_THRESHOLD && (q[o + K_MAX] as number) > 0) {
-                const oa = q[o + K_A] as number;
-                const ob = q[o + K_B] as number;
-                const invA = s[oa + INV_MASS] as number;
-                const invB = s[ob + INV_MASS] as number;
-                const nx = q[o + K_NX] as number;
-                const ny = q[o + K_NY] as number;
-                const vn =
-                    ((s[ob + VX] as number) - (s[oa + VX] as number)) * nx
-                    + ((s[ob + VY] as number) - (s[oa + VY] as number)) * ny;
-                const old = q[o + K_NORMAL] as number;
-                const unclamped = old - (vn + e * approach) * (q[o + K_MASS] as number);
-                const total = Math.max(unclamped, 0);
-                q[o + K_NORMAL] = total;
-                const dn = total - old;
-                s[oa + VX] = (s[oa + VX] as number) - nx * dn * invA;
-                s[oa + VY] = (s[oa + VY] as number) - ny * dn * invA;
-                s[ob + VX] = (s[ob + VX] as number) + nx * dn * invB;
-                s[ob + VY] = (s[ob + VY] as number) + ny * dn * invB;
-            }
-
-            const k = q[o + K_CONTACT] as number;
-            c.normalImpulse[k] = q[o + K_NORMAL] as number;
-            c.tangentImpulse[k] = q[o + K_TANGENT] as number;
-        }
     }
 
     /**
@@ -1294,11 +1166,12 @@ export class Physics implements PhysicsEngine {
         }
     }
 
-    /** Writes the records back to the world's columns. */
-    #scatter(dt: number): void {
+    /** Writes the records back to the world's columns: the origin of a body from its center of mass. */
+    #scatter(): void {
         const s = this.#s;
         const t = this.#t;
         const v = this.#v;
+        const b = this.#b;
         const ents = this.#entity;
         const types = this.#type;
 
@@ -1309,11 +1182,31 @@ export class Physics implements PhysicsEngine {
 
             const o = i * STRIDE;
             const e = ents[i] as number;
-            t.x[e] = s[o + X] as number;
-            t.y[e] = s[o + Y] as number;
-            t.rotation[e] = (t.rotation[e] as number) + (v.angular[e] as number) * dt;
+            const turn = s[o + TURN] as number;
+            let rotation = t.rotation[e] as number;
+
+            if (turn !== 0) {
+                rotation += turn;
+                t.rotation[e] = rotation;
+            }
+
+            const lx = b.centerX[e] as number;
+            const ly = b.centerY[e] as number;
+            let x = s[o + X] as number;
+            let y = s[o + Y] as number;
+
+            if (lx !== 0 || ly !== 0) {
+                const cos = Math.cos(rotation);
+                const sin = Math.sin(rotation);
+                x -= lx * cos - ly * sin;
+                y -= lx * sin + ly * cos;
+            }
+
+            t.x[e] = x;
+            t.y[e] = y;
             v.x[e] = s[o + VX] as number;
             v.y[e] = s[o + VY] as number;
+            v.angular[e] = s[o + W] as number;
         }
     }
 
@@ -1324,20 +1217,36 @@ export class Physics implements PhysicsEngine {
         const events = this.#events;
         const silent = this.#silent;
         this.#silent = false;
-        const contact = { normalX: 0, normalY: 0, depth: 0, x: 0, y: 0 };
-
-        const fire = (set: Contacts, k: number, start: boolean): void => {
-            contact.normalX = set.nx[k] as number;
-            contact.normalY = set.ny[k] as number;
-            contact.depth = set.depth[k] as number;
-            contact.x = set.px[k] as number;
-            contact.y = set.py[k] as number;
-            events.collision(start, set.a[k] as number, set.b[k] as number, contact);
-        };
 
         if (silent) {
             return;
         }
+
+        const fire = (set: Contacts, k: number, start: boolean): void => {
+            const a = set.a[k] as number;
+            const b = set.b[k] as number;
+
+            if (!events.wants(start, a, b)) {
+                return;
+            }
+
+            const points: { x: number; y: number; depth: number }[] = [];
+
+            for (let p = 0; p < (set.points[k] as number); p++) {
+                const at = k * MAX_POINTS + p;
+                points.push({ x: set.x[at] as number, y: set.y[at] as number, depth: -(set.separation[at] as number) });
+            }
+
+            const contact = {
+                normalX: set.nx[k] as number,
+                normalY: set.ny[k] as number,
+                depth: set.depth[k] as number,
+                x: set.px[k] as number,
+                y: set.py[k] as number,
+                points,
+            };
+            events.collision(start, a, b, contact);
+        };
 
         // a speculative contact (still apart) is not a collision yet
         for (let k = 0; k < c.count; k++) {
@@ -1380,7 +1289,7 @@ export class Physics implements PhysicsEngine {
         this.#isBig = new Uint8Array(size);
         this.#type = new Uint8Array(size);
         this.#s = new Float64Array(size * STRIDE);
-        this.#g = new Float64Array(size * STRIDE);
+        this.#g = new Float64Array(size * GS);
     }
 }
 

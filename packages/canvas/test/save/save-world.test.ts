@@ -172,6 +172,38 @@ describe("saveWorld and loadWorld", () => {
         expect(copy.get(box.index, Collider)).toMatchObject({ width: 8, height: 4 });
     });
 
+    it("keeps a turned box and its rotation settings, without the torque of the step", () => {
+        const world = createWorld();
+        const crate = world.spawn({
+            x: 30,
+            rotation: 0.6,
+            angularVelocity: -2,
+            body: { angularDamping: 0.5, lockRotation: true },
+            collider: { type: "box", width: 8, height: 4, offset: { x: 1, y: 2 }, angle: 0.25 },
+        });
+        crate.lockRotation = false;
+        crate.applyTorque(40);
+        const { copy, data, entities } = roundTrip(world);
+        const box = entities[0] as Entity;
+        const saved = data.entities[0]?.components.Body as Record<string, unknown>;
+        const before = world.get(crate.index, Body);
+
+        expect(copy.get(box.index, Transform)).toMatchObject({ x: 30, rotation: 0.6 });
+        expect(copy.get(box.index, Velocity).angular).toBe(-2);
+        expect(copy.get(box.index, Body)).toMatchObject({
+            angularDamping: 0.5,
+            lockRotation: 0,
+            inertia: before.inertia,
+            invInertia: before.invInertia,
+            torque: 0,
+        });
+        expect(saved).not.toHaveProperty("torque");
+        expect(copy.get(box.index, Collider)).toMatchObject({ offsetX: 1, offsetY: 2, angle: Math.fround(0.25) });
+        expect(box.lockRotation).toBe(false);
+        box.lockRotation = true;
+        expect(copy.get(box.index, Body).invInertia).toBe(0);
+    });
+
     it("writes sprite sheets and atlas animations by their asset key", () => {
         const image = document.createElement("canvas");
         image.width = 32;
