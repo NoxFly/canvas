@@ -12,7 +12,8 @@
         "../packages/canvas/src/physics/index.ts",
         "../packages/canvas/src/webgl/index.ts",
         "../packages/canvas/src/shaders/index.ts",
-        "../packages/canvas/src/save/index.ts"
+        "../packages/canvas/src/save/index.ts",
+        "../packages/canvas/src/particles/index.ts"
     ],
     "tsconfig": "../packages/canvas/tsconfig.json",
     "out": ".vitepress/dist-api",

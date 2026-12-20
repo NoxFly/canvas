@@ -73,6 +73,36 @@ export interface ShapeRun {
     readonly shapes: ShapeColumns;
 }
 
+/** What `particles()` draws for each particle: `spark` is a segment with round ends, along the angle. */
+export type ParticleShape = "circle" | "square" | "spark";
+
+/**
+ * Many small shapes from typed columns, indexed from 0 to `count - 1`, in drawing order: the particles of an
+ * emitter (`@noxfly/canvas/particles`). Positions, angles and sizes are in the space of the transform; each
+ * shape is painted with its own color, times the opacity of the state, in the blend mode and clip of the state.
+ */
+export interface ParticleRun {
+    readonly count: number;
+    /** Centers. */
+    readonly xs: Float32Array;
+    readonly ys: Float32Array;
+    /** The turn of a square, the direction of a spark, as its cosine and sine (no trigonometry left to do). */
+    readonly cos: Float32Array;
+    readonly sin: Float32Array;
+    /** Diameters, or the width of a spark. */
+    readonly sizes: Float32Array;
+    /** Length of a spark, its round ends included (never less than its width); unread for the other shapes. */
+    readonly stretches: Float32Array;
+    /** Colors as `(r | g << 8 | b << 16 | a << 24) >>> 0`, channels from 0 to 255, alpha included. */
+    readonly colors: Uint32Array;
+    readonly shape: ParticleShape;
+    /**
+     * 0: a sharp edge. Up to 1: the edge fades out over the size of the shape (smoke, glow): at 1, the shape is
+     * half opaque at half its radius and nearly transparent at its radius.
+     */
+    readonly softness: number;
+}
+
 /**
  * What draws: a state machine like a 2D context (state stack, transform, styles, shapes) that
  * `Graphics` drives after normalizing its arguments. `Canvas2dRenderer` maps it onto a
@@ -197,4 +227,9 @@ export interface Renderer {
     loadPixels(): ImageData;
     updatePixels(pixels: ImageData, x: number, y: number): void;
     createImageData(width: number, height: number): ImageData;
+
+    // ── optional members: a renderer without them gets the shapes one by one ─────
+
+    /** A run of particles, in one go: see {@link ParticleRun}. */
+    particles?(run: ParticleRun): void;
 }

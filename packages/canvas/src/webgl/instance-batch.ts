@@ -128,6 +128,31 @@ export class InstanceBatch {
         this.#count++;
     }
 
+    /**
+     * Room for `count` more instances, written by the caller in {@link floats} and {@link words} (read them after
+     * this call: growing replaces them) from the returned offset, in floats. For loops over many shapes.
+     */
+    public reserve(count: number): number {
+        const offset = this.#count * INSTANCE_FLOATS;
+
+        while (offset + count * INSTANCE_FLOATS > this.#floats.length) {
+            this.#grow();
+        }
+
+        this.#count += count;
+        return offset;
+    }
+
+    /** Every float of the batch: see {@link reserve}. */
+    public get floats(): Float32Array {
+        return this.#floats;
+    }
+
+    /** The same memory as {@link floats}, for the colors. */
+    public get words(): Uint32Array {
+        return this.#words;
+    }
+
     #grow(): void {
         const floats = new Float32Array(this.#floats.length * 2);
         floats.set(this.#floats);

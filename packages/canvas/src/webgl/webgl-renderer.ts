@@ -17,6 +17,8 @@ import { Path } from "../render/path";
 import {
     type ArcMode,
     type ImageCrop,
+    type ParticleRun,
+    type ParticleShape,
     type Points,
     type Renderer,
     type RendererKind,
@@ -47,8 +49,10 @@ import {
     FILL_PAINT,
     fadePacked,
     INSTANCE_BYTES,
+    INSTANCE_FLOATS,
     InstanceBatch,
     InstanceKind,
+    MAX_INSTANCES,
     packRgba,
     STROKE_PAINT,
     TEXTURE_UNITS,
@@ -79,6 +83,13 @@ const WHITE = 0xffffffff;
 const SHADOW_SOFT = 1.25;
 const IDENTITY: readonly number[] = [1, 0, 0, 1, 0, 0];
 const TAU: number = Math.PI * 2;
+
+/** The instance of each shape of particle. */
+const PARTICLE_KINDS: Readonly<Record<ParticleShape, InstanceKind>> = {
+    circle: InstanceKind.Circle,
+    square: InstanceKind.Rect,
+    spark: InstanceKind.Capsule,
+};
 
 /** A run of points, flat `[x0, y0, x1, y1, …]`, and whether the last one joins the first. */
 interface Contour {
@@ -862,6 +873,79 @@ export class WebglRenderer implements Renderer {
         memo.opacity = opacity;
         memo.color = color;
         return color;
+    }
+
+    /**
+     * The particles of a run, one instance each, written straight into the batch: no paint, no shadow. A soft
+     * particle is a smaller shape (`1 - softness / 2` of its radius) whose edge is blurred over `0.6 × softness`
+     * of its radius, as the 2D drawing of `/particles` does it.
+     */
+    public particles(run: ParticleRun): void {
+        const { count, xs, ys, cos: coses, sin: sines, sizes, stretches, colors } = run;
+        const state = this.#state;
+        const batch = this.#batch;
+        const m = state.matrix;
+        const a = m[0] as number;
+        const b = m[1] as number;
+        const c = m[2] as number;
+        const d = m[3] as number;
+        const e = m[4] as number;
+        const f = m[5] as number;
+        const softness = Math.min(Math.max(run.softness, 0), 1);
+        const shrink = 1 - softness / 2;
+        // device pixels of blur per unit of radius
+        const blur = 0.6 * softness * Math.sqrt(Math.abs(a * d - b * c));
+        const opacity = state.alpha;
+        const kind = PARTICLE_KINDS[run.shape];
+        const turns = run.shape !== "circle";
+        const spark = run.shape === "spark";
+        let i = 0;
+
+        while (i < count) {
+            this.#begin(state.blend, state.clip);
+            const end = Math.min(count, i + MAX_INSTANCES - batch.count);
+            let o = batch.reserve(end - i);
+            const out = batch.floats;
+            const words = batch.words;
+
+            for (; i < end; i++) {
+                const x = xs[i] as number;
+                const y = ys[i] as number;
+                const radius = (sizes[i] as number) / 2;
+                const inner = radius * shrink;
+                const cos = turns ? (coses[i] as number) : 1;
+                const sin = turns ? (sines[i] as number) : 0;
+                const color = colors[i] as number;
+                const half = spark ? Math.max(0, (stretches[i] as number) / 2 - radius) : 0;
+
+                if (cos === 1 && sin === 0) {
+                    out[o] = a;
+                    out[o + 1] = b;
+                    out[o + 2] = c;
+                    out[o + 3] = d;
+                } else {
+                    out[o] = a * cos + c * sin;
+                    out[o + 1] = b * cos + d * sin;
+                    out[o + 2] = c * cos - a * sin;
+                    out[o + 3] = d * cos - b * sin;
+                }
+
+                out[o + 4] = a * x + c * y + e;
+                out[o + 5] = b * x + d * y + f;
+                out[o + 6] = half + inner;
+                out[o + 7] = inner;
+                out[o + 8] = half;
+                out[o + 9] = 0;
+                out[o + 10] = 0;
+                out[o + 11] = 0;
+                out[o + 12] = 0;
+                out[o + 13] = kind;
+                words[o + 14] = opacity < 1 ? fadePacked(color, opacity) : color;
+                words[o + 15] = 0;
+                out[o + 16] = blur * radius;
+                o += INSTANCE_FLOATS;
+            }
+        }
     }
 
     // ── text, images, pixels ─────────────────────────────────────────────

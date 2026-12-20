@@ -6,75 +6,54 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-// A particle fountain: each particle has a velocity, gravity pulls it down,
-// and it fades from yellow to red as it ages. Hold the mouse button to emit from the pointer. F3: stats.
-import { Color, createSketch, debugPlugin, easeInQuad, random, randomGaussian, Vec2 } from "@noxfly/canvas";
+// A particle fountain: one emitter of @noxfly/canvas/particles, described as data. Each particle gets a speed in a
+// cone, gravity pulls it down, and its color fades from yellow to red over its life. The emitter follows the
+// pointer while the mouse button is held: the particles born during a step are spread along its way. F3: stats.
+import { createSketch, debugPlugin } from "@noxfly/canvas";
+import { createParticles } from "@noxfly/canvas/particles";
 
-const GRAVITY = 500; // px per second²
-const RATE = 400; // particles per second
-const LIFE = 2.2; // seconds
+const particles = createParticles();
 
-const young = Color.hex("#fff176");
-const old = Color.hex("#e53935").withAlpha(0);
-const particles = [];
-let toEmit = 0;
+const fountain = particles.add({
+    max: 2000,
+    rate: 400,
+    life: [1.8, 2.2],
+    speed: [250, 450],
+    spread: 0.5,
+    gravity: { x: 0, y: -500 },
+    size: [4, 8],
+    color: {
+        keys: [
+            [0, "#fff176"],
+            [0.6, "#ff7043"],
+            [1, "#e5393500"],
+        ],
+    },
+    blend: "add",
+});
 
-function emit(x, y) {
-    const upwards = Math.PI / 2 + randomGaussian(0, 0.25);
-
-    particles.push({
-        pos: new Vec2(x, y),
-        vel: Vec2.fromAngle(upwards, random(250, 450)),
-        age: 0,
-        size: random(2, 4),
-        color: new Color(),
-    });
-}
+let held = false;
 
 createSketch({
     background: "#0b0b0b",
-    plugins: [debugPlugin({ visible: false })],
+    plugins: [particles, debugPlugin({ visible: false })],
 
-    update(dt, s) {
+    update(_dt, s) {
         const { pointer } = s.input;
         const source = pointer.down ? pointer.world : { x: 0, y: -s.height / 2 + 20 };
 
-        toEmit += RATE * dt;
-
-        for (; toEmit >= 1; toEmit--) {
-            emit(source.x, source.y);
-        }
-
-        for (const p of particles) {
-            p.age += dt;
-            p.vel.y -= GRAVITY * dt;
-            p.pos.add(p.vel.x * dt, p.vel.y * dt);
-            const ageRatio = Math.min(p.age / LIFE, 1);
-            p.color.copy(young).lerp(old, easeInQuad(ageRatio));
-        }
-
-        // remove the dead ones, in place
-        let alive = 0;
-
-        for (const p of particles) {
-            if (p.age < LIFE) {
-                particles[alive++] = p;
-            }
-        }
-
-        particles.length = alive;
-    },
-
-    draw(g) {
-        g.noStroke().blendMode("lighter");
-
-        for (const p of particles) {
-            g.fill(p.color).circle(p.pos.x, p.pos.y, p.size);
+        if (pointer.down === held) {
+            fountain.moveTo(source.x, source.y);
+        } else {
+            // pressed or released: a jump, not a sweep
+            fountain.x = source.x;
+            fountain.y = source.y;
+            held = pointer.down;
         }
     },
 
     drawHud(g) {
         g.fill("#888").textSize(14).textFont("monospace").textAlign("left", "top");
-        g.text(`${particles.length} particles · hold the mouse button to emit`, 16, 16);
+        g.text(`${fountain.count} particles · hold the mouse button to emit`, 16, 16);
     },
 });

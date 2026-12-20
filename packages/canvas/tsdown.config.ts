@@ -85,6 +85,7 @@ export default defineConfig([
             physics: "src/physics/index.ts",
             shaders: "src/shaders/index.ts",
             save: "src/save/index.ts",
+            particles: "src/particles/index.ts",
         },
         format: "esm",
         dts: true,

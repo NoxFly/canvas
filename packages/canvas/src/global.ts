@@ -26,6 +26,7 @@ import * as controlsModule from "./controls/index";
  *   when it does.
  */
 import * as lib from "./index";
+import * as particlesModule from "./particles/index";
 import * as physicsModule from "./physics/index";
 import { Canvas2dRenderer } from "./render/canvas2d-renderer";
 import { Graphics } from "./render/graphics";
@@ -101,6 +102,7 @@ for (const [name, value] of [
     ...Object.entries(scene),
     ...Object.entries(controlsModule),
     ...Object.entries(physicsModule),
+    ...Object.entries(particlesModule),
 ]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }

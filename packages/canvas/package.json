@@ -102,6 +102,10 @@
             "types": "./dist/save.d.ts",
             "import": "./dist/save.js"
         },
+        "./particles": {
+            "types": "./dist/particles.d.ts",
+            "import": "./dist/particles.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",
