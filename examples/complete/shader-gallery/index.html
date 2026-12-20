@@ -9,10 +9,16 @@
     </head>
     <body>
         <p id="banner" hidden>
-            Canvas2D: each paint shows its fallback color. Switch the gallery to WebGL2 to run the shaders.
+            Canvas2D: each paint shows its fallback color, and the effects are off. Switch the gallery to WebGL2 to run
+            them.
         </p>
+        <nav id="tabs">
+            <button type="button" class="on">Paints</button>
+            <button type="button">Effects</button>
+        </nav>
         <aside id="panel" hidden>
             <button id="back" type="button">← All the paints</button>
+            <div id="looks" hidden></div>
             <h2 id="title">Shader gallery</h2>
             <p id="hint"></p>
             <div id="controls"></div>

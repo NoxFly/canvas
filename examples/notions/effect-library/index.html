@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Effect library — @noxfly/canvas</title>
+        <link rel="stylesheet" href="../../sketch.css" />
+        <style>
+            body {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                align-content: center;
+                gap: 8px;
+                padding: 8px;
+                box-sizing: border-box;
+            }
+
+            body > div {
+                min-width: 0;
+                aspect-ratio: 4 / 3;
+                border-radius: 6px;
+                overflow: hidden;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="a"></div>
+        <div id="b"></div>
+        <div id="c"></div>
+        <script type="module" src="./sketch.js"></script>
+    </body>
+</html>

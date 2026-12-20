@@ -12,7 +12,7 @@ description: "When to choose @noxfly/canvas, and when p5.js, PixiJS, Phaser or t
 | --- | --- |
 | A quick sketch, or generative art, with a small friendly API, in TypeScript | **@noxfly/canvas** |
 | The same code to run on the 2D canvas, then on the GPU by changing one line | **@noxfly/canvas** |
-| Shaders, post-processing and 2D lighting on top of a simple drawing API | **@noxfly/canvas** (`@noxfly/canvas/webgl`) |
+| Shaders, post-processing and 2D lighting on top of a simple drawing API | **@noxfly/canvas** (`@noxfly/canvas/webgl`, ready-made paints and effects in `@noxfly/canvas/shaders`) |
 | The largest community, tutorials and teaching material for creative coding | p5.js |
 | A scene graph of sprites, filters and interactive objects, tuned for rendering | PixiJS |
 | A complete game framework: assets, scenes, tilemaps, audio, a mature physics engine | Phaser, or another game engine |
@@ -49,7 +49,6 @@ Not promised, and in no fixed order, but on the roadmap. Each piece would be an 
 - **Scenes and actors**: a scene object that gathers the world, cameras and lights, a scene manager, and actors made of several parts (each with its own shader or skin), with helpers to see lights, actors and cameras.
 - **Inputs and controls**: the [action map](./controls) (bind "jump" to a key or a gamepad button), the [camera controls](./controls#camera-controls) (drag, wheel, pinch) and the [on-screen touch controls](./controls#touch-controls) are there.
 - **Audio**: a thin layer over Web Audio, with 2D panning from the camera.
-- **A shader library**: ready-made paints (fire, lava, water, plasma…) and effects (sobel, fog, VHS…), with reusable GLSL chunks such as noise and SDFs.
 - **Particles, tweens and capture**: emitters, a tween and timeline manager, PNG, GIF and video recording.
 - **More physics**: convex polygons, capsules and compound bodies, contact impulses, one-way platforms, joints, ropes and cloth, sleeping, continuous collision detection, a character controller and vehicles. Today the engine has circles and boxes that turn (inertia, `lockRotation`), queries (rays, shape casts, overlaps) and an interface for other engines (see [Physics engines](./physics-engines.md)).
 - **Saving**: [a World as JSON](./save) is there (`saveWorld`, `loadWorld`, versions and migrations); scene files with actors, prefabs and cameras, snapshots for replays and rewind, undo and redo, and save slots over `localStorage`, IndexedDB or files are next.

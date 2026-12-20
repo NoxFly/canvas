@@ -6,7 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-/* The settings of the open paint, over the right of the canvas, and the banner of Canvas2D. */
+/* The settings of the open paint, over the right of the canvas, the tabs, and the banner of Canvas2D. */
 #panel {
     position: fixed;
     top: 0;
@@ -25,8 +25,37 @@
 }
 
 #panel[hidden],
+#looks[hidden],
 #banner[hidden] {
     display: none;
+}
+
+/* Paints or effects: at the top, in the middle of the canvas. */
+#tabs {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    display: flex;
+    transform: translateX(-50%);
+    border: 1px solid #3a4558;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#tabs button {
+    padding: 6px 14px;
+    border: 0;
+    background: rgb(16 21 31 / 90%);
+    color: #aebdd0;
+    font:
+        13px system-ui,
+        sans-serif;
+    cursor: pointer;
+}
+
+#tabs button.on {
+    background: #2c3a52;
+    color: #fff;
 }
 
 #panel h2 {
@@ -109,6 +138,7 @@
     left: 50%;
     bottom: 14px;
     transform: translateX(-50%);
+    max-width: 440px;
     margin: 0;
     padding: 8px 14px;
     border-radius: 6px;
@@ -118,4 +148,39 @@
     font:
         13px system-ui,
         sans-serif;
+}
+
+/* The effects, one button each: the open one is lit. */
+#looks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+#panel #looks button {
+    padding: 4px 10px;
+    color: #aebdd0;
+    font-family: ui-monospace, monospace;
+}
+
+#panel #looks button.on {
+    background: #2c3a52;
+    color: #fff;
+}
+
+/* A phone: the panel at the bottom, under the view; the tabs under the title. */
+@media (max-width: 699px) {
+    #panel {
+        top: auto;
+        left: 0;
+        width: auto;
+        height: 46vh;
+        border-left: 0;
+        border-top: 1px solid #263042;
+    }
+
+    #tabs {
+        top: 62px;
+    }
 }
