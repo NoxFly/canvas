@@ -14,7 +14,7 @@ import { emitter } from "@noxfly/canvas/particles";
 import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
 import { Agent, computeSteering, drawSteering, flock, seek, wander } from "@noxfly/canvas/steering";
-import { loadFont, textBlock, textTemplate } from "@noxfly/canvas/text";
+import { BitmapFont, loadFont, textBlock, textTemplate } from "@noxfly/canvas/text";
 import { tweens } from "@noxfly/canvas/tween";
 import {
     bloom,
@@ -107,6 +107,8 @@ for (let i = 0; i < 12; i++) {
 
 /** The pixel font of the examples and its icons, loaded by the scene that draws them. */
 const pixel = { font: null, icons: null };
+/** The fonts of distance fields of the scene `sdf-text`, loaded once. */
+const fields = { mono: null, serif: null };
 
 /** @type {{ name: string, width?: number, height?: number, yUp?: boolean, maxRatio?: number, load?: () => Promise<void>, draw: (g: any) => void }[]} */
 export const scenes = [
@@ -969,6 +971,39 @@ export const scenes = [
 
             drawSteering(g, agents, { width: 2 });
             g.noStroke().fill("#06d6a0").circle(target.x, target.y, 6);
+        },
+    },
+    {
+        name: "sdf-text",
+        async load() {
+            fields.mono ??= await loadFont("../fonts/dm-mono-msdf.json");
+            fields.serif ??= BitmapFont.from("serif", { size: 32, chars: "Field SDF" });
+        },
+        draw(g) {
+            const { mono, serif } = fields;
+            g.noStroke().fill("#2c3e50").rect(-190, -140, 380, 280);
+            g.fill("#ecf0f1");
+            g.text(textBlock("MSDF 48", { font: mono, size: 48 }), -180, 135);
+            g.text(
+                textBlock("[b]bold[/b] [i]slant[/i] [color=#f1c40f]color[/color]", { font: mono, size: 24 }),
+                -180,
+                75,
+            );
+            const outlined = textBlock("Outline", {
+                font: mono,
+                size: 24,
+                color: "#e67e22",
+                outline: { color: "#000", width: 1.5 },
+                shadow: { color: "#0009", offsetX: 3, offsetY: -3 },
+            });
+            g.text(outlined, -180, 35);
+            g.text(textBlock("Field SDF", { font: serif, size: 32 }), 20, 35);
+            g.push().translate(-180, -20).scale(2);
+            g.fill("#1abc9c").text(textBlock("x2 zoom", { font: mono, size: 24 }), 0, 0);
+            g.pop();
+            g.push().translate(100, -100).rotate(0.3);
+            g.fill("#e74c3c").text(textBlock("turned", { font: mono, size: 32, align: "center" }), 0, 0);
+            g.pop();
         },
     },
 ];

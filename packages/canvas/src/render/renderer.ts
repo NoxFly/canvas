@@ -132,6 +132,21 @@ export interface GlyphRun {
     readonly crops: ArrayLike<number>;
     /** Multiplies the colors of the pages; `null`: the fill of the state, as for `text()`. */
     readonly color: Color | null;
+    /** The pages hold distance fields (SDF, MSDF), not pictures: the glyphs are cut out of them at their edge. */
+    readonly field?: GlyphField | null;
+}
+
+/**
+ * How the pages of a {@link GlyphRun} hold their distance field. A texel of value 0.5 is on the edge of a glyph, 1 is
+ * `range / 2` texels inside it, 0 as far outside.
+ */
+export interface GlyphField {
+    /** 1: the distance is in the red channel (SDF); 3: the median of red, green and blue (MSDF, MTSDF). */
+    readonly channels: 1 | 3;
+    /** Width of the distances the pages hold, in their texels (`distanceRange` of msdf-atlas-gen). */
+    readonly range: number;
+    /** Texels the edge is moved out (a bold, an outline), less than `range / 2`. */
+    readonly dilate: number;
 }
 
 /**

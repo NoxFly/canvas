@@ -264,6 +264,10 @@ export class WebglRenderer implements Renderer {
     readonly #stencilMesh = new MeshBatch();
     readonly #stack: DrawState[] = [];
     readonly #units: (TextureEntry | null)[] = new Array<TextureEntry | null>(TEXTURE_UNITS).fill(null);
+    /** The distance range of the field on each unit of the batch being built (`uFieldRange`): negative for one channel. */
+    readonly #fieldRanges = new Float32Array(TEXTURE_UNITS);
+    /** Whether the batch being built cuts glyphs out of fields: their ranges are sent with it. */
+    #hasFields = false;
     readonly #scratch = new Float64Array(6);
     readonly #radii: number[] = [0, 0, 0, 0];
     readonly #colors = new Map<string, number>();
@@ -1354,8 +1358,8 @@ export class WebglRenderer implements Renderer {
 
     /**
      * The glyphs of a bitmap font: one `Image` instance each, in the color of the run (or the fill) at the opacity of
-     * the state, with a flat normal. The shadows of the whole run come first: the shadow of a glyph never covers the
-     * glyph before it.
+     * the state, with a flat normal; one `Field` instance each when the pages are distance fields. The shadows of the
+     * whole run come first: the shadow of a glyph never covers the glyph before it.
      */
     public glyphs(run: GlyphRun): void {
         const state = this.#state;
@@ -1371,23 +1375,33 @@ export class WebglRenderer implements Renderer {
             return;
         }
 
+        const field = run.field ?? null;
+
         if (this.#hasShadow()) {
-            if (state.shadowBlur > 0) {
+            if (state.shadowBlur > 0 && !field) {
                 warnOnce("webgl-image-shadow", "WebGL: the shadow of an image is not blurred.");
             }
 
             this.#casting = true;
-            this.#glyphPass(run, InstanceKind.Mask, this.#shadowOf(color), NO_NORMAL);
+            this.#glyphPass(run, field ? InstanceKind.Field : InstanceKind.Mask, this.#shadowOf(color), NO_NORMAL);
             this.#casting = false;
         }
 
-        this.#glyphPass(run, InstanceKind.Image, color, FLAT_NORMAL);
+        this.#glyphPass(run, field ? InstanceKind.Field : InstanceKind.Image, color, FLAT_NORMAL);
     }
 
-    /** One instance of `kind` per glyph of `run`, the texture unit of its page taken when the page changes. */
+    /**
+     * One instance of `kind` per glyph of `run`, the texture unit of its page taken when the page changes. The pages
+     * of a field are sent as they are (distances, not colors) and always read smoothly; their range goes to the
+     * uniforms of the batch.
+     */
     #glyphPass(run: GlyphRun, kind: InstanceKind, color: number, normal: number): void {
         const { count, pages, pageOf, boxes, crops } = run;
-        const smoothing = this.#state.smoothing;
+        const field = run.field ?? null;
+        const smoothing = field ? true : this.#state.smoothing;
+        // a field moves its edge by the stroke width (texels), and blurs a shadow by the blur of the state
+        const dilate = field ? field.dilate : 0;
+        const blur = field && this.#casting ? this.#state.shadowBlur : 0;
         let page = -1;
         let entry: TextureEntry | null = null;
         let unit = 0;
@@ -1397,7 +1411,8 @@ export class WebglRenderer implements Renderer {
 
             if (index !== page || this.#batch.full) {
                 page = index;
-                entry = this.#textures.acquire(pages[index] as CanvasImageSource, this.#frame, smoothing);
+                const source = pages[index] as CanvasImageSource;
+                entry = this.#textures.acquire(source, this.#frame, smoothing, field !== null);
 
                 if (!entry) {
                     continue;
@@ -1411,6 +1426,11 @@ export class WebglRenderer implements Renderer {
                 this.#reserveUnit(entry);
                 this.#startBatch(false, null, null);
                 unit = this.#unitOf(entry);
+
+                if (field) {
+                    this.#fieldRanges[unit] = field.channels === 1 ? -field.range : field.range;
+                    this.#hasFields = true;
+                }
             }
 
             if (!entry) {
@@ -1433,7 +1453,23 @@ export class WebglRenderer implements Renderer {
             const v1 = (cropY + (crops[o + 3] as number)) / entry.height;
             const halfWidth = Math.abs(width) / 2;
             const halfHeight = Math.abs(height) / 2;
-            this.#batch.add(kind, unit, 0, matrix, halfWidth, halfHeight, u0, v0, u1, v1, 0, color, 0, 0, normal);
+            this.#batch.add(
+                kind,
+                unit,
+                0,
+                matrix,
+                halfWidth,
+                halfHeight,
+                u0,
+                v0,
+                u1,
+                v1,
+                dilate,
+                color,
+                0,
+                blur,
+                normal,
+            );
         }
     }
 
@@ -1858,6 +1894,11 @@ export class WebglRenderer implements Renderer {
         const locations = program.locations;
         gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
         this.#paints.upload(locations);
+
+        if (this.#hasFields) {
+            gl.uniform1fv(locations.fieldRange, this.#fieldRanges);
+            this.#hasFields = false;
+        }
 
         if (use && variant) {
             this.#shaders.upload(

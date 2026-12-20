@@ -411,6 +411,30 @@ describe("the G-buffer of normals, on", () => {
         expect(fragments[0]).toContain("layout(location = 1) out vec4 outNormal");
     });
 
+    it("gives the glyphs of a distance field a flat normal, and their shadows none", () => {
+        const run: GlyphRun = {
+            count: 1,
+            pages: [canvasOf(16, 16)],
+            pageOf: [0],
+            boxes: [0, 0, 8, 8],
+            crops: [0, 0, 8, 8],
+            color: null,
+            field: { channels: 3, range: 4, dilate: 0 },
+        };
+        const setup = lit({ normals: true });
+
+        frame(setup, renderer => {
+            renderer.setShadow("#000000", 2, 2, 2);
+            renderer.glyphs(run);
+        });
+
+        expect(packed(setup.fake, 0)).toMatchObject({ kind: InstanceKind.Field, normal: NO_NORMAL });
+        expect(packed(setup.fake, 1)).toMatchObject({ kind: InstanceKind.Field, normal: 0 });
+        const fragments = usedFragments(setup.fake).filter(source => !source.includes("vec4 effect(vec2"));
+        expect(fragments[0]).toContain("layout(location = 1) out vec4 outNormal");
+        expect(fragments[0]).toContain("vec4 fieldColor(");
+    });
+
     it("binds the normal map of a textured mesh on its own unit", () => {
         const image = canvasOf(8, 8);
         declare(image, canvasOf(8, 8), { format: "directx" });

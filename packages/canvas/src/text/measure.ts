@@ -28,7 +28,7 @@ export function fontGeneration(): number {
  * Whether `font` can be measured for good: a font of the page that is not loaded yet is measured with a fallback
  * font, so its widths are not kept; it is asked for, and the blocks lay themselves out again when it comes.
  */
-function isReady(font: string): boolean {
+export function isFontReady(font: string): boolean {
     if (ready.has(font)) {
         return true;
     }
@@ -81,7 +81,7 @@ export function measureWidth(text: string, font: string): number {
     context.font = font;
     const width = context.measureText(text).width;
 
-    if (isReady(font)) {
+    if (isFontReady(font)) {
         if (widths.size >= WORD_LIMIT) {
             const oldest = widths.keys().next().value as string;
             widths.delete(oldest);
@@ -110,7 +110,7 @@ export function fontHeights(font: string, size: number): { ascent: number; desce
         descent: metrics.fontBoundingBoxDescent ?? size * 0.2,
     };
 
-    if (isReady(font)) {
+    if (isFontReady(font)) {
         heights.set(font, measured);
     }
 

@@ -127,7 +127,7 @@ In TypeScript, add the kind to `AssetKinds` and the extension to `AssetExtension
 
 ### Bitmap fonts
 
-`@noxfly/canvas/text` has the loader of BMFont files (text, XML or JSON), `fontLoader`, which it does not register by itself (importing it has no side effect). Once registered, a font loads with the other files, and its pages go through the cache and the progress:
+`@noxfly/canvas/text` has the loader of BMFont files (text, XML or JSON) and of the JSON files of msdf-atlas-gen (their atlas: the PNG of the same name), `fontLoader`, which it does not register by itself (importing it has no side effect). Once registered, a font loads with the other files, and its pages go through the cache and the progress:
 
 ```js
 import { loadAssets, registerLoader } from "@noxfly/canvas/assets";
