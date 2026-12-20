@@ -245,6 +245,11 @@ const notions = [
         "Text layout",
         "@noxfly/canvas/text: textBlock() wraps to a width that breathes and aligns, maxLines ends with an ellipsis, a light markup styles by segment, and a textTemplate() shows the values of the hero of the moment.",
     ],
+    [
+        "pathfinding",
+        "Pathfinding",
+        "@noxfly/canvas/pathfinding: findPath() on one NavGrid written as rows of text (walls, dearer cells), with four neighbours, eight neighbours and smoothing, toward a goal that turns around the center.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -258,7 +263,11 @@ const complete = [
     ["particle-network", "Particle network", "Drifting points linked to their neighbours, attracted by the mouse."],
     ["boids", "Boids", "Flocking: separation, alignment and cohesion, with a Quadtree for the neighbours."],
     ["game-of-life", "Game of Life", "Conway's cellular automaton. Click to draw, space to pause, R to reset."],
-    ["maze", "Maze generation", "A maze carved by a randomized depth-first search, step by step."],
+    [
+        "maze",
+        "Maze: generation and A*",
+        "A maze carved by a randomized depth-first search into a NavGrid, step by step, then solved by a PathSearch a few cells per update: the explored cells light up, then the path. S, click.",
+    ],
     ["flow-field", "Flow field", "Particles following a Perlin noise vector field."],
     ["terrain", "Terrain", "An island from fbm noise with domain warping, altitude colors and hillshading."],
     [

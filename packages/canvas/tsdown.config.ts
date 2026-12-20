@@ -87,6 +87,7 @@ export default defineConfig([
             save: "src/save/index.ts",
             particles: "src/particles/index.ts",
             text: "src/text/index.ts",
+            pathfinding: "src/pathfinding/index.ts",
         },
         format: "esm",
         dts: true,

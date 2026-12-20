@@ -86,6 +86,10 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Save and load", link: "/guide/save" },
         ],
     },
+    {
+        text: "Navigation",
+        items: [{ text: "Pathfinding", link: "/guide/pathfinding" }],
+    },
 ];
 
 function librarySource(file: string): string {
@@ -160,6 +164,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas$/, replacement: librarySource("index.ts") },
                 { find: /^@noxfly\/canvas\/save$/, replacement: librarySource("save/index.ts") },
                 { find: /^@noxfly\/canvas\/text$/, replacement: librarySource("text/index.ts") },
+                { find: /^@noxfly\/canvas\/pathfinding$/, replacement: librarySource("pathfinding/index.ts") },
             ],
         },
     },

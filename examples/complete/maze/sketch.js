@@ -6,54 +6,66 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-// Maze generation by randomized depth-first search (recursive backtracker, with a stack):
-// from the current cell, carve into a random unvisited neighbour; at a dead end, backtrack.
-// A seeded Random makes each maze reproducible. Click for a new maze.
-import { Color, createSketch, Path, Random, randomInt } from "@noxfly/canvas";
+// Maze generation by randomized depth-first search (recursive backtracker, with a stack), then its solution by A*.
+// The maze is a NavGrid where walls are blocked cells: a room is every other cell, and carving a passage frees the
+// cell between two rooms. Once carved, a PathSearch develops a few cells per update (search.step(budget)): the
+// explored cells light up by their distance from the entrance, the frontier glows, then the path appears.
+// A seeded Random makes each maze reproducible. S: solve again. Click: a new maze.
+import { Color, createSketch, Random, randomInt } from "@noxfly/canvas";
+import { drawPath, NavGrid, PathSearch } from "@noxfly/canvas/pathfinding";
 
-const CELL = 24;
-const STEPS_PER_UPDATE = 4;
-
-// walls of a cell, as bits; rows are counted from the top, so north is the previous row
-const N = 1;
-const E = 2;
-const S = 4;
-const W = 8;
-const DIRS = [
-    [N, 0, -1, S],
-    [E, 1, 0, W],
-    [S, 0, 1, N],
-    [W, -1, 0, E],
+const CELL = 12;
+const DIRECTIONS = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
 ];
+// the colors of the explored cells, from the entrance (cyan) to the farthest (magenta)
+const HEAT = Array.from({ length: 24 }, (_, i) => Color.hsl(185 + i * 5.5, 0.7, 0.32));
 
-let cols;
+let columns;
 let rows;
-let walls; // bits of the remaining walls, per cell
+let grid;
 let visited;
 let stack;
+let search = null;
+let budget = 4;
+let carving = 6;
 let seed = 1;
 let rng;
 
+/** The nav cell of a room. */
+function room(index) {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    return { column: 2 * column + 1, row: 2 * row + 1 };
+}
+
 function start(s) {
-    cols = Math.floor((s.width - 40) / CELL);
-    rows = Math.floor((s.height - 80) / CELL);
-    walls = new Uint8Array(cols * rows).fill(N | E | S | W);
-    visited = new Uint8Array(cols * rows);
+    columns = Math.max(4, Math.floor((s.width - 40) / (2 * CELL)));
+    rows = Math.max(4, Math.floor((s.height - 90) / (2 * CELL)));
+    // all walls at first; carving frees the rooms and the passages between them
+    grid = new NavGrid({ columns: 2 * columns + 1, rows: 2 * rows + 1, cellSize: CELL, y: -12, cost: Infinity });
+    visited = new Uint8Array(columns * rows);
     rng = new Random(seed);
     stack = [0];
     visited[0] = 1;
+    grid.setCost(1, 1, 1);
+    search = null;
+    // a few seconds to carve and to solve, whatever the size of the window
+    carving = Math.max(6, Math.round((columns * rows) / 140));
+    budget = Math.max(3, Math.round((columns * rows) / 260));
 }
 
-function step() {
+function carve() {
     const current = stack[stack.length - 1];
-    const cx = current % cols;
-    const cy = Math.floor(current / cols);
-
-    const options = DIRS.filter(([, dx, dy]) => {
+    const cx = current % columns;
+    const cy = Math.floor(current / columns);
+    const options = DIRECTIONS.filter(([dx, dy]) => {
         const x = cx + dx;
         const y = cy + dy;
-        const inside = x >= 0 && x < cols && y >= 0 && y < rows;
-        return inside && !visited[y * cols + x];
+        return x >= 0 && x < columns && y >= 0 && y < rows && !visited[y * columns + x];
     });
 
     if (options.length === 0) {
@@ -61,17 +73,29 @@ function step() {
         return;
     }
 
-    const [wall, dx, dy, opposite] = rng.pick(options);
-    const next = (cy + dy) * cols + cx + dx;
-
-    walls[current] &= ~wall;
-    walls[next] &= ~opposite;
+    const [dx, dy] = rng.pick(options);
+    const next = (cy + dy) * columns + cx + dx;
+    const from = room(current);
+    grid.setCost(from.column + dx, from.row + dy, 1);
+    grid.setCost(from.column + 2 * dx, from.row + 2 * dy, 1);
     visited[next] = 1;
     stack.push(next);
 }
 
+function entrance() {
+    return grid.cellToWorld(1, 1);
+}
+
+function exit() {
+    return grid.cellToWorld(2 * columns - 1, 2 * rows - 1);
+}
+
+function solve() {
+    search = new PathSearch(grid, entrance(), exit(), { diagonal: false });
+}
+
 createSketch({
-    background: "#101010",
+    background: "#0d1117",
 
     setup(s) {
         start(s);
@@ -86,67 +110,93 @@ createSketch({
         start(s);
     },
 
-    update() {
-        for (let i = 0; i < STEPS_PER_UPDATE && stack.length > 0; i++) {
-            step();
+    update(_dt, s) {
+        if (s.input.justPressed("s") && stack.length === 0) {
+            solve();
         }
+
+        for (let i = 0; i < carving && stack.length > 0; i++) {
+            carve();
+        }
+
+        if (stack.length === 0 && !search) {
+            solve();
+        }
+
+        search?.step(budget);
     },
 
     draw(g) {
-        // the world is Y-up: row 0 is at the top, each row CELL lower than the previous one
-        const left = (-cols * CELL) / 2;
-        const top = (rows * CELL) / 2 - 20;
-        const cellX = i => left + (i % cols) * CELL;
-        const cellY = i => top - Math.floor(i / cols) * CELL; // top edge of the cell
+        const box = grid.cellBounds(0, 0);
+        const area = grid.bounds();
+        g.noStroke()
+            .fill("#1a2230")
+            .rect(area.x - 4, area.y - 4, area.width + 8, area.height + 8, 4);
 
-        // visited cells, and the current path in the stack
-        g.noStroke().fill("#1d2b3a");
+        // the floor: the cells carved so far
+        g.fill("#223047");
 
-        for (let i = 0; i < visited.length; i++) {
-            if (visited[i]) {
-                g.rect(cellX(i), cellY(i) - CELL, CELL, CELL);
+        for (let row = 0; row < grid.rows; row++) {
+            for (let column = 0; column < grid.columns; column++) {
+                if (!grid.blocked(column, row)) {
+                    grid.cellBounds(column, row, box);
+                    g.rect(box.x, box.y, box.width, box.height);
+                }
             }
         }
 
-        stack.forEach((i, k) => {
-            const hue = 20 + (k / stack.length) * 40;
-            const x = cellX(i) + 6;
-            const y = cellY(i) - CELL + 6;
-            g.fill(Color.hsl(hue, 0.8, 0.45));
-            g.rect(x, y, CELL - 12, CELL - 12);
+        // the stack of the generation, rooms and the passages between them, in warm colors
+        stack.forEach((index, k) => {
+            const cell = room(index);
+            const previous = k > 0 ? room(stack[k - 1]) : cell;
+            const column = (cell.column + previous.column) / 2;
+            const row = (cell.row + previous.row) / 2;
+            g.fill(Color.hsl(20 + (k / stack.length) * 40, 0.85, 0.5));
+            grid.cellBounds(cell.column, cell.row, box);
+            g.rect(box.x, box.y, box.width, box.height);
+            grid.cellBounds(column, row, box);
+            g.rect(box.x, box.y, box.width, box.height);
         });
 
-        // walls, in a single path
-        const path = new Path();
+        let explored = 0;
 
-        for (let i = 0; i < walls.length; i++) {
-            const x = cellX(i);
-            const y = cellY(i);
-            const w = walls[i];
+        if (search) {
+            let farthest = 1;
 
-            if (w & N) {
-                path.moveTo(x, y).lineTo(x + CELL, y);
-            }
+            search.forEachVisited((_column, _row, cost) => {
+                farthest = Math.max(farthest, cost);
+            });
 
-            if (w & W) {
-                path.moveTo(x, y).lineTo(x, y - CELL);
-            }
+            search.forEachVisited((column, row, cost, closed) => {
+                grid.cellBounds(column, row, box);
 
-            // south and east only on the border: inner ones are the neighbours' north and west
-            if (w & S && Math.floor(i / cols) === rows - 1) {
-                path.moveTo(x, y - CELL).lineTo(x + CELL, y - CELL);
-            }
+                if (closed) {
+                    explored++;
+                    const level = Math.min(HEAT.length - 1, Math.floor((cost / farthest) * HEAT.length));
+                    g.fill(HEAT[level]).rect(box.x, box.y, box.width, box.height);
+                } else {
+                    g.fill("#ffe08a").rect(box.x + 2, box.y + 2, box.width - 4, box.height - 4);
+                }
+            });
 
-            if (w & E && i % cols === cols - 1) {
-                path.moveTo(x + CELL, y).lineTo(x + CELL, y - CELL);
-            }
+            drawPath(g, search.path, { color: "#ffd166", width: 4, points: false });
         }
 
-        g.noFill().stroke("#cfd8dc").strokeWeight(2).lineCap("round").path(path);
+        const a = entrance();
+        const b = exit();
+        g.fill("#06d6a0").circle(a.x, a.y, CELL * 0.4);
+        g.fill("#ef476f").circle(b.x, b.y, CELL * 0.4);
 
-        const done = stack.length === 0;
-        g.noStroke().fill("#888").textSize(14).textFont("monospace").textAlign("center");
-        const progress = done ? "done" : `stack depth ${stack.length}`;
-        g.text(`seed ${seed} · ${progress} · click: new maze`, 0, top + 16);
+        let progress = `carving · stack depth ${stack.length}`;
+
+        if (search?.status === "pending") {
+            progress = `A* exploring · ${explored} cells`;
+        } else if (search?.status === "found") {
+            const length = (search.cells?.length ?? 1) - 1;
+            progress = `path of ${length} cells · ${search.expanded} explored`;
+        }
+
+        g.noStroke().fill("#8b9bb0").textSize(14).textFont("monospace").textAlign("center", "bottom");
+        g.text(`seed ${seed} · ${progress} · S: solve again · click: new maze`, 0, area.y + area.height + 14);
     },
 });

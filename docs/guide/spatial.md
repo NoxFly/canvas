@@ -134,4 +134,4 @@ A query also returns the item it starts from, when that item is inside the searc
 - [Quadtree](https://noxfly.github.io/canvas/examples/#quadtree), [Spatial hash](https://noxfly.github.io/canvas/examples/#spatial-hash)
 - Complete: [Boids](https://noxfly.github.io/canvas/examples/#boids) (a Quadtree rebuilt every step), [Collisions](https://noxfly.github.io/canvas/examples/#collisions) and [Ecosystem](https://noxfly.github.io/canvas/examples/#ecosystem) (a SpatialHash)
 
-For bodies that collide and bounce, the [Physics](./physics.md) guide does the broad phase for you. The [API reference](https://noxfly.github.io/canvas/api/) lists every option.
+For bodies that collide and bounce, the [Physics](./physics.md) guide does the broad phase for you. To find a way around obstacles, see [Pathfinding](./pathfinding.md). The [API reference](https://noxfly.github.io/canvas/api/) lists every option.

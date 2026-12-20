@@ -1,0 +1,235 @@
+---
+description: "Pathfinding with @noxfly/canvas: grids of costs (NavGrid), A* spread over frames, smoothing, agents of a size, tile maps kept in step, waypoint graphs and Dijkstra maps."
+---
+
+# Pathfinding
+
+`@noxfly/canvas/pathfinding` finds where to go: the cheapest path on a grid of costs or on a graph of waypoints, by A\*. It works in a plain `draw()`, without a [World](./world.md), and adds nothing to the core.
+
+```js
+import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
+
+// "." costs 1, "#" is a wall, "1" to "9" cost that much
+const grid = NavGrid.fromRows(
+    [
+        "............",
+        "..#####.....",
+        "..#...#.333.",
+        "..#.......3.",
+        "............",
+    ],
+    { cellSize: 40 },
+);
+
+const path = findPath(grid, { x: -200, y: 60 }, { x: 180, y: -60 }, { smooth: true });
+// Vec2[] in world units (the start, the centers of the cells in between, the goal), or null
+
+createSketch({
+    draw(g) {
+        drawNavGrid(g, grid);
+        drawPath(g, path);
+    },
+});
+```
+
+## The grid
+
+A `NavGrid` is a grid of **costs** in a `Float32Array`: `1` an ordinary cell, more for a cell that is slower to cross (mud, deep grass), `Infinity` a wall. A cost below 1 counts as 1, so that the estimates of A\* stay below the real cost; a cell outside the grid is blocked.
+
+```js
+const grid = new NavGrid({ columns: 40, rows: 30, cellSize: 16 });        // centered on the origin
+const room = new NavGrid({ bounds: new Rect(-320, -240, 640, 480), cellSize: 20 }); // covers a rectangle
+
+grid.setCost(4, 7, Infinity);            // a wall
+grid.fill(10, 2, 3, 6, 4);               // 3 × 6 cells of mud
+grid.block({ x: 0, y: 0, width: 80, height: 40 }); // the cells a world rectangle overlaps
+grid.cost(4, 7);                         // Infinity; grid.blocked(4, 7) is true
+```
+
+The grid sits in the world like everything else: **Y up** by default, the rows running **down the screen** (as a tile map, Tiled, and rows of text read from top to bottom). The API takes world points; cells only appear in the low-level methods.
+
+| Placement option | Default | Effect |
+| --- | --- | --- |
+| `cellSize`, or `cellWidth` and `cellHeight` | 32 | Size of a cell, in world units; cells need not be square |
+| `origin` | `"center"` | Which point of the grid is at (`x`, `y`): `"top-left"`, `"center"` or `"bottom-left"` (corners as seen on the screen) |
+| `x`, `y` | 0 | World position of that point |
+| `yUp` | `true` | `false` for a world whose Y goes down (`{ yUp: false }` sketches) |
+| `bounds` | | A world rectangle to cover instead of `columns`, `rows`, `origin`, `x`, `y`: as many cells as it takes, the cell (0, 0) at its top-left corner |
+
+| Method | Returns |
+| --- | --- |
+| `worldToCell(x, y)`, `columnAt(x)`, `rowAt(y)` | The cell of a point (it may be outside the grid) |
+| `cellToWorld(column, row, out?)` | The center of a cell, a `Vec2` |
+| `cellBounds(column, row, out?)`, `bounds(out?)` | The rectangle of a cell, of the whole grid |
+| `cellRange(rect)` | The cells a world rectangle overlaps, `{ column0, row0, column1, row1 }` (clipped, or `null`) |
+
+`NavGrid.fromRows(rows, options)` reads rows of text: `"."` and `" "` cost 1, `"#"` blocks, `"1"` to `"9"` cost that much, and `legend: { "~": 5 }` adds signs of your own.
+
+## Finding a path
+
+`findPath(space, from, to, options)` returns the cheapest path from `from` to `to`, or `null`. A step costs the distance between the centers of the two cells times the cost of the cell **entered**.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `diagonal` | `true` | Eight neighbours. A diagonal **never cuts a corner**: it needs both cells beside it free |
+| `heuristic` | `"octile"` (`"manhattan"` without diagonals) | Also `"euclidean"`, `"chebyshev"`, or `(dx, dy) => number` in world units (it must never be more than the real cost) |
+| `weight` | 1 | More than 1 explores fewer cells; the path may then be a little longer than the shortest |
+| `smooth` | `false` | Straight lines where nothing is in the way (see [below](#smoothing)) |
+| `radius` | 0 | Size of the agent: cells without that much room around their center are avoided |
+| `nearest` | `false` | A goal blocked or out of reach gives a path to the reachable cell nearest to it, instead of `null` |
+| `maxCost` | `Infinity` | Gives up beyond this cost |
+
+The path is an array of `Vec2`: the start point as given, the centers of the cells in between, and the goal point as given. When two paths cost the same, the search prefers the one that goes straight on (ties go to the cell that has walked the farthest), so a path across an open room is a line, not a staircase.
+
+`findPath` keeps one set of working arrays per grid (a mark per search instead of clearing them): searching again costs no allocation but the path itself.
+
+## Smoothing
+
+A path from cell to cell zigzags on open ground. `smooth: true` pulls it straight: from each point, it goes to the farthest point of the path that a straight segment reaches without crossing a wall, and without crossing a cell **dearer** than the dearest one of the stretch it replaces (a straight line through the mud is not shorter than the road around it). The segment walks every cell it touches, both cells around a corner it goes through: it never slips between two walls that touch by a corner.
+
+`grid.lineOfSight(a, b, radius)` is that test on its own: `true` when the segment from `a` to `b` crosses no blocked cell and, with a radius, keeps that far from the walls and from the edges of the grid.
+
+## Agents of a size
+
+One grid serves agents of every size: `radius` keeps the path on cells with that much room around their center. `grid.clearance(column, row)` is that room: the exact distance from the center of the cell to the nearest blocked cell (its edge, not its center) or to the edge of the grid, in world units. It is computed for the whole grid on the first call after a change, in a time proportional to the number of cells.
+
+```js
+findPath(grid, troll.position, goal, { radius: 18, smooth: true }); // too wide for the corridor of 1 cell
+findPath(grid, goblin.position, goal, { radius: 6, smooth: true });
+```
+
+With a radius, the smoothing keeps the whole segment that far from the walls, not only the cells it crosses.
+
+## Spread over frames
+
+`PathSearch` is the search of `findPath`, but it can stop and go on: `step(budget)` develops at most `budget` cells and says where it is. A long search spreads over several frames instead of freezing one.
+
+```js
+import { PathSearch } from "@noxfly/canvas/pathfinding";
+
+const search = new PathSearch(grid, from, to, { diagonal: false });
+
+createSketch({
+    update() {
+        search.step(200); // "pending", then "found" or "none"
+    },
+    draw(g) {
+        search.forEachVisited((column, row, cost, closed) => {
+            // closed: developed; otherwise waiting in the open list
+        });
+        drawPath(g, search.path);
+    },
+});
+```
+
+| Member | |
+| --- | --- |
+| `status` | `"pending"`, `"found"` or `"none"` |
+| `path`, `cells` | The path in world units and its cells (indices, `Int32Array`), once found |
+| `cost`, `expanded` | The cost of the path; the number of cells developed so far |
+| `reached` | `false` when `nearest` gave a path to another cell than the goal |
+
+A `PathSearch` has its own working arrays (16 bytes per cell of the grid, plus the open list): keep one per search running at the same time.
+
+## Grids from a tile map
+
+```js
+import { NavGrid } from "@noxfly/canvas/pathfinding";
+
+const grid = NavGrid.fromTilemap(map, { layers: ["walls", "water"] });
+
+createSketch({
+    update() {
+        grid.syncWith(map); // reads again only the chunks of 16 × 16 tiles that changed
+    },
+});
+```
+
+The grid takes the cell size, the place and the Y axis of the [map](./tilemaps.md), and covers its tiles (the union of `layer.bounds()`, or `bounds: { column, row, width, height }` in tiles). A cell is **blocked** when a tile of one of the `layers` (all of them by default) is solid in its tileset, and costs the highest `cost` of its tiles:
+
+- **Tiled**: a custom property `cost` on the tile.
+- **LDtk**: the custom data of the tile, `3` or `{"cost": 3}`. An IntGrid layer has no tileset: give `cost(id, column, row)` and `solid(id, column, row)`.
+- Or your own functions: `solid: id => id === WALL`, `cost: id => (id === SAND ? 3 : 1)`.
+
+`syncWith(map)` compares the `version` of each chunk with the one it read last time: call it every step, it costs little when nothing changed. A tile set with `layer.set()`, a layer cleared or a new layer are all seen.
+
+## Changes
+
+Every change of a cost raises `grid.version`. `grid.changedSince(version)` gives the rectangle of cells changed since a version you kept, or `null`: search a path again only when what it crosses has changed.
+
+```js
+let seen = grid.version;
+
+function update() {
+    const changed = grid.changedSince(seen);
+    seen = grid.version;
+
+    if (changed && crosses(path, changed)) {
+        path = findPath(grid, hero, goal);
+    }
+}
+```
+
+## Waypoints
+
+A `NavGraph` is a graph of points joined by links: roads between towns, the doors of a dungeon, the platforms of a level.
+
+```js
+import { findPath, NavGraph } from "@noxfly/canvas/pathfinding";
+
+const roads = new NavGraph();
+const inn = roads.add(-200, 40);
+const bridge = roads.add(0, 0);
+const mill = roads.add(220, -60);
+roads.connect(inn, bridge);                        // both ways, cost = distance
+roads.connect(bridge, mill, { cost: 3, oneWay: true });
+roads.setBlocked(bridge);                          // the bridge is down
+
+const route = findPath(roads, hero, { x: 210, y: -50 }); // from and to the nearest open nodes
+```
+
+A link cheaper than its length is fine: the estimate is scaled down by the cheapest link, so the path stays the shortest.
+
+## Several targets
+
+`distanceField(space, targets, options)` runs Dijkstra from all the targets at once: the cost from every cell to the nearest one, and which one it is (a "Dijkstra map", as roguelikes call it).
+
+```js
+import { distanceField } from "@noxfly/canvas/pathfinding";
+
+const exits = distanceField(grid, [doorA, doorB], { maxCost: 600 });
+exits.at(x, y);      // the cost findPath would find to the nearest door (Infinity: out of reach)
+exits.nearest(x, y); // 0 or 1: which door
+```
+
+Walk down the costs to reach the nearest target, up them to flee, or read them as a map of influence. The field does not follow the grid: compare `exits.version` with `grid.version`.
+
+## Your own space
+
+`findPath`, `PathSearch` and `distanceField` take any object that implements `SearchSpace`: a hexagonal grid, a map of portals. Its nodes are numbered from 0 to `nodeCount - 1`; it says which node a point is in (`nodeAt`), where a node is (`position`), whether it can be entered (`passable`), and writes the neighbours of a node and the cost of each step in typed arrays (`neighbors`). See the [API reference](https://noxfly.github.io/canvas/api/).
+
+## Seeing it
+
+```js
+import { drawNavGrid, drawPath, NavGridHelper, PathHelper } from "@noxfly/canvas/pathfinding";
+
+drawNavGrid(g, grid, { costs: true, lines: "#ffffff14" }); // walls, dearer cells shaded, lines
+drawPath(g, path, { color: "#ffd166", width: 2 });          // the line and its points
+
+scene.helpers.add(new NavGridHelper(grid));
+scene.helpers.add(new PathHelper(search)); // or new PathHelper(path), new PathHelper(() => hero.path)
+```
+
+The lines keep their width on the screen, whatever the zoom; only the cells in view are drawn. The helpers fit `scene.helpers.add()` of a [scene](./scene.md); without one, call their `draw(g)` in `draw()`. Everything goes through `Graphics`: the same in Canvas2D and WebGL2.
+
+## Good to know
+
+- A search develops each cell once: a 256 × 256 grid with 30 % of walls, from one corner to the other, takes a few milliseconds. Spread long searches with `PathSearch.step(budget)`.
+- `findPath` does not smooth by default: the path from cell to cell is exact and predictable. Smooth for agents that move freely.
+- The start may be in a blocked cell (an agent pushed into a wall): the path leaves it. The goal must be free, or use `nearest`.
+- Steering (how to follow a path, flocks), agents of the World that walk their path and replan, flow fields for crowds and Jump Point Search are planned next.
+
+## Examples
+
+- [Pathfinding](https://noxfly.github.io/canvas/examples/#pathfinding): one grid, three searches (`{ diagonal: false }`, `{ diagonal: true }`, `{ smooth: true }`) toward a goal that moves.
+- [Maze](https://noxfly.github.io/canvas/examples/#maze): a maze carved into a `NavGrid`, then solved by a `PathSearch` a few cells per update.

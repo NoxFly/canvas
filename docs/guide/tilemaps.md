@@ -115,6 +115,8 @@ Unless `merge: false`, neighbouring solid cells are joined: a run of cells in a 
 
 The colliders are made once: change the layer, and destroy the entities `spawnTileColliders` returned to make them again.
 
+To find paths over the map, `NavGrid.fromTilemap(map)` makes a grid of its solid tiles and of the `cost` of its tiles, and `grid.syncWith(map)` keeps it in step with the changes: see [Pathfinding](./pathfinding.md#grids-from-a-tile-map).
+
 ## Importing Tiled and LDtk
 
 Maps made in an editor load as they were exported. Both give a `Tilemap`, its tilesets, and the objects the editor holds as **data**.
