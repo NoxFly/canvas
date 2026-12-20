@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Normal baker — @noxfly/canvas</title>
+        <link rel="stylesheet" href="../../sketch.css" />
+        <link rel="stylesheet" href="./baker.css" />
+    </head>
+    <body>
+        <p id="banner" hidden>
+            Canvas2D: no lights, the preview is flat; the normals and the PNG are the same. Switch the gallery to WebGL2
+            to see the relief.
+        </p>
+        <nav id="views">
+            <button type="button" data-view="lit" class="on">Lit</button>
+            <button type="button" data-view="normals">Normals</button>
+            <button type="button" data-view="image">Image</button>
+        </nav>
+        <aside id="panel">
+            <h2>Normal baker</h2>
+            <p class="hint">Drop an image on the page, or pick a sample. The light follows the pointer.</p>
+            <div id="samples"></div>
+            <div class="row">
+                <button id="choose" type="button">Choose an image…</button>
+                <input id="file" type="file" accept="image/*" hidden />
+            </div>
+            <h3>Normals</h3>
+            <div id="settings" class="controls"></div>
+            <h3>Light</h3>
+            <div id="light" class="controls"></div>
+            <p id="status"></p>
+            <pre><code id="code"></code></pre>
+            <div class="row">
+                <button id="download" type="button">Download the PNG</button>
+                <button id="copy" type="button">Copy the code</button>
+            </div>
+        </aside>
+        <div id="drop" hidden>Drop the image</div>
+        <script type="module" src="./sketch.js"></script>
+    </body>
+</html>

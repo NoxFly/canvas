@@ -250,6 +250,11 @@ const notions = [
         "Pathfinding",
         "@noxfly/canvas/pathfinding: findPath() on one NavGrid written as rows of text (walls, dearer cells), with four neighbours, eight neighbours and smoothing, toward a goal that turns around the center.",
     ],
+    [
+        "normal-from-alpha",
+        "Normal maps from a picture",
+        "The same shield three times under turning lights: flat, with normalFromHeight(image) (its luminance as a height) and with normalFromAlpha(image, { bevel: 10 }) (its outline rounded). No normals drawn by hand. WebGL2 only for the lights.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -434,6 +439,11 @@ const complete = [
         "campfire",
         "Campfire",
         "Four emitters described as data: smoke, soft flames added up, embers stretched along their speed and carried by turbulence, snow over the scene. Space: a gust of wind.",
+    ],
+    [
+        "normal-baker",
+        "Normal baker",
+        "The offline tool for normal maps: drop an image, tune normalFromAlpha() (bevel, detail, one cell per tile) or normalFromHeight(), see it lit by a light that follows the pointer, look at the normals, download the PNG. Samples: a shield, a hero sheet, tiles, cobblestones that repeat.",
     ],
 ];
 
