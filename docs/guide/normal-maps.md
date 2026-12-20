@@ -116,6 +116,12 @@ const assets = await loadAssets({
 
 Baking at load time costs a little at each visit. The *Normal baker* example of the gallery is the offline tool: drop an image, tune the settings while a light follows the pointer, look at the normals, and download the PNG to load with the image (`normalMap(image, await loadImage("image_n.png"))`). It shows the call that gives the same result.
 
+## From a shader
+
+A [shader paint](./shaders) has no picture to give a normal map to: it says the normal of its pixels itself, with an optional `vec3 normal(vec2 uv, vec2 world)` next to its `paint()`, in the frame of the shape (`x` along `uv.x`, `y` along `uv.y`, `z` toward you), as a normal map in the OpenGL format. Turned or mirrored, the shape keeps its relief, as a sprite does. See [Relief: `normal()`](./shaders#relief-normal) for an example and the rules of its units.
+
+A shader can also read a picture (a `sampler2D` uniform) and compute its normal from it, the way `normalFromHeight()` does on the CPU: the slope of its luminance by the Sobel filter, at each pixel. That is how *Platformer 6: lighting* gives its ground and its crates their relief.
+
 ## The lights
 
 Only a light with a `height` lights the relief; see [Relief](./lighting#relief) for `height`, `specular` and `shininess`, and for `lighting({ normals })`. A sketch with normal maps but no such light warns once.
@@ -139,3 +145,5 @@ The *Normal map* example of the gallery draws the same coin three times under th
 The *Normal maps from a picture* example draws a shield three times: flat, with `normalFromHeight(image)` and with `normalFromAlpha(image, { bevel: 10 })`.
 
 The *Lit tilemap* example draws the same little map twice under a turning lamp, without and with `Tileset.grid(image, { normals })`. The *Lit dungeon* example is the Tiled level of the gallery at night: its tileset names its normal map (made with the Normal baker) in a property, the hero's comes from `normalFromAlpha()`, and torches flicker at a height.
+
+The *Shader normal* example lights a rectangle whose shader paint gives the normal of its ridges with `normal()`.

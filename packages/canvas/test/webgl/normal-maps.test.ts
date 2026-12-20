@@ -581,6 +581,14 @@ describe("the data of the batches", () => {
         expect(fake.named("drawBuffers")).toHaveLength(1);
         expect(createTarget(fake.gl, 4, 4)?.normals).toBeNull();
     });
+
+    it("leaves none of the textures of a target bound: a scene drawn into it would read what it writes", () => {
+        const fake = createFakeGl();
+        createTarget(fake.gl, 4, 4, { normals: true });
+        const binds = fake.named("bindTexture");
+        expect(binds.length).toBeGreaterThan(0);
+        expect(binds.at(-1)?.args[1]).toBeNull();
+    });
 });
 
 /** A world with a static box of 10 × 10 at each point. */

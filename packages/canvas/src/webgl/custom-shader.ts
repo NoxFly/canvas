@@ -6,10 +6,19 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import { notePaintNormal } from "../render/normal-map";
 import { warnOnce } from "../render/paint";
 import type { Shader } from "../render/shader";
 import { TEXTURE_UNITS } from "./instance-batch";
-import { type CustomGlsl, createMeshProgram, createShapeProgram, type Locations, locate, UNITS } from "./shaders";
+import {
+    type CustomGlsl,
+    createMeshProgram,
+    createShapeProgram,
+    type Locations,
+    locate,
+    paintHasNormal,
+    UNITS,
+} from "./shaders";
 import type { TextureEntry } from "./textures";
 
 /** The texture units of the images a shader reads: after the ones of the paints and of the uploads. */
@@ -317,6 +326,11 @@ export class CustomShaders {
                 const instance = this.#variant(createShapeProgram(this.#gl, glsl), layout, true, false);
                 const mesh = this.#variant(createMeshProgram(this.#gl, glsl), layout, false, false);
                 programs = { failed: false, instance, mesh, glsl, layout, normals: {} };
+
+                // its normal() asks for the G-buffer of the lighting from the next frame
+                if (paintHasNormal(glsl.code)) {
+                    notePaintNormal();
+                }
             } catch (error) {
                 this.#warn(error);
                 programs = FAILED;

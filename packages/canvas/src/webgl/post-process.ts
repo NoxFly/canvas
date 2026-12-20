@@ -64,7 +64,7 @@ export function deleteTarget(gl: WebGL2RenderingContext, target: Target): void {
 /**
  * The one maker of the images drawn off the screen (the world for the effects, their passes, the layers of the blend
  * modes): an RGBA8 texture, with a stencil and a second attachment for the normals if asked. `null` when the GPU
- * cannot make it. Leaves no framebuffer bound. @internal
+ * cannot make it. Leaves no framebuffer nor texture bound. @internal
  */
 export function createTarget(
     gl: WebGL2RenderingContext,

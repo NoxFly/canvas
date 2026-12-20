@@ -68,6 +68,8 @@ export type NormalMapTarget = ImageSource | FramedSource | { readonly sheet: Fra
 
 const registry = new WeakMap<object, NormalMapEntry>();
 let declared = 0;
+/** Shader paints with a `normal()` met by a renderer: they need the G-buffer too. */
+let painted = 0;
 
 /** The sheet of a tileset, the sheet or the 9-slice itself, or `null` for an image. */
 function framedOf(target: NormalMapTarget): FramedSource | null {
@@ -140,7 +142,15 @@ export function normalMapOf(image: ImageSource): NormalMapEntry | null {
     return registry.get(imageOf(image)) ?? null;
 }
 
-/** How many images have a normal map: the lighting needs none of its G-buffer while there is none. @internal */
+/**
+ * How many images have a normal map, plus the shader paints with a `normal()` drawn so far: the lighting needs none
+ * of its G-buffer while there is none. @internal
+ */
 export function normalMapCount(): number {
-    return declared;
+    return declared + painted;
+}
+
+/** Notes a shader paint whose code has a `normal()`, the first time a renderer builds its programs. @internal */
+export function notePaintNormal(): void {
+    painted++;
 }

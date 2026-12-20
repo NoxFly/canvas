@@ -6,13 +6,16 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-// Lit platformer: the platformer of the gallery at night, textured and lit by the WebGL renderer. The ground, the
-// crates and the platforms are patterns drawn at startup (a pattern is a paint, continuous from one shape to the
-// next); `lighting()` multiplies the picture by the light: a dim ambient, the lantern of the player, a flashlight
-// toward the mouse, the nearest coins that glow, and the flag. The static colliders of the world cast the shadows.
-// The camera follows the player. The game reads actions, from keys or a gamepad (see the platformer). Move with the keys shown
-// on screen, L turns the lights on and off, R restarts.
-import { createSketch, Pattern, Rect } from "@noxfly/canvas";
+// Lit platformer: the platformer of the gallery at night, textured and lit by the WebGL renderer. The textures of the
+// ground, the crates and the platforms are drawn at startup. `lighting()` multiplies the picture by the light: a dim
+// ambient, the lantern of the player, a flashlight toward the mouse, the nearest coins that glow, and the flag. The
+// lights have a height, so the ground and the crates show their relief: they are shader paints that read their texture
+// (a uniform sampler2D) and give its normal, the slope of its luminance by the Sobel filter, in `normal()`. The ground
+// is continuous from one shape to the next (in world space), a crate has its own picture that turns with it. The static
+// colliders of the world cast the shadows. The camera follows the player. The game reads actions, from keys or a
+// gamepad (see the platformer). Move with the keys shown on screen, L turns the lights on and off, N the relief, R
+// restarts. With Canvas2D (no lights), the textures are patterns.
+import { createSketch, Pattern, Rect, shader } from "@noxfly/canvas";
 import { actionMap, axis } from "@noxfly/canvas/controls";
 import { createPhysics } from "@noxfly/canvas/physics";
 import { lighting, webgl } from "@noxfly/canvas/webgl";
@@ -51,7 +54,57 @@ function texture(paint) {
     canvas.width = 64;
     canvas.height = 64;
     paint(canvas.getContext("2d"));
-    return new Pattern(canvas);
+    return canvas;
+}
+
+// A texture in relief: its pixels, one per unit (nearest, repeated), and its normal from the Sobel filter of their
+// luminance. uShape: the picture is laid on the shape from its lower-left corner (it turns with it), else in the world.
+const RELIEF = `
+    vec3 texel(ivec2 p) {
+        return texelFetch(uPicture, ivec2(mod(vec2(p), 64.0)), 0).rgb;
+    }
+
+    float luma(ivec2 p) {
+        return dot(texel(p), vec3(0.299, 0.587, 0.114));
+    }
+
+    // the pixel of the picture under the point: its rows go down the picture, the world goes up
+    ivec2 pixelOf(vec2 uv, vec2 world) {
+        vec2 p = uShape ? uv * uSize : world;
+        return ivec2(floor(vec2(p.x, -p.y)));
+    }
+
+    vec4 paint(vec2 uv, vec2 world) {
+        return vec4(texel(pixelOf(uv, world)), 1.0);
+    }
+
+    vec3 normal(vec2 uv, vec2 world) {
+        ivec2 p = pixelOf(uv, world);
+        float tl = luma(p + ivec2(-1, -1));
+        float t = luma(p + ivec2(0, -1));
+        float tr = luma(p + ivec2(1, -1));
+        float l = luma(p + ivec2(-1, 0));
+        float r = luma(p + ivec2(1, 0));
+        float bl = luma(p + ivec2(-1, 1));
+        float b = luma(p + ivec2(0, 1));
+        float br = luma(p + ivec2(1, 1));
+        // the slope across the picture and down it; bright is high
+        float gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
+        float gy = (bl + 2.0 * b + br) - (tl + 2.0 * t + tr);
+        return vec3(-gx * uStrength, gy * uStrength, 1.0);
+    }`;
+
+/** The paint of a texture: in relief with WebGL, a pattern with Canvas2D (no lights there). */
+function paintOf(picture, relief, { strength = 2, shape = null } = {}) {
+    if (!relief) {
+        return new Pattern(picture);
+    }
+
+    return shader({
+        fragment: RELIEF,
+        uniforms: { uPicture: picture, uStrength: strength, uShape: shape !== null, uSize: shape ?? [1, 1] },
+        fallback: "#555",
+    });
 }
 
 function speckle(ctx, colors, count, size) {
@@ -103,7 +156,15 @@ const TEXTURES = {
 const world = createWorld();
 const lights = lighting({ ambient: "#44507a", maxLights: 8 });
 lights.occludeWorld(world, { dynamic: true });
-const lantern = lights.add({ x: 0, y: 0, radius: 460, color: "#ffb454", intensity: 1.3 });
+// the heights (about a quarter of the radius) light the relief from above the plane
+const lantern = lights.add({
+    x: 0,
+    y: 0,
+    radius: 460,
+    color: "#ffb454",
+    intensity: 1.3,
+    height: 110,
+});
 const flashlight = lights.add({
     x: 0,
     y: 0,
@@ -112,8 +173,17 @@ const flashlight = lights.add({
     intensity: 0.9,
     spread: 0.4,
     softness: 0.5,
+    height: 140,
 });
-const flagLamp = lights.add({ x: 0, y: 0, radius: 260, color: "#ff6b6b", intensity: 1.5, shadows: false });
+const flagLamp = lights.add({
+    x: 0,
+    y: 0,
+    radius: 260,
+    color: "#ff6b6b",
+    intensity: 1.5,
+    shadows: false,
+    height: 60,
+});
 /** The lights of the coins: the nearest ones are on. */
 const coinLights = [];
 let coins = [];
@@ -125,9 +195,12 @@ const actions = actionMap({
     ),
     jump: ["Space", "KeyW", "ArrowUp", "PadSouth"],
     lights: ["l", "PadNorth"],
+    relief: ["n", "PadWest"],
     restart: ["r", "PadStart"],
 });
 
+/** The paints of the textures, made once the renderer is known. */
+let paints;
 let player;
 let start;
 let state;
@@ -163,7 +236,7 @@ function build() {
             const x = left.x - T / 2 + w / 2;
             // earth under another row of ground, grass on the surface
             const buried = row > 0 && LEVEL[row - 1][col] === "#";
-            const fill = buried ? TEXTURES.earth : TEXTURES.grass;
+            const fill = buried ? paints.earth : paints.grass;
             world.spawn({
                 x,
                 y: left.y,
@@ -185,7 +258,7 @@ function build() {
                     world.spawn({
                         ...p,
                         shape: { type: "rect", width: 36, height: 36 },
-                        fill: TEXTURES.wood,
+                        fill: paints.wood,
                         stroke: "#5b3b1a",
                         lineWidth: 3,
                         body: { friction: 0.5 },
@@ -235,7 +308,7 @@ function build() {
                     world.spawn({
                         ...p,
                         shape: { type: "rect", width: T * 3, height: 14 },
-                        fill: TEXTURES.metal,
+                        fill: paints.metal,
                         body: "kinematic",
                         onUpdate: e => {
                             const speed = Math.cos(world.time * 1.1 + phase) * 110;
@@ -353,7 +426,15 @@ function followLights(s) {
 
     for (const { coin } of near) {
         coinLights.push(
-            lights.add({ x: coin.x, y: coin.y, radius: 140, color: "#ffd166", intensity: 1.2, shadows: false }),
+            lights.add({
+                x: coin.x,
+                y: coin.y,
+                radius: 140,
+                color: "#ffd166",
+                intensity: 1.2,
+                shadows: false,
+                height: 35,
+            }),
         );
     }
 }
@@ -365,6 +446,13 @@ createSketch({
 
     setup(s) {
         sketch = s;
+        const relief = s.renderer.kind === "webgl";
+        paints = {
+            grass: paintOf(TEXTURES.grass, relief),
+            earth: paintOf(TEXTURES.earth, relief),
+            wood: paintOf(TEXTURES.wood, relief, { strength: 3, shape: [36, 36] }),
+            metal: new Pattern(TEXTURES.metal),
+        };
         build();
         s.camera.follow(view, { smoothing: 0.12 });
         s.camera.bounds = new Rect(0, -T * 4, COLS * T, ROWS * T + T * 8);
@@ -379,6 +467,11 @@ createSketch({
 
         if (actions.justPressed("lights")) {
             lights.enabled = !lights.enabled;
+        }
+
+        // without the G-buffer, the lights that have a height see every surface flat
+        if (actions.justPressed("relief")) {
+            lights.normals = lights.normals === false ? "auto" : false;
         }
 
         if (state.won) {
@@ -417,6 +510,7 @@ createSketch({
         g.fill("#9fb0c3").textSize(13);
         const help =
             `${actions.label("run")}: run · ${actions.label("jump")}: jump · ${actions.label("lights")}: lights · `
+            + `${actions.label("relief")}: relief · `
             + `${actions.label("restart")}: restart`;
         g.text(help, 12, 34);
 

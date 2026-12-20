@@ -481,7 +481,10 @@ export class Lighting implements Plugin {
         }
 
         if (!raised && normalMapCount() > 0 && this.normals === "auto") {
-            warnOnce("lighting-height", "lighting(): the normal maps only show under a light with a `height`.");
+            warnOnce(
+                "lighting-height",
+                "lighting(): the normal maps (and the normal() of the shaders) only show under a light with a `height`.",
+            );
         }
 
         uniforms.uLightCount = count;
