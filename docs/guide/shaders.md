@@ -83,6 +83,42 @@ An image uniform is read with `texture(uNoise, uv)`; its origin is its top-left,
 
 A shader can have a `name` (`shader({ fragment, name: "water" })`, `"shader"` by default), for warnings and tools; the paints of the [shader library](./shader-library) are named `"shaders/<entry>"`.
 
+## Relief: `normal()`
+
+Next to `paint()`, the code can define the way each pixel faces, for the [lights](./lighting) that have a `height`:
+
+```glsl
+vec3 normal(vec2 uv, vec2 world)
+```
+
+It is optional. The lights then light the shape in relief, as an image with a [normal map](./normal-maps): the faces turned toward a light are brighter, the others darker.
+
+```js
+const ridges = shader({
+    fragment: `
+        float height(vec2 p) { return 4.0 * sin(p.x * 0.2); }      // in units, from the lower-left corner
+
+        vec4 paint(vec2 uv, vec2 world) { return vec4(0.6, 0.4, 0.25, 1.0); }
+
+        vec3 normal(vec2 uv, vec2 world) {
+            vec2 p = uv * uSize;                                    // where the pixel is, in units
+            float dx = height(p + vec2(0.5, 0.0)) - height(p - vec2(0.5, 0.0));
+            float dy = height(p + vec2(0.0, 0.5)) - height(p - vec2(0.0, 0.5));
+            return vec3(-dx, -dy, 1.0);                             // minus the slope over 1 unit
+        }`,
+    uniforms: { uSize: [400, 200] },
+    fallback: "#99663f",
+});
+
+g.fill(ridges).rect(-200, -100, 400, 200);
+```
+
+- The normal is in the frame of the shape: `x` along `uv.x`, `y` along `uv.y` (up the shape), `z` toward you, the convention of the OpenGL normal maps. It does not need to be normalized. Turned, mirrored or zoomed, the shape keeps its relief lit from the right side, as a sprite does.
+- The two axes have the same unit, whatever the size of the shape: measure the slopes in units of length (`uv * size`, or `world`), not in `uv`, or a long rectangle gets a steeper relief across than along.
+- A path or a polygon measures `uv` on the box that holds it, a rectangle or a circle on its own axes (see above). `world` is the same as in `paint()`.
+- `normal()` only runs while the relief is on (the lighting has a light with a `height`), and with no normal map declared the first frame a shader with `normal()` is drawn is still flat. A shader without it is flat, as any shape. Canvas2D has no lights: it paints the `fallback` color.
+- A stroke painted by the shader has its relief too; the text painted by it stays flat.
+
 ## Ready-made paints and chunks
 
 The [shader library](./shader-library) (`@noxfly/canvas/shaders`) has ready-made paints (patterns such as `stripes()` or `noiseField()`, materials such as `fire()`, `water()` or `planet()`), chunks of GLSL (noise, SDF, palettes) to join to your code with `glsl(FBM, code)`, and the way to write a shader in a `.frag` file of its own, with `#include <fbm>`.
@@ -108,3 +144,5 @@ When the code does not compile, the browser's message is shown once in the conso
 ## Example
 
 The *Shaders* example of the gallery draws animated water, a plasma, stripes driven by uniforms, a stroke painted by a shader, bubbles that are world entities with a shader fill, and a floor lit around the mouse.
+
+The *Shader normal* example draws a rectangle painted with ridges whose `normal()` is their slope, under a light that turns round them; *Platformer 6: lighting* paints its ground and its crates with their texture in relief (the slope of its luminance, by the Sobel filter, in `normal()`).

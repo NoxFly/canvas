@@ -53,7 +53,7 @@ createSketch({ renderer: webgl(), draw });
 
 Then `webgl({ effects: [bloom(), vignette()] })`, `g.fill(shader({ fragment, fallback }))` and `plugins: [lighting()]`. See [WebGL renderer](./webgl).
 
-Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x, y, radius: 400, height: 80, specular: 0.5 })`. See [Normal maps](./normal-maps). No normal map? `normalMap(image, normalFromAlpha(image, { bevel: 4 }))` makes one from the outline, `normalFromHeight(heightMap)` from a grey height map (`…Async` for large pictures, in a worker).
+Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x, y, radius: 400, height: 80, specular: 0.5 })`. See [Normal maps](./normal-maps). No normal map? `normalMap(image, normalFromAlpha(image, { bevel: 4 }))` makes one from the outline, `normalFromHeight(heightMap)` from a grey height map (`…Async` for large pictures, in a worker). A `shader()` paint gives its own relief with `vec3 normal(vec2 uv, vec2 world)` next to `paint()`, in the frame of the shape (slopes in units of length, not in `uv`).
 
 ## Pitfalls
 

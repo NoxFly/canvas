@@ -295,6 +295,11 @@ const notions = [
         "Lit tilemap",
         "Tileset.grid(image, { normals }): the tiles of a map in relief under a light of lighting() that turns, at a height; with extrude, the copy of the picture gets the copy of its normals. Left, the same map without normals. WebGL2 only for the lights.",
     ],
+    [
+        "shader-normal",
+        "Shader normal",
+        "A shader paint in relief: next to its paint(), vec3 normal(vec2 uv, vec2 world) gives the slope of its ridges, and a light of lighting() that has a height turns round them. WebGL2 only for the lights: Canvas2D paints the fallback color.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -462,7 +467,7 @@ const complete = [
     [
         "lit-platformer",
         "Platformer 6: lighting",
-        "The platformer at night, textured with patterns and lit: a lantern, a flashlight toward the mouse, glowing coins, shadows. Arrows, Space, L, R.",
+        "The platformer at night, textured and lit: a lantern, a flashlight toward the mouse, glowing coins, shadows. The lights have a height: the ground and the crates are shader paints in relief, their texture read as a sampler2D and its normal() from the Sobel filter. Arrows, Space, L, N (relief), R.",
     ],
     [
         "shader-gallery",

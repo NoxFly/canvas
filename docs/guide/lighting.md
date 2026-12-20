@@ -64,7 +64,7 @@ About a quarter of the radius is a natural height: lower, the light grazes the r
 
 The relief needs the normals of the picture, drawn into a second image the size of the canvas (the *G-buffer*) while the world is drawn, at no extra pass. `lighting({ normals })` says when to make it:
 
-- `"auto"` (default): while a normal map is declared and a light that is on has a `height`. A normal map with no light that has a height warns once: the relief would not show.
+- `"auto"` (default): while a normal map is declared (or a [shader paint with a `normal()`](./shaders#relief-normal) has been drawn) and a light that is on has a `height`. A normal map with no light that has a height warns once: the relief would not show.
 - `true`: always, `false`: never (the heights are then ignored).
 
 `lights.showNormals = true` shows the normals as colors instead of lighting the picture: flat is mauve (`#8080ff`), a face turned to the right is pinker, one turned up greener. It is the way to check a normal map and its format.

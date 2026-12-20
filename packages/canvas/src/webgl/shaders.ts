@@ -72,6 +72,17 @@ export interface CustomGlsl {
 /** Marks where the code of the user starts in a fragment shader: its lines are counted from there. */
 export const USER_MARK = "// ---- code of the shader ----";
 
+/** `vec3 normal(vec2 uv, vec2 world)` in the code of a shader paint: the normal of its pixels, for the relief. */
+const PAINT_NORMAL = /\bvec3\s+normal\s*\(\s*vec2\s+\w+\s*,\s*vec2\s+\w+\s*\)/;
+
+/**
+ * Whether the code of a shader paint defines `vec3 normal(vec2 uv, vec2 world)`: the variant of its programs for the
+ * G-buffer then writes that normal instead of a flat one. @internal
+ */
+export function paintHasNormal(code: string): boolean {
+    return PAINT_NORMAL.test(code);
+}
+
 /** Defined in the variant of a program that also writes the normal of its pixels: the G-buffer is on. */
 const NORMALS_DEFINE = "#define NOX_NORMALS";
 
@@ -120,6 +131,20 @@ export function withNormals(source: string): string {
     return `${source.slice(0, end)}${NORMALS_DEFINE}\n${source.slice(end)}`;
 }
 
+/** The normal() of the user turned onto the screen, in the variant of the G-buffer: only when the code defines it. */
+const SHADER_NORMAL = `
+#ifdef NOX_NORMALS
+// the normal() of the shader of the user (x along uv.x, y along uv.y, z toward the eye) turned onto the screen, packed
+// with the coverage. q: where the pixel is, in the frame of the uv and in the units of the shape
+vec4 shaderNormal(vec2 at, vec4 box, vec2 q, float coverage) {
+    vec2 uv = gHasShapeUv ? gShapeUv : (at - box.xy) / max(box.zw - box.xy, vec2(1e-6));
+    vec3 n = normal(uv, at);
+    n = dot(n, n) > 1e-12 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+    return packNormal(orientNormal(n, q), coverage);
+}
+#endif
+`;
+
 function customGlsl(custom: CustomGlsl): string {
     return `
 uniform float uTime;
@@ -135,7 +160,26 @@ vec4 shaderPaint(vec2 at, vec4 box, vec4 base) {
     vec4 c = paint(uv, at);
     return vec4(c.rgb * c.a, c.a) * base.a;
 }
+${paintHasNormal(custom.code) ? SHADER_NORMAL : ""}`;
+}
+
+/** The normal under the paint of a slot: the normal() of the shader of the user where it paints, flat elsewhere. */
+const PAINT_NORMAL_GLSL = `
+#ifdef NOX_NORMALS
+vec4 paintNormal(int slot, float coverage) {
+    if (uPaintKind[slot] != 5) {
+        return flatNormal(coverage);
+    }
+
+    vec2 at = paintAt(slot);
+    return shaderNormal(at, uPaintP[slot], gHasShapeUv ? gShapeLocal : at, coverage);
+}
+#endif
 `;
+
+/** Whether the programs of this shader paint write its own normal() in the variant of the G-buffer. */
+function ownNormal(custom: CustomGlsl | null): boolean {
+    return custom !== null && paintHasNormal(custom.code);
 }
 
 function paintGlsl(custom: CustomGlsl | null): string {
@@ -154,6 +198,7 @@ const float TAU = 6.28318530718;
 
 // where the pixel is in the shape (0 to 1), when the shape knows it: the instances do, the meshes do not
 vec2 gShapeUv = vec2(0.0);
+vec2 gShapeLocal = vec2(0.0);
 bool gHasShapeUv = false;
 ${custom ? customGlsl(custom) : ""}
 
@@ -163,15 +208,21 @@ vec4 ramp(float t, float row) {
     return textureLod(uRamp, vec2(u, row), 0.0);
 }
 
+// where this fragment is in the space of the paint of the slot
+vec2 paintAt(int slot) {
+    vec4 a = uPaintA[slot];
+    vec4 b = uPaintB[slot];
+    vec2 device = vec2(gl_FragCoord.x, uViewport.y - gl_FragCoord.y);
+    return vec2(a.x * device.x + a.z * device.y + b.x, a.y * device.x + a.w * device.y + b.y);
+}
+
 // the premultiplied color of the paint of the slot where this fragment is, times what base says (its alpha: opacity)
 vec4 paintColor(int slot, vec4 base) {
     int kind = uPaintKind[slot];
-    vec4 a = uPaintA[slot];
     vec4 b = uPaintB[slot];
     vec4 p = uPaintP[slot];
     vec4 q = uPaintQ[slot];
-    vec2 device = vec2(gl_FragCoord.x, uViewport.y - gl_FragCoord.y);
-    vec2 at = vec2(a.x * device.x + a.z * device.y + b.x, a.y * device.x + a.w * device.y + b.y);
+    vec2 at = paintAt(slot);
     ${custom ? "if (kind == 5) { return shaderPaint(at, p, base); }" : ""}
     vec4 color;
 
@@ -248,7 +299,7 @@ vec4 paintColor(int slot, vec4 base) {
 
     return vec4(color.rgb * color.a, color.a) * base.a;
 }
-`;
+${ownNormal(custom) ? PAINT_NORMAL_GLSL : ""}`;
 }
 
 const VERTEX = `#version 300 es
@@ -359,7 +410,19 @@ ${sizes.join("\n")}
 #endif`;
 }
 
+/** A shape painted by a shader with a normal(): the normal of its fill, then of its stroke over it, as the colors. */
+const OWN_FILL_NORMAL = `#ifdef NOX_NORMALS
+    vec4 surface = (vPaint & 1) != 0 ? paintNormal(0, color.a) : flatNormal(color.a);
+#endif
+`;
+const OWN_STROKE_NORMAL = `
+#ifdef NOX_NORMALS
+        vec4 edge = (vPaint & 2) != 0 ? paintNormal(1, stroke.a) : flatNormal(stroke.a);
+        surface = edge + surface * (1.0 - stroke.a);
+#endif`;
+
 function instanceFragment(custom: CustomGlsl | null): string {
+    const own = ownNormal(custom);
     return `#version 300 es
 precision highp float;
 precision highp int;
@@ -429,6 +492,7 @@ float ellipse(vec2 p, vec2 ab) {
 void main() {
     vec2 p = vLocal;
     gShapeUv = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
+    gShapeLocal = p;
     gHasShapeUv = true;
     // size of a pixel in the units of the shape: where the edge fades out
     float pixel = max(length(vec2(length(dFdx(p)), length(dFdy(p)))) * 0.70710678, 1e-6);
@@ -478,17 +542,17 @@ void main() {
 
     vec4 fill = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
     vec4 color = fill * coverage(d, pixel);
-
+${own ? OWN_FILL_NORMAL : ""}
     if (vSize.z > 0.0) {
         float band = abs(d) - vSize.z * 0.5;
         vec4 strokeColor = (vPaint & 2) != 0 ? paintColor(1, vStroke) : vStroke;
         vec4 stroke = strokeColor * coverage(band, pixel);
-        color = stroke + color * (1.0 - stroke.a);
+        color = stroke + color * (1.0 - stroke.a);${own ? OWN_STROKE_NORMAL : ""}
     }
 
     outColor = color;
 #ifdef NOX_NORMALS
-    outNormal = shapeNormal(color.a);
+    outNormal = ${own ? `vNormal == ${NO_NORMAL} ? vec4(0.0) : surface` : "shapeNormal(color.a)"};
 #endif
 }
 `;
@@ -591,6 +655,9 @@ void main() {
 }
 `;
 
+/** A path painted by a shader with a normal(): that normal where it paints, none for a shadow. */
+const OWN_MESH_NORMAL = `vShadow != 0 ? vec4(0.0) : (vSlot == 0 ? flatNormal(outColor.a) : paintNormal(vSlot - 1, outColor.a))`;
+
 function meshFragment(custom: CustomGlsl | null): string {
     return `#version 300 es
 precision highp float;
@@ -644,7 +711,7 @@ void main() {
     vec4 color = vSlot == 0 ? vColor : paintColor(vSlot - 1, vColor);
     outColor = color * coverage;
 #ifdef NOX_NORMALS
-    outNormal = meshNormal(false, vEdge.xy, outColor.a);
+    outNormal = ${ownNormal(custom) ? OWN_MESH_NORMAL : "meshNormal(false, vEdge.xy, outColor.a)"};
 #endif
 }
 `;
