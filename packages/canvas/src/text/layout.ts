@@ -19,6 +19,8 @@ export interface LayoutStyle {
     /** How far the font goes above and below its baseline. */
     readonly ascent: number;
     readonly descent: number;
+    /** Line height of the font, times its size, when the layout gives none: 1.2 by default. */
+    readonly lineHeight?: number;
 }
 
 /** Width of `text` in the CSS `font`. */
@@ -54,8 +56,8 @@ export interface LayoutOptions {
     /** Most height of the lines; `Infinity`: no limit. */
     readonly height: number;
     readonly maxLines: number;
-    /** Line height, times the size of the font. */
-    readonly lineHeight: number;
+    /** Line height, times the size of the font; `null`: the one of each font. */
+    readonly lineHeight: number | null;
     readonly align: "left" | "center" | "right" | "justify";
     readonly overflow: "ellipsis" | "clip" | "visible";
     readonly ellipsis: string;
@@ -404,13 +406,17 @@ function ellipsize(
 }
 
 /** How high a line is, and where its baseline is from its top: each style is centered in its line height. */
-function heightOf(line: Line, styles: readonly LayoutStyle[], lineHeight: number): { above: number; below: number } {
+function heightOf(
+    line: Line,
+    styles: readonly LayoutStyle[],
+    lineHeight: number | null,
+): { above: number; below: number } {
     let above = 0;
     let below = 0;
 
     const take = (index: number): void => {
         const style = styles[index] as LayoutStyle;
-        const height = lineHeight * style.size;
+        const height = (lineHeight ?? style.lineHeight ?? 1.2) * style.size;
         const top = (height - style.ascent - style.descent) / 2 + style.ascent;
         above = Math.max(above, top);
         below = Math.max(below, height - top);

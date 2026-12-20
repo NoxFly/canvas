@@ -107,6 +107,25 @@ const { colors } = await loadAssets({ colors: "dawn.pal" });
 
 In TypeScript, add the kind to `AssetKinds` and the extension to `AssetExtensions` (declaration merging) for the result to be typed. The other entries of the library (tilemaps, audio) register their own kinds this way.
 
+### Bitmap fonts
+
+`@noxfly/canvas/text` has the loader of BMFont files (text, XML or JSON), `fontLoader`, which it does not register by itself (importing it has no side effect). Once registered, a font loads with the other files, and its pages go through the cache and the progress:
+
+```js
+import { loadAssets, registerLoader } from "@noxfly/canvas/assets";
+import { fontLoader, textBlock } from "@noxfly/canvas/text";
+
+registerLoader("bitmapFont", ["fnt"], fontLoader);
+
+const { pixel } = await loadAssets({
+    pixel: "fonts/pixel.fnt",
+    mono: { url: "fonts/mono.json", type: "bitmapFont" }, // a .json is read as JSON unless the type says otherwise
+});
+const title = textBlock("Level 1", { font: pixel, size: 32 });
+```
+
+In TypeScript, `declare module "@noxfly/canvas/assets" { interface AssetKinds { bitmapFont: BitmapFont } interface AssetExtensions { fnt: "bitmapFont" } }` types the result. Without `loadAssets`, `loadFont(url)` loads one font. See [Text](./text.md#bitmap-fonts).
+
 ## Next
 
 [Sprites](./sprites) explains what an atlas brings: trimmed and rotated frames, pivots, animations and a duration per frame.

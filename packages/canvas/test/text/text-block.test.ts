@@ -169,3 +169,17 @@ describe("TextBlock layout", () => {
         expect(block.measure().width).toBe(20);
     });
 });
+
+describe("TextBlock letter spacing", () => {
+    it("draws a CSS font character by character, as far apart as the layout measured them", () => {
+        const block = textBlock("ab c", { size: 10, letterSpacing: 2 });
+        const texts = draws(() => g.text(block, 0, 0)).filter((entry: CtxEntry): boolean => entry[0] === "fillText");
+        expect(texts).toEqual([
+            ["fillText", "a", 0, 9],
+            ["fillText", "b", 7, 9],
+            ["fillText", " ", 14, 9],
+            ["fillText", "c", 21, 9],
+        ]);
+        expect(block.measure().width).toBe(28);
+    });
+});

@@ -56,4 +56,14 @@ describe("parseMarkup", () => {
             { text: "d", size: "300%" },
         ]);
     });
+
+    it("reads [icon=name] alone, in the style of the tags around it", () => {
+        expect(parseMarkup("a [icon=coin] [b][icon=gem][/b]")).toEqual([
+            { text: "a " },
+            { icon: "coin" },
+            { text: " " },
+            { icon: "gem", bold: true },
+        ]);
+        expect(parseMarkup("[icon=]x[/icon]")).toEqual([{ text: "[icon=]x[/icon]" }]);
+    });
 });

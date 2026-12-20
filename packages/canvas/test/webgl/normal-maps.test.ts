@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Graphics } from "../../src/render/graphics";
 import { normalMap, normalMapCount, normalMapOf } from "../../src/render/normal-map";
 import { createRenderTexture } from "../../src/render/render-texture";
-import type { ParticleRun } from "../../src/render/renderer";
+import type { GlyphRun, ParticleRun } from "../../src/render/renderer";
 import { shader } from "../../src/render/shader";
 import { SpriteSheet } from "../../src/render/sprite";
 import { Camera } from "../../src/sketch/camera";
@@ -387,6 +387,28 @@ describe("the G-buffer of normals, on", () => {
         for (const source of usedFragments(setup.fake).filter(source => !source.includes("vec4 effect(vec2"))) {
             expect(source).toContain("layout(location = 1) out vec4 outNormal");
         }
+    });
+
+    it("gives the glyphs of a bitmap font a flat normal, and their shadows none", () => {
+        const run: GlyphRun = {
+            count: 1,
+            pages: [canvasOf(16, 16)],
+            pageOf: [0],
+            boxes: [0, 0, 8, 8],
+            crops: [0, 0, 8, 8],
+            color: null,
+        };
+        const setup = lit({ normals: true });
+
+        frame(setup, renderer => {
+            renderer.setShadow("#000000", 0, 2, 2);
+            renderer.glyphs(run);
+        });
+
+        expect(packed(setup.fake, 0).normal).toBe(NO_NORMAL);
+        expect(packed(setup.fake, 1)).toMatchObject({ kind: InstanceKind.Image, normal: 0 });
+        const fragments = usedFragments(setup.fake).filter(source => !source.includes("vec4 effect(vec2"));
+        expect(fragments[0]).toContain("layout(location = 1) out vec4 outNormal");
     });
 
     it("binds the normal map of a textured mesh on its own unit", () => {

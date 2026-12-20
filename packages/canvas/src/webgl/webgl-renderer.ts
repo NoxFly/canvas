@@ -17,6 +17,7 @@ import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "../render/paint
 import { Path } from "../render/path";
 import {
     type ArcMode,
+    type GlyphRun,
     type ImageCrop,
     type ParticleRun,
     type ParticleShape,
@@ -1344,6 +1345,91 @@ export class WebglRenderer implements Renderer {
             0,
             normal,
         );
+    }
+
+    /**
+     * The glyphs of a bitmap font: one `Image` instance each, in the color of the run (or the fill) at the opacity of
+     * the state, with a flat normal. The shadows of the whole run come first: the shadow of a glyph never covers the
+     * glyph before it.
+     */
+    public glyphs(run: GlyphRun): void {
+        const state = this.#state;
+        const packed = run.color === null ? state.fill : packColor(run.color);
+
+        if (packed === null || run.count === 0) {
+            return;
+        }
+
+        const color = fadePacked(packed, state.alpha);
+
+        if (color >>> 24 === 0) {
+            return;
+        }
+
+        if (this.#hasShadow()) {
+            if (state.shadowBlur > 0) {
+                warnOnce("webgl-image-shadow", "WebGL: the shadow of an image is not blurred.");
+            }
+
+            this.#casting = true;
+            this.#glyphPass(run, InstanceKind.Mask, this.#shadowOf(color), NO_NORMAL);
+            this.#casting = false;
+        }
+
+        this.#glyphPass(run, InstanceKind.Image, color, FLAT_NORMAL);
+    }
+
+    /** One instance of `kind` per glyph of `run`, the texture unit of its page taken when the page changes. */
+    #glyphPass(run: GlyphRun, kind: InstanceKind, color: number, normal: number): void {
+        const { count, pages, pageOf, boxes, crops } = run;
+        const smoothing = this.#state.smoothing;
+        let page = -1;
+        let entry: TextureEntry | null = null;
+        let unit = 0;
+
+        for (let i = 0; i < count; i++) {
+            const index = pageOf[i] as number;
+
+            if (index !== page || this.#batch.full) {
+                page = index;
+                entry = this.#textures.acquire(pages[index] as CanvasImageSource, this.#frame, smoothing);
+
+                if (!entry) {
+                    continue;
+                }
+
+                if (entry.linear !== smoothing) {
+                    this.#flush();
+                    this.#textures.setFilter(entry, smoothing);
+                }
+
+                this.#reserveUnit(entry);
+                this.#startBatch(false, null, null);
+                unit = this.#unitOf(entry);
+            }
+
+            if (!entry) {
+                continue;
+            }
+
+            const o = i * 4;
+            const x = boxes[o] as number;
+            const y = boxes[o + 1] as number;
+            const width = boxes[o + 2] as number;
+            const height = boxes[o + 3] as number;
+            const cropX = crops[o] as number;
+            const cropY = crops[o + 1] as number;
+            const placed = this.#place(x + width / 2, y + height / 2, 0);
+            const matrix = this.#casting ? this.#shadowMatrix(placed) : placed;
+            // the top of a glyph is at the lowest y of its box, where v is lowest
+            const u0 = cropX / entry.width;
+            const v0 = cropY / entry.height;
+            const u1 = (cropX + (crops[o + 2] as number)) / entry.width;
+            const v1 = (cropY + (crops[o + 3] as number)) / entry.height;
+            const halfWidth = Math.abs(width) / 2;
+            const halfHeight = Math.abs(height) / 2;
+            this.#batch.add(kind, unit, 0, matrix, halfWidth, halfHeight, u0, v0, u1, v1, 0, color, 0, 0, normal);
+        }
     }
 
     /**
