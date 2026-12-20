@@ -14,6 +14,8 @@ import type { Camera } from "../sketch/camera";
 import { Body, BodyType, Collider, ColliderKind, Transform, Velocity } from "../world/builtins";
 import type { Columns } from "../world/component";
 import type { Entity } from "../world/entity";
+import { Parent } from "../world/hierarchy-components";
+import { type ColliderFrame, colliderBody } from "../world/mass";
 import type {
     ClosestPointOptions,
     ContactView,
@@ -51,10 +53,11 @@ import type { World } from "../world/world";
 import {
     boxPolygon,
     collideCircles,
-    collidePolygonAndCircle,
-    collidePolygons,
+    collideShapes,
     createManifold,
     createPolygon,
+    type Polygon,
+    placePolygon,
 } from "./narrowphase";
 import { Contacts, type ContactsState } from "./pairs";
 import {
@@ -126,8 +129,8 @@ const OWN_SETTINGS = ["substeps", "cellSize", "slop", "contactHertz", "contactDa
 /** What the built-in engine supports, today. */
 const FEATURES: PhysicsFeatures = {
     rotation: true,
-    shapes: ["circle", "box"],
-    compound: false,
+    shapes: ["circle", "box", "polygon", "capsule", "segment"],
+    compound: true,
     sleeping: false,
     ccd: false,
     joints: [],
@@ -163,15 +166,20 @@ const G_Y = 1;
 /** Rotation of the shape (the body's plus the collider's angle). */
 const G_COS = 2;
 const G_SIN = 3;
-/** Half sizes; both the radius for a circle. */
+/** Half sizes of a box; the radius of a circle (both); a capsule's radius and the half length of its core. */
 const G_HW = 4;
 const G_HH = 5;
-const G_CIRCLE = 6;
+/** `ColliderKind`. */
+const G_KIND = 6;
 const G_SENSOR = 7;
 const G_LAYER = 8;
 const G_MASK = 9;
 /** Furthest a point of the shape moves when the body turns by one radian (its distance to the center of mass). */
 const G_REACH = 10;
+/** Rounding of the shape: a circle's or a capsule's radius, 0 otherwise. */
+const G_RADIUS = 11;
+/** The points of a polygon or segment collider that has none. */
+const NO_POINTS = new Float64Array(0);
 
 function hash(cx: number, cy: number): number {
     const mixed = Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663);
@@ -212,13 +220,20 @@ export class Physics implements PhysicsEngine {
     public hooks: PhysicsHooks = {};
 
     readonly #bodies: Query;
+    /** Colliders on their own body. */
     readonly #colliders: Query;
+    /** Colliders of compound bodies: children without a body, carried by an ancestor's. */
+    readonly #parts: Query;
+    /** Every collider (queries, debug). */
+    readonly #all: Query;
     readonly #points: Query;
     readonly #events: CollisionDispatcher;
     readonly #queries: ColliderQueries;
     readonly #walls: BoundsWalls;
     readonly #undo: (() => void)[] = [];
     readonly #view = createContactView();
+    /** Whether a body got a record this step (it carries colliders). */
+    readonly #carries = (e: number): boolean => this.#stampOf[e] === this.#stamp;
     readonly #impulse = createImpulseData();
     /** Resting bodies fall asleep (setting `sleep`, once the engine has `features.sleeping`). */
     #sleep: boolean;
@@ -230,6 +245,8 @@ export class Physics implements PhysicsEngine {
 
     // per step, by dense index in the collider list
     #entity = new Uint32Array(64);
+    /** Record of the body that carries each collider. */
+    #bodyOf = new Int32Array(64);
     #minX = new Float64Array(64);
     #minY = new Float64Array(64);
     #maxX = new Float64Array(64);
@@ -237,12 +254,21 @@ export class Physics implements PhysicsEngine {
     #isBig = new Uint8Array(64);
     /** Records of the bodies (`STRIDE` numbers): center of mass, velocities, inverse masses, accelerations, turn. */
     #s = new Float64Array(64 * STRIDE);
-    /** Records of the shapes (`GS` numbers): center, rotation, half sizes, circle, sensor, layer, mask, reach. */
+    /** Records of the shapes (`GS` numbers): center, rotation, sizes, kind, sensor, layer, mask, reach, radius. */
     #g = new Float64Array(64 * GS);
-    /** Body type of the records. */
+    /** Body type, entity and pose (x, y, cos, sin) of the body records. */
     #type = new Uint8Array(64);
-    /** Colliders in the records this step. */
-    #n = 0;
+    #body = new Uint32Array(64);
+    #pose = new Float64Array(64 * 4);
+    /** Body records this step. */
+    #records = 0;
+    /** Body record of an entity (by slot), valid when its stamp is the step's. */
+    #slotOf = new Int32Array(64);
+    #stampOf = new Uint32Array(64);
+    #stamp = 0;
+    /** Sum of the shapes' sizes, for the grid cell. */
+    #extent = 0;
+    readonly #frame: ColliderFrame = { x: 0, y: 0, rotation: 0 };
     /** Constraints of the solver, CS numbers each, and their count. */
     #k = new Float64Array(64 * CS);
     #m = 0;
@@ -252,6 +278,8 @@ export class Physics implements PhysicsEngine {
     readonly #manifold = createManifold();
     readonly #polygonA = createPolygon();
     readonly #polygonB = createPolygon();
+    /** The core of a capsule, in its own space. */
+    readonly #core = new Float64Array(4);
     #big: number[] = [];
     // grid: the entries (collider, cell) sorted by bucket; a bucket's entries end at start[bucket]
     #cx0 = new Int32Array(64);
@@ -295,15 +323,17 @@ export class Physics implements PhysicsEngine {
         this.#c = world.fields(Collider);
         this.#bodies = world.query([Transform, Velocity, Body]);
         this.#colliders = world.query([Transform, Velocity, Body, Collider]);
+        this.#parts = world.query([Transform, Collider, Parent], { none: [Body] });
+        this.#all = world.query([Transform, Collider]);
         this.#points = world.query([Transform, Velocity, Body], { none: [Collider] });
         this.#events = new CollisionDispatcher(world);
-        this.#queries = new ColliderQueries(world, this.#colliders);
+        this.#queries = new ColliderQueries(world, this.#all);
         this.#walls = new BoundsWalls(world);
         this.#undo.push(world.addSystem(dt => this.step(dt), { phase: "physics" }));
         this.#undo.push(
             world.addDebugOverlay({
                 info: () => [`physics: ${this.stats.contacts} contacts · ${this.stats.time.toFixed(2)} ms`],
-                draw: (g: Graphics, camera: Camera): void => drawPhysicsDebug(g, camera, this, this.#colliders),
+                draw: (g: Graphics, camera: Camera): void => drawPhysicsDebug(g, camera, this, this.#all),
             }),
         );
     }
@@ -313,31 +343,39 @@ export class Physics implements PhysicsEngine {
         return this.#events.on(event, listener);
     }
 
-    /** The contacts of an entity at the last step (the normal goes from it to the other one). */
+    /**
+     * The contacts of an entity at the last step (the normal goes from it to the other one): of a collider, or of a
+     * body with all its colliders (a compound body).
+     */
     public contactsOf(entity: Entity | number, out: EntityContact[] = []): EntityContact[] {
         const index = typeof entity === "number" ? entity : entity.index;
         const c = this.#contacts;
+
+        if (!this.world.isAlive(index)) {
+            return out;
+        }
 
         for (let k = 0; k < c.count; k++) {
             const a = c.a[k] as number;
             const b = c.b[k] as number;
 
-            if ((a !== index && b !== index) || !this.#touching(c, k)) {
+            if (!this.#touching(c, k) || !this.world.isAlive(a) || !this.world.isAlive(b)) {
                 continue;
             }
 
-            const other = a === index ? b : a;
+            const bodyA = this.#carrier(a);
+            const bodyB = this.#carrier(b);
+            const onA = a === index || bodyA === index;
 
-            if (!this.world.isAlive(other) || !this.world.isAlive(index)) {
+            if (!onA && b !== index && bodyB !== index) {
                 continue;
             }
 
-            const sign = a === index ? 1 : -1;
+            const sign = onA ? 1 : -1;
             // + 0 turns -0 into 0
             const normalX = (c.nx[k] as number) * sign + 0;
             const normalY = (c.ny[k] as number) * sign + 0;
-            const self = this.world.entity(index);
-            const otherEntity = this.world.entity(other);
+            const otherEntity = this.world.entity(onA ? b : a);
             out.push({
                 other: otherEntity,
                 normalX,
@@ -345,8 +383,8 @@ export class Physics implements PhysicsEngine {
                 depth: this.#depth(c, k),
                 pointX: c.px[k] as number,
                 pointY: c.py[k] as number,
-                body: self,
-                otherBody: otherEntity,
+                body: this.world.entity(onA ? bodyA : bodyB),
+                otherBody: this.world.entity(onA ? bodyB : bodyA),
                 normalImpulse: c.normalTotal[k] as number,
                 tangentImpulse: c.tangentTotal[k] as number,
                 maxNormalImpulse: c.normalPeak[k] as number,
@@ -516,11 +554,11 @@ export class Physics implements PhysicsEngine {
         solve.push = this.pushSpeed;
 
         for (let i = 0; i < substeps; i++) {
-            accelerate(records, this.#type, this.#n, h);
+            accelerate(records, this.#type, this.#records, h);
             warmStart(q, constraints, records);
             solve.bias = true;
             solveContacts(q, constraints, records, solve);
-            integrate(records, this.#type, this.#n, h);
+            integrate(records, this.#type, this.#records, h);
             solve.bias = false;
             solveContacts(q, constraints, records, solve);
         }
@@ -528,7 +566,8 @@ export class Physics implements PhysicsEngine {
         restitute(q, constraints, records, BOUNCE_THRESHOLD);
         storeImpulses(q, constraints, this.#contacts);
         this.#scatter();
-        integratePoints(this.world, this.#points, this.gravity, this.bounds, dt);
+        // a compound body without a collider of its own is a body, not a point
+        integratePoints(this.world, this.#points, this.gravity, this.bounds, dt, this.#carries);
         this.#fireEvents();
         let touching = 0;
 
@@ -556,162 +595,78 @@ export class Physics implements PhysicsEngine {
      * the collider list: the solver then reads one place per body instead of a column per field.
      */
     #broadphase(): void {
-        const t = this.#t;
-        const c = this.#c;
-        const v = this.#v;
-        const b = this.#b;
-        const h = this.#h;
-        const query = this.#colliders;
-        const n = query.count;
+        const own = this.#colliders;
+        const parts = this.#parts;
+        const n = own.count + parts.count;
         this.#reserve(n);
-        const ents = this.#entity;
-        const s = this.#s;
-        const g = this.#g;
-        const types = this.#type;
-        const gx = this.gravity.x;
-        const gy = this.gravity.y;
-        const sub = h / this.substeps;
+        this.#reserveSlots(this.world.capacity);
+        this.#stamp = (this.#stamp + 1) >>> 0 || 1;
         // the boxes grow by half the speculative distance on each side: pairs that close overlap
         this.#margin = Math.max(4 * this.slop, TOUCH);
-        const pad = this.#margin / 2;
+        this.#records = 0;
+        this.#extent = 0;
+        let n2 = 0;
+        const frame = this.#frame;
+
+        for (let i = 0; i < own.count; i++) {
+            const e = own.entities[i] as number;
+
+            if (!this.world.isAlive(e)) {
+                continue;
+            }
+
+            const record = this.#recordOf(e, this.#c.kind[e] === ColliderKind.Circle);
+            frame.x = this.#c.offsetX[e] as number;
+            frame.y = this.#c.offsetY[e] as number;
+            frame.rotation = this.#c.angle[e] as number;
+            this.#addShape(n2, e, record, frame);
+            n2++;
+        }
+
+        // the parts of compound bodies: children without a body, carried by an ancestor's
+        for (let i = 0; i < parts.count; i++) {
+            const e = parts.entities[i] as number;
+
+            if (!this.world.isAlive(e)) {
+                continue;
+            }
+
+            const body = colliderBody(this.world, e, frame);
+
+            if (body < 0 || !this.world.isAlive(body) || !this.world.has(body, Velocity)) {
+                continue;
+            }
+
+            const record = this.#recordOf(body, false);
+            // the record may come from the body's own circle, placed without turning it
+            const turn = this.#t.rotation[body] as number;
+            this.#pose[record * 4 + 2] = Math.cos(turn);
+            this.#pose[record * 4 + 3] = Math.sin(turn);
+            this.#addShape(n2, e, record, frame);
+            n2++;
+        }
+
         const minX = this.#minX;
         const minY = this.#minY;
         const maxX = this.#maxX;
         const maxY = this.#maxY;
-
-        let n2 = 0;
-        let extent = 0;
+        const types = this.#type;
+        const bodyOf = this.#bodyOf;
         // the area of the moving colliders: every pair has one, the rest of a static one is no use
         let dMinX = Infinity;
         let dMinY = Infinity;
         let dMaxX = -Infinity;
         let dMaxY = -Infinity;
 
-        for (let i = 0; i < n; i++) {
-            const e = query.entities[i] as number;
-
-            if (!this.world.isAlive(e)) {
-                continue;
+        for (let k = 0; k < n2; k++) {
+            if (types[bodyOf[k] as number] !== BodyType.Static) {
+                dMinX = Math.min(dMinX, minX[k] as number);
+                dMinY = Math.min(dMinY, minY[k] as number);
+                dMaxX = Math.max(dMaxX, maxX[k] as number);
+                dMaxY = Math.max(dMaxY, maxY[k] as number);
             }
-
-            const type = b.type[e] as number;
-            const moving = type !== BodyType.Static;
-            const circle = c.kind[e] === ColliderKind.Circle;
-            const hw = circle ? (c.radius[e] as number) : (c.width[e] as number) / 2;
-            const hh = circle ? (c.radius[e] as number) : (c.height[e] as number) / 2;
-            const ox = c.offsetX[e] as number;
-            const oy = c.offsetY[e] as number;
-            const lx = b.centerX[e] as number;
-            const ly = b.centerY[e] as number;
-            const turn = t.rotation[e] as number;
-            const angle = c.angle[e] as number;
-            let cos = 1;
-            let sin = 0;
-
-            // a circle on its center of mass looks the same at any angle: no trigonometry for the balls
-            if (turn !== 0 && !(circle && ox === 0 && oy === 0 && lx === 0 && ly === 0)) {
-                cos = Math.cos(turn);
-                sin = Math.sin(turn);
-            }
-
-            const px = t.x[e] as number;
-            const py = t.y[e] as number;
-            const centerX = px + lx * cos - ly * sin;
-            const centerY = py + lx * sin + ly * cos;
-            const shapeX = px + ox * cos - oy * sin;
-            const shapeY = py + ox * sin + oy * cos;
-            let shapeCos = cos;
-            let shapeSin = sin;
-
-            if (angle !== 0) {
-                shapeCos = Math.cos(turn + angle);
-                shapeSin = Math.sin(turn + angle);
-            }
-
-            const locked = type === BodyType.Dynamic && b.lockRotation[e] === 1;
-            const vx = moving ? (v.x[e] as number) : 0;
-            const vy = moving ? (v.y[e] as number) : 0;
-            const w = moving && !locked ? (v.angular[e] as number) : 0;
-            const inv = b.invMass[e] as number;
-            const invInertia = b.invInertia[e] as number;
-            const o = n2 * STRIDE;
-            s[o + X] = centerX;
-            s[o + Y] = centerY;
-            s[o + VX] = vx;
-            s[o + VY] = vy;
-            s[o + W] = w;
-            s[o + INV_MASS] = inv;
-            s[o + INV_INERTIA] = invInertia;
-            s[o + QC] = 1;
-            s[o + QS] = 0;
-            s[o + TURN] = 0;
-            let ax = 0;
-            let ay = 0;
-            let alpha = 0;
-            let damping = 1;
-            let angularDamping = 1;
-
-            if (type === BodyType.Dynamic) {
-                const scale = b.gravityScale[e] as number;
-                ax = gx * scale + (b.forceX[e] as number) * inv;
-                ay = gy * scale + (b.forceY[e] as number) * inv;
-                alpha = (b.torque[e] as number) * invInertia;
-                damping = 1 / (1 + sub * (b.damping[e] as number));
-                angularDamping = 1 / (1 + sub * (b.angularDamping[e] as number));
-                b.forceX[e] = 0;
-                b.forceY[e] = 0;
-                b.torque[e] = 0;
-            }
-
-            s[o + AX] = ax;
-            s[o + AY] = ay;
-            s[o + ALPHA] = alpha;
-            s[o + DAMPING] = damping;
-            s[o + ANGULAR_DAMPING] = angularDamping;
-            types[n2] = type;
-            // the farthest a point of the shape is from the center of mass
-            // (Math.hypot is much slower than a square root, and these never overflow)
-            const armX = shapeX - centerX;
-            const armY = shapeY - centerY;
-            const arm = Math.sqrt(armX * armX + armY * armY);
-            const reach = circle ? arm : arm + Math.sqrt(hw * hw + hh * hh);
-            const og = n2 * GS;
-            g[og + G_X] = shapeX;
-            g[og + G_Y] = shapeY;
-            g[og + G_COS] = shapeCos;
-            g[og + G_SIN] = shapeSin;
-            g[og + G_HW] = hw;
-            g[og + G_HH] = hh;
-            g[og + G_CIRCLE] = circle ? 1 : 0;
-            g[og + G_SENSOR] = c.sensor[e] as number;
-            g[og + G_LAYER] = c.layer[e] as number;
-            g[og + G_MASK] = c.mask[e] as number;
-            g[og + G_REACH] = reach;
-            ents[n2] = e;
-            // half sizes of the box around the turned shape
-            const ex = circle ? hw : Math.abs(shapeCos) * hw + Math.abs(shapeSin) * hh;
-            const ey = circle ? hw : Math.abs(shapeSin) * hw + Math.abs(shapeCos) * hh;
-            // swept box: it covers the move of this step, and how far the shape may turn, for the speculative contacts
-            const dx = (vx + ax * h) * h;
-            const dy = (vy + ay * h) * h;
-            const spin = Math.min(Math.abs(w) * h, Math.PI) * reach;
-            minX[n2] = shapeX - ex - pad - spin + Math.min(dx, 0);
-            minY[n2] = shapeY - ey - pad - spin + Math.min(dy, 0);
-            maxX[n2] = shapeX + ex + pad + spin + Math.max(dx, 0);
-            maxY[n2] = shapeY + ey + pad + spin + Math.max(dy, 0);
-            extent += Math.max(ex, ey) * 2;
-
-            if (moving) {
-                dMinX = Math.min(dMinX, minX[n2] as number);
-                dMinY = Math.min(dMinY, minY[n2] as number);
-                dMaxX = Math.max(dMaxX, maxX[n2] as number);
-                dMaxY = Math.max(dMaxY, maxY[n2] as number);
-            }
-
-            n2++;
         }
 
-        this.#n = n2;
         this.stats.colliders = n2;
 
         const swap = this.#previous;
@@ -724,7 +679,7 @@ export class Physics implements PhysicsEngine {
             return;
         }
 
-        const averageSize = extent / n2;
+        const averageSize = this.#extent / n2;
         const autoCell = Math.max(4, averageSize * 2);
         const cell = this.cellSize === "auto" ? autoCell : this.cellSize;
         this.#cell = cell;
@@ -894,6 +849,204 @@ export class Physics implements PhysicsEngine {
         }
     }
 
+    /**
+     * The record of a body in this step, made the first time one of its colliders is met: its center of mass, its
+     * velocities, inverse masses, accelerations (gravity, forces, torque, cleared here) and damping, and its pose
+     * (`#pose`) for the shapes it carries. `round`: its only collider is a circle on its origin, no need to turn.
+     */
+    #recordOf(e: number, round: boolean): number {
+        if (this.#stampOf[e] === this.#stamp) {
+            return this.#slotOf[e] as number;
+        }
+
+        const t = this.#t;
+        const v = this.#v;
+        const b = this.#b;
+        const s = this.#s;
+        const h = this.#h;
+        const sub = h / this.substeps;
+        const r = this.#records++;
+        this.#stampOf[e] = this.#stamp;
+        this.#slotOf[e] = r;
+        const type = b.type[e] as number;
+        const moving = type !== BodyType.Static;
+        const lx = b.centerX[e] as number;
+        const ly = b.centerY[e] as number;
+        const turn = t.rotation[e] as number;
+        let cos = 1;
+        let sin = 0;
+
+        // a circle on its center of mass looks the same at any angle: no trigonometry for the balls
+        if (turn !== 0 && !(round && lx === 0 && ly === 0)) {
+            cos = Math.cos(turn);
+            sin = Math.sin(turn);
+        }
+
+        const px = t.x[e] as number;
+        const py = t.y[e] as number;
+        const locked = type === BodyType.Dynamic && b.lockRotation[e] === 1;
+        const inv = b.invMass[e] as number;
+        const invInertia = b.invInertia[e] as number;
+        const o = r * STRIDE;
+        s[o + X] = px + lx * cos - ly * sin;
+        s[o + Y] = py + lx * sin + ly * cos;
+        s[o + VX] = moving ? (v.x[e] as number) : 0;
+        s[o + VY] = moving ? (v.y[e] as number) : 0;
+        s[o + W] = moving && !locked ? (v.angular[e] as number) : 0;
+        s[o + INV_MASS] = inv;
+        s[o + INV_INERTIA] = invInertia;
+        s[o + QC] = 1;
+        s[o + QS] = 0;
+        s[o + TURN] = 0;
+        let ax = 0;
+        let ay = 0;
+        let alpha = 0;
+        let damping = 1;
+        let angularDamping = 1;
+
+        if (type === BodyType.Dynamic) {
+            const scale = b.gravityScale[e] as number;
+            ax = this.gravity.x * scale + (b.forceX[e] as number) * inv;
+            ay = this.gravity.y * scale + (b.forceY[e] as number) * inv;
+            alpha = (b.torque[e] as number) * invInertia;
+            damping = 1 / (1 + sub * (b.damping[e] as number));
+            angularDamping = 1 / (1 + sub * (b.angularDamping[e] as number));
+            b.forceX[e] = 0;
+            b.forceY[e] = 0;
+            b.torque[e] = 0;
+        }
+
+        s[o + AX] = ax;
+        s[o + AY] = ay;
+        s[o + ALPHA] = alpha;
+        s[o + DAMPING] = damping;
+        s[o + ANGULAR_DAMPING] = angularDamping;
+        this.#type[r] = type;
+        this.#body[r] = e;
+        const pose = this.#pose;
+        pose[r * 4] = px;
+        pose[r * 4 + 1] = py;
+        pose[r * 4 + 2] = cos;
+        pose[r * 4 + 3] = sin;
+        return r;
+    }
+
+    /**
+     * The record of collider `e` (at `k`), carried by body record `r` at `frame` (the place of its shape on the body):
+     * its shape placed in the world, and its box swept over the step (its move, and how far it may turn, for the
+     * speculative contacts).
+     */
+    #addShape(k: number, e: number, r: number, frame: ColliderFrame): void {
+        const c = this.#c;
+        const g = this.#g;
+        const s = this.#s;
+        const pose = this.#pose;
+        const h = this.#h;
+        const pad = this.#margin / 2;
+        const o = r * STRIDE;
+        const px = pose[r * 4] as number;
+        const py = pose[r * 4 + 1] as number;
+        const cos = pose[r * 4 + 2] as number;
+        const sin = pose[r * 4 + 3] as number;
+        const kind = c.kind[e] as number;
+        const ox = frame.x;
+        const oy = frame.y;
+        const shapeX = px + ox * cos - oy * sin;
+        const shapeY = py + ox * sin + oy * cos;
+        let shapeCos = cos;
+        let shapeSin = sin;
+
+        if (frame.rotation !== 0) {
+            const turn = (this.#t.rotation[this.#body[r] as number] as number) + frame.rotation;
+            shapeCos = Math.cos(turn);
+            shapeSin = Math.sin(turn);
+        }
+
+        const centerX = s[o + X] as number;
+        const centerY = s[o + Y] as number;
+        // the farthest a point of the shape is from the center of mass
+        // (Math.hypot is much slower than a square root, and these never overflow)
+        const armX = shapeX - centerX;
+        const armY = shapeY - centerY;
+        const arm = Math.sqrt(armX * armX + armY * armY);
+        const radius = c.radius[e] as number;
+        let hw = radius;
+        let hh = radius;
+        // the box around the shape, from its center
+        let loX = -radius;
+        let loY = -radius;
+        let hiX = radius;
+        let hiY = radius;
+        let reach = arm;
+
+        if (kind === ColliderKind.Box) {
+            hw = (c.width[e] as number) / 2;
+            hh = (c.height[e] as number) / 2;
+            hiX = Math.abs(shapeCos) * hw + Math.abs(shapeSin) * hh;
+            hiY = Math.abs(shapeSin) * hw + Math.abs(shapeCos) * hh;
+            loX = -hiX;
+            loY = -hiY;
+            reach = arm + Math.sqrt(hw * hw + hh * hh);
+        } else if (kind === ColliderKind.Capsule) {
+            // half the core, along the capsule's own y
+            hh = Math.max((c.height[e] as number) / 2 - radius, 0);
+            hiX = Math.abs(shapeSin) * hh + radius;
+            hiY = Math.abs(shapeCos) * hh + radius;
+            loX = -hiX;
+            loY = -hiY;
+            reach = arm + hh + radius;
+        } else if (kind === ColliderKind.Polygon || kind === ColliderKind.Segment) {
+            const local = c.points[e] ?? NO_POINTS;
+            loX = loY = Infinity;
+            hiX = hiY = -Infinity;
+            reach = 0;
+
+            for (let i = 0; i < local.length; i += 2) {
+                const lx = local[i] as number;
+                const ly = local[i + 1] as number;
+                const x = lx * shapeCos - ly * shapeSin;
+                const y = lx * shapeSin + ly * shapeCos;
+                loX = Math.min(loX, x);
+                loY = Math.min(loY, y);
+                hiX = Math.max(hiX, x);
+                hiY = Math.max(hiY, y);
+                const dx = armX + x;
+                const dy = armY + y;
+                reach = Math.max(reach, Math.sqrt(dx * dx + dy * dy));
+            }
+
+            if (local.length === 0) {
+                loX = loY = hiX = hiY = 0;
+            }
+        }
+
+        const og = k * GS;
+        g[og + G_X] = shapeX;
+        g[og + G_Y] = shapeY;
+        g[og + G_COS] = shapeCos;
+        g[og + G_SIN] = shapeSin;
+        g[og + G_HW] = hw;
+        g[og + G_HH] = hh;
+        g[og + G_KIND] = kind;
+        g[og + G_SENSOR] = c.sensor[e] as number;
+        g[og + G_LAYER] = c.layer[e] as number;
+        g[og + G_MASK] = c.mask[e] as number;
+        g[og + G_REACH] = reach;
+        g[og + G_RADIUS] = kind === ColliderKind.Polygon || kind === ColliderKind.Segment ? 0 : radius;
+        this.#entity[k] = e;
+        this.#bodyOf[k] = r;
+        this.#extent += Math.max(hiX - loX, hiY - loY);
+        const vx = s[o + VX] as number;
+        const vy = s[o + VY] as number;
+        const dx = (vx + (s[o + AX] as number) * h) * h;
+        const dy = (vy + (s[o + AY] as number) * h) * h;
+        const spin = Math.min(Math.abs(s[o + W] as number) * h, Math.PI) * reach;
+        this.#minX[k] = shapeX + loX - pad - spin + Math.min(dx, 0);
+        this.#minY[k] = shapeY + loY - pad - spin + Math.min(dy, 0);
+        this.#maxX[k] = shapeX + hiX + pad + spin + Math.max(dx, 0);
+        this.#maxY[k] = shapeY + hiY + pad + spin + Math.max(dy, 0);
+    }
+
     /** Tests a pair of colliders (by record) and records its manifold. */
     #test(i: number, j: number): void {
         if (
@@ -905,10 +1058,18 @@ export class Physics implements PhysicsEngine {
             return;
         }
 
+        const ra = this.#bodyOf[i] as number;
+        const rb = this.#bodyOf[j] as number;
+
+        // two parts of the same body never meet
+        if (ra === rb) {
+            return;
+        }
+
         const s = this.#s;
         const g = this.#g;
-        const typeA = this.#type[i] as number;
-        const typeB = this.#type[j] as number;
+        const typeA = this.#type[ra] as number;
+        const typeB = this.#type[rb] as number;
         let ga = i * GS;
         let gb = j * GS;
 
@@ -930,17 +1091,17 @@ export class Physics implements PhysicsEngine {
         // the lower entity first: a pair keeps the same key from step to step
         let ea = this.#entity[i] as number;
         let eb = this.#entity[j] as number;
-        let ia = i;
-        let ib = j;
+        let ia = ra;
+        let ib = rb;
 
         if (ea > eb) {
             const e = ea;
             ea = eb;
             eb = e;
-            ia = j;
-            ib = i;
-            ga = ia * GS;
-            gb = ib * GS;
+            ia = rb;
+            ib = ra;
+            ga = j * GS;
+            gb = i * GS;
         }
 
         const oa = ia * STRIDE;
@@ -1034,54 +1195,57 @@ export class Physics implements PhysicsEngine {
     /** The manifold of two shapes (by record), from a to b, in `#manifold`; pairs farther than `reach` have none. */
     #collide(ga: number, gb: number, reach: number): void {
         const g = this.#g;
-        const m = this.#manifold;
-        const circleA = g[ga + G_CIRCLE] === 1;
-        const circleB = g[gb + G_CIRCLE] === 1;
 
-        if (circleA && circleB) {
+        // two balls: the common case, straight through
+        if (g[ga + G_KIND] === ColliderKind.Circle && g[gb + G_KIND] === ColliderKind.Circle) {
             const ax = g[ga + G_X] as number;
             const ay = g[ga + G_Y] as number;
             const bx = g[gb + G_X] as number;
             const by = g[gb + G_Y] as number;
-            collideCircles(ax, ay, g[ga + G_HW] as number, bx, by, g[gb + G_HW] as number, reach, m);
+            collideCircles(ax, ay, g[ga + G_HW] as number, bx, by, g[gb + G_HW] as number, reach, this.#manifold);
             return;
         }
 
-        const box = circleA ? gb : ga;
-        const polygon = boxPolygon(
-            this.#polygonA,
-            g[box + G_X] as number,
-            g[box + G_Y] as number,
-            g[box + G_COS] as number,
-            g[box + G_SIN] as number,
-            g[box + G_HW] as number,
-            g[box + G_HH] as number,
-        );
+        const polygonA = this.#polygon(ga, this.#polygonA);
+        const polygonB = this.#polygon(gb, this.#polygonB);
+        collideShapes(polygonA, polygonB, this.slop, reach, this.#manifold);
+    }
 
-        if (!circleA && !circleB) {
-            const other = boxPolygon(
-                this.#polygonB,
-                g[gb + G_X] as number,
-                g[gb + G_Y] as number,
-                g[gb + G_COS] as number,
-                g[gb + G_SIN] as number,
-                g[gb + G_HW] as number,
-                g[gb + G_HH] as number,
-            );
-            collidePolygons(polygon, other, this.slop, reach, m);
-            return;
+    /**
+     * The shape of a record as a polygon in the world: a box, a polygon, a segment, a capsule's core (rounded) or a
+     * circle (one vertex, rounded).
+     */
+    #polygon(at: number, out: Polygon): Polygon {
+        const g = this.#g;
+        const kind = g[at + G_KIND] as number;
+        const x = g[at + G_X] as number;
+        const y = g[at + G_Y] as number;
+        const cos = g[at + G_COS] as number;
+        const sin = g[at + G_SIN] as number;
+
+        if (kind === ColliderKind.Box) {
+            return boxPolygon(out, x, y, cos, sin, g[at + G_HW] as number, g[at + G_HH] as number);
         }
 
-        const round = circleA ? ga : gb;
-        const cx = g[round + G_X] as number;
-        const cy = g[round + G_Y] as number;
-        collidePolygonAndCircle(polygon, cx, cy, g[round + G_HW] as number, reach, m);
-
-        if (circleA) {
-            // from the box to the circle: turned to go from a to b
-            m.normalX = -m.normalX;
-            m.normalY = -m.normalY;
+        if (kind === ColliderKind.Circle) {
+            out.vertices[0] = x;
+            out.vertices[1] = y;
+            out.count = 1;
+            out.radius = g[at + G_RADIUS] as number;
+            return out;
         }
+
+        if (kind === ColliderKind.Capsule) {
+            const core = this.#core;
+            const half = g[at + G_HH] as number;
+            core[1] = -half;
+            core[3] = half;
+            return placePolygon(out, core, 2, x, y, cos, sin, g[at + G_RADIUS] as number);
+        }
+
+        const record = at / GS;
+        const points = this.#c.points[this.#entity[record] as number] ?? NO_POINTS;
+        return placePolygon(out, points, points.length / 2, x, y, cos, sin, 0);
     }
 
     /**
@@ -1130,11 +1294,14 @@ export class Physics implements PhysicsEngine {
             }
 
             const warm = was >= 0 && !prev.sensor[was];
-            const friction = Math.sqrt((b.friction[a] as number) * (b.friction[bb] as number));
+            // the bodies that carry the two colliders (themselves, unless compound)
+            const bodyA = this.#body[c.ia[k] as number] as number;
+            const bodyB = this.#body[c.ib[k] as number] as number;
+            const friction = Math.sqrt((b.friction[bodyA] as number) * (b.friction[bodyB] as number));
             // restitution only on impact: bouncing a contact already resting would feed the jitter of
             // piles back as energy
             const resting = warm && (prev.depth[was] as number) >= -TOUCH;
-            const restitution = resting ? 0 : Math.max(b.restitution[a] as number, b.restitution[bb] as number);
+            const restitution = resting ? 0 : Math.max(b.restitution[bodyA] as number, b.restitution[bodyB] as number);
             const known = warm ? was : -1;
 
             if (prepareConstraint(q, m, s, c, k, prev, known, friction, restitution)) {
@@ -1180,16 +1347,16 @@ export class Physics implements PhysicsEngine {
         const t = this.#t;
         const v = this.#v;
         const b = this.#b;
-        const ents = this.#entity;
+        const bodies = this.#body;
         const types = this.#type;
 
-        for (let i = 0; i < this.#n; i++) {
+        for (let i = 0; i < this.#records; i++) {
             if (types[i] === BodyType.Static) {
                 continue;
             }
 
             const o = i * STRIDE;
-            const e = ents[i] as number;
+            const e = bodies[i] as number;
             const turn = s[o + TURN] as number;
             let rotation = t.rotation[e] as number;
 
@@ -1253,7 +1420,7 @@ export class Physics implements PhysicsEngine {
                 y: set.py[k] as number,
                 points,
             };
-            events.collision(start, a, b, contact);
+            events.collision(start, a, b, contact, this.#carrier(a), this.#carrier(b));
         };
 
         // a speculative contact (still apart) is not a collision yet
@@ -1311,7 +1478,7 @@ export class Physics implements PhysicsEngine {
             data.tangentImpulse = c.tangentTotal[k] as number;
             data.maxNormalImpulse = c.normalPeak[k] as number;
             data.approachSpeed = c.approach[k] as number;
-            events.impulse(a, b, data);
+            events.impulse(a, b, data, this.#carrier(a), this.#carrier(b));
         }
     }
 
@@ -1322,6 +1489,16 @@ export class Physics implements PhysicsEngine {
      */
     #touching(set: Contacts, k: number): boolean {
         return (set.depth[k] as number) >= -TOUCH || (set.normalTotal[k] as number) > 0;
+    }
+
+    /** The body that carries a living collider: itself, or the ancestor of a compound part (itself without one). */
+    #carrier(e: number): number {
+        if (!this.world.isAlive(e) || this.world.has(e, Body)) {
+            return e;
+        }
+
+        const body = colliderBody(this.world, e, this.#frame);
+        return body >= 0 ? body : e;
     }
 
     /** Depth of a touching contact: 0 for one that was still apart when detected. */
@@ -1347,8 +1524,21 @@ export class Physics implements PhysicsEngine {
         this.#cy1 = new Int32Array(size);
         this.#isBig = new Uint8Array(size);
         this.#type = new Uint8Array(size);
+        this.#body = new Uint32Array(size);
+        this.#bodyOf = new Int32Array(size);
+        this.#pose = new Float64Array(size * 4);
         this.#s = new Float64Array(size * STRIDE);
         this.#g = new Float64Array(size * GS);
+    }
+
+    /** Room for the body record of every entity slot. */
+    #reserveSlots(capacity: number): void {
+        if (this.#slotOf.length >= capacity) {
+            return;
+        }
+
+        this.#slotOf = new Int32Array(capacity);
+        this.#stampOf = new Uint32Array(capacity);
     }
 }
 

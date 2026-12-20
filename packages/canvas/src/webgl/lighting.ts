@@ -16,6 +16,7 @@ import type { Plugin } from "../sketch/plugin";
 import type { Sketch } from "../sketch/sketch";
 import { Body, BodyType, Collider, Transform } from "../world/builtins";
 import { colliderOutline, createOutline, outlineAabb } from "../world/collider-geometry";
+import { type ColliderFrame, colliderBody } from "../world/mass";
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
 import { Effect } from "./effect";
@@ -329,6 +330,7 @@ export class Lighting implements Plugin {
     #worldQuery: Query | null = null;
     #worldOptions: Required<OccludeWorldOptions> = { dynamic: false, circleSides: 10 };
     readonly #outline = createOutline();
+    readonly #frame: ColliderFrame = { x: 0, y: 0, rotation: 0 };
     #renderer: WebglRenderer | null = null;
     #boxCount = 0;
     #segmentCount = 0;
@@ -414,7 +416,7 @@ export class Lighting implements Plugin {
      */
     public occludeWorld(world: World | null, options: OccludeWorldOptions = {}): this {
         this.#world = world;
-        this.#worldQuery = world ? world.query([Transform, Collider, Body]) : null;
+        this.#worldQuery = world ? world.query([Transform, Collider]) : null;
         this.#worldOptions = { dynamic: options.dynamic ?? false, circleSides: Math.max(3, options.circleSides ?? 10) };
         return this;
     }
@@ -719,6 +721,48 @@ export class Lighting implements Plugin {
         this.#endRun();
     }
 
+    /**
+     * A capsule outline: its two straight sides and a half polygon around each end (`circleSides` for the two), drawn
+     * around the round ends like a circle's, so the whole capsule is inside its occluder.
+     */
+    #addCapsule(camera: Camera, ratio: number, height: number): void {
+        const points = this.#outline.points;
+        const px = points[0] as number;
+        const py = points[1] as number;
+        const qx = points[2] as number;
+        const qy = points[3] as number;
+        const half = Math.max(Math.round(this.#worldOptions.circleSides / 2), 2);
+        const radius = this.#outline.radius / Math.cos(Math.PI / (2 * half));
+        const axis = Math.atan2(qy - py, qx - px);
+        let lastX = 0;
+        let lastY = 0;
+        let firstX = 0;
+        let firstY = 0;
+        this.#beginRun(true);
+
+        // the end q from one side to the other, then the end p back
+        for (let k = 0; k <= 2 * half + 1; k++) {
+            const atQ = k <= half;
+            const step = atQ ? k : k - half - 1;
+            const angle = axis - Math.PI / 2 + (atQ ? 0 : Math.PI) + (step / half) * Math.PI;
+            const x = (atQ ? qx : px) + Math.cos(angle) * radius;
+            const y = (atQ ? qy : py) + Math.sin(angle) * radius;
+
+            if (k === 0) {
+                firstX = x;
+                firstY = y;
+            } else {
+                this.#addSegment(lastX, lastY, x, y, camera, ratio, height);
+            }
+
+            lastX = x;
+            lastY = y;
+        }
+
+        this.#addSegment(lastX, lastY, firstX, firstY, camera, ratio, height);
+        this.#endRun();
+    }
+
     #addWorld(turned: boolean, camera: Camera, ratio: number, height: number): void {
         const world = this.#world;
         const query = this.#worldQuery;
@@ -734,7 +778,14 @@ export class Lighting implements Plugin {
         for (let i = 0; i < query.count; i++) {
             const e = query.entities[i] as number;
 
-            if (collider.sensor[e] === 1 || (!this.#worldOptions.dynamic && body.type[e] !== BodyType.Static)) {
+            // the body that carries it: its own, or the ancestor of a compound part
+            const carrier = colliderBody(world, e, this.#frame);
+
+            if (carrier < 0 || collider.sensor[e] === 1) {
+                continue;
+            }
+
+            if (!this.#worldOptions.dynamic && body.type[carrier] !== BodyType.Static) {
                 continue;
             }
 
@@ -750,8 +801,13 @@ export class Lighting implements Plugin {
                 continue;
             }
 
+            if (outline.count === 2 && outline.radius > 0) {
+                this.#addCapsule(camera, ratio, height);
+                continue;
+            }
+
             if (outline.count === 2) {
-                // a segment, or the core of a capsule
+                // a segment: no inside
                 const ax = points[0] as number;
                 const ay = points[1] as number;
                 this.#beginRun(false);

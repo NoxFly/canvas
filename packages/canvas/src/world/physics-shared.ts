@@ -19,6 +19,7 @@ import { Body, BodyType, Collider, type Contact, Transform, Transient, Velocity 
 import { colliderOutline, colliderPose, createOutline, outlineAabb } from "./collider-geometry";
 import type { Entity } from "./entity";
 import type { ConvexOutline } from "./gjk";
+import { type ColliderFrame, colliderBody } from "./mass";
 import type {
     CollisionListener,
     ContactImpulse,
@@ -156,9 +157,17 @@ export function spawnBoundsWalls(world: World, rect: Rect): Entity[] {
 
 /**
  * Bodies without a collider are points: gravity, forces and damping, then the motion; the dynamic ones are kept
- * inside the bounds (the walls stop the others).
+ * inside the bounds (the walls stop the others). `skip`: bodies the engine moves itself (a compound body whose
+ * colliders are all on its children).
  */
-export function integratePoints(world: World, points: Query, gravity: Vec2Like, bounds: Rect | null, dt: number): void {
+export function integratePoints(
+    world: World,
+    points: Query,
+    gravity: Vec2Like,
+    bounds: Rect | null,
+    dt: number,
+    skip?: (e: number) => boolean,
+): void {
     const t = world.fields(Transform);
     const v = world.fields(Velocity);
     const b = world.fields(Body);
@@ -173,7 +182,7 @@ export function integratePoints(world: World, points: Query, gravity: Vec2Like, 
         const e = list[i] as number;
         const type = b.type[e];
 
-        if (type === BodyType.Static) {
+        if (type === BodyType.Static || skip?.(e)) {
             continue;
         }
 
@@ -217,6 +226,22 @@ export function integratePoints(world: World, points: Query, gravity: Vec2Like, 
 
         t.x[e] = x;
         t.y[e] = y;
+    }
+}
+
+/**
+ * Throws, at the first step, when a child without a body carries a collider (a compound body) and the engine does not
+ * handle them (`features.compound`), rather than a part silently left out.
+ */
+export function checkCompound(world: World, parts: Query, kind: string): void {
+    for (let i = 0; i < parts.count; i++) {
+        const e = parts.entities[i] as number;
+
+        if (colliderBody(world, e) >= 0) {
+            throw new Error(
+                `Physics (${kind}): entity ${e} is a collider on a child of a body (a compound body), this engine does not handle them (features.compound)`,
+            );
+        }
     }
 }
 
@@ -433,6 +458,7 @@ export function createImpulseData(): ImpulseData {
 }
 
 const debugOutline = createOutline();
+const debugFrame: ColliderFrame = { x: 0, y: 0, rotation: 0 };
 const debugBox = new Rect();
 
 /**
@@ -451,19 +477,27 @@ export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEng
 
     if (debug.colliders) {
         for (const e of colliders) {
+            // the body that carries it: itself, or the ancestor of a compound part
+            const body = colliderBody(world, e, debugFrame);
+
+            if (body < 0) {
+                continue;
+            }
+
             // static by default; a sensor shows as such whatever its body type
             let color = "#9aa5b1";
 
             if (col.sensor[e]) {
                 color = "#ffd166";
-            } else if (b.type[e] === BodyType.Dynamic) {
+            } else if (b.type[body] === BodyType.Dynamic) {
                 color = "#7bd389";
-            } else if (b.type[e] === BodyType.Kinematic) {
+            } else if (b.type[body] === BodyType.Kinematic) {
                 color = "#4cc9f0";
             }
 
+            const angle = (t.rotation[body] as number) + debugFrame.rotation;
             g.stroke(color);
-            drawOutline(g, colliderOutline(world, e, debugOutline), t.rotation[e] as number);
+            drawOutline(g, colliderOutline(world, e, debugOutline), angle);
         }
     }
 

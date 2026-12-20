@@ -15,7 +15,7 @@ import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { Collider, ColliderKind, Transform } from "./builtins";
 import { type CastResult, type ConvexOutline, castShape } from "./gjk";
-import { convexHull } from "./mass";
+import { type ColliderFrame, colliderBody, convexHull } from "./mass";
 import type { Placement, ShapeGeometry } from "./physics-engine";
 import type { World } from "./world";
 
@@ -64,19 +64,26 @@ function reserve(out: ConvexOutline, count: number): Float64Array {
     return out.points;
 }
 
+const frame: ColliderFrame = { x: 0, y: 0, rotation: 0 };
+/** The points of a polygon or segment collider that has none yet. */
+const EMPTY = new Float64Array(2);
+
 /**
- * The pose of a collider: its body's position plus its offset, turned with the body; its rotation is the body's
- * plus the collider's `angle`.
+ * The pose of a collider: the position of the body that carries it (the entity itself, or the ancestor of a compound
+ * part), plus the place of the collider on that body (its parts' `Local` poses and its `offset`), turned with the
+ * body; its rotation is the body's plus the collider's `angle` (and the parts' turns). A collider without a body is
+ * placed on its own entity.
  */
 export function colliderPose(world: World, e: number, out: ColliderPose = { x: 0, y: 0, rotation: 0 }): ColliderPose {
     const t = world.fields(Transform);
-    const c = world.fields(Collider);
-    const turn = t.rotation[e] as number;
-    const ox = c.offsetX[e] as number;
-    const oy = c.offsetY[e] as number;
-    out.x = t.x[e] as number;
-    out.y = t.y[e] as number;
-    out.rotation = turn + (c.angle[e] as number);
+    const body = colliderBody(world, e, frame);
+    const owner = body >= 0 ? body : e;
+    const turn = t.rotation[owner] as number;
+    const ox = frame.x;
+    const oy = frame.y;
+    out.x = t.x[owner] as number;
+    out.y = t.y[owner] as number;
+    out.rotation = turn + frame.rotation;
 
     if (ox !== 0 || oy !== 0) {
         const cos = Math.cos(turn);
@@ -94,21 +101,51 @@ const pose: ColliderPose = { x: 0, y: 0, rotation: 0 };
 export function colliderOutline(world: World, e: number, out: ConvexOutline = createOutline()): ConvexOutline {
     const c = world.fields(Collider);
     const { x, y, rotation } = colliderPose(world, e, pose);
+    const kind = c.kind[e];
+    out.radius = 0;
 
-    if (c.kind[e] === ColliderKind.Box) {
-        const halfWidth = (c.width[e] as number) / 2;
-        const halfHeight = (c.height[e] as number) / 2;
-        const cos = rotation === 0 ? 1 : Math.cos(rotation);
-        const sin = rotation === 0 ? 0 : Math.sin(rotation);
-        boxPoints(reserve(out, 4), x, y, halfWidth, halfHeight, cos, sin);
-        out.radius = 0;
+    if (kind === ColliderKind.Circle) {
+        const points = reserve(out, 1);
+        points[0] = x;
+        points[1] = y;
+        out.radius = c.radius[e] as number;
         return out;
     }
 
-    const points = reserve(out, 1);
-    points[0] = x;
-    points[1] = y;
-    out.radius = c.radius[e] as number;
+    const cos = rotation === 0 ? 1 : Math.cos(rotation);
+    const sin = rotation === 0 ? 0 : Math.sin(rotation);
+
+    if (kind === ColliderKind.Box) {
+        const halfWidth = (c.width[e] as number) / 2;
+        const halfHeight = (c.height[e] as number) / 2;
+        boxPoints(reserve(out, 4), x, y, halfWidth, halfHeight, cos, sin);
+        return out;
+    }
+
+    if (kind === ColliderKind.Capsule) {
+        const radius = c.radius[e] as number;
+        const half = Math.max((c.height[e] as number) / 2 - radius, 0);
+        const points = reserve(out, 2);
+        points[0] = x + half * sin;
+        points[1] = y - half * cos;
+        points[2] = x - half * sin;
+        points[3] = y + half * cos;
+        out.radius = radius;
+        return out;
+    }
+
+    // a polygon or a segment: its points, placed
+    const local = c.points[e] ?? EMPTY;
+    const count = local.length / 2;
+    const points = reserve(out, count);
+
+    for (let i = 0; i < count; i++) {
+        const lx = local[i * 2] as number;
+        const ly = local[i * 2 + 1] as number;
+        points[i * 2] = x + lx * cos - ly * sin;
+        points[i * 2 + 1] = y + lx * sin + ly * cos;
+    }
+
     return out;
 }
 

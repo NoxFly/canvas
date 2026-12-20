@@ -167,7 +167,7 @@ scene.helpers.remove(grid);
 | `ActorHelper` | the box around all the parts of an actor, a mark on the pivot of each part, a line from each part to its parent, its axes |
 | `CameraHelper` | the view of each camera of the sketch, except the one being drawn (a rotated rectangle) |
 | `LightHelper` | the center, the reach and the cone of each light (`lights`, or the scene's) |
-| `ColliderHelper` | the colliders of the world: circles and boxes, sensors dashed, static ones in another color |
+| `ColliderHelper` | the colliders of the world: circles, boxes, polygons, capsules and segments, sensors dashed, static ones in another color |
 
 They are drawn after the world, per camera, in the order they were added. To make your own, extend `Helper` and write `draw(g, camera, scene)` in world space: use `1 / camera.zoom` as the size of a pixel.
 

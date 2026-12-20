@@ -209,7 +209,7 @@ describe("collisions", () => {
         // 1500 discs of radius 2 over 300 units: a hexagonal packing is 75 high, a square one 87
         expect(top).toBeGreaterThan(70);
         expect(top).toBeLessThan(92);
-    });
+    }, 20_000); // 2 s alone; more on a loaded machine (on battery, other runs)
 
     it("stops a sliding box with friction, not without", () => {
         const { world } = setup();

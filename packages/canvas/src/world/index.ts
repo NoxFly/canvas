@@ -74,8 +74,8 @@ export { ComponentType, defineComponent } from "./component";
 export { Entity } from "./entity";
 export type { InheritOptions } from "./hierarchy";
 export { Local, Parent, Scale } from "./hierarchy";
-export type { MassProperties } from "./mass";
-export { convexHull, massProperties, shapeMass } from "./mass";
+export type { ColliderFrame, MassProperties } from "./mass";
+export { bodyColliders, colliderBody, convexHull, massProperties, shapeMass } from "./mass";
 export type {
     BodyTypeName,
     ClosestPointOptions,

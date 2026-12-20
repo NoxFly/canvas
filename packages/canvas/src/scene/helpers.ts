@@ -14,6 +14,7 @@ import type { Lighting } from "../webgl/lighting";
 import { Body, BodyType, Collider, Transform } from "../world/builtins";
 import { colliderOutline, createOutline } from "../world/collider-geometry";
 import type { Entity } from "../world/entity";
+import { colliderBody } from "../world/mass";
 import { drawOutline } from "../world/physics-shared";
 import type { Actor } from "./actor";
 import type { Scene } from "./scene";
@@ -470,7 +471,9 @@ export class ColliderHelper extends Helper {
 
         for (const e of world.query([Transform, Collider])) {
             const sensor = c.sensor[e] === 1;
-            const fixed = world.has(e, Body) && world.fields(Body).type[e] === BodyType.Static;
+            // the body that carries it: its own, or the ancestor of a compound part
+            const body = colliderBody(world, e);
+            const fixed = body >= 0 && world.fields(Body).type[body] === BodyType.Static;
             const color = fixed ? this.staticColor : this.color;
             g.stroke(...paintArgs(sensor ? this.sensorColor : color));
             g.lineDash(sensor ? [4 * unit, 3 * unit] : []);

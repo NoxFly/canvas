@@ -286,7 +286,7 @@ planet.local.rotation = 0.5; // turns against its parent
 - `entity.teleport()` on a parent takes its children along, without interpolation.
 - **Scale**: `entity.scale = 2` (or `scaleX` / `scaleY`, or `spawn({ scale })`) adds the `Scale` component, which a child gets from its parent's scale times its own `local` one. Only the entities whose scale is not 1 are drawn one by one (a little slower than the batched shapes); a flat world pays nothing. Strokes scale with the entity.
 - **Actors are drawn as a block**: the `layer` of the root places the whole actor among the other entities, and the `layer` of a part only orders it inside the actor (`layer: -1` for a tail, `+1` for an arm). Two actors never get mixed. Without a hierarchy, the order is the usual one.
-- A **body** must stay a root (the physics moves bodies, not parts), and a child has no body or collider for now. The physics, the lights and `onUpdate` of the parent see the world transform; a `Velocity` on a child is ignored (move its `local`). The physics ignores the scale.
+- A **body** must stay a root (the physics moves bodies, not parts), and a child has no body: a child with a collider is a part of its ancestor's body (a [compound body](./physics.md#compound-bodies)). The physics, the lights and `onUpdate` of the parent see the world transform; a `Velocity` on a child is ignored (move its `local`). The physics ignores the scale.
 
 The components are `Parent`, `Local` and `Scale` (exported from `@noxfly/canvas/world`), kept by the world: use the methods above rather than writing `Parent` yourself.
 

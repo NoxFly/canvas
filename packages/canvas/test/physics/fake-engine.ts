@@ -17,6 +17,7 @@ import { Vec2 } from "../../src/core/geometry/vec2";
 import { Body, BodyType, Collider, Transform, Velocity } from "../../src/world/builtins";
 import { colliderOutline, createOutline, type DistanceResult, shapeDistance } from "../../src/world/collider-geometry";
 import type { Entity } from "../../src/world/entity";
+import { Parent } from "../../src/world/hierarchy";
 import type {
     ClosestPointOptions,
     ContactView,
@@ -42,6 +43,7 @@ import {
     approximateContact,
     BoundsWalls,
     CollisionDispatcher,
+    checkCompound,
     checkLayers,
     commonSettings,
     createContactView,
@@ -56,7 +58,8 @@ const TOUCH = 0.01;
 
 const FEATURES: PhysicsFeatures = {
     rotation: false,
-    shapes: ["circle", "box"],
+    // every shape, through the collider geometry; no compound body (a clear error at the step)
+    shapes: ["circle", "box", "polygon", "capsule", "segment"],
     compound: false,
     sleeping: false,
     ccd: false,
@@ -97,6 +100,7 @@ export class FakePhysics implements PhysicsEngine {
 
     readonly #bodies: Query;
     readonly #colliders: Query;
+    readonly #parts: Query;
     readonly #events: CollisionDispatcher;
     readonly #queries: ColliderQueries;
     readonly #walls: BoundsWalls;
@@ -119,6 +123,7 @@ export class FakePhysics implements PhysicsEngine {
         this.debug = debugDefaults(options.debug);
         this.#bodies = world.query([Transform, Velocity, Body]);
         this.#colliders = world.query([Transform, Velocity, Body, Collider]);
+        this.#parts = world.query([Transform, Collider, Parent], { none: [Body] });
         this.#events = new CollisionDispatcher(world);
         this.#queries = new ColliderQueries(world, this.#colliders);
         this.#walls = new BoundsWalls(world);
@@ -132,6 +137,7 @@ export class FakePhysics implements PhysicsEngine {
 
         this.#walls.update(this.bounds);
         checkLayers(this.world, this.#colliders, this.features.layerBits, this.kind);
+        checkCompound(this.world, this.#parts, this.kind);
         integratePoints(this.world, this.#bodies, this.gravity, this.bounds, dt);
         const previous = this.#contacts;
         this.#contacts = this.#detect();

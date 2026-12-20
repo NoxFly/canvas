@@ -270,6 +270,11 @@ const notions = [
         "Tweens",
         'tweens(): values that move by themselves, on the fixed step and smooth on any screen. One tween to new values (a color included), a timeline (one after the other, "<" with the previous one), back and forth for ever (repeat + yoyo) with a stagger.',
     ],
+    [
+        "physics-shapes",
+        "Physics: shapes",
+        "Colliders beyond circles and boxes: polygons that land on a face (their convex hull, 8 vertices at most), a capsule upright and one lying down, a slope made of a segment, an L-shaped body made of a bar and a child leg (a compound body). R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -469,6 +474,11 @@ const complete = [
         "motion-poster",
         "Motion poster",
         "A typographic poster animated by one timeline of @noxfly/canvas/tween: shapes, stripes and letters in a stagger, a zoom of the camera, labels. The play bar seeks it, backwards as well. Space: play / pause.",
+    ],
+    [
+        "tumbler",
+        "Tumbler",
+        "A drum that turns, half full of colored polygons and capsules: one kinematic body whose wall and paddles are segments, children of it (a compound body); it lifts the pieces and lets them tumble down. ← / →, Space, R.",
     ],
 ];
 

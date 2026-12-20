@@ -33,7 +33,7 @@ PixiJS is a rendering engine: a scene graph of display objects, sprites, text, f
 
 ## Versus Phaser and game engines
 
-Phaser and similar engines bring a whole game framework: asset loading, scenes, tilemaps, animation tooling, audio, input mapping and mature physics. `@noxfly/canvas` has a small world (entities, components, 2D physics with circles and boxes) and no asset pipeline. For a small game or a prototype it is enough; for a larger game, take an engine.
+Phaser and similar engines bring a whole game framework: asset loading, scenes, tilemaps, animation tooling, audio, input mapping and mature physics. `@noxfly/canvas` has a small world (entities, components, 2D physics with circles, boxes, polygons, capsules, segments and compound bodies) and no asset pipeline. For a small game or a prototype it is enough; for a larger game, take an engine.
 
 ## What it does not do
 
@@ -50,7 +50,7 @@ Not promised, and in no fixed order, but on the roadmap. Each piece would be an 
 - **Inputs and controls**: the [action map](./controls) (bind "jump" to a key or a gamepad button), the [camera controls](./controls#camera-controls) (drag, wheel, pinch) and the [on-screen touch controls](./controls#touch-controls) are there.
 - **Audio**: a thin layer over Web Audio, with 2D panning from the camera.
 - **Capture**: PNG, GIF and video recording; the [tweens and timelines](./tweens) are there. The [particles](./particles) are there, textured and carried by the entities of a World; emitters on the GPU are next.
-- **More physics**: convex polygons, capsules and compound bodies, one-way platforms, joints, ropes and cloth, sleeping, continuous collision detection, a character controller and vehicles. Today the engine has circles and boxes that turn (inertia, `lockRotation`), contact impulses (`contactImpulse`, `onImpulse` above a threshold), queries (rays, shape casts, overlaps) and an interface for other engines (see [Physics engines](./physics-engines.md)).
+- **More physics**: one-way platforms, joints, ropes and cloth, sleeping, continuous collision detection, a character controller and vehicles. Today the engine has circles, boxes, convex polygons, capsules, segments and compound bodies that turn (inertia, `lockRotation`), contact impulses (`contactImpulse`, `onImpulse` above a threshold), queries (rays, shape casts, overlaps) and an interface for other engines (see [Physics engines](./physics-engines.md)).
 - **Saving**: [a World or a Scene as JSON](./save) is there (`saveWorld`, `loadScene`, versions and migrations, actors, prefabs as files, cameras, level files with their assets), with [save slots](./save#save-slots) over `localStorage`, IndexedDB, files or a server of your own; snapshots for replays and rewind, and undo and redo are next.
 - **A graphical scene editor**, a separate application built with the library itself.
 - **Later**: visual scripting, drawing and simulating in workers, and WebGPU compute for simulations of a million particles or more.
