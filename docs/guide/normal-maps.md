@@ -54,6 +54,57 @@ Programs that bake normal maps write them in two conventions, which differ by th
 
 `normalMap(stone, stoneNormals, { format: "directx" })`. A wrong format lights the relief from above when the lamp is below: [`showNormals`](./lighting#relief) shows it at a glance.
 
+## Making a normal map
+
+No normal map at hand? Two generators of `@noxfly/canvas/webgl` make one from the picture, on the CPU, with any renderer:
+
+```js
+import { normalFromAlpha, normalFromHeight, normalMap } from "@noxfly/canvas/webgl";
+
+normalMap(stone, normalFromHeight(stoneHeight, { strength: 3, wrap: true }));   // a grey height map
+normalMap(hero, normalFromAlpha(hero.image, { bevel: 4, detail: 0.3 }));        // the outline of a sprite
+normalMap(tiles, normalFromAlpha(tiles.sheet.image, { bevel: 2, cells: { width: 16, height: 16 } }));
+```
+
+**`normalFromHeight(image, options)`** reads a height map: black is low, white is high. The slope at each pixel comes from the 3 × 3 Sobel filter, as in most tools.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `strength` | `2` | How steep the relief is: the slope is the Sobel response times `strength` |
+| `channel` | `"luma"` | Which value is the height: the luminance, or `"r"`, `"g"`, `"b"`, `"a"` |
+| `wrap` | `false` | The picture repeats (a pattern): its edges join the opposite ones, without seams |
+| `format` | `"opengl"` | `"directx"` points green down the picture; declare it with `normalMap(…, { format: "directx" })` |
+
+**`normalFromAlpha(image, options)`** needs no height map: it rounds the outline of a sprite, as Laigter or SpriteIlluminator do. Each pixel gets its exact distance to the edge of the outline (alpha below one half is outside), smoothed over one pixel so that the stairs of a slanted edge do not ripple, the bevel turns that distance into a height over `bevel` pixels, and the luminance of the picture adds its own relief inside.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `bevel` | `4` | The width of the bevel, in pixels of the picture, from the edge inward |
+| `profile` | `"round"` | `"round"`: a quarter of a circle, steep at the edge; `"linear"`: a straight slope |
+| `detail` | `0.3` | How much the luminance adds, from 0 (none) to 1 |
+| `strength` | `1` | How steep the whole is: at 1, a straight bevel slopes at 45° |
+| `cells` | none | `{ width, height }`: each cell of the grid has its own edges, for the tiles of a tileset or opaque bricks |
+| `wrap` | `false` | The picture repeats: its sides are not edges |
+| `format` | `"opengl"` | As above |
+
+Both give an opaque canvas off the screen, the size of the picture, that the WebGL renderer sends to the GPU once. Its alpha is not the one of the image: the coverage of a pixel always comes from the image itself, and an opaque normal map keeps exact normals where a smooth image is drawn between an opaque pixel and a transparent one.
+
+The image must be loaded (`await loadImage()`), and from another origin it needs CORS, as for any reading of its pixels.
+
+### Without blocking the page
+
+The generators are synchronous: about 20 ms for 1024 × 1024 from a height map, a few times more from an outline. For large pictures made at load time, `normalFromHeightAsync()` and `normalFromAlphaAsync()` take the same options and resolve with the same canvas; from 256 × 256 pixels the work runs in a worker of the library, while the sketch keeps drawing (below, or where the page forbids workers, on the page).
+
+```js
+normalMap(cave, await normalFromAlphaAsync(cave, { bevel: 3, cells: { width: 16, height: 16 } }));
+```
+
+`normalPixels(pixels, options)` is the computation itself, on pixels (an `ImageData` or `{ data, width, height }`), with `from: "height"` or `from: "alpha"` and the options of the generator. It is pure: copy it into a worker of your own, or bake pixels that are not a picture.
+
+### Offline: the Normal baker
+
+Baking at load time costs a little at each visit. The *Normal baker* example of the gallery is the offline tool: drop an image, tune the settings while a light follows the pointer, look at the normals, and download the PNG to load with the image (`normalMap(image, await loadImage("image_n.png"))`). It shows the call that gives the same result.
+
 ## The lights
 
 Only a light with a `height` lights the relief; see [Relief](./lighting#relief) for `height`, `specular` and `shininess`, and for `lighting({ normals })`. A sketch with normal maps but no such light warns once.
@@ -73,3 +124,5 @@ While the relief is on, the world is drawn into a second image the size of the c
 ## Example
 
 The *Normal map* example of the gallery draws the same coin three times under three moving lamps: without a normal map, with one, and flipped and turned.
+
+The *Normal maps from a picture* example draws a shield three times: flat, with `normalFromHeight(image)` and with `normalFromAlpha(image, { bevel: 10 })`.

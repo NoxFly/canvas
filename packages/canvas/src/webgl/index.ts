@@ -34,6 +34,25 @@ export type {
 export { bloom, blur, chromaticAberration, colorGrading, crt, pixelate, vignette } from "./effects";
 export type { LightingOptions, LightOptions, OccludeWorldOptions } from "./lighting";
 export { Light, Lighting, lighting } from "./lighting";
+export type {
+    BevelProfile,
+    HeightChannel,
+    NormalBakeOptions,
+    NormalCells,
+    NormalFromAlphaOptions,
+    NormalFromHeightOptions,
+    NormalPixels,
+    NormalPixelsFromAlpha,
+    NormalPixelsFromHeight,
+    NormalPixelsOptions,
+} from "./normal-bake";
+export {
+    normalFromAlpha,
+    normalFromAlphaAsync,
+    normalFromHeight,
+    normalFromHeightAsync,
+    normalPixels,
+} from "./normal-bake";
 export { WebglRenderer } from "./webgl-renderer";
 
 /** Settings of {@link webgl}. */
