@@ -59,7 +59,20 @@ sel.select(hero);                      // or sel.select([a, b], { add: true }), 
 
 - **Click** selects what is under the pointer (an actor as a whole, not its parts, unless `parts: true`); **Shift+click** adds it or removes it; a click on empty space clears the selection.
 - **Drag on empty space** draws a rectangle (in screen pixels, so it works with a turned camera) and selects what it touches; with Shift, it adds to the selection.
-- **Drag on an entity** moves the whole selection, in world units whatever the zoom (a press on an entity that is not selected selects it first). `sel.on("move", fn)` tells when a drag ends.
+- **Drag on an entity** moves the whole selection, in world units whatever the zoom (a press on an entity that is not selected selects it first). `sel.on("move", (list, { from }) => …)` tells when a drag ends, with `from`: where each moved entity was when the drag began (a `Map` of entity → `{ x, y }`).
 - **Snapping** (`snap`, changeable at any time with `sel.snap = …`): `grid` puts the entity under the pointer on the lines of a grid; `entities: true` lines the edges and the center of the selection up with those of the other entities (pink guide lines), when closer than `distance` screen pixels (8 by default).
 - `filter(entity)` keeps a ground or a backdrop out of the selection: what it refuses counts as empty space, and the entity behind is taken. Destroyed entities leave the selection by themselves.
 - The selection is outlined (a box with corners, in `color`); `boundsOf(entity)` gives that box, in the world, for an entity and its parts. There are no handles to turn or scale: they come with an editor.
+
+### Undo a move
+
+A [history](./save#undo-and-redo) of `@noxfly/canvas/save` turns each drag of the selection into one entry, "Move 3 entities", undone by one `history.undo()`:
+
+```js
+import { createHistory } from "@noxfly/canvas/save";
+
+const history = createHistory(world);
+history.track(sel);                         // { selection: true }: the changes of the selection too
+```
+
+The drags of `interaction(world)` go through a gesture: `ix.on(e, "dragstart", () => history.begin("Drag"))`, `ix.on(e, "drag", ev => history.run(set(e, { x: e.x + ev.dx, y: e.y + ev.dy })))`, `ix.on(e, "dragend", () => history.end())`: the steps of the drag merge into one entry.

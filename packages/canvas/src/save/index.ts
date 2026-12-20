@@ -12,10 +12,13 @@
  * `loadPrefab`, `prefabOf`), with versions and migrations (`migrateSave`), named values and codecs for the objects held
  * in components (`registerRef`, `registerCodec`), the hooks run after a load (`registerAfterLoad`), a persistent
  * `EntityId`, named save slots over a store (`saveSlots`, `localStore`, `indexedDbStore`, `fileStore`), and exact
- * states in memory (`snapshot`, `restore`). Without side effects.
+ * states in memory (`snapshot`, `restore`), and undo / redo by commands (`createHistory`, `set`, `setComponent`,
+ * `addComponent`, `removeComponent`, `spawn`, `destroy`, `reparent`). Without side effects.
  */
 export type { AfterLoad, AfterLoadHook, Codec, DecodeContext, EncodeContext } from "../world/registry";
 export { registerAfterLoad, registerCodec, registerRef } from "../world/registry";
+export type { Command, CommandContext, CommandTarget, SpawnCommand, SpawnCommandOptions } from "./commands";
+export { addComponent, destroy, removeComponent, reparent, set, setComponent, spawn } from "./commands";
 export { EntityId } from "./entity-id";
 export type {
     Migration,
@@ -29,6 +32,15 @@ export type {
     SaveWarning,
     WarningOptions,
 } from "./format";
+export type {
+    HistoryEntry,
+    HistoryListener,
+    HistoryOptions,
+    RunOptions,
+    TrackedSelection,
+    TrackOptions,
+} from "./history";
+export { createHistory, History } from "./history";
 export type { LoadResult, LoadWorldOptions } from "./load-world";
 export { loadWorld } from "./load-world";
 export type { MigrateOptions } from "./migrate";
