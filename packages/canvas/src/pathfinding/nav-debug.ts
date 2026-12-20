@@ -11,6 +11,7 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
 import type { Paint } from "../render/paint";
 import type { NavGrid } from "./nav-grid";
+import { pixelSize } from "./pixel-size";
 
 /** Settings of {@link drawNavGrid} and {@link NavGridHelper}. */
 export interface NavGridDrawOptions {
@@ -36,18 +37,6 @@ export interface PathDrawOptions {
     width?: number;
     /** Draws a dot on every point of the path. Default `true`. */
     points?: boolean;
-}
-
-/** World units per pixel on the screen in the current space of `g`: lines keep their width at any zoom. */
-function pixelSize(g: Graphics): number {
-    const [a, b, c, d] = g.renderer.getTransform();
-    const scale = Math.sqrt(Math.abs(a * d - b * c));
-
-    if (scale === 0) {
-        return 1;
-    }
-
-    return g.pixelRatio / scale;
 }
 
 /** The dearest cost that is not a wall, by grid, computed again when the grid changes. */

@@ -26,6 +26,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/text` | `textBlock` (wrapping, alignments, ellipsis, padding and background, markup `[b]` `[color=…]`, drawn by `g.text(block, x, y)`), `parseMarkup`, `textTemplate` (slots filled from `values`), `registerTextFormat`, `loadFont` / `BitmapFont` / `fontLoader` / `parseBmfont` (BMFont fonts), `[icon=coin]` with `icons` |
 | `@noxfly/canvas/pathfinding` | `NavGrid` (`fromRows`, `fromTilemap` + `syncWith`, costs, `clearance`, `lineOfSight`, `changedSince`), `findPath` and `PathSearch` (A\*, `step(budget)`, `smooth`, `radius`, `nearest`), `NavGraph`, `distanceField`, `drawNavGrid`, `drawPath`, `NavGridHelper`, `PathHelper` |
 | `@noxfly/canvas/tween` | `tweens()` (plugin: `to`, `from`, `fromTo`, `set`, `timeline()`, `killTweensOf`), `component(world, entity, Component)`; numbers, `"+=20"`, CSS colors, `Vec2` / `Color` in place, entities, the camera; timelines with `at`, labels, `parallel`, `call`, `wait`, `seek`, `reverse`, repeats |
+| `@noxfly/canvas/steering` | Behaviors as data (`seek`, `flee`, `arrive`, `pursue`, `evade`, `wander`, `followPath`, `avoidObstacles`, `separation`, `alignment`, `cohesion`, `flock`, `stayWithin`, `custom`), `Agent`, `Crowd` (neighbors by a `SpatialHash`), `computeSteering` (weighted or by priority), `drawSteering`, `SteeringHelper` |
 
 ## Skeleton
 
@@ -87,6 +88,7 @@ Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x
 | Save slots | The `version` of your application goes once in `saveSlots({ version })`: `load` refuses a save of a newer version. `list()` shows the `meta` of each slot in clear, without decoding: never put a secret there. `fileStore()` opens the file picker: call `load` from a click or a key. See [Save and load](./save#save-slots). |
 | Tweens | They move at the fixed step, after `update`: `update` reads the values of the previous step. Entities are interpolated by the World; plain objects and the camera are written again at each frame (`beforeFrame`), then put back before the next step. The start value is read when the tween starts, after `delay`; a new tween on a property takes it from the running one (`overwrite`). See [Tweens](./tweens). |
 | Body of several shapes | Give a child entity a collider and **no** body (`spawn({ parent, shape, collider: true })`): it is a part of its parent's body, which weighs it, turns with it and never collides with it. `body` on a child throws. A polygon collider has 8 vertices at most. See [Physics](./physics#compound-bodies). |
+| Steering | `maxForce` is an acceleration (units/s², no mass): too low and agents turn wide and overshoot. `seek` circles its target, `arrive` stops on it. Weighted behaviors fight (agents shake): put avoidance first with `combine: "priority"`. Agents of a `Crowd` only see neighbors through behaviors with a `radius` (`flock`, `separation`…), filtered by `group` / `mask`. See [Steering](./steering). |
 
 ## For AI coding agents
 

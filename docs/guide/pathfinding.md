@@ -227,7 +227,7 @@ The lines keep their width on the screen, whatever the zoom; only the cells in v
 - A search develops each cell once: a 256 × 256 grid with 30 % of walls, from one corner to the other, takes a few milliseconds. Spread long searches with `PathSearch.step(budget)`.
 - `findPath` does not smooth by default: the path from cell to cell is exact and predictable. Smooth for agents that move freely.
 - The start may be in a blocked cell (an agent pushed into a wall): the path leaves it. The goal must be free, or use `nearest`.
-- Steering (how to follow a path, flocks), agents of the World that walk their path and replan, flow fields for crowds and Jump Point Search are planned next.
+- To move along a path, or as a flock, see [Steering](./steering.md) (`followPath(path)`, `avoidObstacles({ grid })`). Agents of the World that walk their path and replan, flow fields for crowds and Jump Point Search are planned next.
 
 ## Examples
 
