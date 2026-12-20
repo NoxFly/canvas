@@ -8,7 +8,8 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Camera, Input, type SketchPointerEvent } from "../../src/index";
-import { boundsOf, type SelectionOptions, selection } from "../../src/interaction/index";
+import { boundsOf, type SelectionMove, type SelectionOptions, selection } from "../../src/interaction/index";
+import { createHistory } from "../../src/save/index";
 import { createScene } from "../../src/scene/index";
 import type { Sketch } from "../../src/sketch/sketch";
 import { createWorld, type Entity, type World } from "../../src/world/index";
@@ -169,6 +170,34 @@ describe("selection", () => {
         drag([60, 10], [70, 10], [80, 10]);
         expect(sel.selected).toEqual([b]);
         expect([a.x, b.x]).toEqual([-20, 80]);
+    });
+
+    it("tells where a move began, and a tracking history undoes it in one entry", () => {
+        const world = createWorld();
+        const a = world.spawn({ x: -40, shape: square });
+        const b = world.spawn({ x: 40, y: 5, shape: square });
+        const sel = install(world);
+        const history = createHistory(world);
+        history.track(sel);
+        const starts: [number, number][] = [];
+
+        sel.on("move", (_list: readonly Entity[], move: SelectionMove): void => {
+            for (const [, from] of move.from) {
+                starts.push([from.x, from.y]);
+            }
+        });
+
+        sel.select([a, b]);
+        drag([-40, 0], [-30, 0], [-20, 10]);
+        expect(starts).toEqual([
+            [-40, 0],
+            [40, 5],
+        ]);
+        expect(history.entries.map(entry => entry.label)).toEqual(["Move 2 entities"]);
+        history.undo();
+        expect([a.x, a.y, b.x, b.y]).toEqual([-40, 0, 40, 5]);
+        history.redo();
+        expect([a.x, a.y, b.x, b.y]).toEqual([-20, 10, 60, 15]);
     });
 
     it("sticks to the grid and to the other entities", () => {

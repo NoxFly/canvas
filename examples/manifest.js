@@ -300,6 +300,11 @@ const notions = [
         "Shader normal",
         "A shader paint in relief: next to its paint(), vec3 normal(vec2 uv, vec2 world) gives the slope of its ridges, and a light of lighting() that has a height turns round them. WebGL2 only for the lights: Canvas2D paints the fallback color.",
     ],
+    [
+        "undo",
+        "Undo and redo",
+        "@noxfly/canvas/save: createHistory(world) and history.track(selection): each drag of three squares is one entry, undone and redone with the buttons or Ctrl+Z / Ctrl+Y (by character); the list of entries, a click goes to one (history.goto).",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -431,8 +436,8 @@ const complete = [
     ],
     [
         "sandbox",
-        "Sandbox: place and carry characters",
-        "A stage built with interaction(world): pick a class in the bar (click or its key), click to drop a character that falls to the ground, drag one to carry it, Delete removes the one under the pointer, C clears the stage. cameraControls() pans with the empty space and zooms, F frames the stage.",
+        "Sandbox: a small editor",
+        "A stage of characters edited through a history of commands (@noxfly/canvas/save): place one from the bar (click or its letter), select and drag (history.track(selection)), duplicate (Ctrl+D), flip, delete; Undo / Redo or Ctrl+Z / Ctrl+Y. Save and Open keep the stage in localStorage (saveSlots); Play lets the characters fall and walk from a snapshot, Stop restores it. Wheel: zoom, right drag: pan, F: frame.",
     ],
     [
         "slingshot",

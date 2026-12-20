@@ -24,5 +24,11 @@ export type {
 export { Interactive } from "./interactive";
 export type { PickOptions } from "./pick";
 export { pick, pickAll } from "./pick";
-export type { SelectionEventType, SelectionListener, SelectionOptions, SnapOptions } from "./selection";
+export type {
+    SelectionEventType,
+    SelectionListener,
+    SelectionMove,
+    SelectionOptions,
+    SnapOptions,
+} from "./selection";
 export { Selection, selection } from "./selection";
