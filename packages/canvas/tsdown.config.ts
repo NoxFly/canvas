@@ -76,6 +76,8 @@ const noWorkers = {
 /**
  * IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global
  * mode). `webgl` builds canvas.webgl.iife[.min].js, whose default sketch draws with WebGL2.
+ * No source map: the four bundles are for a `<script>` tag and their maps weighed three quarters of the
+ * package; the ES modules keep theirs.
  */
 function globalBuild(minify: boolean, webgl: boolean): UserConfig {
     const extension = minify ? ".min.js" : ".js";
@@ -84,6 +86,7 @@ function globalBuild(minify: boolean, webgl: boolean): UserConfig {
     return {
         ...common,
         entry,
+        sourcemap: false,
         plugins: [stripHeader, noWorkers],
         format: "iife",
         dts: false,
