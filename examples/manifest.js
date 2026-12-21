@@ -405,6 +405,26 @@ const notions = [
         "Physics: continuous collision detection",
         'body: { ccd } in two panels, the shots drawn with a trail: thin sticks spinning fast, at 2000 to 6000 units/s, against a wall 4 units thick, ccd "off" (red, some go through) or the default "static" (blue); balls across a thin paddle spun by a motor, ccd "static" (red, through now and then) or "all" (blue, projectiles). Counters of what went through. R to start again.',
     ],
+    [
+        "bvh-vs-quadtree",
+        "AABB tree and quadtree",
+        "The same moving shapes in an AabbTree (the broadphase of the physics) and in a Quadtree of points, side by side, with the same box query around the pointer: the nodes visited, the shapes tested and the update cost of each. M: movement (fat boxes and rotations against a rebuild), P, S, L: points, small or large shapes, alone or mixed.",
+    ],
+    [
+        "aabb",
+        "Bounding boxes (AABB)",
+        "The box around a turning shape, made again from its points at each frame, against a fixed box: they overlap when their intervals overlap on x and on y (Rect.intersects), drawn on each axis. The shape follows the pointer.",
+    ],
+    [
+        "sat",
+        "Separating axes (SAT)",
+        "Two convex polygons projected on the normals of their edges: a gap on one axis parts them; overlapping on all, the axis of least overlap is the normal of the contact and the overlap its depth. Every axis listed, the deciding one drawn across the scene. The triangle follows the pointer.",
+    ],
+    [
+        "gjk-epa",
+        "Distance and depth (GJK, EPA)",
+        "shapeDistance between a polygon and a box, a capsule, a circle or a triangle: the closest points apart, the deepest ones and the signed depth when they overlap, and beside them the Minkowski difference B − A with the feature where GJK or EPA stops. N: another shape.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -482,7 +502,7 @@ const complete = [
     [
         "particles-bench",
         "Particles benchmark",
-        "1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays; the balls at rest fall asleep and dim. Up / Down, mouse, G, S.",
+        "1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays; the balls at rest fall asleep and dim. P adds a field of 10000 static pegs, kept in an AABB tree. Up / Down, mouse, G, S, P.",
     ],
     [
         "sprites",

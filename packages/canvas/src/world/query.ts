@@ -91,6 +91,12 @@ export class Query {
         return at >= 0;
     }
 
+    /** @internal Where a matching entity is in `entities` (read `entities` first), or -1: the order of the query. */
+    public position(index: number): number {
+        const at = this.#sparse[index] ?? -1;
+        return at >= 0 ? at : -1;
+    }
+
     /**
      * Calls `added` when an entity starts to match and `removed` when it stops (a component removed or added, or the
      * entity destroyed), right when it happens; returns a function that stops observing.

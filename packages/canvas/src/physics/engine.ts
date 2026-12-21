@@ -22,6 +22,7 @@ import {
     Transform,
     Velocity,
 } from "../world/builtins";
+import { ColliderTree, itemEntity, itemPart } from "../world/collider-tree";
 import type { Columns } from "../world/component";
 import type { Entity } from "../world/entity";
 import { type ConvexOutline, type DistanceResult, shapeDistance } from "../world/gjk";
@@ -421,9 +422,14 @@ export class Physics implements PhysicsEngine {
     #fast = new Uint8Array(64);
     /** Per body record: the earliest time of impact found for a fast body, as a fraction of the step (1: none). */
     #fraction = new Float64Array(64);
-    /** Shape records this step, and whether the grid was built over them (a step without moving bodies has none). */
+    /**
+     * Shape records this step: those of the grid, then the still ones met (`#stillPairs`); whether the grid was built
+     * over the first ones (a step without moving bodies has none).
+     */
     #shapes = 0;
     #gridBuilt = false;
+    /** Shape records of the grid this step (the first ones): the others are the still ones met. */
+    #moving = 0;
     // the grid of the step: its cells, the first and last of the area, the columns, direct or hashed buckets
     #gridX0 = 0;
     #gridY0 = 0;
@@ -448,6 +454,15 @@ export class Physics implements PhysicsEngine {
     readonly #middle: ConvexOutline = { points: new Float64Array(2), count: 1, radius: 0 };
     readonly #sweepA: Sweep = { x: 0, y: 0, dx: 0, dy: 0, turn: 0 };
     readonly #sweepB: Sweep = { x: 0, y: 0, dx: 0, dy: 0, turn: 0 };
+    /** The colliders in two AABB trees: the still ones meet the moving ones there, the queries read both. */
+    readonly #tree: ColliderTree;
+    /** By leaf of the still tree: the shape record made for it this step (when its stamp is the step's). */
+    #stillStamp = new Uint32Array(64);
+    #stillRecord = new Int32Array(64);
+    /** The moving shape record looking into the still tree, and its box. */
+    #near = 0;
+    readonly #nearBox = new Rect();
+    readonly #meetStill = (proxy: number): void => this.#meet(proxy);
 
     public constructor(world: World, options: PhysicsOptions = {}) {
         this.world = world;
@@ -481,7 +496,9 @@ export class Physics implements PhysicsEngine {
         this.#all = world.query([Transform, Collider]);
         this.#points = world.query([Transform, Velocity, Body], { none: [Collider] });
         this.#events = new CollisionDispatcher(world);
-        this.#queries = new ColliderQueries(world, this.#all, true);
+        this.#tree = new ColliderTree(world, this.#all);
+        this.#undo.push(() => this.#tree.destroy());
+        this.#queries = new ColliderQueries(world, this.#all, true, this.#tree);
         this.#walls = new BoundsWalls(world);
         const gone = { removed: (e: number): void => this.#gone(e) };
         this.#undo.push(this.#all.observe(gone), this.#bodies.observe(gone));
@@ -831,6 +848,8 @@ export class Physics implements PhysicsEngine {
 
         this.stats.bodies = this.#bodies.count;
         this.stats.contacts = touching;
+        // the queries check the boxes of the moving colliders again
+        this.#tree.touch();
         this.stats.time = performance.now() - start;
     }
 
@@ -842,9 +861,11 @@ export class Physics implements PhysicsEngine {
     // ── steps ────────────────────────────────────────────────────────────
 
     /**
-     * Copies the state of the colliders into the step's records, then builds a grid over their boxes
-     * and runs the narrowphase on the overlapping pairs. A record is two cache lines, in the order of
-     * the collider list: the solver then reads one place per body instead of a column per field.
+     * Copies the state of the moving colliders into the step's records, then builds a grid over their boxes and runs
+     * the narrowphase on the overlapping pairs; the still colliders (static, or on a sleeping body) wait in an AABB tree,
+     * where each moving box looks for them (`#stillPairs`): they get a record only when one comes near. A record is two
+     * cache lines, in the order of the collider list: the solver then reads one place per body instead of a column per
+     * field.
      */
     #broadphase(): void {
         const own = this.#colliders;
@@ -861,6 +882,10 @@ export class Physics implements PhysicsEngine {
         let n2 = 0;
         let colliders = 0;
         const frame = this.#frame;
+        const tree = this.#tree;
+        const bodyType = this.#b.type;
+        // the still colliders as the game left them, the new ones in their tree
+        tree.sync(false);
 
         for (let i = 0; i < own.count; i++) {
             const e = own.entities[i] as number;
@@ -869,12 +894,24 @@ export class Physics implements PhysicsEngine {
                 continue;
             }
 
+            colliders++;
+
+            // a static collider waits in the still tree, without a record
+            if (bodyType[e] === BodyType.Static && tree.isStill(e)) {
+                continue;
+            }
+
             const record = this.#recordOf(e, this.#c.kind[e] === ColliderKind.Circle);
+
+            // and a sleeping one, once its record says that it still sleeps
+            if (this.#asleep[record] === ASLEEP && tree.isStill(e)) {
+                continue;
+            }
+
             frame.x = this.#c.offsetX[e] as number;
             frame.y = this.#c.offsetY[e] as number;
             frame.rotation = this.#c.angle[e] as number;
             n2 += this.#addShape(n2, e, record, frame);
-            colliders++;
         }
 
         // the parts of compound bodies: children without a body, carried by an ancestor's
@@ -926,6 +963,7 @@ export class Physics implements PhysicsEngine {
 
         this.stats.colliders = colliders;
         this.#shapes = n2;
+        this.#moving = n2;
         this.#gridBuilt = false;
 
         const swap = this.#previous;
@@ -935,11 +973,19 @@ export class Physics implements PhysicsEngine {
         this.stats.candidates = 0;
         this.#carryFrozen();
 
-        if (n2 < 2 || dMinX > dMaxX) {
+        // nothing moves: no pair to find
+        if (dMinX > dMaxX) {
             return;
         }
 
-        const averageSize = this.#extent / n2;
+        const extent = this.#extent;
+        this.#stillPairs(n2);
+
+        if (n2 < 2) {
+            return;
+        }
+
+        const averageSize = extent / n2;
         const autoCell = Math.max(4, averageSize * 2);
         const cell = this.cellSize === "auto" ? autoCell : this.cellSize;
         this.#cell = cell;
@@ -1467,10 +1513,6 @@ export class Physics implements PhysicsEngine {
         }
 
         const placed = this.#chainPoints;
-        const s = this.#s;
-        const o = r * STRIDE;
-        const centerX = s[o + X] as number;
-        const centerY = s[o + Y] as number;
 
         for (let i = 0; i < count; i++) {
             const lx = local[i * 2] as number;
@@ -1479,48 +1521,177 @@ export class Physics implements PhysicsEngine {
             placed[i * 2 + 1] = shapeY + lx * sin + ly * cos;
         }
 
-        const g = this.#g;
-        const chain = this.#chain;
-
         for (let i = 0; i < segments; i++) {
-            const at = (k + i) * SEGMENT_SIZE;
-            placeChainSegment(placed, count, loop, i, chain, at);
-            const x1 = chain[at] as number;
-            const y1 = chain[at + 1] as number;
-            const x2 = chain[at + 2] as number;
-            const y2 = chain[at + 3] as number;
-            const reach1 = Math.sqrt((x1 - centerX) ** 2 + (y1 - centerY) ** 2);
-            const reach2 = Math.sqrt((x2 - centerX) ** 2 + (y2 - centerY) ** 2);
-            const og = (k + i) * GS;
-            g[og + G_X] = (x1 + x2) / 2;
-            g[og + G_Y] = (y1 + y2) / 2;
-            g[og + G_COS] = cos;
-            g[og + G_SIN] = sin;
-            g[og + G_HW] = 0;
-            g[og + G_HH] = 0;
-            g[og + G_KIND] = ColliderKind.Chain;
-            g[og + G_SENSOR] = this.#c.sensor[e] as number;
-            g[og + G_LAYER] = this.#c.layer[e] as number;
-            g[og + G_MASK] = this.#c.mask[e] as number;
-            g[og + G_REACH] = Math.max(reach1, reach2);
-            g[og + G_RADIUS] = 0;
-            g[og + G_FLAGS] = flags | CHAIN;
-            g[og + G_PART] = i + 1;
-            this.#entity[k + i] = e;
-            this.#bodyOf[k + i] = r;
-            const loX = Math.min(x1, x2);
-            const loY = Math.min(y1, y2);
-            const hiX = Math.max(x1, x2);
-            const hiY = Math.max(y1, y2);
-            this.#extent += Math.max(hiX - loX, hiY - loY);
-            this.#sweep(k + i, r, loX, loY, hiX, hiY, Math.max(reach1, reach2));
-            this.#size[r] = Math.max(this.#size[r] as number, reach1, reach2);
+            this.#placeSegment(k + i, e, r, i, placed, count, loop, flags, cos, sin);
         }
 
         // a chain has no thickness: any move of a dynamic body made of one is fast
         this.#thin[r] = 0;
 
         return segments;
+    }
+
+    /**
+     * The record `k` of segment `i` of a chain collider (`e`, carried by body record `r`), from its `count` points
+     * placed in the world: its two ends, its two ghost vertices in `#chain`, its swept box.
+     */
+    #placeSegment(
+        k: number,
+        e: number,
+        r: number,
+        i: number,
+        placed: Float64Array,
+        count: number,
+        loop: boolean,
+        flags: number,
+        cos: number,
+        sin: number,
+    ): void {
+        const s = this.#s;
+        const o = r * STRIDE;
+        const centerX = s[o + X] as number;
+        const centerY = s[o + Y] as number;
+        const g = this.#g;
+        const chain = this.#chain;
+        const at = k * SEGMENT_SIZE;
+        placeChainSegment(placed, count, loop, i, chain, at);
+        const x1 = chain[at] as number;
+        const y1 = chain[at + 1] as number;
+        const x2 = chain[at + 2] as number;
+        const y2 = chain[at + 3] as number;
+        const reach1 = Math.sqrt((x1 - centerX) ** 2 + (y1 - centerY) ** 2);
+        const reach2 = Math.sqrt((x2 - centerX) ** 2 + (y2 - centerY) ** 2);
+        const og = k * GS;
+        g[og + G_X] = (x1 + x2) / 2;
+        g[og + G_Y] = (y1 + y2) / 2;
+        g[og + G_COS] = cos;
+        g[og + G_SIN] = sin;
+        g[og + G_HW] = 0;
+        g[og + G_HH] = 0;
+        g[og + G_KIND] = ColliderKind.Chain;
+        g[og + G_SENSOR] = this.#c.sensor[e] as number;
+        g[og + G_LAYER] = this.#c.layer[e] as number;
+        g[og + G_MASK] = this.#c.mask[e] as number;
+        g[og + G_REACH] = Math.max(reach1, reach2);
+        g[og + G_RADIUS] = 0;
+        g[og + G_FLAGS] = flags | CHAIN;
+        g[og + G_PART] = i + 1;
+        this.#entity[k] = e;
+        this.#bodyOf[k] = r;
+        const loX = Math.min(x1, x2);
+        const loY = Math.min(y1, y2);
+        const hiX = Math.max(x1, x2);
+        const hiY = Math.max(y1, y2);
+        this.#extent += Math.max(hiX - loX, hiY - loY);
+        this.#sweep(k, r, loX, loY, hiX, hiY, Math.max(reach1, reach2));
+        this.#size[r] = Math.max(this.#size[r] as number, reach1, reach2);
+    }
+
+    /**
+     * The pairs of the moving shape records (below `moving`) with the still colliders: each box, swept over the step and
+     * grown by half the speculative distance, looks into the still tree, as the grid would have met it.
+     */
+    #stillPairs(moving: number): void {
+        const still = this.#tree.still;
+
+        if (still.count === 0) {
+            return;
+        }
+
+        const pad = this.#margin / 2;
+        const box = this.#nearBox;
+
+        for (let k = 0; k < moving; k++) {
+            const r = this.#bodyOf[k] as number;
+
+            // the part of a static or sleeping body: a still one never moves into it
+            if (this.#type[r] === BodyType.Static || this.#asleep[r] === ASLEEP) {
+                continue;
+            }
+
+            const minX = (this.#minX[k] as number) - pad;
+            const minY = (this.#minY[k] as number) - pad;
+            const width = (this.#maxX[k] as number) + pad - minX;
+            const height = (this.#maxY[k] as number) + pad - minY;
+            this.#near = k;
+            still.query(box.set(minX, minY, width, height), this.#meetStill);
+        }
+    }
+
+    /** A leaf of the still tree met by moving shape record `#near`: the record of that still collider, then the pair. */
+    #meet(proxy: number): void {
+        const k = this.#stillShape(proxy);
+
+        if (k >= 0) {
+            this.#test(this.#near, k);
+        }
+    }
+
+    /**
+     * The shape record of a leaf of the still tree this step, made the first time it is met; -1 when its collider is in
+     * the grid (its body awake this step: woken by the game, or created asleep and settling) or gone.
+     */
+    #stillShape(proxy: number): number {
+        const item = this.#tree.still.item(proxy);
+        const e = itemEntity(item);
+        const r = this.#recordAt(e);
+
+        if (r >= 0 && this.#type[r] !== BodyType.Static && this.#asleep[r] !== ASLEEP) {
+            return -1;
+        }
+
+        if (!this.#colliders.has(e)) {
+            return -1;
+        }
+
+        if (proxy >= this.#stillStamp.length) {
+            const size = 2 ** Math.ceil(Math.log2(proxy + 1));
+            this.#stillStamp = grown(this.#stillStamp, size);
+            this.#stillRecord = grown(this.#stillRecord, size);
+        }
+
+        let k = this.#stillRecord[proxy] as number;
+
+        if (this.#stillStamp[proxy] !== this.#stamp) {
+            k = this.#addStill(e, itemPart(item));
+            this.#stillStamp[proxy] = this.#stamp;
+            this.#stillRecord[proxy] = k;
+        }
+
+        return k;
+    }
+
+    /** The shape record of a still collider (`part`: a segment of a chain, -1 for a whole shape), after the others. */
+    #addStill(e: number, part: number): number {
+        const c = this.#c;
+        const r = this.#recordOf(e, c.kind[e] === ColliderKind.Circle);
+        const k = this.#shapes;
+        // made during the sweeps of the fast bodies, it is not one of them
+        this.#fast[r] = 0;
+
+        if (part < 0) {
+            const frame = this.#frame;
+            frame.x = c.offsetX[e] as number;
+            frame.y = c.offsetY[e] as number;
+            frame.rotation = c.angle[e] as number;
+            this.#shapes += this.#addShape(k, e, r, frame);
+            return k;
+        }
+
+        // a segment of a chain, from the points the tree keeps placed
+        const outline = this.#tree.outline(e);
+
+        if (!outline) {
+            return -1;
+        }
+
+        this.#reserve(k + 1);
+        const turn = (this.#t.rotation[e] as number) + (c.angle[e] as number);
+        const loop = c.loop[e] === 1 && outline.count >= 3;
+        const flags = this.#flagsOf(e);
+        this.#placeSegment(k, e, r, part, outline.points, outline.count, loop, flags, Math.cos(turn), Math.sin(turn));
+        this.#shapes++;
+        return k;
     }
 
     /** The box of shape record `k` (from its world box), grown by half the speculative distance and swept over the step. */
@@ -2327,8 +2498,8 @@ export class Physics implements PhysicsEngine {
         for (let j = 0; j < prev.count; j++) {
             const bodyA = prev.bodyA[j] as number;
             const bodyB = prev.bodyB[j] as number;
-            const ra = this.#recordAt(bodyA);
-            const rb = this.#recordAt(bodyB);
+            const ra = this.#recordFor(bodyA);
+            const rb = this.#recordFor(bodyB);
             let lost = ra < 0 || rb < 0;
 
             if (gone && !lost) {
@@ -2579,6 +2750,21 @@ export class Physics implements PhysicsEngine {
         }
 
         return this.#asleep[c.ia[k] as number] !== AWAKE || this.#asleep[c.ib[k] as number] !== AWAKE;
+    }
+
+    /** The record of body `e` in this step; a static body that waits in the still tree gets it now. */
+    #recordFor(e: number): number {
+        const r = this.#recordAt(e);
+
+        if (r >= 0 || !this.world.isAlive(e) || !this.#tree.isStill(e) || this.#b.type[e] !== BodyType.Static) {
+            return r;
+        }
+
+        if (!this.#colliders.has(e)) {
+            return r;
+        }
+
+        return this.#recordOf(e, this.#c.kind[e] === ColliderKind.Circle);
     }
 
     /** The record of body `e` in this step (or the last one, between two steps), or -1. */
@@ -3026,10 +3212,30 @@ export class Physics implements PhysicsEngine {
     }
 
     /**
-     * The shape records whose boxes overlap a box, each once (from the grid of the step, or all of them when the box
-     * leaves the grid's area or covers too many of its cells).
+     * The shape records whose boxes overlap a box, each once (from the grid of the step, or all of its shapes when the
+     * box leaves the grid's area or covers too many of its cells; then the still colliders, from their tree).
      */
     #nearby(loX: number, loY: number, hiX: number, hiY: number): number[] {
+        const found = this.#nearMoving(loX, loY, hiX, hiY);
+
+        if (this.#tree.still.count > 0) {
+            this.#tree.still.query(this.#nearBox.set(loX, loY, hiX - loX, hiY - loY), this.#findStill);
+        }
+
+        return found;
+    }
+
+    /** A leaf of the still tree near a sweep: its shape record joins `#found`. */
+    readonly #findStill = (proxy: number): void => {
+        const k = this.#stillShape(proxy);
+
+        if (k >= 0) {
+            this.#found.push(k);
+        }
+    };
+
+    /** The shape records of the grid whose boxes overlap a box, each once. */
+    #nearMoving(loX: number, loY: number, hiX: number, hiY: number): number[] {
         const found = this.#found;
         found.length = 0;
         const minX = this.#minX;
@@ -3051,7 +3257,7 @@ export class Physics implements PhysicsEngine {
             && cells <= MAX_CELLS;
 
         if (!inside) {
-            for (let k = 0; k < this.#shapes; k++) {
+            for (let k = 0; k < this.#moving; k++) {
                 const apart =
                     (maxX[k] as number) < loX
                     || (minX[k] as number) > hiX
@@ -3272,9 +3478,10 @@ export class Physics implements PhysicsEngine {
         this.#lowest = new Float64Array(size);
         this.#size = grown(this.#size, size);
         this.#thin = grown(this.#thin, size);
-        this.#fast = new Uint8Array(size);
-        this.#fraction = new Float64Array(size);
-        this.#seen = new Uint32Array(size);
+        // kept: still shapes get records while the fast bodies are swept
+        this.#fast = grown(this.#fast, size);
+        this.#fraction = grown(this.#fraction, size);
+        this.#seen = grown(this.#seen, size);
         this.#from = grown(this.#from, size * 2);
         this.#pose = grown(this.#pose, size * 4);
         this.#s = grown(this.#s, size * STRIDE);
