@@ -176,13 +176,25 @@ export class NavGridHelper {
     }
 }
 
-/** What a {@link PathHelper} draws: a path, an object that has one (a `PathSearch`), or a function that gives it. */
+/** Something that holds many paths: the agents of `createPathfinding`. */
+export interface PathList {
+    forEachPath(visit: (path: readonly Vec2Like[], entity: number) => void): void;
+}
+
+/**
+ * What a {@link PathHelper} draws: a path, an object that has one (a `PathSearch`), a function that gives it, or the
+ * paths of every agent (`createPathfinding`).
+ */
 export type PathSource =
-    readonly Vec2Like[] | { readonly path: readonly Vec2Like[] | null } | (() => readonly Vec2Like[] | null) | null;
+    | readonly Vec2Like[]
+    | { readonly path: readonly Vec2Like[] | null }
+    | (() => readonly Vec2Like[] | null)
+    | PathList
+    | null;
 
 /**
  * A helper of `/scene` that draws a path (see {@link drawPath}), read again at every frame from its source:
- * `scene.helpers.add(new PathHelper(search))`, or `new PathHelper(() => hero.path)`.
+ * `scene.helpers.add(new PathHelper(search))`, `new PathHelper(() => hero.path)`, or `new PathHelper(pathfinding)` for every agent.
  */
 export class PathHelper {
     /** Hidden when `false`. */
@@ -196,6 +208,16 @@ export class PathHelper {
     }
 
     public draw(g: Graphics): void {
+        const source = this.source;
+
+        if (source !== null && typeof source === "object" && "forEachPath" in source) {
+            source.forEachPath((path: readonly Vec2Like[]): void => {
+                drawPath(g, path, this.options);
+            });
+
+            return;
+        }
+
         drawPath(g, this.#path(), this.options);
     }
 

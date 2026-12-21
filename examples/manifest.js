@@ -325,6 +325,11 @@ const notions = [
         "SDF text",
         "Text sharp at any zoom: the same word zoomed from ×0.5 to ×12 in a CSS font, in an SDF made at run time by BitmapFont.from(), and in an MSDF of msdf-atlas-gen (DM Mono); then the MSDF with an outline and a shadow made by its field.",
     ],
+    [
+        "agents",
+        "Agents",
+        "createPathfinding(world): three entities with a PathAgent go back and forth round a wall, with no map written: the grid is made from the static colliders of the World and kept up to date.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -548,6 +553,11 @@ const complete = [
         "factory",
         "Factory",
         "A sorting line of physics bodies: kinematic pistons push crates onto belts that converge (tangentSpeed), and a plate that only orange crates touch (physics.hooks.filterPair) sorts them into two bins that count them. R to start again.",
+    ],
+    [
+        "village",
+        "Village",
+        "A village seen from above: villagers find their way between houses, the well, the market and the pond (createPathfinding over NavGrid.fromWorld, roads cheaper than grass) and walk it with Steering (followPath, separation, avoidObstacles). Click: put or take away a fence, the paths change at once. G, P, V.",
     ],
 ];
 

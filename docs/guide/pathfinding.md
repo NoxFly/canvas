@@ -1,5 +1,5 @@
 ---
-description: "Pathfinding with @noxfly/canvas: grids of costs (NavGrid), A* spread over frames, smoothing, agents of a size, tile maps kept in step, waypoint graphs and Dijkstra maps."
+description: "Pathfinding with @noxfly/canvas: grids of costs (NavGrid), A* spread over frames, smoothing, agents of a size, tile maps kept in step, waypoint graphs, Dijkstra maps and agents of a World."
 ---
 
 # Pathfinding
@@ -223,6 +223,78 @@ Walk down the costs to reach the nearest target, up them to flee, or read them a
 
 `findPath`, `PathSearch` and `distanceField` take any object that implements `SearchSpace`: a hexagonal grid, a map of portals. Its nodes are numbered from 0 to `nodeCount - 1`; it says which node a point is in (`nodeAt`), where a node is (`position`), whether it can be entered (`passable`), and writes the neighbours of a node and the cost of each step in typed arrays (`neighbors`). See the [API reference](https://noxfly.github.io/canvas/api/).
 
+## In a World
+
+In a [World](./world.md), `createPathfinding(world)` is a system: entities with a `PathAgent` find their way to their `target` round the static colliders, with no map to write. The grid is made from the colliders and kept up to date when they come, move or go.
+
+```js
+import { createPathfinding, PathAgent } from "@noxfly/canvas/pathfinding";
+
+const world = createWorld();
+world.spawn({ shape: { type: "rect", width: 26, height: 230 }, body: "static" }); // a wall
+const pathfinding = createPathfinding(world);
+
+const hero = world
+    .spawn({ x: -200, y: 0, shape: { type: "circle", radius: 10 } })
+    .add(PathAgent, { speed: 120, radius: 10, target: { x: 200, y: 0 } });
+
+pathfinding.status(hero); // "pending", then "moving", "arrived" (or "unreachable")
+pathfinding.moveTo(hero, door); // a new target: a point or an entity (followed while it moves)
+pathfinding.stop(hero);
+```
+
+| `PathAgent` | |
+| --- | --- |
+| `target` | A point (read again at every step), an entity, or `null` to stop |
+| `speed` | Units per second when the system moves the entity itself (it writes `Velocity`); `0` (default) leaves it to [`Steering`](./steering.md#in-a-world) |
+| `radius` | Size of the agent: the path keeps that far from the walls |
+| `reach` | How close to a point of the path counts as reached. Default 4 |
+| `smooth`, `nearest` | Straight lines where nothing is in the way (default); a path to the nearest cell when the target is out of reach |
+| `repath` | Seconds between two searches even when nothing changes; `0` (default): never |
+| `status`, `path`, `index` | Set by the system: `PathAgentStatus`, the path being walked, the point it goes to |
+
+The searches go through a `PathQueue`: at most `budget` cells developed per step (default 2000), shared by the agents in turn, so that a hundred agents that ask at once do not freeze a frame. An agent searches again when its target moves to another cell, when the grid changes **on its way** (a collider that comes across the rest of its path, not one far away), when it was unreachable and the grid changed, or every `repath` seconds. A paused World searches nothing.
+
+```js
+createPathfinding(world, {
+    cellSize: 16,         // default: twice the smallest PathAgent radius, 32 without one
+    mask: 0b01,           // the collider layers that block
+    padding: 2,           // a margin round the colliders
+    budget: 2000,         // cells developed per step
+    diagonal: true,
+    algorithm: "jps",     // Jump Point Search where the grid allows it (every free cell at the same cost)
+});
+createPathfinding(world, { grid });                   // a grid of your own: NavGrid.fromWorld, fromRows, a NavGraph…
+createPathfinding(world, { grid, sync: map });        // a grid from a tile map, read again at every step
+```
+
+Without `grid`, it covers the static colliders, the agents and their targets, plus 2 cells: an agent or a target that goes out makes a larger grid. A collider blocks the cells its **exact shape** overlaps (circle, turned box, polygon, capsule, segment, chain segment by segment), through the shared geometry of `/world`; the inside of a closed `chain` is blocked when it holds matter (the outlines of `spawnTileColliders`: an area of solid tiles is blocked, a hole in it stays free); sensors, dynamic bodies and the layers outside `mask` do not. A body that changes its type (`entity.bodyType = "dynamic"`) is seen at the next `pathfinding.refresh()`.
+
+### A grid from the World
+
+`NavGrid.fromWorld(world, options)` makes that grid by hand: costs of your own on it (roads cheaper than grass), `bounds` that match a tile map, then `createPathfinding(world, { grid })` keeps it up to date.
+
+```js
+const grid = NavGrid.fromWorld(world, { bounds: { x: 0, y: -480, width: 768, height: 480 }, cellSize: 8, cost: 3 });
+grid.fill(column, row, 2, 2, 1);          // a road: the costs stay under the colliders that come later
+grid.blockColliders(world, { mask: 0b10 }); // the colliders of a World onto any grid (fromRows too), as Infinity
+grid.refreshColliders(area);              // reads an area again (what the system does when a collider moves)
+```
+
+`fromWorld` options: `bounds`, `cellSize`, `margin` (cells round the default bounds, default 2), `include` (points the default bounds must hold), `maxCells` (default 512 × 512: a larger area takes larger cells), `cost` (of the free cells), `mask`, `padding`.
+
+### A queue of your own
+
+`PathQueue` is the queue of the system, for searches of your own spread over frames:
+
+```js
+const queue = new PathQueue(grid, { budget: 500, smooth: true });
+const request = queue.request(from, to);
+sketch.use(queue);              // or queue.step() in update()
+request.status;                 // "pending", "found", "none" or "cancelled"
+const path = await request.done; // the same path, as a promise
+```
+
 ## Seeing it
 
 ```js
@@ -233,6 +305,7 @@ drawPath(g, path, { color: "#ffd166", width: 2 });          // the line and its 
 
 scene.helpers.add(new NavGridHelper(grid));
 scene.helpers.add(new PathHelper(search)); // or new PathHelper(path), new PathHelper(() => hero.path)
+scene.helpers.add(new PathHelper(pathfinding)); // the paths of all the agents of createPathfinding
 ```
 
 The lines keep their width on the screen, whatever the zoom; only the cells in view are drawn. The helpers fit `scene.helpers.add()` of a [scene](./scene.md); without one, call their `draw(g)` in `draw()`. Everything goes through `Graphics`: the same in Canvas2D and WebGL2.
@@ -242,9 +315,12 @@ The lines keep their width on the screen, whatever the zoom; only the cells in v
 - A search develops each cell once: a 256 × 256 grid with 30 % of walls, from one corner to the other, takes a few milliseconds. Spread long searches with `PathSearch.step(budget)`.
 - `findPath` does not smooth by default: the path from cell to cell is exact and predictable. Smooth for agents that move freely.
 - The start may be in a blocked cell (an agent pushed into a wall): the path leaves it. The goal must be free, or use `nearest`.
-- To move along a path, or as a flock, see [Steering](./steering.md) (`followPath(path)`, `avoidObstacles({ grid })`). Agents of the World that walk their path and replan, and flow fields for crowds, are planned next.
+- To move along a path, or as a flock, see [Steering](./steering.md) (`followPath(path)`, `avoidObstacles({ grid })`). Flow fields for crowds are planned next.
+- In a World, F3 shows the grid and the paths of `createPathfinding` (`debug: { grid, paths }`).
 
 ## Examples
 
 - [Pathfinding](https://noxfly.github.io/canvas/examples/#pathfinding): one grid, three searches (`{ diagonal: false }`, `{ diagonal: true }`, `{ smooth: true }`) toward a goal that moves.
 - [Maze](https://noxfly.github.io/canvas/examples/#maze): a maze carved into a `NavGrid`, then solved by a `PathSearch` a few nodes per update; J compares A\* and Jump Point Search.
+- [Agents](https://noxfly.github.io/canvas/examples/#agents): `createPathfinding(world)`, three entities round a wall, no map written.
+- [Village](https://noxfly.github.io/canvas/examples/#village): villagers between houses, the well, the market and the pond; click to put or take away a fence, the paths change at once.

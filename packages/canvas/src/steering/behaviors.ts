@@ -14,8 +14,9 @@ import type { SteeringAgent, SteeringContext } from "./compute-steering";
 
 /**
  * What a behavior steers toward or away from, read again at every step: a point (`input.pointer.world` stays live),
- * anything with a `position` (an {@link Agent}; its `velocity`, when it has one, is what `pursue` and `evade`
- * foresee), or a function that gives a point, `null` for "nothing this step" (a function is not serializable).
+ * an entity of the World (its `vx` / `vy` foreseen by `pursue` and `evade`; nothing once it is destroyed), anything
+ * with a `position` (an {@link Agent}; its `velocity`, when it has one, is what `pursue` and `evade` foresee), or a
+ * function that gives a point, `null` for "nothing this step" (a function is not serializable).
  */
 export type SteeringTarget =
     Vec2Like | { readonly position: Vec2Like; readonly velocity?: Vec2Like } | (() => Vec2Like | null);
@@ -127,6 +128,7 @@ export interface FollowPathOptions extends WeightOptions {
 /**
  * Follows a path (as `findPath` gives it) the way of Reynolds: the agent looks where it will be in a moment, and
  * steers back toward a point further along the path when that is out of the corridor; it arrives on the last point.
+ * Without a path (`null`), an entity of the World follows the path of its `PathAgent` (`createSteering`).
  */
 export interface FollowPathBehavior extends FollowPathOptions {
     readonly type: "followPath";
@@ -142,6 +144,8 @@ export interface AvoidObstaclesOptions extends WeightOptions {
     grid?: NavGrid | null;
     /** How far ahead the agent looks, in seconds of travel at its current speed. Default 0.6. */
     lookAhead?: number;
+    /** In a World (`createSteering`): the colliders of the World too, as `createSteering` chooses them. Default `true`. */
+    colliders?: boolean;
 }
 
 /**
@@ -281,14 +285,23 @@ export function wander(options: WanderOptions = {}): WanderBehavior {
     };
 }
 
-/** Follows `path`, a list of world points. */
-export function followPath(path: readonly Vec2Like[] | null, options: FollowPathOptions = {}): FollowPathBehavior {
+/**
+ * Follows `path`, a list of world points. Without one (`followPath()`, `followPath({ radius: 4 })`), an entity of the
+ * World follows the path of its `PathAgent`.
+ */
+export function followPath(
+    path: readonly Vec2Like[] | null | FollowPathOptions = null,
+    options: FollowPathOptions = {},
+): FollowPathBehavior {
+    const list = path === null || Array.isArray(path) ? (path as readonly Vec2Like[] | null) : null;
+    const settings = list === null && path !== null ? (path as FollowPathOptions) : options;
+
     return {
         type: "followPath",
-        path,
-        radius: options.radius ?? 10,
-        loop: options.loop ?? false,
-        weight: options.weight ?? 1,
+        path: list,
+        radius: settings.radius ?? 10,
+        loop: settings.loop ?? false,
+        weight: settings.weight ?? 1,
     };
 }
 
@@ -300,6 +313,7 @@ export function avoidObstacles(options: AvoidObstaclesOptions = {}): AvoidObstac
         segments: options.segments ?? [],
         grid: options.grid ?? null,
         lookAhead: options.lookAhead ?? 0.6,
+        colliders: options.colliders ?? true,
         weight: options.weight ?? 1,
     };
 }

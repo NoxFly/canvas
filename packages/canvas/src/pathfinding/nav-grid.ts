@@ -11,9 +11,12 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import type { TileChunk, TileLayer } from "../tilemap/layer";
 import type { Tilemap } from "../tilemap/tilemap";
+import type { World } from "../world/world";
 import { clearanceField } from "./clearance";
+import { PathAgent } from "./path-agent";
 import type { HeuristicName, NeighborQuery, SearchSpace } from "./search-space";
 import { segmentBoxDistanceSq } from "./segment";
+import { type ColliderFilter, layColliders, staticBounds } from "./world-grid";
 
 /** Where `x`, `y` sits on the grid: its top-left corner, its center or its bottom-left corner (on the screen). */
 export type NavGridOrigin = "top-left" | "center" | "bottom-left";
@@ -80,6 +83,33 @@ export interface NavGridTilemapOptions {
     bounds?: TileArea;
 }
 
+/** Settings of {@link NavGrid.blockColliders}. */
+export interface BlockCollidersOptions {
+    /** Layer bits of the colliders that block (`Collider.layer`). Default all. */
+    mask?: number;
+    /** World units of room added around each collider. Default 0. */
+    padding?: number;
+}
+
+/** Settings of {@link NavGrid.fromWorld}. */
+export interface NavGridWorldOptions extends BlockCollidersOptions {
+    /** The world rectangle to cover. Default: the static colliders, the agents and their targets, plus `margin`. */
+    bounds?: RectLike;
+    /**
+     * Side of a cell, in world units. Default: twice the smallest `PathAgent.radius` of the World (so that a corridor
+     * one cell wide lets it through), 32 when no agent has a radius; 4 at least.
+     */
+    cellSize?: number;
+    /** Cells added around the default bounds: room to go round the outer colliders. Default 2. */
+    margin?: number;
+    /** World points the default bounds must hold too (agents, targets). */
+    include?: readonly Vec2Like[];
+    /** Most cells: a larger area takes larger cells. Default 262 144 (512 × 512). */
+    maxCells?: number;
+    /** Cost of the free cells. Default 1. */
+    cost?: number;
+}
+
 /** A rectangle of cells, the last column and row included. */
 export interface CellRange {
     column0: number;
@@ -117,6 +147,18 @@ const DEFAULT_LEGEND: Readonly<Record<string, number>> = {
     "8": 8,
     "9": 9,
 };
+
+/** What a grid made by {@link NavGrid.fromWorld} reads again in {@link NavGrid.refreshColliders}. */
+interface WorldSource {
+    world: World;
+    mask: number;
+    padding: number;
+    /** The cost of each cell without the colliders: what a cell gets back when its collider goes. */
+    free: Float32Array;
+}
+
+const ALL_LAYERS = 0xffffffff;
+const DEFAULT_MAX_CELLS = 512 * 512;
 
 /** Changes remembered by {@link NavGrid.changedSince}; an older version gets the whole grid. */
 const LOG_SIZE = 32;
@@ -215,6 +257,7 @@ export class NavGrid implements SearchSpace {
     #clearance: Float32Array | null = null;
     #clearanceVersion = -1;
     #tiles: TileSource | null = null;
+    #world: WorldSource | null = null;
 
     public constructor(options: NavGridOptions) {
         this.cellWidth = positiveSize(options.cellWidth ?? options.cellSize ?? 32, "cellWidth");
@@ -368,6 +411,83 @@ export class NavGrid implements SearchSpace {
         return existing.map((name: string): TileLayer => map.layer(name));
     }
 
+    /**
+     * A grid over the static colliders of a World: a cell is blocked when a collider overlaps it (its exact shape:
+     * circle, turned box, polygon, capsule, segment, chain segment by segment), by the shared geometry of `/world`;
+     * a closed chain blocks its inside when it holds matter (it runs clockwise: the outline of solid tiles). Without
+     * `bounds`, it covers the static colliders, the `PathAgent`s and their targets, plus a margin.
+     * {@link NavGrid.refreshColliders} reads an area again when colliders come, move or go (`createPathfinding` does
+     * it by itself).
+     */
+    public static fromWorld(world: World, options: NavGridWorldOptions = {}): NavGrid {
+        const mask = options.mask ?? ALL_LAYERS;
+        const padding = Math.max(0, options.padding ?? 0);
+        let cellSize = Math.max(4, options.cellSize ?? NavGrid.#agentCell(world));
+        let area: Rect;
+
+        if (options.bounds) {
+            area = new Rect().copy(options.bounds);
+        } else {
+            area = NavGrid.#worldArea(world, { mask, padding }, options.include ?? []);
+            const margin = Math.max(0, options.margin ?? 2);
+            area.expand(margin * cellSize);
+        }
+
+        const maxCells = Math.max(1, options.maxCells ?? DEFAULT_MAX_CELLS);
+
+        while (Math.ceil(area.width / cellSize) * Math.ceil(area.height / cellSize) > maxCells) {
+            cellSize *= 2;
+        }
+
+        const cost = normalizeCost(options.cost ?? 1);
+        const grid = new NavGrid({ bounds: area, cellSize, cost });
+        grid.#world = { world, mask, padding, free: new Float32Array(grid.nodeCount).fill(cost) };
+        grid.#coverAll(world, mask, padding);
+        grid.#version = 0;
+        grid.#logCount = 0;
+        return grid;
+    }
+
+    /** Twice the smallest radius of the agents of a World, or 32. */
+    static #agentCell(world: World): number {
+        let smallest = Number.POSITIVE_INFINITY;
+        const radius = world.fields(PathAgent).radius;
+
+        world.query([PathAgent]).forEach((e: number): void => {
+            const r = radius[e] as number;
+
+            if (r > 0) {
+                smallest = Math.min(smallest, r);
+            }
+        });
+
+        return smallest === Number.POSITIVE_INFINITY ? 32 : smallest * 2;
+    }
+
+    /** The static colliders, the agents, their targets and the points given; a square of 1 around the origin if none. */
+    static #worldArea(world: World, filter: ColliderFilter, include: readonly Vec2Like[]): Rect {
+        const area = staticBounds(world, filter) ?? new Rect(Number.NaN, 0, 0, 0);
+
+        const add = (x: number, y: number): void => {
+            if (Number.isNaN(area.x)) {
+                area.set(x, y, 0, 0);
+                return;
+            }
+
+            area.union({ x, y, width: 0, height: 0 });
+        };
+
+        for (const point of include) {
+            add(point.x, point.y);
+        }
+
+        if (Number.isNaN(area.x)) {
+            area.set(-0.5, -0.5, 1, 1);
+        }
+
+        return area;
+    }
+
     // ── the grid ─────────────────────────────────────────────────────────
 
     /** Number of cells. */
@@ -417,16 +537,7 @@ export class NavGrid implements SearchSpace {
 
     /** Sets the cost of a cell (`Infinity` blocks it; below 1 counts as 1). Outside the grid, nothing happens. */
     public setCost(column: number, row: number, cost: number): this {
-        const index = this.index(column, row);
-        const value = normalizeCost(cost);
-
-        if (index < 0 || this.#costs[index] === value) {
-            return this;
-        }
-
-        this.#costs[index] = value;
-        this.#touch(column, row, column, row);
-        return this;
+        return this.fill(column, row, 1, 1, cost);
     }
 
     /** Sets the cost of a rectangle of `width` × `height` cells from (column, row), clipped to the grid. */
@@ -436,21 +547,40 @@ export class NavGrid implements SearchSpace {
         const row0 = Math.max(0, row);
         const column1 = Math.min(this.columns - 1, column + width - 1);
         const row1 = Math.min(this.rows - 1, row + height - 1);
+        // on a grid of a World, the cost under the colliders is kept: a cell stays blocked while one covers it
+        const free = this.#world?.free ?? null;
         let changed = false;
+        let uncover = false;
 
         for (let r = row0; r <= row1; r++) {
             for (let c = column0; c <= column1; c++) {
                 const index = r * this.columns + c;
 
-                if (this.#costs[index] !== value) {
-                    this.#costs[index] = value;
-                    changed = true;
+                if (free) {
+                    free[index] = value;
                 }
+
+                if (this.#costs[index] === value) {
+                    continue;
+                }
+
+                if (free && this.#costs[index] === Number.POSITIVE_INFINITY) {
+                    // blocked: by a collider, or by an earlier cost; the colliders tell
+                    uncover = true;
+                    continue;
+                }
+
+                this.#costs[index] = value;
+                changed = true;
             }
         }
 
         if (changed) {
             this.#touch(column0, row0, column1, row1);
+        }
+
+        if (uncover) {
+            this.#refresh({ column0, row0, column1, row1 });
         }
 
         return this;
@@ -472,6 +602,115 @@ export class NavGrid implements SearchSpace {
     /** Gives every cell the same cost (1 by default). */
     public clear(cost = 1): this {
         return this.fill(0, 0, this.columns, this.rows, cost);
+    }
+
+    // ── colliders of a World ─────────────────────────────────────────────
+
+    /**
+     * Blocks the cells that the static colliders of a World overlap (a body of type `"static"`, or a collider without
+     * a body; sensors aside), on their exact shape, `padding` units around them included. Touching the edge of a cell
+     * does not block it.
+     */
+    public blockColliders(world: World, options: BlockCollidersOptions = {}): this {
+        const mask = options.mask ?? ALL_LAYERS;
+        const padding = Math.max(0, options.padding ?? 0);
+        const range = { column0: Infinity, row0: Infinity, column1: -Infinity, row1: -Infinity };
+
+        layColliders(world, mask, this, padding, this.#all(), (column: number, row: number): void => {
+            const index = row * this.columns + column;
+
+            if (this.#costs[index] === Number.POSITIVE_INFINITY) {
+                return;
+            }
+
+            this.#costs[index] = Number.POSITIVE_INFINITY;
+            range.column0 = Math.min(range.column0, column);
+            range.row0 = Math.min(range.row0, row);
+            range.column1 = Math.max(range.column1, column);
+            range.row1 = Math.max(range.row1, row);
+        });
+
+        if (range.column0 !== Infinity) {
+            this.#touch(range.column0, range.row0, range.column1, range.row1);
+        }
+
+        return this;
+    }
+
+    /**
+     * For a grid made by {@link NavGrid.fromWorld}: reads the static colliders again over a world rectangle (the whole
+     * grid by default): cells no collider covers any more get their cost back, the new ones are blocked. One change
+     * of {@link NavGrid.version} at most.
+     */
+    public refreshColliders(area?: RectLike): this {
+        const source = this.#world;
+
+        if (!source) {
+            throw new Error("NavGrid.refreshColliders: this grid was not made by NavGrid.fromWorld(world)");
+        }
+
+        const range = area ? this.cellRange(area) : this.#all();
+
+        if (!range) {
+            return this;
+        }
+
+        return this.#refresh(range);
+    }
+
+    /** Lays the static colliders again over a rectangle of cells, from the costs under them. */
+    #refresh(range: CellRange): this {
+        const source = this.#world as WorldSource;
+        const width = range.column1 - range.column0 + 1;
+        const height = range.row1 - range.row0 + 1;
+        const covered = new Uint8Array(width * height);
+
+        layColliders(source.world, source.mask, this, source.padding, range, (column: number, row: number): void => {
+            covered[(row - range.row0) * width + (column - range.column0)] = 1;
+        });
+
+        let changed = false;
+
+        for (let row = range.row0; row <= range.row1; row++) {
+            for (let column = range.column0; column <= range.column1; column++) {
+                const index = row * this.columns + column;
+                const blocked = covered[(row - range.row0) * width + (column - range.column0)] === 1;
+                const value = blocked ? Number.POSITIVE_INFINITY : (source.free[index] as number);
+
+                if (this.#costs[index] !== value) {
+                    this.#costs[index] = value;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed) {
+            this.#touch(range.column0, range.row0, range.column1, range.row1);
+        }
+
+        return this;
+    }
+
+    /** The World a grid of {@link NavGrid.fromWorld} reads, `null` for another grid. */
+    public get world(): World | null {
+        return this.#world?.world ?? null;
+    }
+
+    /** Settings a grid of {@link NavGrid.fromWorld} was made with. @internal */
+    public get colliderFilter(): Required<BlockCollidersOptions> | null {
+        const source = this.#world;
+        return source ? { mask: source.mask, padding: source.padding } : null;
+    }
+
+    #all(): CellRange {
+        return { column0: 0, row0: 0, column1: this.columns - 1, row1: this.rows - 1 };
+    }
+
+    /** Lays every static collider on a fresh grid of a World. */
+    #coverAll(world: World, mask: number, padding: number): void {
+        layColliders(world, mask, this, padding, this.#all(), (column: number, row: number): void => {
+            this.#costs[row * this.columns + column] = Number.POSITIVE_INFINITY;
+        });
     }
 
     // ── cells and the world ──────────────────────────────────────────────

@@ -9,8 +9,9 @@
 import { pixelSize } from "../pathfinding/pixel-size";
 import type { Graphics } from "../render/graphics";
 import type { Paint } from "../render/paint";
-import type { Agent } from "./agent";
 import { neighborRadius } from "./behaviors";
+import { magnitude } from "./magnitude";
+import { type SteeredAgent, steeredWorlds } from "./steering-component";
 
 /** Settings of {@link drawSteering} and {@link SteeringHelper}; a color set to `null` leaves that part out. */
 export interface SteeringDrawOptions {
@@ -30,10 +31,28 @@ export interface SteeringDrawOptions {
     width?: number;
 }
 
-/** What a {@link SteeringHelper} draws: agents, a crowd, or a function that gives the agents. */
-export type SteeringSource = Agent | Iterable<Agent> | { readonly agents: Iterable<Agent> } | (() => Iterable<Agent>);
+/**
+ * What a {@link SteeringHelper} draws: agents, a crowd, a function that gives the agents, or a World whose entities
+ * `createSteering` steers (and what `createSteering` returns).
+ */
+export type SteeringSource =
+    | SteeredAgent
+    | Iterable<SteeredAgent>
+    | { readonly agents: Iterable<SteeredAgent> }
+    | (() => Iterable<SteeredAgent>)
+    | object;
 
-function eachAgent(source: SteeringSource, visit: (agent: Agent) => void): void {
+function eachAgent(source: SteeringSource, visit: (agent: SteeredAgent) => void): void {
+    const steered = steeredWorlds.get(source);
+
+    if (steered) {
+        for (const agent of steered.agents) {
+            visit(agent);
+        }
+
+        return;
+    }
+
     if (typeof source === "function") {
         for (const agent of source()) {
             visit(agent);
@@ -43,20 +62,23 @@ function eachAgent(source: SteeringSource, visit: (agent: Agent) => void): void 
     }
 
     if ("position" in source) {
-        visit(source);
+        visit(source as SteeredAgent);
         return;
     }
 
-    const list = "agents" in source ? source.agents : source;
+    const list = "agents" in source ? (source as { agents: Iterable<SteeredAgent> }).agents : source;
 
-    for (const agent of list) {
-        visit(agent);
+    if (Symbol.iterator in list) {
+        for (const agent of list as Iterable<SteeredAgent>) {
+            visit(agent);
+        }
     }
 }
 
 /**
  * Draws what steers agents: their velocity and steering force, the circle of their neighbors, the circle and point
- * of `wander`, their radius. Lines keep their width on the screen. Works in a `draw()` without a scene.
+ * of `wander`, their radius. Lines keep their width on the screen. Works in a `draw()` without a scene, and for the
+ * entities of a World steered by `createSteering` (`drawSteering(g, world)`).
  */
 export function drawSteering(g: Graphics, agents: SteeringSource, options: SteeringDrawOptions = {}): void {
     const unit = pixelSize(g);
@@ -69,7 +91,7 @@ export function drawSteering(g: Graphics, agents: SteeringSource, options: Steer
     const body = options.body === undefined ? "#ffffff70" : options.body;
     g.push().noFill().strokeWeight(width).lineCap("round");
 
-    eachAgent(agents, (agent: Agent): void => {
+    eachAgent(agents, (agent: SteeredAgent): void => {
         const x = agent.position.x;
         const y = agent.position.y;
 
@@ -110,13 +132,13 @@ export function drawSteering(g: Graphics, agents: SteeringSource, options: Steer
     g.pop();
 }
 
-function drawWander(g: Graphics, agent: Agent, paint: Paint, width: number): void {
+function drawWander(g: Graphics, agent: SteeredAgent, paint: Paint, width: number): void {
     for (const behavior of agent.behaviors) {
         if (behavior.type !== "wander") {
             continue;
         }
 
-        const speed = agent.velocity.magnitude;
+        const speed = magnitude(agent.velocity.x, agent.velocity.y);
         let headingX = Math.cos(agent.rotation);
         let headingY = Math.sin(agent.rotation);
 
