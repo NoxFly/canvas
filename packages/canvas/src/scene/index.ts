@@ -13,7 +13,7 @@
 export { Actor } from "./actor";
 export type { BillboardDraw, BillboardOptions } from "./billboard";
 export { Billboard } from "./billboard";
-export type { ActorHelperOptions, AxesHelperOptions, GridHelperOptions } from "./helpers";
+export type { ActorHelperOptions, AxesHelperOptions, ColliderHelperOptions, GridHelperOptions } from "./helpers";
 export {
     ActorHelper,
     AxesHelper,

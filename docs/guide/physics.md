@@ -55,6 +55,8 @@ The options, all optional, are also public properties of the `Physics`:
 | `sleepSpeed` | `5` | a body rests while its fastest point is slower, units/s |
 | `sleepAngularSpeed` | `0.5` | and while it turns slower, radians/s |
 | `sleepTime` | `0.5` | seconds at rest before an island falls asleep |
+| `jointHertz` | `60` | stiffness of the [joints](./joints.md#stiffness), capped at half the substep rate |
+| `jointDamping` | `2` | damping ratio of the joints |
 | `debug` | see [Debug](#debug-overlay-and-stats) | what the debug overlay draws |
 
 ## Bodies
@@ -207,7 +209,7 @@ world.spawn({ parent: bar, x: -44, y: 40, shape: { type: "rect", width: 22, heig
 - the mass is computed again when a part joins (`spawn` with `parent`, `setParent`), leaves or is destroyed, or when its collider changes; not when its local position changes: call `world.setBody(body.index)`;
 - the events, the contacts and the queries name the collider that touched (`other`, `entity`) and the body that carries it (`body`, `otherBody`); `onCollisionStart` can be set on a part; excluding a body from a query excludes its parts;
 - `colliderBody(world, index)` (from `@noxfly/canvas/world`) gives the body of a collider, `bodyColliders(world, body)` the colliders of a body;
-- a child cannot have a body of its own (`spawn` throws): join bodies with joints;
+- a child cannot have a body of its own (`spawn` throws): join bodies with [joints](./joints.md);
 - an engine that does not handle compounds (`features.compound`) throws a clear error at the step.
 
 ## Restitution and friction
@@ -434,12 +436,13 @@ function fitBounds(sketch) {
 
 ## Sleep
 
-A body at rest costs as much as a moving one, unless it sleeps. At each step, the bodies that touch (contacts between dynamic bodies, sensors aside) form islands; an island falls asleep once all its bodies have rested for `sleepTime`: their fastest point slower than `sleepSpeed` and their turn slower than `sleepAngularSpeed`. A sleeping body is out of the solver and of the motion, its velocity is 0, its pairs are kept as they are: a heap at rest costs almost nothing, in the [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench) as in a game.
+A body at rest costs as much as a moving one, unless it sleeps. At each step, the bodies that touch (contacts between dynamic bodies, sensors aside) or that a [joint](./joints.md) holds together form islands; an island falls asleep once all its bodies have rested for `sleepTime`: their fastest point slower than `sleepSpeed` and their turn slower than `sleepAngularSpeed`. A sleeping body is out of the solver and of the motion, its velocity is 0, its pairs are kept as they are: a heap at rest costs almost nothing, in the [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench) as in a game.
 
 A sleeping island wakes whole when:
 
 - an awake body touches one of its bodies (a falling crate, a character that pushes it), or a kinematic body that moves;
 - the game writes the position, the velocity or the forces of one of its bodies (`teleport`, `vx`, `applyImpulse`, `applyForce`…), its shape or its mass, or destroys a body or a collider it rests on;
+- a joint of one of its bodies is created, written (`set(Joint, …)`) or destroyed;
 - `entity.wake()` or `physics.wake(entity)`.
 
 `entity.sleeping` (`Body.sleeping`, 1 while asleep) tells it; `physics.sleep(entity)` puts the island of a body to sleep at once. `canSleep: false` keeps a body awake, and its island with it (a player, a body you move by hand); `sleep: false` turns the sleep off for the whole world, and `body: { sleeping: true }` creates a body asleep, as a level built at rest, until something wakes it.
@@ -452,7 +455,7 @@ crate.wake();
 
 While asleep, a pair fires nothing: no `collisionEnd` (it still touches), no `contactImpulse`; `contactsOf` keeps giving its contacts and the impulses of its last step. `physics.stats.sleeping` counts the sleeping bodies and `stats.islands` the islands, awake or asleep.
 
-The limits: moving a static body, or a kinematic one by its position, does not wake what sleeps on it (call `wake()`, or move a kinematic body by its velocity); a body without a collider (a point) never sleeps; a sleeping pair does not ask `hooks.filterPair` again.
+The limits: moving a static body, or a kinematic one by its position, does not wake what sleeps on it (call `wake()`, or move a kinematic body by its velocity); a body without a collider (a point) never sleeps, unless a joint holds it; a sleeping pair does not ask `hooks.filterPair` again.
 
 ## Debug overlay and stats
 
@@ -465,13 +468,14 @@ When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay
 | `velocities` | `false` | the velocity of the dynamic bodies, as the distance covered in 0.1 s |
 | `aabbs` | `false` | the bounding boxes of the colliders |
 | `impulses` | `false` | the contact normals thicker with the impulse of the last step |
+| `joints` | `true` | the joints: anchors, arms, axes (see [Joints](./joints.md)) |
 | `sleeping` | `true` | the sleeping bodies dimmed |
 
 `physics.stats` gives `bodies`, `colliders` (walls included), `contacts` (touching ones), `sleeping` and `time` (duration of the last step, in ms), as every engine does; the built-in one adds `candidates` (pairs found by the broadphase) and `islands`, and `physics.lastCellSize` is the grid cell of the last broadphase.
 
 ## Settings as data, saving
 
-`physics.toJSON()` gives the settings as plain data (`engine`, `gravity`, `bounds`, `sleep`, then `substeps`, `slop`… for the built-in engine), for a scene file; `physics.configure(settings)` applies them, and ignores the keys of another engine. `physics.reset()` forgets what the engine knows besides the components, after a load: the pairs touching at the next step count as already touching, without a `collisionStart`. For exact replays, `physics.snapshot()` and `physics.restore(snapshot)` save and give back the contacts and their impulses, next to the components you save yourself.
+`physics.toJSON()` gives the settings as plain data (`engine`, `gravity`, `bounds`, `sleep`, then `substeps`, `slop`… for the built-in engine), for a scene file; `physics.configure(settings)` applies them, and ignores the keys of another engine. `physics.reset()` forgets what the engine knows besides the components, after a load: the pairs touching at the next step count as already touching, without a `collisionStart`. For exact replays, `physics.snapshot()` and `physics.restore(snapshot)` save and give back the contacts and their impulses (those of the joints too), next to the components you save yourself.
 
 ## Steps and tuning
 
@@ -479,6 +483,6 @@ The physics advances once per world step, with the step's `dt`: the sketch's fix
 
 Set velocities in `onUpdate` or in an `update` system: they apply in the same step. The sketch's `update` runs after the world's step, so what it changes applies at the next one.
 
-When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts). `physics.destroy()` removes the physics from its world.
+When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts); when joints give under a load, `jointHertz` (see [Joints](./joints.md#stiffness)). `physics.destroy()` removes the physics from its world.
 
-Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Physics: impulses](https://noxfly.github.io/canvas/examples/#physics-impulse), [Slingshot](https://noxfly.github.io/canvas/examples/#slingshot), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench), [One-way platforms and hooks](https://noxfly.github.io/canvas/examples/#one-way), [Chains](https://noxfly.github.io/canvas/examples/#physics-chain), [Sleep](https://noxfly.github.io/canvas/examples/#physics-sleep), [Factory](https://noxfly.github.io/canvas/examples/#factory). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Physics: impulses](https://noxfly.github.io/canvas/examples/#physics-impulse), [Slingshot](https://noxfly.github.io/canvas/examples/#slingshot), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench), [One-way platforms and hooks](https://noxfly.github.io/canvas/examples/#one-way), [Chains](https://noxfly.github.io/canvas/examples/#physics-chain), [Sleep](https://noxfly.github.io/canvas/examples/#physics-sleep), [Factory](https://noxfly.github.io/canvas/examples/#factory), [Joints](https://noxfly.github.io/canvas/examples/#joints), [Car](https://noxfly.github.io/canvas/examples/#car). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

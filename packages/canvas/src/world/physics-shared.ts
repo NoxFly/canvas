@@ -16,7 +16,18 @@ import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import { Body, BodyType, Collider, type Contact, OneWay, Transform, Transient, Velocity } from "./builtins";
+import {
+    Body,
+    BodyType,
+    Collider,
+    type Contact,
+    Joint,
+    JointKind,
+    OneWay,
+    Transform,
+    Transient,
+    Velocity,
+} from "./builtins";
 import { chainSegmentCount, colliderOutline, colliderPose, createOutline, outlineAabb } from "./collider-geometry";
 import type { Entity } from "./entity";
 import type { ConvexOutline } from "./gjk";
@@ -321,6 +332,39 @@ export function checkColliders(world: World, colliders: Query, features: Physics
     }
 }
 
+/** The names of `JointKind`, as `features.joints` lists them. */
+const JOINT_NAMES = ["", "distance", "revolute", "prismatic", "weld", "mouse", "wheel"] as const;
+
+/**
+ * Throws, at the first step, for a joint the engine does not have (`features.joints`), or a breakable one without
+ * `features.breakableJoints`; rather than bodies silently left apart, or a joint that never breaks.
+ */
+export function checkJoints(world: World, joints: Query, features: PhysicsFeatures, kind: string): void {
+    const j = world.fields(Joint);
+
+    for (let i = 0; i < joints.count; i++) {
+        const e = joints.entities[i] as number;
+
+        if (!world.isAlive(e)) {
+            continue;
+        }
+
+        const name = JOINT_NAMES[j.kind[e] as number] ?? "";
+
+        if (!features.joints.includes(name as PhysicsFeatures["joints"][number])) {
+            throw new Error(
+                `Physics (${kind}): entity ${e} is a "${name}" joint, this engine does not handle it (features.joints)`,
+            );
+        }
+
+        if (!features.breakableJoints && (j.breakForce[e] as number) < Number.POSITIVE_INFINITY) {
+            throw new Error(
+                `Physics (${kind}): entity ${e} is a joint with a breakForce, this engine does not break joints (features.breakableJoints)`,
+            );
+        }
+    }
+}
+
 const oneWayPose: { x: number; y: number; rotation: number } = { x: 0, y: 0, rotation: 0 };
 
 /**
@@ -547,6 +591,30 @@ export class CollisionDispatcher {
             }
         }
     }
+
+    /** A joint broke: its `onBreak`, then the `jointBreak` listeners, then it is destroyed. */
+    public jointBreak(joint: number): void {
+        const world = this.#world;
+
+        if (!world.isAlive(joint)) {
+            return;
+        }
+
+        const entity = world.entity(joint);
+        const onBreak = world.fields(Joint).onBreak[joint];
+
+        if (onBreak) {
+            onBreak(entity);
+        }
+
+        for (const listener of this.listeners.jointBreak.slice()) {
+            if (world.isAlive(joint)) {
+                listener(entity);
+            }
+        }
+
+        world.destroy(joint);
+    }
 }
 
 /** What an engine tells {@link CollisionDispatcher.impulse} about a contact: a {@link ContactImpulse} without its bodies. */
@@ -643,6 +711,11 @@ export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEng
         }
     }
 
+    if (debug.joints) {
+        g.stroke("#c77dff");
+        drawJoints(g, world, px);
+    }
+
     if (debug.contacts) {
         g.stroke("#ff4d6d");
         const impulses = debug.impulses;
@@ -660,6 +733,81 @@ export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEng
             g.line(contact.x, contact.y, endX, endY);
             g.strokeWeight(px).circle(contact.x, contact.y, 2 * px);
         });
+    }
+}
+
+/** A point of a joint in the world: `local` in the space of `body` (the world's for -1). */
+function jointPoint(world: World, body: number, x: number, y: number, out: { x: number; y: number }): void {
+    if (body < 0 || !world.isAlive(body)) {
+        out.x = x;
+        out.y = y;
+        return;
+    }
+
+    const t = world.fields(Transform);
+    const angle = t.rotation[body] as number;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    out.x = (t.x[body] as number) + x * cos - y * sin;
+    out.y = (t.y[body] as number) + x * sin + y * cos;
+}
+
+const jointA = { x: 0, y: 0 };
+const jointB = { x: 0, y: 0 };
+
+/**
+ * Draws the joints of a world (debug, `ColliderHelper`), from their components: a distance joint as a line between
+ * its anchors; a pin (revolute, weld, prismatic, wheel) as the arms from each body to it, a ring, and the axis of a
+ * slider or a wheel; the pull of a mouse joint toward its target. `unit`: one screen pixel in world units; in the
+ * stroke of `g`.
+ */
+export function drawJoints(g: Graphics, world: World, unit: number): void {
+    const j = world.fields(Joint);
+    const t = world.fields(Transform);
+    g.noFill();
+
+    for (const e of world.query([Joint])) {
+        const kind = j.kind[e] as number;
+        const a = j.a[e] as number;
+        const b = j.b[e] as number;
+        jointPoint(world, a, j.anchorAX[e] as number, j.anchorAY[e] as number, jointA);
+        jointPoint(world, b, j.anchorBX[e] as number, j.anchorBY[e] as number, jointB);
+
+        if (kind === JointKind.Distance) {
+            g.line(jointA.x, jointA.y, jointB.x, jointB.y);
+            g.circle(jointA.x, jointA.y, 2 * unit).circle(jointB.x, jointB.y, 2 * unit);
+            continue;
+        }
+
+        if (kind === JointKind.Mouse) {
+            const x = j.targetX[e] as number;
+            const y = j.targetY[e] as number;
+            g.line(jointB.x, jointB.y, x, y).circle(jointB.x, jointB.y, 2 * unit);
+            g.line(x - 4 * unit, y, x + 4 * unit, y).line(x, y - 4 * unit, x, y + 4 * unit);
+            continue;
+        }
+
+        // the arms from each body to its anchor (they part when the joint gives)
+        if (a >= 0 && world.isAlive(a)) {
+            g.line(t.x[a] as number, t.y[a] as number, jointA.x, jointA.y);
+        }
+
+        if (world.isAlive(b)) {
+            g.line(t.x[b] as number, t.y[b] as number, jointB.x, jointB.y);
+        }
+
+        g.circle(jointB.x, jointB.y, 3 * unit);
+
+        if (kind === JointKind.Prismatic || kind === JointKind.Wheel) {
+            const angle = a >= 0 && world.isAlive(a) ? (t.rotation[a] as number) : 0;
+            const ax = j.axisX[e] as number;
+            const ay = j.axisY[e] as number;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            const dx = (ax * cos - ay * sin) * 16 * unit;
+            const dy = (ax * sin + ay * cos) * 16 * unit;
+            g.line(jointA.x - dx, jointA.y - dy, jointA.x + dx, jointA.y + dy);
+        }
     }
 }
 

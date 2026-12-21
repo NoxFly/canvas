@@ -15,7 +15,7 @@ import { Body, BodyType, Collider, Transform } from "../world/builtins";
 import { colliderOutline, createOutline } from "../world/collider-geometry";
 import type { Entity } from "../world/entity";
 import { colliderBody } from "../world/mass";
-import { drawOutline, drawSolidSide, oneWayOf } from "../world/physics-shared";
+import { drawJoints, drawOutline, drawSolidSide, oneWayOf } from "../world/physics-shared";
 import type { Actor } from "./actor";
 import type { Scene } from "./scene";
 
@@ -452,17 +452,33 @@ const outline = createOutline();
 /** The `OneWay` of the collider being drawn. */
 const oneWay = { normalX: 0, normalY: 1, margin: 0 };
 
-/** The colliders of the world, by the collider geometry: sensors dashed, static ones in another color. */
+/** Settings of {@link ColliderHelper}. */
+export interface ColliderHelperOptions {
+    color?: PaintValue;
+    staticColor?: PaintValue;
+    sensorColor?: PaintValue;
+    /** Draws the joints too (their anchors, arms and axes). Default true. */
+    joints?: boolean;
+    jointColor?: PaintValue;
+}
+
+/**
+ * The colliders of the world, by the collider geometry: sensors dashed, static ones in another color; and its joints.
+ */
 export class ColliderHelper extends Helper {
     public color: PaintValue;
     public staticColor: PaintValue;
     public sensorColor: PaintValue;
+    public joints: boolean;
+    public jointColor: PaintValue;
 
-    public constructor(options: { color?: PaintValue; staticColor?: PaintValue; sensorColor?: PaintValue } = {}) {
+    public constructor(options: ColliderHelperOptions = {}) {
         super();
         this.color = options.color ?? "#51cf66";
         this.staticColor = options.staticColor ?? "#339af0";
         this.sensorColor = options.sensorColor ?? "#ffa94d";
+        this.joints = options.joints ?? true;
+        this.jointColor = options.jointColor ?? "#c77dff";
     }
 
     public draw(g: Graphics, camera: Camera, scene: Scene): void {
@@ -485,5 +501,10 @@ export class ColliderHelper extends Helper {
         }
 
         g.lineDash([]);
+
+        if (this.joints) {
+            g.stroke(...paintArgs(this.jointColor));
+            drawJoints(g, world, unit);
+        }
     }
 }

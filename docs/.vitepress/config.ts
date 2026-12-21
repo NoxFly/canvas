@@ -89,6 +89,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Save and load", link: "/guide/save" },
             { text: "Character controller", link: "/guide/character" },
             { text: "Simulation in a worker", link: "/guide/workers" },
+            { text: "Joints", link: "/guide/joints" },
         ],
     },
     {

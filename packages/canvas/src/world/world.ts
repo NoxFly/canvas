@@ -27,6 +27,9 @@ import {
     type CollisionCallback,
     type EntityDraw,
     type EntityUpdate,
+    Joint,
+    JointKind,
+    type JointSpec,
     OneWay,
     Shape,
     ShapeKind,
@@ -141,6 +144,11 @@ export interface SpawnOptions {
     onCollisionStart?: CollisionCallback;
     /** When it stops touching it (throws without a collider). */
     onCollisionEnd?: CollisionCallback;
+    /**
+     * Makes the entity a joint between two bodies (see {@link World.setJoint}): it then has only a `Joint`, the other
+     * settings are ignored. Destroyed with either body.
+     */
+    joint?: JointSpec;
 }
 
 /** Settings of {@link World.setParent}. */
@@ -189,6 +197,32 @@ const ALIVE = 1;
 const DYING = 2;
 
 const PHASES: readonly SystemPhase[] = ["preUpdate", "update", "physics", "postUpdate"];
+
+/** `JointKind` of the joints that take an `anchor` (one point shared by the two bodies). */
+const JOINT_KINDS: Readonly<Record<"revolute" | "prismatic" | "weld" | "wheel", number>> = {
+    revolute: JointKind.Revolute,
+    prismatic: JointKind.Prismatic,
+    weld: JointKind.Weld,
+    wheel: JointKind.Wheel,
+};
+
+/** The fields of a `Joint` that `setJoint` does not compute, at their defaults. */
+const JOINT_RESET: Partial<Values<typeof Joint.schema>> = {
+    axisX: 0,
+    axisY: 1,
+    length: 0,
+    minLength: 0,
+    maxLength: Number.POSITIVE_INFINITY,
+    enableLimit: 0,
+    lower: 0,
+    upper: 0,
+    enableMotor: 0,
+    motorSpeed: 0,
+    maxMotorForce: Number.POSITIVE_INFINITY,
+    targetX: 0,
+    targetY: 0,
+    force: 0,
+};
 
 /** Mass of a body without a collider, per unit of density (a point weighs as a unit area). */
 const POINT_AREA = 1;
@@ -427,6 +461,7 @@ export class World implements Plugin {
         this.#state[index] = DYING;
         this.#count--;
         this.#hierarchy.onDestroy(index);
+        this.#destroyJoints(index);
 
         if (this.#locked > 0) {
             this.#pendingDestroy.push(index);
@@ -475,6 +510,12 @@ export class World implements Plugin {
      * ```
      */
     public spawn(options: SpawnOptions = {}): Entity {
+        if (options.joint) {
+            const joint = this.create();
+            this.setJoint(joint, options.joint);
+            return this.entity(joint);
+        }
+
         const listens = options.onCollisionStart !== undefined || options.onCollisionEnd !== undefined;
 
         if (options.parent && options.body) {
@@ -1061,6 +1102,153 @@ export class World implements Plugin {
         values.width = maxX - minX;
         values.height = maxY - minY;
         values.radius = radius;
+    }
+
+    /**
+     * Makes an entity a joint between two bodies (`Joint` added if missing, every field set again). The points and
+     * axes of `spec` are in the world, where the bodies are now: they are turned into each body's own space, and the
+     * angle between the bodies now is the one at rest. The joint is destroyed with either body.
+     * ```
+     * world.setJoint(hinge, { type: "revolute", a: null, b: door, anchor: { x: 0, y: 0 }, limits: [-1.2, 1.2] });
+     * ```
+     */
+    public setJoint(index: number, spec: JointSpec): this {
+        const a = spec.type === "mouse" ? -1 : this.#jointBody(spec.a ?? null, "a");
+        const b = this.#jointBody(spec.b, "b");
+
+        if (b < 0 || a === b) {
+            throw new Error("World.setJoint: b must be a body, other than a");
+        }
+
+        const t = this.fields(Transform);
+        const angleA = a < 0 ? 0 : (t.rotation[a] as number);
+        const angleB = t.rotation[b] as number;
+        const atB = { x: t.x[b] as number, y: t.y[b] as number };
+        // every field again: a joint set twice keeps nothing of the first spec
+        const values: Partial<Values<typeof Joint.schema>> = {
+            ...JOINT_RESET,
+            a,
+            b,
+            referenceAngle: angleB - angleA,
+            collideConnected: "collide" in spec && spec.collide ? 1 : 0,
+            breakForce: spec.breakForce ?? Number.POSITIVE_INFINITY,
+            hertz: spec.spring?.hertz ?? 0,
+            dampingRatio: spec.spring?.damping ?? 0.7,
+        };
+        let anchorA: Vec2Like;
+        let anchorB: Vec2Like;
+
+        if (spec.type === "distance") {
+            if (a < 0 && !spec.anchorA) {
+                throw new Error("World.setJoint: a distance joint to the world (a: null) needs anchorA");
+            }
+
+            anchorA = spec.anchorA ?? { x: t.x[a] as number, y: t.y[a] as number };
+            anchorB = spec.anchorB ?? atB;
+            const length = spec.length ?? Math.hypot(anchorB.x - anchorA.x, anchorB.y - anchorA.y);
+            const ranged = spec.spring !== undefined || spec.min !== undefined || spec.max !== undefined;
+            values.kind = JointKind.Distance;
+            values.length = Math.max(length, 0);
+            values.minLength = Math.max(spec.min ?? (ranged ? 0 : length), 0);
+            values.maxLength = spec.max ?? (ranged ? Number.POSITIVE_INFINITY : length);
+        } else if (spec.type === "mouse") {
+            anchorA = spec.target;
+            anchorB = spec.anchor ?? spec.target;
+            values.kind = JointKind.Mouse;
+            values.targetX = spec.target.x;
+            values.targetY = spec.target.y;
+            values.maxMotorForce = spec.maxForce ?? Number.POSITIVE_INFINITY;
+            values.hertz = spec.spring?.hertz ?? 5;
+        } else {
+            anchorA = spec.anchor ?? atB;
+            anchorB = anchorA;
+            values.kind = JOINT_KINDS[spec.type];
+
+            if (spec.type !== "weld") {
+                this.#jointDrive(values, spec, angleA);
+            }
+        }
+
+        const localA = this.#jointLocal(a, anchorA);
+        const localB = this.#jointLocal(b, anchorB);
+        values.anchorAX = localA.x;
+        values.anchorAY = localA.y;
+        values.anchorBX = localB.x;
+        values.anchorBY = localB.y;
+        this.add(index, Joint, values);
+        // a ref left unset is undefined: the one of a former spec goes
+        this.fields(Joint).onBreak[index] = spec.onBreak;
+        // a new joint between sleeping bodies: they wake, for the engine to see it
+        this.#physics?.wake(b);
+
+        if (a >= 0) {
+            this.#physics?.wake(a);
+        }
+
+        return this;
+    }
+
+    /** The limits, motor and axis of a revolute, prismatic or wheel joint (`angleA`: the angle of body a now). */
+    #jointDrive(
+        values: Partial<Values<typeof Joint.schema>>,
+        spec: Extract<JointSpec, { type: "revolute" | "prismatic" | "wheel" }>,
+        angleA: number,
+    ): void {
+        if (spec.limits) {
+            values.enableLimit = 1;
+            values.lower = Math.min(spec.limits[0], spec.limits[1]);
+            values.upper = Math.max(spec.limits[0], spec.limits[1]);
+        }
+
+        if (spec.motor) {
+            values.enableMotor = 1;
+            values.motorSpeed = spec.motor.speed;
+            values.maxMotorForce = spec.motor.maxForce;
+        }
+
+        if (spec.type === "revolute") {
+            return;
+        }
+
+        const axis = spec.axis ?? (spec.type === "wheel" ? { x: 0, y: 1 } : { x: 1, y: 0 });
+        const length = Math.hypot(axis.x, axis.y) || 1;
+        const cos = Math.cos(-angleA);
+        const sin = Math.sin(-angleA);
+        const x = axis.x / length;
+        const y = axis.y / length;
+        // in a's space
+        values.axisX = x * cos - y * sin;
+        values.axisY = x * sin + y * cos;
+    }
+
+    /** The slot of a body of a joint (-1: the world, for `null`); throws for an entity without a body. */
+    #jointBody(body: Entity | number | null, name: string): number {
+        if (body === null) {
+            return -1;
+        }
+
+        const index = typeof body === "number" ? body : body.index;
+
+        if (!this.isAlive(index) || !this.has(index, Body)) {
+            throw new Error(`World.setJoint: ${name} (entity ${index}) is not a living body`);
+        }
+
+        return index;
+    }
+
+    /** A point of the world in the own space of body `body` (itself for the world, -1). */
+    #jointLocal(body: number, point: Vec2Like): Vec2Like {
+        if (body < 0) {
+            return { x: point.x, y: point.y };
+        }
+
+        const t = this.fields(Transform);
+        const dx = point.x - (t.x[body] as number);
+        const dy = point.y - (t.y[body] as number);
+        const angle = t.rotation[body] as number;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
     }
 
     /** Sets the geometry of an entity's `Shape` (added if missing). */
@@ -1737,6 +1925,30 @@ export class World implements Plugin {
         this.#journal?.push(JournalOp.Remove, index, type.id);
         this.#stores[type.id]?.clear(index);
         this.#refresh(index, type);
+    }
+
+    /** Destroys the joints of a body that is being destroyed: a joint dies with either of its bodies. */
+    #destroyJoints(index: number): void {
+        // no joint was ever made: nothing to look at
+        if (!this.#stores[Joint.id]) {
+            return;
+        }
+
+        const joint = this.fields(Joint);
+        const joints = this.query([Joint]);
+        const doomed: number[] = [];
+
+        for (let i = 0; i < joints.count; i++) {
+            const e = joints.entities[i] as number;
+
+            if (this.#state[e] === ALIVE && (joint.a[e] === index || joint.b[e] === index)) {
+                doomed.push(e);
+            }
+        }
+
+        for (const e of doomed) {
+            this.destroy(e);
+        }
     }
 
     #release(index: number): void {

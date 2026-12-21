@@ -32,8 +32,9 @@ createScene({ world, physics: engine }); // an engine already made: it must step
 
 ## What every engine guarantees
 
-- **The components are the contract.** At the start of each step, an engine reads `Transform`, `Velocity`, `Body` and `Collider` (anything the game wrote since the last step, raw writes in the columns included), and at the end it writes `Transform` and `Velocity` of the moving bodies. Mass, inertia and center of mass are computed by the world, from the collider and its `density`, never by the engine.
-- **Events in a fixed order.** `collisionStart` once when a pair starts touching, `collisionEnd` once when it stops, at the end of the step; the callbacks of the two colliders first, then the listeners of `on()`; the normal goes from `a` to `b`. Destroying an entity from a callback is safe.
+- **The components are the contract.** At the start of each step, an engine reads `Transform`, `Velocity`, `Body`, `Collider` and `Joint` (anything the game wrote since the last step, raw writes in the columns included), and at the end it writes `Transform` and `Velocity` of the moving bodies, and `Joint.force`. Mass, inertia and center of mass are computed by the world, from the collider and its `density`, never by the engine.
+- **Events in a fixed order.** `collisionStart` once when a pair starts touching, `collisionEnd` once when it stops, at the end of the step; the callbacks of the two colliders first, then the listeners of `on()`; the normal goes from `a` to `b`; then `jointBreak` (`onBreak` first, the joint destroyed after). Destroying an entity from a callback is safe.
+- **The four joints.** `distance` (rod, spring, rope), `revolute`, `prismatic` and `weld`, springs in `hertz` and damping ratio, independent of the masses (see [Joints](./joints.md)).
 - **The same queries.** `entitiesAt`, `entitiesIn`, `overlap`, `raycast`, `raycastAll`, `shapeCast` and `closestPoint`, with the same filters; sensors are left out unless `sensors: true`.
 - **Common settings and statistics.** `gravity`, `bounds`, `sleep` and `debug`; `stats` with `bodies`, `colliders`, `contacts`, `sleeping` and `time`.
 - **Settings as data.** `toJSON()` writes them with the `engine` that wrote them, `configure()` applies the common keys and ignores those of another engine.
@@ -50,9 +51,9 @@ What goes beyond this core is announced by `engine.features`, so that a game, an
 | `rotation` | `true` | bodies turn, boxes turn with their body |
 | `shapes` | `["circle", "box", "polygon", "capsule", "segment", "chain"]` | collider shapes handled; another one throws a clear error at the next step |
 | `compound` | `true` | colliders on children without a body (see [Compound bodies](./physics.md#compound-bodies)) |
-| `sleeping` | `false` | resting bodies fall asleep (`wake()`, `sleep()`) |
+| `sleeping` | `true` | resting bodies fall asleep (`wake()`, `sleep()`) |
 | `ccd` | `false` | continuous collision detection (`Body.ccd`) |
-| `joints`, `breakableJoints` | `[]`, `false` | joints between bodies |
+| `joints`, `breakableJoints` | `["distance", "revolute", "prismatic", "weld", "mouse", "wheel"]`, `true` | [joints](./joints.md) handled (another one throws at the next step); `breakForce` and `jointBreak` |
 | `snapshots` | `true` | `snapshot()` / `restore()` give an exact state, for replays |
 | `determinism` | `"local"` | same inputs, same engine, same results |
 | `sensorContacts` | `"exact"` | a sensor gets the true contact; `"approximate"`: from center to center, no depth |

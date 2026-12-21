@@ -246,4 +246,18 @@ describe("chain colliders", () => {
         const spec = { type: "chain" as const, points: closed, loop: true };
         expect(() => world.spawn({ body: "static", collider: spec })).toThrow(/3 distinct/);
     });
+
+    it("keeps the colliders after a long chain: each one its record", () => {
+        const { world } = setup();
+        // a chain of 120 segments first, then more colliders than the records it left room for
+        world.spawn({ body: "static", collider: { type: "chain", points: flat(-2400, 2400, 40) } });
+
+        for (let i = 0; i < 20; i++) {
+            world.spawn({ x: 1000 + i * 20, y: -5, body: "static", collider: { type: "box", width: 19, height: 10 } });
+        }
+
+        const ball = world.spawn({ y: 50, body: "dynamic", collider: { type: "circle", radius: 20 } });
+        run(world, 60);
+        expect(ball.y).toBeCloseTo(20, 0);
+    });
 });

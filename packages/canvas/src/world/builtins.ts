@@ -383,6 +383,195 @@ export type ColliderSpec = (
     tangentSpeed?: number;
 };
 
+/** Values of `Joint.kind`. */
+export const JointKind = {
+    /** Keeps two anchors at a distance: rigid, a spring, or a rope (between `minLength` and `maxLength`). */
+    Distance: 1,
+    /** A pin: the bodies turn around a shared point (doors, wheels, chains), with limits, a motor and a spring. */
+    Revolute: 2,
+    /** A slider: b moves along an axis of a, without turning (lifts, pistons), with limits, a motor and a spring. */
+    Prismatic: 3,
+    /** Glues two bodies (rigid, or soft with a spring): a beam, a breakable assembly. */
+    Weld: 4,
+    /** Pulls a point of b toward `target` by a soft spring, up to a force (dragging with the mouse). */
+    Mouse: 5,
+    /** A wheel on a suspension: b slides along an axis of a on a spring and turns freely, a motor drives it. */
+    Wheel: 6,
+} as const;
+
+export type JointKind = (typeof JointKind)[keyof typeof JointKind];
+
+/** Called when a joint breaks (`Joint.breakForce`), right before it is destroyed. */
+export type JointBreakCallback = (joint: Entity) => void;
+
+/**
+ * A joint between two bodies (see `world.spawn({ joint })` and `features.joints`): an entity of its own, destroyed
+ * with either body; destroying it removes the joint. `a` and `b` are entity slots (renumbered by a save), `a` -1 for
+ * the world (a fixed point). Anchors are in each body's own space (from its origin), the world's for `a` -1.
+ */
+export const Joint = defineComponent(
+    "Joint",
+    {
+        /** `JointKind`. */
+        kind: "u8",
+        /** Slots of the two bodies; -1: the world. */
+        a: "i32",
+        b: "i32",
+        /** Anchors in each body's own space. */
+        anchorAX: "f64",
+        anchorAY: "f64",
+        anchorBX: "f64",
+        anchorBY: "f64",
+        /** Prismatic, wheel: the axis, unit, in a's space. */
+        axisX: "f32",
+        axisY: "f32",
+        /** Revolute, prismatic, weld, wheel: the angle of b minus the angle of a at rest. */
+        referenceAngle: "f64",
+        /**
+         * Distance: the rest length, and the range of the anchors (`minLength` 0: a rope; `minLength` = `maxLength`:
+         * rigid, unless a spring).
+         */
+        length: "f64",
+        minLength: "f64",
+        maxLength: "f64",
+        /** Limits: revolute, radians from the reference angle; prismatic and wheel, units along the axis. */
+        enableLimit: "u8",
+        lower: "f64",
+        upper: "f64",
+        /** Motor: radians/s (revolute, wheel) or units/s (prismatic), up to a torque or a force per second. */
+        enableMotor: "u8",
+        motorSpeed: "f64",
+        /** Most force (prismatic, mouse) or torque (revolute, wheel) of the motor. Default Infinity. */
+        maxMotorForce: "f64",
+        /**
+         * Spring: its frequency, Hz (0: rigid; free along the axis for a distance range), and its damping ratio (1:
+         * no bounce); independent of the masses.
+         */
+        hertz: "f32",
+        dampingRatio: "f32",
+        /** Mouse: the point of the world that b's anchor is pulled to. */
+        targetX: "f64",
+        targetY: "f64",
+        /** 1: the two bodies still collide with each other. Default 0. */
+        collideConnected: "u8",
+        /** Force (mass × units/s²) above which the joint breaks (`jointBreak`). Default Infinity: never. */
+        breakForce: "f64",
+        /** Written by the engine (`features.breakableJoints`): the force the joint held in the last step. */
+        force: "f64",
+        onBreak: "ref" as Ref<JointBreakCallback>,
+    },
+    {
+        a: -1,
+        b: -1,
+        axisY: 1,
+        maxLength: Number.POSITIVE_INFINITY,
+        maxMotorForce: Number.POSITIVE_INFINITY,
+        dampingRatio: 0.7,
+        breakForce: Number.POSITIVE_INFINITY,
+    },
+    { entities: ["a", "b"], transient: ["force"] },
+);
+
+/** A spring of a joint: its frequency (Hz) and damping ratio (default 0.7; 1: no bounce). */
+export interface JointSpring {
+    hertz: number;
+    damping?: number;
+}
+
+/**
+ * A motor of a joint: its speed (radians/s or units/s), up to a torque or a force. The limits and the contacts are
+ * soft: a motor far stronger than what it moves pushes them a little; give it what the load needs.
+ */
+export interface JointMotor {
+    speed: number;
+    maxForce: number;
+}
+
+/** What every joint of {@link JointSpec} takes. */
+export interface JointSpecBase {
+    /** The first body; `null` (default) for the world, a fixed point. */
+    a?: Entity | number | null;
+    b: Entity | number;
+    /** The two bodies still collide with each other. Default false. */
+    collide?: boolean;
+    /** Force above which the joint breaks (`jointBreak`, then destroyed). Default Infinity. */
+    breakForce?: number;
+    onBreak?: JointBreakCallback;
+}
+
+/**
+ * What `world.spawn({ joint })` and `world.setJoint()` take. Points and axes are in the world, where the bodies are
+ * now: they are turned into each body's own space.
+ */
+export type JointSpec =
+    | (JointSpecBase & {
+          type: "distance";
+          /** Where the joint holds each body. Default its position (needed for `a: null`). */
+          anchorA?: Vec2Like;
+          anchorB?: Vec2Like;
+          /** Rest length. Default the distance between the anchors now. */
+          length?: number;
+          /** Range: `max` alone makes a rope (`min` 0); without range nor spring, rigid at `length`. */
+          min?: number;
+          max?: number;
+          /** A spring toward `length` (between `min` and `max`, 0 and Infinity by default). */
+          spring?: JointSpring;
+      })
+    | (JointSpecBase & {
+          type: "revolute";
+          /** The pin. Default b's position. */
+          anchor?: Vec2Like;
+          /** Angles of b relative to a, from now, radians. */
+          limits?: readonly [number, number];
+          motor?: JointMotor;
+          /** A spring toward the angle of now. */
+          spring?: JointSpring;
+      })
+    | (JointSpecBase & {
+          type: "prismatic";
+          anchor?: Vec2Like;
+          /** The slide axis. Default { x: 1, y: 0 }. */
+          axis?: Vec2Like;
+          /** Translations along the axis, from now. */
+          limits?: readonly [number, number];
+          motor?: JointMotor;
+          /** A spring toward the place of now. */
+          spring?: JointSpring;
+      })
+    | (JointSpecBase & {
+          type: "weld";
+          anchor?: Vec2Like;
+          /** Soft: a spring for the place and the angle. Default rigid. */
+          spring?: JointSpring;
+      })
+    | {
+          type: "mouse";
+          b: Entity | number;
+          /** Where the point of b is pulled. */
+          target: Vec2Like;
+          /** The point of b held. Default `target`. */
+          anchor?: Vec2Like;
+          /** Most force of the pull. Default Infinity. */
+          maxForce?: number;
+          /** Default { hertz: 5, damping: 0.7 }. */
+          spring?: JointSpring;
+          breakForce?: number;
+          onBreak?: JointBreakCallback;
+      }
+    | (JointSpecBase & {
+          type: "wheel";
+          /** The center of the wheel. Default b's position. */
+          anchor?: Vec2Like;
+          /** The suspension axis. Default { x: 0, y: 1 }. */
+          axis?: Vec2Like;
+          /** Travel of the suspension along the axis, from now. */
+          limits?: readonly [number, number];
+          /** Drives the wheel: radians/s, up to a torque. */
+          motor?: JointMotor;
+          /** The suspension. Default rigid. */
+          spring?: JointSpring;
+      });
+
 /**
  * On a collider: solid from one side only (platforms jumped through from below, by the sides). A body is judged to
  * come from the solid side when its lowest point along the normal is not under the top of the collider by more than
