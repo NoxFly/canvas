@@ -110,4 +110,18 @@ describe("chunks", () => {
         // the poses of the wheels go through their entity: the hierarchy stays in the chunk of the World
         expect(loaded).not.toContain("world/hierarchy-components.ts");
     });
+
+    it("loads no physics engine with the chains, ropes and cloths: they ask world.physics", () => {
+        const loaded = [...loadedModules(join(srcDir, "physics", "chain.ts"))].map((path: string) =>
+            relative(srcDir, path).replace(/\\/g, "/"),
+        );
+        expect(loaded).toContain("physics/soft.ts");
+        expect(loaded).toContain("physics/soft-body.ts");
+        const own = ["chain", "hanging", "soft", "soft-body", "soft-tethers"].map(
+            (name: string) => `physics/${name}.ts`,
+        );
+        const engine = loaded.filter((path: string) => path.startsWith("physics/") && !own.includes(path));
+        expect(engine).toEqual([]);
+        expect(loaded).not.toContain("world/physics-shared.ts");
+    });
 });
