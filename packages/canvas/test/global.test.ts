@@ -240,4 +240,37 @@ describe("global mode", () => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });
+
+    it("records a GIF and a zip of frames of the default sketch", async () => {
+        const names: string[] = [];
+        vi.stubGlobal("URL", { createObjectURL: (): string => "blob:test", revokeObjectURL: (): void => undefined });
+
+        vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement): void {
+            names.push(this.download);
+        });
+
+        vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done: BlobCallback): void => {
+            done(new Blob(["png"], { type: "image/png" }));
+        });
+
+        const run = async (saving: Promise<void>): Promise<void> => {
+            for (let i = 0; i < 10; i++) {
+                await new Promise(resolve => {
+                    setTimeout(resolve, 0);
+                });
+
+                frame();
+            }
+
+            await saving;
+        };
+
+        const saveGif = g.saveGif as (name: string, seconds: number, options: object) => Promise<void>;
+        const saveFrames = g.saveFrames as (name: string, frames: number) => Promise<void>;
+        await run(saveGif("loop", 0.1, { width: 4 }));
+        await run(saveFrames("shots", 2));
+        expect(names).toEqual(["loop.gif", "shots.zip"]);
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
 });

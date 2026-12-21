@@ -253,4 +253,21 @@ With a shared ticker, `fixedStep` and `frameRate` belong to the ticker: setting 
 
 Gallery: [Shared world](https://noxfly.github.io/canvas/examples/#shared-world).
 
+## Stepping by hand
+
+`ticker.advance(seconds)` runs one frame of `seconds` of simulated time at once, whatever the real clock, running or paused: the steps it holds (`update(dt)` at the fixed step), then a render of every sketch of the ticker at the `alpha` left over. Pause the ticker first, then advance it by `1 / fps` per frame: this is how [Capture](./capture.md#exact-recordings) renders an exact GIF or video, frame by frame, however long each frame takes.
+
+```js
+sketch.ticker.pause();
+
+for (let i = 0; i < 120; i++) {
+    sketch.ticker.advance(1 / 30);
+    // read the canvas here, or in a plugin's afterFrame
+}
+
+sketch.ticker.resume(); // goes on without a time jump
+```
+
+A paused sketch (`sketch.pause()`) sits these frames out, as it sits out those of a running ticker. `seconds` is not capped by `maxFrameTime` nor held back by `frameRate`.
+
 See the [API reference](https://noxfly.github.io/canvas/api/) for every option of `createSketch` and `createTicker`.

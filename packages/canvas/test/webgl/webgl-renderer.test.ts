@@ -1267,6 +1267,28 @@ describe("WebglRenderer shaders", () => {
         expect(time?.args[1]).toBeGreaterThanOrEqual(0);
     });
 
+    it("reads the time from its clock at the start of each frame, the real time without one", () => {
+        const times = (): unknown[] =>
+            fake
+                .named("uniform1f")
+                .filter(call => (call.args[0] as { name: string }).name === "uTime")
+                .map(call => call.args[1]);
+        let seconds = 2.5;
+        renderer.setClock(() => seconds);
+        renderer.setStroke(null);
+        renderer.setFill(water());
+        renderer.beginFrame();
+        seconds = 9;
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        expect(times()).toEqual([2.5]);
+        renderer.setClock(null);
+        renderer.beginFrame();
+        renderer.circle(0, 0, 5);
+        renderer.endFrame();
+        expect(times()[1]).toBeLessThan(2.5);
+    });
+
     it("keeps shapes with the same values in one batch, and splits on another value or another shader", () => {
         const a = water(1);
         const b = water(1);

@@ -8,9 +8,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Capture, capture, download } from "../../src/capture/index";
-import { createSketch, type Graphics, type Sketch, type SketchOptions } from "../../src/index";
+import { createSketch, type Graphics, Random, type Sketch, type SketchOptions } from "../../src/index";
 import { createWorld } from "../../src/world/index";
-import { ctxLog } from "../helpers/env";
+import { ctxLog, fakeCtx } from "../helpers/env";
+import { decodeGif } from "../helpers/gif-decoder";
 
 /** requestAnimationFrame stepped by hand. */
 const callbacks = new Map<number, FrameRequestCallback>();
@@ -31,6 +32,16 @@ const sketches: Sketch[] = [];
 
 /** What happened, in order: the drawing callbacks and the reads of a canvas (`read <width>`). */
 const events: string[] = [];
+
+/** Lets the promises and the timers of zero delay run. */
+function flush(): Promise<void> {
+    return new Promise(resolve => {
+        setTimeout(resolve, 0);
+    });
+}
+
+/** The value the last frame drew: the fake canvas reads it back as the gray of every pixel. */
+let shown = 0;
 
 function make(options: SketchOptions = {}): Sketch {
     const sketch = createSketch({ size: { width: 200, height: 100 }, pixelRatio: 2, ...options });
@@ -81,6 +92,7 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+    delete (fakeCtx as Record<string, unknown>).getImageData;
 });
 
 describe("capture: pictures", () => {
@@ -292,7 +304,7 @@ describe("capture: video", () => {
         }
     }
 
-    const tracks: { stopped: boolean }[] = [];
+    const tracks: { stopped: boolean; requested: number }[] = [];
     let fps: unknown[] = [];
 
     beforeEach(() => {
@@ -303,13 +315,36 @@ describe("capture: video", () => {
             fps.push(frameRate);
             const track = {
                 stopped: false,
+                requested: 0,
                 stop(): void {
                     this.stopped = true;
                 },
+                requestFrame(): void {
+                    this.requested++;
+                },
             };
             tracks.push(track);
-            return { getTracks: () => [track] } as unknown as MediaStream;
+            return { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
         };
+    });
+
+    it("films an exact video one frame at a time, when each is due on the real clock", async () => {
+        vi.spyOn(performance, "now").mockImplementation(() => now);
+        const { sketch, cap } = await started();
+        frame();
+        const rec = cap.record({ exact: true, frames: 3, fps: 30 });
+        expect([rec.exact, rec.fps, fps]).toEqual([true, 30, [0]]);
+        await flush();
+        const steps = sketch.stepCount;
+
+        for (let i = 0; i < 6 && rec.recording; i++) {
+            frame();
+            await flush();
+        }
+
+        await rec.result;
+        // 60 Hz on screen, 30 frames per second in the file: one frame every other display frame
+        expect([tracks[0]?.requested, sketch.stepCount - steps, sketch.ticker.running]).toEqual([3, 6, true]);
     });
 
     it("records the canvas for a number of seconds, in the first type the browser knows", async () => {
@@ -350,8 +385,165 @@ describe("capture: video", () => {
 
     it("says what is missing", async () => {
         const { cap } = await started();
-        expect(() => cap.record({ format: "gif" as "video" })).toThrow('unknown format "gif"');
+        expect(() => cap.record({ format: "webp" as "video" })).toThrow('unknown format "webp"');
         vi.stubGlobal("MediaRecorder", undefined);
         expect(() => cap.record()).toThrow("no MediaRecorder");
+    });
+});
+
+describe("capture: GIF and frames", () => {
+    /** A sketch whose every step counts, and whose pixels are the count of the frame drawn. */
+    async function counting(options: SketchOptions = {}): Promise<{ sketch: Sketch; cap: Capture }> {
+        fakeCtx.getImageData = (_x: number, _y: number, w: number, h: number): ImageData =>
+            ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(shown) }) as unknown as ImageData;
+        let steps = 0;
+        const made = await started({
+            update(): void {
+                steps++;
+            },
+            draw(): void {
+                shown = steps;
+            },
+            drawHud(): void {
+                events.push(made.cap.capturing ? "hidden" : "hud");
+            },
+            ...options,
+        });
+        return made;
+    }
+
+    /** Runs display frames until the recording is over. */
+    async function until(recording: { recording: boolean }): Promise<void> {
+        await flush();
+
+        for (let i = 0; i < 20 && recording.recording; i++) {
+            frame();
+            await flush();
+        }
+    }
+
+    it("steps the sketch itself for an exact GIF, then goes on without a time jump", async () => {
+        const { sketch, cap } = await counting();
+        frame();
+        const before = sketch.stepCount;
+        const gif = cap.record({ format: "gif", frames: 3, fps: 30, width: 20 });
+        expect([gif.exact, gif.fps, gif.mimeType, gif.extension]).toEqual([true, 30, "image/gif", "gif"]);
+        await flush();
+        expect(sketch.ticker.running).toBe(false);
+        events.length = 0;
+        frame();
+        await flush();
+        // three frames of two steps each, without the HUD, then the last one again for the screen
+        expect(events).toEqual(["hidden", "hidden", "hidden", "hud"]);
+        expect([gif.recording, gif.frameCount, gif.progress, gif.elapsed]).toEqual([false, 3, 1, 0.1]);
+        const decoded = decodeGif(new Uint8Array(await (await gif.result).arrayBuffer()));
+        expect([decoded.width, decoded.height]).toEqual([20, 10]);
+        expect(decoded.frames.map(f => f.delay)).toEqual([3, 3, 4]);
+        expect(decoded.frames.map(f => f.pixels[0])).toEqual([before + 2, before + 4, before + 6]);
+        expect([sketch.ticker.running, cap.recording]).toEqual([true, false]);
+        frame();
+        frame();
+        expect(sketch.stepCount).toBe(before + 7);
+    });
+
+    it("gives the same file for the same seed", async () => {
+        const run = async (seed: number): Promise<Uint8Array> => {
+            const random = new Random(seed);
+            let value = 0;
+            const { sketch, cap } = await counting({
+                update(): void {
+                    value = random.int(0, 255);
+                },
+                draw(): void {
+                    shown = value;
+                },
+            });
+            const gif = cap.record({ format: "gif", seconds: 0.2, fps: 20, width: 8 });
+            await until(gif);
+            const bytes = new Uint8Array(await (await gif.result).arrayBuffer());
+            sketch.destroy();
+            return bytes;
+        };
+
+        const a = await run(3);
+        const b = await run(3);
+        const c = await run(4);
+        expect(decodeGif(a).frames).toHaveLength(4);
+        expect(a).toEqual(b);
+        expect(a).not.toEqual(c);
+    });
+
+    it("zips numbered PNG frames, and hands each one over", async () => {
+        const { cap } = await counting();
+        const given: number[] = [];
+        const zip = cap.record({
+            format: "frames",
+            frames: 2,
+            onFrame: (_blob: Blob, index: number) => given.push(index),
+        });
+        await until(zip);
+        const blob = await zip.result;
+        const text = new TextDecoder().decode(await blob.arrayBuffer());
+        expect([blob.type, zip.fps, given]).toEqual(["application/zip", 60, [0, 1]]);
+        expect(text).toContain("frame-0000.png");
+        expect(text).toContain("frame-0001.png");
+        expect(text).not.toContain("frame-0002.png");
+    });
+
+    it("takes the frames that are due in real time, without stepping the sketch itself", async () => {
+        vi.spyOn(performance, "now").mockImplementation(() => now);
+        const { sketch, cap } = await counting();
+        const gif = cap.record({ format: "gif", exact: false, fps: 30, frames: 2, width: 4 });
+        events.length = 0;
+        frame();
+        frame();
+        frame();
+        expect(events).toEqual(["hidden", "hud", "hidden"]);
+        expect([gif.recording, sketch.ticker.running]).toEqual([false, true]);
+        expect(decodeGif(new Uint8Array(await (await gif.result).arrayBuffer())).frames).toHaveLength(2);
+    });
+
+    it("records one exact recording at a time, and stops with an error of the sketch", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        let broken = false;
+        const { cap } = await counting({
+            update(): void {
+                if (broken) {
+                    throw new Error("broken");
+                }
+            },
+        });
+        const gif = cap.record({ format: "gif" });
+        expect(() => cap.record({ format: "frames" })).toThrow("one at a time");
+        broken = true;
+        const failed = expect(gif.result).rejects.toThrow("draws no frame");
+        await until(gif);
+        await failed;
+        expect(cap.recording).toBe(false);
+    });
+
+    it("records still frames of a paused sketch, and stops with the plugin", async () => {
+        const { sketch, cap } = await counting();
+        sketch.pause();
+        const steps = sketch.stepCount;
+        const gif = cap.record({ format: "gif", width: 4 });
+        await flush();
+        frame();
+        await flush();
+        expect(gif.frameCount).toBeGreaterThan(0);
+        sketch.unuse("capture");
+        const decoded = decodeGif(new Uint8Array(await (await gif.result).arrayBuffer()));
+        expect(decoded.frames.length).toBe(gif.frameCount);
+        expect([sketch.stepCount, sketch.running]).toEqual([steps + 2 * gif.frameCount, false]);
+    });
+
+    it("says when the frame being drawn goes into a picture", async () => {
+        const { sketch, cap } = await counting();
+        sketch.pause();
+        events.length = 0;
+        await cap.png();
+        cap.svg();
+        sketch.redraw();
+        expect(events).toEqual(["hidden", "read 400", "hidden", "hud"]);
     });
 });

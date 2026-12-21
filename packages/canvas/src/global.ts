@@ -10,6 +10,7 @@ import * as assets from "./assets/index";
 import { captureOf, type SaveOptions } from "./capture/capture";
 import { withExtension } from "./capture/download";
 import * as captureModule from "./capture/index";
+import type { RecordOptions } from "./capture/recorder";
 import * as controlsModule from "./controls/index";
 /**
  * Global mode (p5-like), for a classic `<script>` (IIFE build) or `import '@noxfly/canvas/global'`.
@@ -271,6 +272,16 @@ const controls = {
         captureOf(current()).save(withExtension(name, "png"), options),
     /** Downloads the frame as it is now, as an SVG document. */
     saveSvg: (name = "canvas"): Promise<void> => captureOf(current()).save(withExtension(name, "svg")),
+    /** Records `seconds` of the sketch as an animated GIF, frame by frame, then downloads it (see `capture().record`). */
+    saveGif: (name = "canvas", seconds = 3, options: RecordOptions = {}): Promise<void> =>
+        captureOf(current())
+            .record({ ...options, format: "gif", seconds })
+            .save(withExtension(name, "gif")),
+    /** Records `frames` frames of the sketch as PNG files, frame by frame, then downloads them in a zip. */
+    saveFrames: (name = "frames", frames = 60, options: RecordOptions = {}): Promise<void> =>
+        captureOf(current())
+            .record({ ...options, format: "frames", frames })
+            .save(withExtension(name, "zip")),
 };
 
 for (const [name, value] of Object.entries(controls)) {

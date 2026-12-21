@@ -91,9 +91,9 @@ function encode(canvas: HTMLCanvasElement, shot: Shot): Promise<Blob> {
 }
 
 /**
- * Takes pictures of a sketch, as a plugin: PNG (high resolution with `pixelRatio`), JPEG, WebP, SVG, and videos in
- * real time. A picture is read right after the next frame is finished (the `afterFrame` hook), in the same task:
- * WebGL needs no `preserveDrawingBuffer`.
+ * Takes pictures of a sketch, as a plugin: PNG (high resolution with `pixelRatio`), JPEG, WebP, SVG, videos, animated
+ * GIFs and zips of frames, in real time or frame-perfect. A picture is read right after the next frame is finished
+ * (the `afterFrame` hook), in the same task: WebGL needs no `preserveDrawingBuffer`.
  */
 export class Capture implements Plugin {
     public readonly name: string;
@@ -103,6 +103,8 @@ export class Capture implements Plugin {
     #drawing = false;
     /** Drawing at another pixel ratio: those frames are not the next ones. */
     #busy = false;
+    /** The frame being drawn goes into a picture or a recording. */
+    #capturing = false;
     readonly #recorders = new Set<Recorder>();
 
     public constructor(options: CaptureOptions = {}) {
@@ -114,9 +116,17 @@ export class Capture implements Plugin {
         return this.#sketch;
     }
 
-    /** True while a video is being recorded: hide what should not be in it. */
+    /** True while something is being recorded (until its file is made). */
     public get recording(): boolean {
         return this.#recorders.size > 0;
+    }
+
+    /**
+     * True while the frame being drawn goes into a file: a picture, a frame of a recording (every frame of a video in
+     * real time). Read it in `drawHud` to leave out of the file what is only for the screen (keys, a progress bar).
+     */
+    public get capturing(): boolean {
+        return this.#capturing;
     }
 
     public install(sketch: Sketch): undefined {
@@ -130,18 +140,44 @@ export class Capture implements Plugin {
 
     public beforeFrame(): void {
         this.#drawing = true;
+
+        // drawn again at another pixel ratio: still for the picture
+        if (this.#busy) {
+            return;
+        }
+
+        const now = performance.now();
+        let capturing = this.#shots.length > 0;
+
+        for (const recorder of this.#recorders) {
+            if (recorder.wantsFrame(now)) {
+                capturing = true;
+            }
+        }
+
+        this.#capturing = capturing;
     }
 
     public afterFrame(sketch: Sketch): void {
         this.#drawing = false;
 
-        if (this.#busy || this.#shots.length === 0) {
+        if (this.#busy) {
             return;
         }
 
-        for (const shot of this.#shots.splice(0)) {
+        // the recordings first: a picture at another pixel ratio draws the canvas again
+        for (const recorder of this.#recorders) {
+            recorder.readFrame(sketch.canvas);
+        }
+
+        const shots = this.#shots.splice(0);
+        this.#capturing = shots.length > 0;
+
+        for (const shot of shots) {
             this.#take(sketch, shot);
         }
+
+        this.#capturing = false;
     }
 
     public dispose(): void {
@@ -173,7 +209,14 @@ export class Capture implements Plugin {
     public svg(options: Pick<ImageOptions, "background"> = {}): string {
         const sketch = this.#require("svg");
         const renderer = new SvgRenderer({ background: options.background ?? null });
-        sketch.renderTo(renderer, 1);
+        this.#capturing = true;
+
+        try {
+            sketch.renderTo(renderer, 1);
+        } finally {
+            this.#capturing = false;
+        }
+
         return renderer.toString();
     }
 
@@ -204,15 +247,25 @@ export class Capture implements Plugin {
     }
 
     /**
-     * Records a video of the canvas in real time (`MediaRecorder`), as it is shown.
+     * Records the sketch: a video (`MediaRecorder`, in real time by default), an animated GIF or a zip of PNG frames
+     * (frame-perfect by default: `exact`). One exact recording at a time.
      * ```
-     * const rec = cap.record({ seconds: 5 });
-     * await rec.save("clip");
+     * const rec = cap.record({ seconds: 5 });                          // a video, as the screen shows it
+     * const gif = cap.record({ format: "gif", seconds: 4, width: 480 }); // a GIF, frame by frame
+     * await gif.save("loop");
      * ```
      */
     public record(options: RecordOptions = {}): Recorder {
         const sketch = this.#require("record");
-        const recorder = new Recorder(sketch.canvas, options, (ended: Recorder) => {
+        const exact = options.exact ?? (options.format ?? "video") !== "video";
+
+        for (const recorder of this.#recorders) {
+            if (exact && recorder.exact) {
+                throw new Error("capture.record: an exact recording is running already: one at a time");
+            }
+        }
+
+        const recorder = new Recorder(sketch, options, (ended: Recorder) => {
             this.#recorders.delete(ended);
         });
         this.#recorders.add(recorder);
@@ -305,7 +358,7 @@ export function capture(options: CaptureOptions = {}): Capture {
     return new Capture(options);
 }
 
-/** The capture plugin of `sketch`, added at the first call (global mode: `saveCanvas`, `saveSvg`). */
+/** The capture plugin of `sketch`, added at the first call (global mode: `saveCanvas`, `saveGif`…). */
 export function captureOf(sketch: Sketch): Capture {
     const found = sketch.plugins.find((plugin: Plugin) => plugin instanceof Capture);
 

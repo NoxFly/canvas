@@ -291,11 +291,13 @@ export class WebglRenderer implements Renderer {
     /** Whether the world is being drawn into the image of the effects. */
     #sceneBound = false;
     readonly #paints: PaintSlots;
-    /** When the renderer was made, for the `uTime` of the shaders. */
+    /** When the renderer was made, for the `uTime` of the shaders without a clock. */
     readonly #epoch: number = performance.now();
+    /** Where `uTime` comes from (a sketch gives its simulated time); null: the real time since `#epoch`. */
+    #clock: (() => number) | null = null;
     /** The extent of the shape being drawn as triangles, when its paint is a shader. */
     #paintBox: number[] | null = null;
-    /** Seconds since the renderer was made, at the start of the frame. */
+    /** The `uTime` of the frame, in seconds, read from the clock at its start. */
     #time = 0;
     #depth = 0;
     #program: WebGLProgram | null = null;
@@ -362,9 +364,13 @@ export class WebglRenderer implements Renderer {
         this.#post.resize();
     }
 
+    public setClock(clock: (() => number) | null): void {
+        this.#clock = clock;
+    }
+
     public beginFrame(): boolean {
         this.#frame++;
-        this.#time = (performance.now() - this.#epoch) / 1000;
+        this.#time = this.#clock === null ? (performance.now() - this.#epoch) / 1000 : this.#clock();
         this.#sceneBound = false;
 
         if (!this.#lost && this.#post.prepare()) {

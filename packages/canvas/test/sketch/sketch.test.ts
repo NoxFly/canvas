@@ -624,12 +624,73 @@ describe("shared ticker", () => {
         expect(console.error).toHaveBeenCalledTimes(1);
     });
 
+    it("advances by hand, paused or not: steps, time and alpha, every sketch but a paused one", async () => {
+        const { ticker, update } = shared();
+        const drawn: number[] = [];
+        const a = make({ ticker, draw: (_g: Graphics, alpha: number) => drawn.push(alpha) });
+        const b = make({ ticker });
+        await Promise.all([a.ready, b.ready]);
+        ticker.pause();
+        b.pause();
+        ticker.advance(0.025);
+        expect([update.mock.calls.length, ticker.time, ticker.stepCount]).toEqual([1, 1 / 60, 1]);
+        expect(drawn).toEqual([expect.closeTo(0.5, 9)]);
+        expect([a.frameCount, b.frameCount, ticker.frameCount, ticker.deltaTime]).toEqual([1, 0, 1, 0.025]);
+        ticker.advance(1 / 120);
+        expect([ticker.stepCount, drawn[1]]).toEqual([2, expect.closeTo(0, 9)]);
+        // still paused: nothing more without a call
+        frames(3);
+        expect(ticker.stepCount).toBe(2);
+        expect(() => ticker.advance(-1)).toThrow(RangeError);
+        expect(() => ticker.advance(Number.NaN)).toThrow(RangeError);
+    });
+
+    it("stops on an error of the shared update while advancing by hand", async () => {
+        const { ticker, update } = shared();
+        const a = make({ ticker });
+        await a.ready;
+
+        update.mockImplementation(() => {
+            throw new Error("world");
+        });
+
+        ticker.advance(0.1);
+        expect([ticker.running, a.frameCount, update.mock.calls.length]).toEqual([false, 0, 1]);
+    });
+
     it("sets the frame rate and step for every sketch of the ticker", async () => {
         const { ticker } = shared();
         const a = make({ ticker });
         a.fixedStep = 0.1;
         a.frameRate = 30;
         expect([ticker.fixedStep, ticker.frameRate]).toEqual([0.1, 30]);
+    });
+});
+
+describe("renderer clock", () => {
+    it("gives the renderer the simulated time of the frame, one step behind as the World draws it", async () => {
+        let clock: (() => number) | null = null;
+        const sketch = make({
+            renderer: (canvas: HTMLCanvasElement | OffscreenCanvas) => {
+                const renderer = canvas2d()(canvas);
+                renderer.setClock = (given: (() => number) | null): void => {
+                    clock = given;
+                };
+                return renderer;
+            },
+        });
+        await sketch.ready;
+        expect(clock).not.toBeNull();
+        const time = clock as unknown as () => number;
+        expect(time()).toBe(0);
+        frame();
+        frame(1000 / 40);
+        // 1 step and a half done: the frame shows half a step after the first
+        expect(sketch.stepCount).toBe(1);
+        expect(time()).toBeCloseTo(0.5 / 60, 9);
+        sketch.pause();
+        frames(5);
+        expect(time()).toBeCloseTo(0.5 / 60, 9);
     });
 });
 

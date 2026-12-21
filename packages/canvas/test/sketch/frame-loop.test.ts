@@ -143,4 +143,22 @@ describe("FrameLoop", () => {
         expect(() => new FrameLoop({ fixedStep: Number.POSITIVE_INFINITY })).toThrow(RangeError);
         expect(() => new FrameLoop({ frameRate: -1 })).toThrow(RangeError);
     });
+
+    it("advances by a frame time without a timestamp, beyond the cap and maxFrameTime", () => {
+        const loop = new FrameLoop({ frameRate: 30, maxFrameTime: 0.1 });
+        loop.advance(1000);
+        expect(loop.advanceBy(1 / 24)).toEqual({
+            steps: 2,
+            dt: 1 / 60,
+            alpha: expect.closeTo(0.5, 9),
+            frameTime: 1 / 24,
+        });
+        expect(loop.advanceBy(1 / 24).steps).toBe(3);
+        expect(loop.advanceBy(0.5).steps).toBe(30);
+        // the clock goes on from its own last timestamp
+        expect(loop.advance(1000 + 1000 / 30)?.steps).toBe(2);
+        const variable = new FrameLoop({ fixedStep: null });
+        expect(variable.advanceBy(0.04)).toEqual({ steps: 1, dt: 0.04, alpha: 1, frameTime: 0.04 });
+        expect(variable.advanceBy(0).steps).toBe(0);
+    });
 });
