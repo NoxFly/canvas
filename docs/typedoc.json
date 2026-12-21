@@ -22,7 +22,8 @@
         "../packages/canvas/src/character/index.ts",
         "../packages/canvas/src/filters/index.ts",
         "../packages/canvas/src/worker/index.ts",
-        "../packages/canvas/src/worker/vite.ts"
+        "../packages/canvas/src/worker/vite.ts",
+        "../packages/canvas/src/vehicle/index.ts"
     ],
     "tsconfig": "../packages/canvas/tsconfig.json",
     "out": ".vitepress/dist-api",

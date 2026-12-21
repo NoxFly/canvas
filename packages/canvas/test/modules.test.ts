@@ -97,4 +97,17 @@ describe("chunks", () => {
         expect(loaded.filter((path: string) => path.startsWith("physics/"))).toEqual([]);
         expect(loaded).not.toContain("world/physics-shared.ts");
     });
+
+    it("loads no physics engine with the vehicles", () => {
+        const loaded = [...loadedModules(join(srcDir, "vehicle", "index.ts"))].map((path: string) =>
+            relative(srcDir, path).replace(/\\/g, "/"),
+        );
+        expect(loaded).toContain("vehicle/side-vehicle.ts");
+        expect(loaded.filter((path: string) => path.startsWith("physics/"))).toEqual([]);
+        expect(loaded).not.toContain("world/physics-shared.ts");
+        expect(loaded).not.toContain("world/world.ts");
+        expect(loaded).not.toContain("world/entity.ts");
+        // the poses of the wheels go through their entity: the hierarchy stays in the chunk of the World
+        expect(loaded).not.toContain("world/hierarchy-components.ts");
+    });
 });

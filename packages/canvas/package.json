@@ -142,6 +142,10 @@
             "types": "./dist/vite.d.ts",
             "import": "./dist/vite.js"
         },
+        "./vehicle": {
+            "types": "./dist/vehicle.d.ts",
+            "import": "./dist/vehicle.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

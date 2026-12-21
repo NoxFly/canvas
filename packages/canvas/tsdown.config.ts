@@ -117,6 +117,7 @@ export default defineConfig([
             character: "src/character/index.ts",
             filters: "src/filters/index.ts",
             worker: "src/worker/index.ts",
+            vehicle: "src/vehicle/index.ts",
         },
         format: "esm",
         dts: true,

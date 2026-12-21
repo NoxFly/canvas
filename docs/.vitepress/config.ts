@@ -90,6 +90,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Character controller", link: "/guide/character" },
             { text: "Simulation in a worker", link: "/guide/workers" },
             { text: "Joints", link: "/guide/joints" },
+            { text: "Vehicles", link: "/guide/vehicles" },
         ],
     },
     {
@@ -180,6 +181,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas\/character$/, replacement: librarySource("character/index.ts") },
                 { find: /^@noxfly\/canvas\/filters$/, replacement: librarySource("filters/index.ts") },
                 { find: /^@noxfly\/canvas\/worker$/, replacement: librarySource("worker/index.ts") },
+                { find: /^@noxfly\/canvas\/vehicle$/, replacement: librarySource("vehicle/index.ts") },
             ],
         },
     },
