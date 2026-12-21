@@ -25,7 +25,7 @@ import {
     STROKE_PAINT,
 } from "../../src/webgl/instance-batch";
 import { WebglRenderer } from "../../src/webgl/webgl-renderer";
-import { createFakeGl, type FakeGl } from "./fake-gl";
+import { createFakeGl, type FakeGl, withCompileFailure } from "./fake-gl";
 import "../helpers/env";
 
 function canvasOf(width = 200, height = 100): HTMLCanvasElement {
@@ -1334,26 +1334,7 @@ describe("WebglRenderer shaders", () => {
     it("draws the fallback color, with a single warning, when the code does not compile", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         const bad = shader({ fragment: "vec4 paint(vec2 uv, vec2 world) { return nope; }", fallback: "#336699" });
-        const sources = new WeakMap<object, string>();
-        const gl = new Proxy(fake.gl, {
-            get(target: WebGL2RenderingContext, key: string | symbol): unknown {
-                if (key === "shaderSource") {
-                    return (object: object, source: string): void => {
-                        sources.set(object, source);
-                    };
-                }
-
-                if (key === "getShaderParameter") {
-                    return (object: object): boolean => !sources.get(object)?.includes("nope");
-                }
-
-                if (key === "getShaderInfoLog") {
-                    return (): string => "ERROR: 0:200: 'nope' : undeclared identifier";
-                }
-
-                return Reflect.get(target, key) as unknown;
-            },
-        });
+        const gl = withCompileFailure(fake.gl, "nope", "ERROR: 0:200: 'nope' : undeclared identifier");
         const broken = new WebglRenderer(canvasOf(), gl);
         broken.setStroke(null);
         broken.setFill(bad);
