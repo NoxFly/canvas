@@ -395,6 +395,11 @@ const notions = [
         "Vehicles",
         "@noxfly/canvas/vehicle, its two models driving alone: seen from the side, createVehicle() holds a truck on wheels that cast rays to the ground (springs and rays drawn), over bumps, a step and a dip; seen from above, createCar() turns in circles and drifts on its hand brake every 4 s, the sliding wheels leave marks. R to start again.",
     ],
+    [
+        "rope-cloth",
+        "Ropes and cloths",
+        "createChain, createRope and createCloth side by side, each crossed by a pendulum: a chain of links (bodies on revolute joints), a rope of points held by XPBD constraints drawn as one line, a cloth pinned by its top row drawn as a mesh. They push the ball back as it pushes them. R starts again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -668,6 +673,11 @@ const complete = [
         "top-down-racer",
         "Top-down racer",
         "A car seen from above made by createCar(), on a track of chain walls with six checkpoints (sensors) and a lap timer. The tires hold within their grip, the hand brake drifts and leaves tire marks, cones fly away. Keys by position, a gamepad, or a touch stick and buttons; R restarts.",
+    ],
+    [
+        "rope-bridge",
+        "Rope bridge",
+        "A bridge of planks over a gorge made by createChain (links pinned by revolute joints), held up by handropes made by createRope with an end on a plank: they pull it up as it pulls them down. Crates fall on it and from it, banners made by createCloth blow in a wind with gusts (wind, drag, turbulence), lanterns hang from ropes. A click drops a crate, Space turns the wind around, R starts again.",
     ],
 ];
 

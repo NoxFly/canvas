@@ -1,5 +1,5 @@
 ---
-description: "Joints of @noxfly/canvas: distance (rod, spring, rope), revolute, prismatic, weld, mouse and wheel joints between physics bodies, their limits, motors and springs, breaking."
+description: "Joints of @noxfly/canvas: distance (rod, spring, rope), revolute, prismatic, weld, mouse and wheel joints between physics bodies, their limits, motors and springs, breaking; chains, soft ropes and cloths."
 ---
 
 # Joints
@@ -171,8 +171,56 @@ The joints are solved as soft constraints, in the substeps of the contacts: they
 
 A joint gives about `F / (m · (2π · jointHertz)²)` under a force `F`, where `m` is the mass of the lighter body it holds: a light link under a heavy load stretches most. A chain of links of 1 holding a weight of 6 stretches by about 1.5 %; a plank bridge sags under a car. To stiffen them: raise `substeps` with `jointHertz` (its cap rises with the substep rate), or keep the masses joined within a ratio of about 10. A motor or a limit is no stiffer than the joint.
 
+## Chains, ropes and cloths
+
+`@noxfly/canvas/physics` makes three things that hang, swing and carry bodies:
+
+```js
+import { createChain, createCloth, createPhysics, createRope } from "@noxfly/canvas/physics";
+
+createPhysics(world, { gravity: { x: 0, y: -980 } });
+
+// a rigid chain: links that are bodies, pinned end to end by revolute joints
+const bridge = createChain(world, { from: { x: -200, y: 0 }, to: { x: 200, y: 0 }, length: 420, links: 14, thickness: 8 });
+
+// a soft rope from a hook to a lamp (a body): it holds the lamp, the lamp pulls it
+const lamp = world.spawn({ y: -150, shape: { type: "rect", width: 20, height: 20 }, body: "dynamic" });
+const rope = createRope(world, { from: { x: 0, y: 0 }, to: lamp, length: 160 });
+
+// a cloth pinned by its top row, in the wind
+const flag = createCloth(world, { x: 0, y: 100, columns: 12, rows: 8, spacing: 10, pin: "left", fill: "#c1121f" });
+flag.wind = { x: 300, y: 0 };
+```
+
+- **`createChain(world, options)`** makes `links` dynamic bodies (a capsule collider each, `thickness` wide) pinned end to end by revolute joints, and returns `{ links, joints }`. The engine solves it with the rest of the physics: the links collide, carry crates, break (`breakForce`). A bridge of planks is a chain of wide links. It needs an engine with revolute joints (it throws otherwise).
+- **`createRope(world, options)`** and **`createCloth(world, options)`** make one entity with a `Soft` component: points held at their distances by constraints (XPBD, in `iterations` substeps), drawn as one line (`stroke`, `thickness`) or as a mesh (`fill` or `image`, `stroke`), in Canvas2D and WebGL2. They return a `SoftBody`: `point(i)`, `pin(i, at?)`, `unpin(i)`, `pinned(i)`, `attach(i, body, anchor?)`, `detach(i)`, `translate(dx, dy)`, `wind`, `count`, `columns`, `rows`, `destroy()`. `new SoftBody(world, entity)` wraps one again (after a load).
+
+The ends of a rope or a chain (`from`, `to`) are a point of the world, a body (held at its position) or `{ body, anchor }` (`anchor` in the world, as the anchors of the joints). An end on a point of the world is pinned there (`pin: "both"`, `"from"`, `"to"` or `"none"`); an end on a body moves with it. Longer than the distance between its ends, a rope or a chain starts on a catenary, as it hangs. The points of a cloth are numbered row by row from the top left (`row × columns + column`); `pin` takes a side (`"top"` by default, `"left"`…), `"top-corners"`, `"corners"`, `"none"` or a list of points; `attach` holds points by bodies (a cape on a character).
+
+| Option (rope and cloth) | Default | Meaning |
+| --- | --- | --- |
+| `mass` | 0.001 per unit² of a rope, 0.0002 of a cloth | total mass, spread over the points |
+| `iterations` | `10` | substeps per step: more, and long ropes under heavy loads stretch less |
+| `compliance` | `0` | of the links (units / force): 0 does not stretch |
+| `bendCompliance` | `0.05` (rope), `1` (cloth) | of the bending (and the shearing of a cloth): larger gives way more |
+| `damping` | `0.1` | velocity lost per second |
+| `friction` | `0.5` | against the colliders |
+| `radius` | half the thickness, a quarter of the spacing | of each point against the colliders |
+| `wind`, `drag`, `turbulence` | none, `0.5`, `0` | velocity of the air, how fast the points take it (per second), how much it varies (gusts, waves) |
+| `gravityScale` | `1` | |
+| `collide` | `true` | `false` goes through everything; `{ layer, mask }` as a collider |
+
+How they meet the rest of the physics:
+
+- **Both ways**: a rope or a cloth holds the bodies it is attached to, and they pull it; the points push the dynamic bodies they touch, the bodies push them (a ball through a curtain slows down). Momentum goes from one to the other.
+- **Collisions**: the points never enter a collider (circles, boxes, polygons, capsules, segments, chains), and slide on it with friction. A sleeping body is a wall for them. The points of a rope or a cloth do not collide with each other, nor with another rope or cloth, nor with the bodies that hold them.
+- **Any engine**: they only use the interface of [Physics engines](./physics-engines.md) (`world.physics`, `entitiesIn`, the colliders' geometry): ropes and cloths work on any engine; a chain needs revolute joints.
+- **Not stretched at the start**: a rope shorter than the distance between its ends, or an anchor far from its point, is pulled together at once: a jolt that can throw a light body. Start them slack or taut.
+- **Saving**: the `Soft` component is saved with the world (points, settings, the bodies that hold them, renumbered); its system comes back with a load.
+- **Workers**: the page does not see the points move in a [simulation in a worker](./workers.md) (the arrays are written in place): keep ropes and cloths on the page.
+
 ## Engines
 
 Every engine guarantees `distance` (rod, spring, rope), `revolute`, `prismatic` and `weld`; `mouse`, `wheel` and breaking are listed in `physics.features.joints` and `features.breakableJoints`. A joint an engine does not have throws a clear error at its first step. See [Physics engines](./physics-engines.md).
 
-Examples: [Joints](https://noxfly.github.io/canvas/examples/#joints), [Car](https://noxfly.github.io/canvas/examples/#car). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Joints](https://noxfly.github.io/canvas/examples/#joints), [Car](https://noxfly.github.io/canvas/examples/#car), [Ropes and cloths](https://noxfly.github.io/canvas/examples/#rope-cloth), [Rope bridge](https://noxfly.github.io/canvas/examples/#rope-bridge). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
