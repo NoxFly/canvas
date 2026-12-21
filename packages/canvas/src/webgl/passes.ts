@@ -23,7 +23,15 @@ import type { BlendFunc } from "./blend";
 import { blendGlsl } from "./blend-modes";
 import { copyPass } from "./blur-passes";
 import { layoutOf, snapshotUniforms, type UniformEntry, uploadUniforms } from "./custom-shader";
-import { COLOR_FILTER, createProgram, NORMAL_OUTPUT, SCRATCH_UNIT, USER_MARK, withNormals } from "./shaders";
+import {
+    COLOR_FILTER,
+    NORMAL_OUTPUT,
+    ProgramBuild,
+    type ProgramCompiler,
+    SCRATCH_UNIT,
+    USER_MARK,
+    withNormals,
+} from "./shaders";
 import type { TextureCache } from "./textures";
 
 /** An image drawn into off the screen: the world, a layer, a pass of the filters, to be read by the next pass. @internal */
@@ -80,7 +88,14 @@ export function deleteTarget(gl: WebGL2RenderingContext, target: Target): void {
 /**
  * The one maker of the images drawn off the screen (the world for the effects, their passes, the layers): an RGBA8
  * texture, with a stencil and a second attachment for the normals if asked. `null` when the GPU cannot make it.
- * Leaves no framebuffer nor texture bound. @internal
+ * Leaves no framebuffer nor texture bound.
+ *
+ * Its completeness is not asked: `checkFramebufferStatus` is a round trip to the GPU process that waits for all it
+ * has to do, the shaders compiling side by side included (hundreds of milliseconds on ANGLE / D3D11 while they do).
+ * RGBA8 color textures (one, or two of the same size for the normals), with or without a DEPTH24_STENCIL8 renderbuffer
+ * of their size on the depth-stencil attachment, are complete on every WebGL2 implementation (a STENCIL_INDEX8 alone
+ * is not in that guaranteed list, hence the unused depth). Another format (float, half float) would have to be
+ * checked, once per format and context, and the answer kept. @internal
  */
 export function createTarget(
     gl: WebGL2RenderingContext,
@@ -110,18 +125,11 @@ export function createTarget(
     if (stencil) {
         // the outlines that cross themselves are filled with the stencil
         gl.bindRenderbuffer(gl.RENDERBUFFER, stencil);
-        gl.renderbufferStorage(gl.RENDERBUFFER, gl.STENCIL_INDEX8, width, height);
-        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, width, height);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil);
     }
 
-    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-    if (!complete) {
-        deleteTarget(gl, made as Target);
-        return null;
-    }
-
     return made as Target;
 }
 
@@ -171,8 +179,11 @@ interface CompiledPass {
     readonly arrays: (WebGLUniformLocation | null)[];
 }
 
-/** The programs of the passes of the filters that declare the same uniforms: by fragment, then by variant. */
-type Programs = Map<string, (CompiledPass | null | undefined)[]>;
+/**
+ * The programs of the passes of the filters that declare the same uniforms: by fragment, then by variant. A variant
+ * is a build while the driver compiles it, `null` when it does not build.
+ */
+type Programs = Map<string, (CompiledPass | ProgramBuild | null | undefined)[]>;
 
 /** The uniforms of a filter, laid out once. */
 interface CompiledSource {
@@ -294,6 +305,7 @@ export class Passes {
     readonly #gl: WebGL2RenderingContext;
     readonly #textures: TextureCache;
     readonly #stats: RenderStats;
+    readonly #compiler: ProgramCompiler;
     #sources = new WeakMap<FilterSource, CompiledSource | null>();
     /** The programs, by declarations of the uniforms; `null` for one that does not build (warned once). */
     readonly #programs = new Map<string, Programs>();
@@ -304,10 +316,16 @@ export class Passes {
     readonly #colorMatrix = new Float32Array(9);
     readonly #colorOffset = new Float32Array(4);
 
-    public constructor(gl: WebGL2RenderingContext, textures: TextureCache, stats: RenderStats) {
+    public constructor(
+        gl: WebGL2RenderingContext,
+        textures: TextureCache,
+        stats: RenderStats,
+        compiler: ProgramCompiler,
+    ) {
         this.#gl = gl;
         this.#textures = textures;
         this.#stats = stats;
+        this.#compiler = compiler;
     }
 
     /** An image of exactly this size that nothing reads, made when none is free; `null` when the GPU cannot. */
@@ -378,7 +396,9 @@ export class Passes {
         for (const family of this.#programs.values()) {
             for (const variants of family.values()) {
                 for (const pass of variants) {
-                    if (pass) {
+                    if (pass instanceof ProgramBuild) {
+                        pass.dispose();
+                    } else if (pass) {
                         gl.deleteProgram(pass.program);
                     }
                 }
@@ -389,7 +409,10 @@ export class Passes {
         this.reset();
     }
 
-    /** Whether the programs of a stage build (made now): one that does not is skipped, with a warning. */
+    /**
+     * Whether the programs of a stage are built (started now if they were not): one that does not build is skipped,
+     * with a warning; one the driver still compiles is skipped until it is built.
+     */
     public compiles(stage: FilterStage, context: FilterContext): boolean {
         if (stage.matrix !== null) {
             return true;
@@ -397,6 +420,25 @@ export class Passes {
 
         const compiled = this.#compile(stage.source);
         return compiled !== null && this.#builds(compiled, passesOf(stage.source, context));
+    }
+
+    /**
+     * Starts the programs of a filter now, without waiting for them: they compile while the page goes on. A color
+     * filter starts the copy it goes through on the whole screen. Does nothing when the programs cannot compile side
+     * by side: they are then built the first time they are drawn, as before.
+     */
+    public precompile(source: FilterSource, context: FilterContext): void {
+        if (!this.#compiler.parallel) {
+            return;
+        }
+
+        const color = source.color !== undefined && source.passes === undefined;
+        const started = color ? COPY : source;
+        const compiled = this.#compile(started);
+
+        if (compiled !== null) {
+            this.#builds(compiled, passesOf(started, context));
+        }
     }
 
     /**
@@ -484,7 +526,7 @@ export class Passes {
             const compiled = this.#compile(source);
             const passes = compiled === null ? [] : passesOf(source, context);
 
-            if (compiled === null || passes.length === 0 || !this.#builds(compiled, passes)) {
+            if (compiled === null || passes.length === 0 || !this.#builds(compiled, passes, source === COPY)) {
                 continue;
             }
 
@@ -506,11 +548,15 @@ export class Passes {
         return jobs;
     }
 
-    /** Whether every pass of a filter builds (its programs are made now): one that does not is skipped, warned once. */
-    #builds(compiled: CompiledSource, passes: readonly { fragment: string }[]): boolean {
-        return passes.every(
-            (pass: { fragment: string }): boolean => this.#program(compiled, pass.fragment, 0, false) !== null,
+    /**
+     * Whether every pass of a filter is built: all of them are started, so that they compile side by side. One that
+     * does not build is skipped, warned once. With `wait`, those the driver still compiles are waited for.
+     */
+    #builds(compiled: CompiledSource, passes: readonly { fragment: string }[], wait = false): boolean {
+        const built = passes.map((pass: { fragment: string }): CompiledPass | null =>
+            this.#program(compiled, pass.fragment, 0, false, wait),
         );
+        return built.every((pass: CompiledPass | null): boolean => pass !== null);
     }
 
     #compile(source: FilterSource): CompiledSource | null {
@@ -546,24 +592,59 @@ export class Passes {
         return compiled;
     }
 
-    /** The program of a pass in a variant (advanced blend mode, normals), built the first time. */
-    #program(compiled: CompiledSource, fragment: string, advanced: number, normals: boolean): CompiledPass | null {
+    /**
+     * The program of a pass in a variant (advanced blend mode, normals), started the first time; `null` while the
+     * driver compiles it (unless `wait`: then it is waited for) and when it does not build.
+     */
+    #program(
+        compiled: CompiledSource,
+        fragment: string,
+        advanced: number,
+        normals: boolean,
+        wait = false,
+    ): CompiledPass | null {
         const variant = advanced * 2 + (normals ? 1 : 0);
         const variants = compiled.programs.get(fragment) ?? [];
         compiled.programs.set(fragment, variants);
-        const known = variants[variant];
+        let known = variants[variant];
 
-        if (known !== undefined) {
+        if (known === undefined) {
+            try {
+                const custom = { declarations: compiled.declarations, code: fragment };
+                const code = fragmentOf(compiled.declarations, fragment, advanced);
+                known = this.#compiler.start(VERTEX, normals ? withNormals(code) : code, custom);
+            } catch (error) {
+                known = null;
+                this.#warn(error);
+            }
+
+            variants[variant] = known;
+        }
+
+        if (!(known instanceof ProgramBuild)) {
             return known;
         }
 
+        if (wait) {
+            known.finish();
+        }
+
+        if (known.compiling) {
+            return null;
+        }
+
+        const pass = this.#locate(compiled, known);
+        variants[variant] = pass;
+        return pass;
+    }
+
+    /** Where the uniforms of a pass the driver is done with are; `null`, warned once, when it did not build. */
+    #locate(compiled: CompiledSource, build: ProgramBuild): CompiledPass | null {
         const gl = this.#gl;
         let pass: CompiledPass | null = null;
 
         try {
-            const custom = { declarations: compiled.declarations, code: fragment };
-            const code = fragmentOf(compiled.declarations, fragment, advanced);
-            const program = createProgram(gl, VERTEX, normals ? withNormals(code) : code, custom);
+            const program = build.result() as WebGLProgram;
             const locations = {} as Record<(typeof NAMES)[number], WebGLUniformLocation | null>;
 
             for (const name of NAMES) {
@@ -577,16 +658,16 @@ export class Passes {
                 arrays: compiled.arrays.map((name: string) => gl.getUniformLocation(program, name)),
             };
         } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            const failure = this.#failures++;
-            warnOnce(
-                `webgl-pass-${failure}`,
-                `WebGL: a filter or an effect cannot be used, it is skipped.\n${message}`,
-            );
+            this.#warn(error);
         }
 
-        variants[variant] = pass;
         return pass;
+    }
+
+    #warn(error: unknown): void {
+        const message = error instanceof Error ? error.message : String(error);
+        const failure = this.#failures++;
+        warnOnce(`webgl-pass-${failure}`, `WebGL: a filter or an effect cannot be used, it is skipped.\n${message}`);
     }
 
     #draw(job: Job, previous: Target, source: Target, out: Target | null, run: ChainRun, final: boolean): void {
@@ -594,10 +675,12 @@ export class Passes {
         const finish = run.finish;
         const advanced = final ? finish.advanced : 0;
         const normals = final && finish.normals;
-        // the variants build like the plain program, whose build was checked: a failure falls back to it
+        // the variants build like the plain program, whose build was checked: a failure falls back to it, and so
+        // does a variant still compiling. The copy is small and a layer cannot go without it: it is waited for
+        const wait = job.source === COPY;
         const pass =
-            this.#program(job.compiled, job.fragment, advanced, normals)
-            ?? (this.#program(job.compiled, job.fragment, 0, false) as CompiledPass);
+            this.#program(job.compiled, job.fragment, advanced, normals, wait)
+            ?? (this.#program(job.compiled, job.fragment, 0, false, wait) as CompiledPass);
         const at = pass.locations;
 
         if (out) {

@@ -56,6 +56,8 @@ export class Surface {
     /** Undoes the DPR tracking. */
     #untrackRatio: (() => void) | null = null;
     #destroyed = false;
+    /** The renderer is made: until then a size goes to the canvas itself. */
+    #rendering = false;
 
     public constructor({
         container,
@@ -67,19 +69,23 @@ export class Surface {
     }: SurfaceOptions = {}) {
         this.platform = platform ?? domPlatform({ ...(container ? { container } : {}), ...(canvas ? { canvas } : {}) });
         this.canvas = this.platform.canvas;
+        this.#pixelRatioOption = pixelRatio;
+        this.#pixelRatio = pixelRatio === "auto" ? this.platform.pixelRatio() : pixelRatio;
+        // sized before its context: a WebGL2 drawing buffer is made once, at its size, not made then made again
+        this.setSize(size);
 
         try {
             this.renderer = (renderer ?? defaultRenderer())(this.canvas);
         } catch (error) {
             // no renderer, no surface: the canvas created for it does not stay in the page
+            this.#untrackSize?.();
             this.platform.destroy();
             throw error;
         }
 
-        this.#pixelRatioOption = pixelRatio;
-        this.#pixelRatio = pixelRatio === "auto" ? this.platform.pixelRatio() : pixelRatio;
+        this.#rendering = true;
+        this.renderer.resize(this.canvas.width, this.canvas.height);
         this.#trackRatio();
-        this.setSize(size);
     }
 
     /** Width in CSS pixels. */
@@ -212,6 +218,13 @@ export class Surface {
 
         const pixelWidth = Math.max(1, Math.round(width * pixelRatio));
         const pixelHeight = Math.max(1, Math.round(height * pixelRatio));
+
+        if (!this.#rendering) {
+            this.canvas.width = pixelWidth;
+            this.canvas.height = pixelHeight;
+            return;
+        }
+
         this.renderer.resize(pixelWidth, pixelHeight);
 
         for (const listener of this.#listeners) {

@@ -9,10 +9,11 @@
 import type { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { AnyCanvas } from "./canvas-factory";
-import type { BlendMode, FilterChain, LayerSpec, RenderStats } from "./filter";
+import type { BlendMode, FilterChain, FilterSource, LayerSpec, RenderStats } from "./filter";
 import type { MeshData } from "./mesh";
 import type { Paint } from "./paint";
 import type { Path } from "./path";
+import type { Shader } from "./shader";
 
 /** Points as objects (`[{x, y}, …]`) or as flat coordinates (`[x0, y0, x1, y1, …]`). */
 export type Points = readonly Vec2Like[] | ArrayLike<number>;
@@ -336,4 +337,18 @@ export interface Renderer {
      * `null` gives back the real time since the renderer was made.
      */
     setClock?(clock: (() => number) | null): void;
+    /**
+     * Starts compiling the programs of a shader paint, or of a filter or an effect, now, without waiting for them:
+     * they are built by the time they are drawn, or sooner. A sketch hands its renderer the shader paints its `setup`
+     * makes. Without it, or without the parallel compile of the browser, a program is built the first time it is
+     * drawn.
+     */
+    precompile?(source: Shader | FilterSource): void;
+    /**
+     * Resolves once no shader program is compiling (see {@link precompile}). Without it, the programs are built when
+     * they are drawn, at once: as resolved.
+     */
+    whenCompiled?(): Promise<void>;
+    /** The shader programs still compiling: what the last frame went without. A paused sketch draws again once none is. */
+    readonly compiling?: number;
 }
