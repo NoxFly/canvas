@@ -11,9 +11,20 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import type { Graphics } from "../render/graphics";
 import type { Camera } from "../sketch/camera";
-import { Body, BodyType, Collider, ColliderKind, ContactHooks, OneWay, Transform, Velocity } from "../world/builtins";
+import {
+    Body,
+    BodyType,
+    Ccd,
+    Collider,
+    ColliderKind,
+    ContactHooks,
+    OneWay,
+    Transform,
+    Velocity,
+} from "../world/builtins";
 import type { Columns } from "../world/component";
 import type { Entity } from "../world/entity";
+import { type ConvexOutline, type DistanceResult, shapeDistance } from "../world/gjk";
 import { Parent } from "../world/hierarchy-components";
 import { type ColliderFrame, colliderBody } from "../world/mass";
 import type {
@@ -52,7 +63,8 @@ import {
 import type { Query } from "../world/query";
 import type { World } from "../world/world";
 import { collideChainCircle, collideChainPolygon, placeChainSegment, SEGMENT_SIZE } from "./chain-shape";
-import { CHAIN, ContactEdit, FILTER, MODIFY, MOVING, ONE_WAY } from "./contact-hooks";
+import { CHAIN, ContactEdit, DISABLED, FILTER, MODIFY, MOVING, ONE_WAY } from "./contact-hooks";
+import { outlineSupport, placeSwept, type Sweep, timeOfImpact } from "./continuous";
 import { Islands, Rest, type RestState } from "./islands";
 import { type JointPass, type JointRow, JointSolver, type JointsState, softness } from "./joints";
 import {
@@ -145,6 +157,13 @@ export interface BuiltinPhysicsStats extends PhysicsStats {
      * awake or asleep (0 with `sleep: false`).
      */
     islands: number;
+    /**
+     * Fast bodies of the last step, swept by the continuous collision detection: those that moved or turned by more than
+     * half their thinnest size (0 while every body is slow: nothing else is done).
+     */
+    continuous: number;
+    /** Of those, the ones moved back to their time of impact. */
+    rewound: number;
 }
 
 /** The settings of the built-in engine, by key of `toJSON()` / `configure()`. */
@@ -168,7 +187,7 @@ const FEATURES: PhysicsFeatures = {
     shapes: ["circle", "box", "polygon", "capsule", "segment", "chain"],
     compound: true,
     sleeping: true,
-    ccd: false,
+    ccd: true,
     joints: ["distance", "revolute", "prismatic", "weld", "mouse", "wheel"],
     breakableJoints: true,
     snapshots: true,
@@ -242,9 +261,9 @@ function hash(cx: number, cy: number): number {
  * The built-in physics engine of a {@link World}: circles and boxes that turn with their bodies (inertia, torque,
  * `lockRotation`). Each step, in the world's `physics` phase: a broadphase on a sorted uniform grid and the
  * narrowphase (manifolds of one or two points, boxes by SAT and clipping), with speculative contacts for the bodies
- * about to meet (nothing goes through a wall, however fast); then Box2D v3's soft step solver (sequential impulses on
- * soft contacts and joints over substeps, angular terms included, warm started point by point, friction and a relax
- * pass), and the bounces. Collision events follow. Implements {@link PhysicsEngine}; created by {@link createPhysics}.
+ * about to meet; then Box2D v3's soft step solver (sequential impulses on soft contacts and joints over substeps,
+ * angular terms included, warm started point by point, friction and a relax pass), the bounces, and the continuous
+ * collision detection of the fast bodies (`Body.ccd`: swept to their time of impact). Collision events follow. Implements {@link PhysicsEngine}; created by {@link createPhysics}.
  */
 export class Physics implements PhysicsEngine {
     public readonly world: World;
@@ -273,6 +292,8 @@ export class Physics implements PhysicsEngine {
         time: 0,
         candidates: 0,
         islands: 0,
+        continuous: 0,
+        rewound: 0,
     };
     public hooks: PhysicsHooks = {};
 
@@ -393,6 +414,40 @@ export class Physics implements PhysicsEngine {
     readonly #jointPass: JointPass = { h: 1 / 240, bias: true, soft: new Float64Array(3) };
     /** The record of the world (a static point at the origin) for the joints to it, this step; -1 before one needs it. */
     #ground = -1;
+    // continuous collision detection
+    /** Per body record: its thinnest size (the least distance from a shape's middle to its outline, 0 for a segment). */
+    #thin = new Float64Array(64);
+    /** Per body record: fast this step, swept against the static bodies (1) or against every body (2); 0 otherwise. */
+    #fast = new Uint8Array(64);
+    /** Per body record: the earliest time of impact found for a fast body, as a fraction of the step (1: none). */
+    #fraction = new Float64Array(64);
+    /** Shape records this step, and whether the grid was built over them (a step without moving bodies has none). */
+    #shapes = 0;
+    #gridBuilt = false;
+    // the grid of the step: its cells, the first and last of the area, the columns, direct or hashed buckets
+    #gridX0 = 0;
+    #gridY0 = 0;
+    #gridX1 = -1;
+    #gridY1 = -1;
+    #columns = 0;
+    #dense = true;
+    #hashMask = 0;
+    /** The shape records near a sweep (`#nearby`), each once: a record was met when its stamp is the query's. */
+    readonly #found: number[] = [];
+    #seen = new Uint32Array(64);
+    #query = 0;
+    /** The fast shape and the other one at the start and at the end of the step; a moved copy; the middle of a shape. */
+    readonly #ccdA = createPolygon();
+    readonly #ccdB = createPolygon();
+    readonly #startA: ConvexOutline = { points: this.#ccdA.vertices, count: 0, radius: 0 };
+    readonly #startB: ConvexOutline = { points: this.#ccdB.vertices, count: 0, radius: 0 };
+    readonly #gap: DistanceResult = { distance: 0, ax: 0, ay: 0, bx: 0, by: 0, normalX: 0, normalY: 0 };
+    readonly #endA: ConvexOutline = { points: new Float64Array(16), count: 0, radius: 0 };
+    readonly #endB: ConvexOutline = { points: new Float64Array(16), count: 0, radius: 0 };
+    readonly #moved: ConvexOutline = { points: new Float64Array(16), count: 0, radius: 0 };
+    readonly #middle: ConvexOutline = { points: new Float64Array(2), count: 1, radius: 0 };
+    readonly #sweepA: Sweep = { x: 0, y: 0, dx: 0, dy: 0, turn: 0 };
+    readonly #sweepB: Sweep = { x: 0, y: 0, dx: 0, dy: 0, turn: 0 };
 
     public constructor(world: World, options: PhysicsOptions = {}) {
         this.world = world;
@@ -758,6 +813,8 @@ export class Physics implements PhysicsEngine {
         restitute(q, constraints, records, BOUNCE_THRESHOLD);
         storeImpulses(q, constraints, this.#contacts);
         joints.finish(h);
+        // the fast bodies back to their time of impact, before their records are written to the world
+        this.#continuous();
         this.#scatter();
         // a compound body without a collider of its own is a body, not a point
         integratePoints(this.world, this.#points, this.gravity, this.bounds, dt, this.#carries);
@@ -868,6 +925,8 @@ export class Physics implements PhysicsEngine {
         }
 
         this.stats.colliders = colliders;
+        this.#shapes = n2;
+        this.#gridBuilt = false;
 
         const swap = this.#previous;
         this.#previous = this.#contacts;
@@ -940,6 +999,13 @@ export class Physics implements PhysicsEngine {
         }
 
         const hashMask = buckets - 1;
+        this.#gridX0 = gx0;
+        this.#gridY0 = gy0;
+        this.#gridX1 = gx1;
+        this.#gridY1 = gy1;
+        this.#columns = columns;
+        this.#dense = dense;
+        this.#hashMask = hashMask;
 
         if (this.#start.length < buckets + 1) {
             const size = 2 ** Math.ceil(Math.log2(buckets + 1));
@@ -1008,7 +1074,9 @@ export class Physics implements PhysicsEngine {
                 }
             }
         }
+
         // start[at] is now the end of the bucket at, and the start of the next one
+        this.#gridBuilt = true;
 
         // the pairs of each cell, each tested once: in the first cell the two colliders share
         let from = 0;
@@ -1092,6 +1160,7 @@ export class Physics implements PhysicsEngine {
         this.#from[r * 2] = centerX;
         this.#from[r * 2 + 1] = centerY;
         this.#size[r] = 0;
+        this.#thin[r] = Number.POSITIVE_INFINITY;
         this.#keep[r] = 0;
         this.#type[r] = type;
         this.#body[r] = e;
@@ -1295,6 +1364,8 @@ export class Physics implements PhysicsEngine {
         let hiX = radius;
         let hiY = radius;
         let reach = arm;
+        // the least distance from the shape's middle to its outline: a circle's or a capsule's radius
+        let thin = radius;
 
         if (kind === ColliderKind.Box) {
             hw = (c.width[e] as number) / 2;
@@ -1304,6 +1375,7 @@ export class Physics implements PhysicsEngine {
             loX = -hiX;
             loY = -hiY;
             reach = arm + Math.sqrt(hw * hw + hh * hh);
+            thin = Math.min(hw, hh);
         } else if (kind === ColliderKind.Capsule) {
             // half the core, along the capsule's own y
             hh = Math.max((c.height[e] as number) / 2 - radius, 0);
@@ -1335,6 +1407,8 @@ export class Physics implements PhysicsEngine {
             if (local.length === 0) {
                 loX = loY = hiX = hiY = 0;
             }
+
+            thin = kind === ColliderKind.Polygon ? insideDistance(local) : 0;
         }
 
         const og = k * GS;
@@ -1359,6 +1433,7 @@ export class Physics implements PhysicsEngine {
         // the farthest point of the body (a circle turns its outline, not its place)
         const far = kind === ColliderKind.Circle ? reach + radius : reach;
         this.#size[r] = Math.max(this.#size[r] as number, far);
+        this.#thin[r] = Math.min(this.#thin[r] as number, thin);
         return 1;
     }
 
@@ -1441,6 +1516,9 @@ export class Physics implements PhysicsEngine {
             this.#sweep(k + i, r, loX, loY, hiX, hiY, Math.max(reach1, reach2));
             this.#size[r] = Math.max(this.#size[r] as number, reach1, reach2);
         }
+
+        // a chain has no thickness: any move of a dynamic body made of one is fast
+        this.#thin[r] = 0;
 
         return segments;
     }
@@ -1916,6 +1994,7 @@ export class Physics implements PhysicsEngine {
             }
 
             if (flags & MODIFY && preSolve) {
+                c.flags[k] = flags & ~DISABLED;
                 const edit = this.#edit;
                 edit.point(c, k, bodyA, bodyB);
                 edit.approachSpeed = this.#approachSpeed(c, k);
@@ -1925,6 +2004,8 @@ export class Physics implements PhysicsEngine {
                 preSolve(edit);
 
                 if (!edit.enabled) {
+                    // nor is it met by the continuous detection
+                    c.flags[k] = flags | DISABLED;
                     continue;
                 }
 
@@ -2551,6 +2632,499 @@ export class Physics implements PhysicsEngine {
         return depth < -TOUCH ? 0 : depth;
     }
 
+    // ── continuous collision detection ───────────────────────────────────
+
+    /**
+     * Continuous collision detection (Box2D v3): a dynamic body that moved or turned by more than half its thinnest
+     * size in the step is swept from where it was to where it ends, its shapes moved and turned along the way; against
+     * the static bodies (`Ccd.Static`), then, for the projectiles (`Ccd.All`), against every other body where it ends.
+     * The earliest time of impact moves it back there, its velocity kept: its speculative contacts stop it at the next
+     * step. A slow body costs one test.
+     */
+    #continuous(): void {
+        const n = this.#records;
+        const s = this.#s;
+        const ccd = this.#b.ccd;
+        const from = this.#from;
+        const fast = this.#fast;
+        let count = 0;
+        let projectiles = 0;
+
+        for (let r = 0; r < n; r++) {
+            fast[r] = 0;
+
+            if (this.#motion[r] !== BodyType.Dynamic) {
+                continue;
+            }
+
+            const level = ccd[this.#body[r] as number] as number;
+
+            if (level === Ccd.Off) {
+                continue;
+            }
+
+            const o = r * STRIDE;
+            const dx = (s[o + X] as number) - (from[r * 2] as number);
+            const dy = (s[o + Y] as number) - (from[r * 2 + 1] as number);
+            const turned = Math.abs(s[o + TURN] as number) * (this.#size[r] as number);
+            const moved = Math.sqrt(dx * dx + dy * dy) + turned;
+
+            if (moved < 0.5 * (this.#thin[r] as number)) {
+                continue;
+            }
+
+            fast[r] = level >= Ccd.All ? Ccd.All : Ccd.Static;
+            this.#fraction[r] = 1;
+            count++;
+
+            if (level >= Ccd.All) {
+                projectiles++;
+            }
+        }
+
+        this.stats.continuous = count;
+        this.stats.rewound = 0;
+
+        if (count === 0) {
+            return;
+        }
+
+        this.#sweepBodies(Ccd.Static);
+
+        // the projectiles meet the other bodies where they end, the fast ones moved back first
+        if (projectiles > 0) {
+            this.#sweepBodies(Ccd.All);
+        }
+    }
+
+    /** Sweeps the shapes of the fast bodies of `level`, then moves each of them back to its earliest time of impact. */
+    #sweepBodies(level: number): void {
+        const fast = this.#fast;
+        const bodyOf = this.#bodyOf;
+
+        for (let k = 0; k < this.#shapes; k++) {
+            if (fast[bodyOf[k] as number] === level) {
+                this.#sweepShape(k, level);
+            }
+        }
+
+        const s = this.#s;
+        const from = this.#from;
+
+        for (let r = 0; r < this.#records; r++) {
+            const t = this.#fraction[r] as number;
+
+            if (fast[r] !== level || t >= 1) {
+                continue;
+            }
+
+            // back along the sweep: the center of mass on its line, the turn in proportion
+            const o = r * STRIDE;
+            const x0 = from[r * 2] as number;
+            const y0 = from[r * 2 + 1] as number;
+            const turn = (s[o + TURN] as number) * t;
+            s[o + X] = x0 + ((s[o + X] as number) - x0) * t;
+            s[o + Y] = y0 + ((s[o + Y] as number) - y0) * t;
+            s[o + TURN] = turn;
+            s[o + QC] = Math.cos(turn);
+            s[o + QS] = Math.sin(turn);
+            this.stats.rewound++;
+        }
+    }
+
+    /**
+     * The earliest time of impact of shape record `k`, carried by a fast body, against the shapes near its sweep that
+     * it may meet (`#sweepable`), kept in `#fraction` for its body. A shape already touching another one at the start
+     * (resting, sliding) is stopped only if it goes deeper by a quarter of its body's thinnest size (signed distance,
+     * EPA), or if its middle would go in (Box2D's only test there).
+     */
+    #sweepShape(k: number, level: number): void {
+        const g = this.#g;
+        const ak = k * GS;
+
+        if (g[ak + G_SENSOR]) {
+            return;
+        }
+
+        const r = this.#bodyOf[k] as number;
+        const sweep = this.#sweepA;
+        this.#sweepOf(r, sweep);
+        const start = this.#startOutline(k, this.#startA);
+        const end = placeSwept(start, sweep, 1, this.#endA);
+        const reach = g[ak + G_REACH] as number;
+        // the box of the sweep: of the shape at both ends, grown by how far a point turning between them leaves the line
+        const half = Math.abs(sweep.turn) / 2;
+        const bulge = half >= Math.PI / 2 ? reach : reach * (1 - Math.cos(half));
+        const grow = bulge + this.slop;
+        const loX = -Math.max(outlineSupport(start, -1, 0), outlineSupport(end, -1, 0)) - grow;
+        const hiX = Math.max(outlineSupport(start, 1, 0), outlineSupport(end, 1, 0)) + grow;
+        const loY = -Math.max(outlineSupport(start, 0, -1), outlineSupport(end, 0, -1)) - grow;
+        const hiY = Math.max(outlineSupport(start, 0, 1), outlineSupport(end, 0, 1)) + grow;
+        const found = this.#nearby(loX, loY, hiX, hiY);
+        const target = this.slop;
+        // touching at the start, how much deeper the shape may go before it is stopped
+        const sink = Math.max(0.25 * (this.#thin[r] as number), target);
+
+        for (let i = 0; i < found.length; i++) {
+            const j = found[i] as number;
+
+            if (!this.#sweepable(k, j, r, level)) {
+                continue;
+            }
+
+            const rb = this.#bodyOf[j] as number;
+            const other = this.#endOutline(j, rb);
+
+            if (!this.#sweepAllows(k, j, r, rb, start, end, other)) {
+                continue;
+            }
+
+            if (level === Ccd.All && this.#motion[rb] !== BodyType.Static && this.#sweptOver(start, j, other, sink)) {
+                continue;
+            }
+
+            const limit = this.#fraction[r] as number;
+            let t = timeOfImpact(start, sweep, reach, other, target, sink, limit, this.#moved);
+
+            // touching at the start, and not deeper: its middle is still kept from going in (Box2D), as deep as it
+            // already is, whatever the signed distance says once most of a thin shape is through
+            if (t === -2) {
+                const core = this.#middle;
+                const middleX = meanOf(start, 0);
+                const middleY = meanOf(start, 1);
+                const armX = middleX - sweep.x;
+                const armY = middleY - sweep.y;
+                core.points[0] = middleX;
+                core.points[1] = middleY;
+                core.radius = 0.25 * (this.#thin[r] as number);
+                const arm = Math.sqrt(armX * armX + armY * armY);
+                t = timeOfImpact(core, sweep, arm, other, target, Number.POSITIVE_INFINITY, limit, this.#moved);
+            }
+
+            if (t > 0 && t < limit) {
+                this.#fraction[r] = t;
+            }
+        }
+    }
+
+    /**
+     * Whether fast shape `k` (body record `r`) is swept against shape `j`: another body's, not a sensor, in its layers
+     * and mask, not joined to it without `collide`, let by `hooks.filterPair`, not left out by `preSolve` this step;
+     * static for `Ccd.Static`, any but another projectile for `Ccd.All`.
+     */
+    #sweepable(k: number, j: number, r: number, level: number): boolean {
+        const g = this.#g;
+        const ak = k * GS;
+        const bj = j * GS;
+        const rb = this.#bodyOf[j] as number;
+
+        if (rb === r || g[bj + G_SENSOR]) {
+            return false;
+        }
+
+        if (
+            !((g[ak + G_LAYER] as number) & (g[bj + G_MASK] as number))
+            || !((g[bj + G_LAYER] as number) & (g[ak + G_MASK] as number))
+        ) {
+            return false;
+        }
+
+        if (level === Ccd.Static ? this.#type[rb] !== BodyType.Static : this.#fast[rb] === Ccd.All) {
+            return false;
+        }
+
+        if (this.#joinedApart(r, rb)) {
+            return false;
+        }
+
+        const flags = (g[ak + G_FLAGS] as number) | (g[bj + G_FLAGS] as number);
+
+        if (!(flags & (FILTER | MODIFY))) {
+            return true;
+        }
+
+        const ea = Math.min(this.#entity[k] as number, this.#entity[j] as number);
+        const eb = Math.max(this.#entity[k] as number, this.#entity[j] as number);
+        const filter = this.hooks.filterPair;
+
+        if (flags & FILTER && filter && !filter(ea, eb)) {
+            return false;
+        }
+
+        const part = Math.max(g[ak + G_PART] as number, g[bj + G_PART] as number);
+        const contact = this.#contacts.find(ea, eb, part);
+        return contact < 0 || !((this.#contacts.flags[contact] as number) & DISABLED);
+    }
+
+    /**
+     * Whether fast shape `k` (from `start` to `end`) may be stopped by shape `j` where it ends (`other`): a chain's
+     * segment only when the shape's middle crosses it from its solid side (Box2D: no pause on a chain it slides along);
+     * a `OneWay` collider only by the rule of 7j at the start of the step, the body coming closer to its solid side.
+     */
+    #sweepAllows(
+        k: number,
+        j: number,
+        r: number,
+        rb: number,
+        start: ConvexOutline,
+        end: ConvexOutline,
+        other: ConvexOutline,
+    ): boolean {
+        const g = this.#g;
+        const flagsA = g[k * GS + G_FLAGS] as number;
+        const flagsB = g[j * GS + G_FLAGS] as number;
+
+        if (flagsB & CHAIN) {
+            const p = other.points;
+            const p1x = p[0] as number;
+            const p1y = p[1] as number;
+            const ex = (p[2] as number) - p1x;
+            const ey = (p[3] as number) - p1y;
+            const length = Math.sqrt(ex * ex + ey * ey) || 1;
+            // how far the shape's middle is in front of the segment (its solid side), at both ends of the sweep
+            const before = (ey * (meanOf(start, 0) - p1x) - ex * (meanOf(start, 1) - p1y)) / length;
+            const after = (ey * (meanOf(end, 0) - p1x) - ex * (meanOf(end, 1) - p1y)) / length;
+            const core = 0.25 * (this.#thin[r] as number);
+
+            // started behind, or hardly closer and still clear at the end (Box2D v3.1)
+            if (before < 0 || (before - after < core && after > core)) {
+                return false;
+            }
+        }
+
+        if (!((flagsA | flagsB) & ONE_WAY)) {
+            return true;
+        }
+
+        const ea = Math.min(this.#entity[k] as number, this.#entity[j] as number);
+        const eb = Math.max(this.#entity[k] as number, this.#entity[j] as number);
+        const part = Math.max(g[k * GS + G_PART] as number, g[j * GS + G_PART] as number);
+
+        // a pair solid in this step stays so
+        if (this.#contacts.find(ea, eb, part) >= 0) {
+            return true;
+        }
+
+        if (flagsB & ONE_WAY && !this.#oneWaySweeps(j, rb, r, this.#startOutline(j, this.#startB), other, start, end)) {
+            return false;
+        }
+
+        if (!(flagsA & ONE_WAY)) {
+            return true;
+        }
+
+        // a fast one-way collider: the other body comes closer to its solid side (the other shape keeps its place)
+        const otherStart = this.#startOutline(j, this.#startB);
+        return this.#oneWaySweeps(k, r, rb, start, end, otherStart, other);
+    }
+
+    /**
+     * The rule of `OneWay` over a sweep: platform shape `p` (body record `rp`, at `platformStart` then `platformEnd`)
+     * and a body (record `rb`, from `bodyStart` to `bodyEnd`): not dropping through; past the solid side at the start,
+     * within the margin (`oneWayAllows`); its lowest point along the normal coming closer to the platform's top.
+     */
+    #oneWaySweeps(
+        p: number,
+        rp: number,
+        rb: number,
+        platformStart: ConvexOutline,
+        platformEnd: ConvexOutline,
+        bodyStart: ConvexOutline,
+        bodyEnd: ConvexOutline,
+    ): boolean {
+        if (this.#dropping[rb] === 1) {
+            return false;
+        }
+
+        const g = this.#g;
+        const ow = this.#oneWay;
+        const e = this.#entity[p] as number;
+        const lx = ow.normalX[e] as number;
+        const ly = ow.normalY[e] as number;
+        const cos = g[p * GS + G_COS] as number;
+        const sin = g[p * GS + G_SIN] as number;
+        const nx = lx * cos - ly * sin;
+        const ny = lx * sin + ly * cos;
+        const topStart = outlineSupport(platformStart, nx, ny);
+        const bottomStart = -outlineSupport(bodyStart, -nx, -ny);
+
+        if (bottomStart < topStart - (ow.margin[e] as number)) {
+            return false;
+        }
+
+        // the normal at the end: turned with the platform
+        const turn = this.#motion[rp] === BodyType.Static ? 0 : (this.#s[rp * STRIDE + TURN] as number);
+        const turnCos = Math.cos(turn);
+        const turnSin = Math.sin(turn);
+        const endX = nx * turnCos - ny * turnSin;
+        const endY = nx * turnSin + ny * turnCos;
+        const gapEnd = -outlineSupport(bodyEnd, -endX, -endY) - outlineSupport(platformEnd, endX, endY);
+        return gapEnd < bottomStart - topStart;
+    }
+
+    /**
+     * Whether shape `j`, on a moving body (from where it starts to `otherEnd`), swept over where the projectile shape
+     * `start` starts: seen from there, it ends on the other side, or deeper than `sink` in it. Stopped against where
+     * that body ends, the projectile would be put behind it: its contact of the step holds it instead.
+     */
+    #sweptOver(start: ConvexOutline, j: number, otherEnd: ConvexOutline, sink: number): boolean {
+        const gap = this.#gap;
+        const before = shapeDistance(start, this.#startOutline(j, this.#startB), gap);
+        const nx = gap.normalX;
+        const ny = gap.normalY;
+        const after = shapeDistance(start, otherEnd, gap);
+        const facing = nx * gap.normalX + ny * gap.normalY;
+        return facing < 0 || after < Math.min(before, 0) - sink;
+    }
+
+    /** The sweep of body record `r` over the step: its center of mass at the start, its move and its turn. */
+    #sweepOf(r: number, out: Sweep): Sweep {
+        const s = this.#s;
+        const o = r * STRIDE;
+        out.x = this.#from[r * 2] as number;
+        out.y = this.#from[r * 2 + 1] as number;
+        out.dx = (s[o + X] as number) - out.x;
+        out.dy = (s[o + Y] as number) - out.y;
+        out.turn = s[o + TURN] as number;
+        return out;
+    }
+
+    /** The outline of shape record `k` where its body was at the start of the step. */
+    #startOutline(k: number, out: ConvexOutline): ConvexOutline {
+        const at = k * GS;
+        const points = out.points;
+
+        if (this.#g[at + G_KIND] === ColliderKind.Chain) {
+            const chain = this.#chain;
+            const o = k * SEGMENT_SIZE;
+            points[0] = chain[o] as number;
+            points[1] = chain[o + 1] as number;
+            points[2] = chain[o + 2] as number;
+            points[3] = chain[o + 3] as number;
+            out.count = 2;
+            out.radius = 0;
+            return out;
+        }
+
+        // the polygons of the continuous detection write straight into their outlines
+        const polygon = out === this.#startA ? this.#ccdA : this.#ccdB;
+        this.#polygon(at, polygon);
+        out.count = polygon.count;
+        out.radius = polygon.radius;
+        return out;
+    }
+
+    /** The outline of shape record `j` where its body (record `rb`) ends the step (moved back, if it was fast). */
+    #endOutline(j: number, rb: number): ConvexOutline {
+        const start = this.#startOutline(j, this.#startB);
+
+        if (this.#motion[rb] === BodyType.Static) {
+            return start;
+        }
+
+        return placeSwept(start, this.#sweepOf(rb, this.#sweepB), 1, this.#endB);
+    }
+
+    /**
+     * The shape records whose boxes overlap a box, each once (from the grid of the step, or all of them when the box
+     * leaves the grid's area or covers too many of its cells).
+     */
+    #nearby(loX: number, loY: number, hiX: number, hiY: number): number[] {
+        const found = this.#found;
+        found.length = 0;
+        const minX = this.#minX;
+        const minY = this.#minY;
+        const maxX = this.#maxX;
+        const maxY = this.#maxY;
+        const inv = 1 / this.#cell;
+        const cx0 = Math.floor(loX * inv);
+        const cy0 = Math.floor(loY * inv);
+        const cx1 = Math.floor(hiX * inv);
+        const cy1 = Math.floor(hiY * inv);
+        const cells = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+        const inside =
+            this.#gridBuilt
+            && cx0 >= this.#gridX0
+            && cy0 >= this.#gridY0
+            && cx1 <= this.#gridX1
+            && cy1 <= this.#gridY1
+            && cells <= MAX_CELLS;
+
+        if (!inside) {
+            for (let k = 0; k < this.#shapes; k++) {
+                const apart =
+                    (maxX[k] as number) < loX
+                    || (minX[k] as number) > hiX
+                    || (maxY[k] as number) < loY
+                    || (minY[k] as number) > hiY;
+
+                if (!apart) {
+                    found.push(k);
+                }
+            }
+
+            return found;
+        }
+
+        const query = (this.#query + 1) >>> 0 || 1;
+        this.#query = query;
+        const seen = this.#seen;
+        const start = this.#start;
+        const item = this.#item;
+        const itemX = this.#itemX;
+        const itemY = this.#itemY;
+        const dense = this.#dense;
+
+        for (let cy = cy0; cy <= cy1; cy++) {
+            for (let cx = cx0; cx <= cx1; cx++) {
+                let at: number;
+
+                if (dense) {
+                    at = cx - this.#gridX0 + (cy - this.#gridY0) * this.#columns;
+                } else {
+                    at = hash(cx, cy) & this.#hashMask;
+                }
+
+                const end = start[at] as number;
+                const begin = at > 0 ? (start[at - 1] as number) : 0;
+
+                for (let p = begin; p < end; p++) {
+                    const k = item[p] as number;
+
+                    if (seen[k] === query || (!dense && (itemX[p] !== cx || itemY[p] !== cy))) {
+                        continue;
+                    }
+
+                    seen[k] = query;
+                    const apart =
+                        (maxX[k] as number) < loX
+                        || (minX[k] as number) > hiX
+                        || (maxY[k] as number) < loY
+                        || (minY[k] as number) > hiY;
+
+                    if (!apart) {
+                        found.push(k);
+                    }
+                }
+            }
+        }
+
+        // those over too many cells are in no cell; those out of the grid's area cannot meet a box inside it
+        for (const k of this.#big) {
+            const apart =
+                (maxX[k] as number) < loX
+                || (minX[k] as number) > hiX
+                || (maxY[k] as number) < loY
+                || (minY[k] as number) > hiY;
+
+            if (!apart) {
+                found.push(k);
+            }
+        }
+
+        return found;
+    }
+
     // ── joints ───────────────────────────────────────────────────────────
 
     /** Wakes a body (a joint the game wrote). */
@@ -2596,6 +3170,7 @@ export class Physics implements PhysicsEngine {
         this.#asleep[r] = AWAKE;
         this.#keep[r] = 0;
         this.#size[r] = 0;
+        this.#thin[r] = Number.POSITIVE_INFINITY;
         this.#dropping[r] = 0;
         this.#body[r] = 0;
         this.#ground = r;
@@ -2696,6 +3271,10 @@ export class Physics implements PhysicsEngine {
         this.#awake = new Uint8Array(size);
         this.#lowest = new Float64Array(size);
         this.#size = grown(this.#size, size);
+        this.#thin = grown(this.#thin, size);
+        this.#fast = new Uint8Array(size);
+        this.#fraction = new Float64Array(size);
+        this.#seen = new Uint32Array(size);
         this.#from = grown(this.#from, size * 2);
         this.#pose = grown(this.#pose, size * 4);
         this.#s = grown(this.#s, size * STRIDE);
@@ -2714,6 +3293,57 @@ export class Physics implements PhysicsEngine {
         this.#slotOf = new Int32Array(capacity);
         this.#stampOf = new Uint32Array(capacity);
     }
+}
+
+/**
+ * The least distance from the mean of a convex polygon's points `[x0, y0, x1, y1…]` to its edges: how thin it is, at
+ * most (the mean is inside, not always its widest point).
+ */
+function insideDistance(points: Float64Array): number {
+    const count = points.length / 2;
+
+    if (count < 3) {
+        return 0;
+    }
+
+    let mx = 0;
+    let my = 0;
+
+    for (let i = 0; i < count; i++) {
+        mx += points[i * 2] as number;
+        my += points[i * 2 + 1] as number;
+    }
+
+    mx /= count;
+    my /= count;
+    let least = Number.POSITIVE_INFINITY;
+
+    for (let i = 0; i < count; i++) {
+        const j = i + 1 < count ? i + 1 : 0;
+        const x = points[i * 2] as number;
+        const y = points[i * 2 + 1] as number;
+        const ex = (points[j * 2] as number) - x;
+        const ey = (points[j * 2 + 1] as number) - y;
+        const length = Math.sqrt(ex * ex + ey * ey);
+
+        if (length > 0) {
+            const across = Math.abs(ex * (my - y) - ey * (mx - x));
+            least = Math.min(least, across / length);
+        }
+    }
+
+    return least === Number.POSITIVE_INFINITY ? 0 : least;
+}
+
+/** The mean of an outline's points along x (0) or y (1): a point inside it. */
+function meanOf(outline: ConvexOutline, axis: number): number {
+    let sum = 0;
+
+    for (let i = 0; i < outline.count; i++) {
+        sum += outline.points[i * 2 + axis] as number;
+    }
+
+    return sum / outline.count;
 }
 
 /** A longer copy of a typed array. */

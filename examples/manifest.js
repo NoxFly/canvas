@@ -400,6 +400,11 @@ const notions = [
         "Ropes and cloths",
         "createChain, createRope and createCloth side by side, each crossed by a pendulum: a chain of links (bodies on revolute joints), a rope of points held by XPBD constraints drawn as one line, a cloth pinned by its top row drawn as a mesh. They push the ball back as it pushes them. R starts again.",
     ],
+    [
+        "continuous",
+        "Physics: continuous collision detection",
+        'body: { ccd } in two panels, the shots drawn with a trail: thin sticks spinning fast, at 2000 to 6000 units/s, against a wall 4 units thick, ccd "off" (red, some go through) or the default "static" (blue); balls across a thin paddle spun by a motor, ccd "static" (red, through now and then) or "all" (blue, projectiles). Counters of what went through. R to start again.',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -678,6 +683,11 @@ const complete = [
         "rope-bridge",
         "Rope bridge",
         "A bridge of planks over a gorge made by createChain (links pinned by revolute joints), held up by handropes made by createRope with an end on a plank: they pull it up as it pulls them down. Crates fall on it and from it, banners made by createCloth blow in a wind with gusts (wind, drag, turbulence), lanterns hang from ropes. A click drops a crate, Space turns the wind around, R starts again.",
+    ],
+    [
+        "pinball",
+        "Pinball",
+        'A fast ball in ccd "all" that never goes through the thin flippers nor the walls: flippers pinned by revolute joints, swung by their motors between their limits; walls of one chain, a one-way gate on the launch lane, bumpers that kick, bouncy slingshots, three rollovers that double the points. Keys by position, a plunger to hold; R restarts.',
     ],
 ];
 

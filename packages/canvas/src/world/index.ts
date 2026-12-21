@@ -31,6 +31,7 @@ export {
     Behavior,
     Body,
     BodyType,
+    Ccd,
     Collider,
     ColliderKind,
     ContactHooks,

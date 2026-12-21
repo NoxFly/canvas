@@ -457,6 +457,31 @@ While asleep, a pair fires nothing: no `collisionEnd` (it still touches), no `co
 
 The limits: moving a static body, or a kinematic one by its position, does not wake what sleeps on it (call `wake()`, or move a kinematic body by its velocity); a body without a collider (a point) never sleeps, unless a joint holds it; a sleeping pair does not ask `hooks.filterPair` again.
 
+## Continuous collision detection
+
+Contacts are added for the bodies about to meet, so a fast ball stops on a thin wall without more substeps. That guess is made at the start of the step, from the nearest points: a thin bar that turns fast, a body thrown fast and spinning, or one that two fast bodies meet within the same step can still go through. After the solver, each dynamic body that moved or turned by more than half its thinnest size in the step is swept from where it was to where it ends, its colliders moved and turned along the way; if they meet something on the way, the body goes back to that time of impact, its velocity kept, and its contacts stop it at the next step. A slow body costs one test.
+
+`body: { ccd }` (`Body.ccd`, `entity.ccd`) chooses against what a body is swept:
+
+| `ccd` | `Ccd` | Swept against |
+| --- | --- | --- |
+| `"off"` | `Ccd.Off` | nothing: speculative contacts only |
+| `"static"` (default) | `Ccd.Static` | the static bodies: walls, floors, chains |
+| `"all"` | `Ccd.All` | every other body where it ends its step, besides the static ones: a projectile (a bullet, a pinball) |
+
+```js
+const bullet = world.spawn({
+    shape: { type: "circle", radius: 3 },
+    velocity: { x: 6000, y: 0 },
+    body: { ccd: "all" },
+});
+paddle.ccd = "off"; // what never matters, to save the tests
+```
+
+The sweep follows the rules of the contacts: layers and masks, `collide` of a joint, `hooks.filterPair` and a contact that `preSolve` left out of the step let the body through; sensors never stop it. A [chain](#chains) stops it only from its solid side, when its middle crosses the segment; a [one-way](#one-way-platforms) collider only when the rule lets the pair in at the start of the step and the body comes closer to its solid side (a body dropping through passes).
+
+`physics.stats.continuous` counts the bodies swept in the last step, `stats.rewound` those moved back. The limits: a projectile meets another body where that body ends its step, so a body that turns fast enough to pass over the projectile in the middle of a step can still go through it (that body is swept against the static ones only); two projectiles are not swept against each other; a kinematic body is never swept.
+
 ## Debug overlay and stats
 
 When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay (F3 to show or hide) draws the colliders (dynamic green, static grey, kinematic blue, sensors yellow; an arrow toward the solid side of a one-way collider, a tick on the solid side of each segment of a chain) and the contacts (red points and normals), and adds a line with the contact count and the time of the physics step (and one with the sleeping bodies and the islands, while the [sleep](#sleep) is on). Change what it draws through `physics.debug`:
@@ -471,7 +496,7 @@ When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay
 | `joints` | `true` | the joints: anchors, arms, axes (see [Joints](./joints.md)) |
 | `sleeping` | `true` | the sleeping bodies dimmed |
 
-`physics.stats` gives `bodies`, `colliders` (walls included), `contacts` (touching ones), `sleeping` and `time` (duration of the last step, in ms), as every engine does; the built-in one adds `candidates` (pairs found by the broadphase) and `islands`, and `physics.lastCellSize` is the grid cell of the last broadphase.
+`physics.stats` gives `bodies`, `colliders` (walls included), `contacts` (touching ones), `sleeping` and `time` (duration of the last step, in ms), as every engine does; the built-in one adds `candidates` (pairs found by the broadphase), `islands`, `continuous` and `rewound` (see [Continuous collision detection](#continuous-collision-detection)), and `physics.lastCellSize` is the grid cell of the last broadphase.
 
 ## Settings as data, saving
 
@@ -479,10 +504,10 @@ When the sketch uses the [debug plugin](./plugins.md) and the world, its overlay
 
 ## Steps and tuning
 
-The physics advances once per world step, with the step's `dt`: the sketch's fixed step (1/60 s by default, see [Sketch and frame loop](./sketch.md)), cut into `substeps` for the solver. Each step finds the pairs on a uniform grid, adds contacts for the bodies about to meet (so that fast bodies do not go through thin walls, without more substeps), solves the contacts, applies the bounces, then fires the events. Drawing interpolates between the last two steps: use `entity.teleport()` for a jump, so that it is not drawn as a motion.
+The physics advances once per world step, with the step's `dt`: the sketch's fixed step (1/60 s by default, see [Sketch and frame loop](./sketch.md)), cut into `substeps` for the solver. Each step finds the pairs on a uniform grid, adds contacts for the bodies about to meet (so that fast bodies do not go through thin walls, without more substeps), solves the contacts, applies the bounces, sweeps the fast bodies (see [Continuous collision detection](#continuous-collision-detection)), then fires the events. Drawing interpolates between the last two steps: use `entity.teleport()` for a jump, so that it is not drawn as a motion.
 
 Set velocities in `onUpdate` or in an `update` system: they apply in the same step. The sketch's `update` runs after the world's step, so what it changes applies at the next one.
 
 When stacks sink or wobble, raise `substeps` first, then `contactHertz` (stiffer contacts); when joints give under a load, `jointHertz` (see [Joints](./joints.md#stiffness)). `physics.destroy()` removes the physics from its world.
 
-Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Physics: impulses](https://noxfly.github.io/canvas/examples/#physics-impulse), [Slingshot](https://noxfly.github.io/canvas/examples/#slingshot), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench), [One-way platforms and hooks](https://noxfly.github.io/canvas/examples/#one-way), [Chains](https://noxfly.github.io/canvas/examples/#physics-chain), [Sleep](https://noxfly.github.io/canvas/examples/#physics-sleep), [Factory](https://noxfly.github.io/canvas/examples/#factory), [Joints](https://noxfly.github.io/canvas/examples/#joints), [Car](https://noxfly.github.io/canvas/examples/#car), [Vehicles](https://noxfly.github.io/canvas/examples/#vehicle) (see [Vehicles](./vehicles.md)), [Ropes and cloths](https://noxfly.github.io/canvas/examples/#rope-cloth), [Rope bridge](https://noxfly.github.io/canvas/examples/#rope-bridge). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Physics](https://noxfly.github.io/canvas/examples/#physics), [Physics: rotation](https://noxfly.github.io/canvas/examples/#physics-rotation), [Physics: impulses](https://noxfly.github.io/canvas/examples/#physics-impulse), [Slingshot](https://noxfly.github.io/canvas/examples/#slingshot), [Dominoes](https://noxfly.github.io/canvas/examples/#dominoes), [Physics queries](https://noxfly.github.io/canvas/examples/#physics-queries), [Platformer](https://noxfly.github.io/canvas/examples/#platformer), [Galton board](https://noxfly.github.io/canvas/examples/#galton-board), [Particles benchmark](https://noxfly.github.io/canvas/examples/#particles-bench), [One-way platforms and hooks](https://noxfly.github.io/canvas/examples/#one-way), [Chains](https://noxfly.github.io/canvas/examples/#physics-chain), [Sleep](https://noxfly.github.io/canvas/examples/#physics-sleep), [Factory](https://noxfly.github.io/canvas/examples/#factory), [Joints](https://noxfly.github.io/canvas/examples/#joints), [Car](https://noxfly.github.io/canvas/examples/#car), [Vehicles](https://noxfly.github.io/canvas/examples/#vehicle) (see [Vehicles](./vehicles.md)), [Ropes and cloths](https://noxfly.github.io/canvas/examples/#rope-cloth), [Rope bridge](https://noxfly.github.io/canvas/examples/#rope-bridge), [Continuous collision detection](https://noxfly.github.io/canvas/examples/#continuous), [Pinball](https://noxfly.github.io/canvas/examples/#pinball). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
