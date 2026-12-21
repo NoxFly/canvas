@@ -131,6 +131,8 @@ Without `type`, the collider keeps the shape's geometry and takes the other sett
 
 A `collider` without `body` makes a static body. `world.setCollider(index, spec)` changes the collider of an existing entity, and `world.setBody(index, options)` makes it a body or changes the settings given; both compute the mass and the inertia again.
 
+The static colliders are also the walls of the agents: [`createPathfinding(world)`](./pathfinding.md#in-a-world) makes its grid from their exact shapes and keeps it up to date, and `avoidObstacles()` of [`createSteering(world)`](./steering.md#in-a-world) steers round them.
+
 ```js
 const player = world.spawn({
     shape: { type: "rect", width: 26, height: 36 },

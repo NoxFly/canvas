@@ -1,5 +1,5 @@
 ---
-description: "Steering behaviors with @noxfly/canvas: seek, flee, arrive, pursue, evade, wander, path following, obstacle avoidance and flocks, as plain data, combined by weight or by priority."
+description: "Steering behaviors with @noxfly/canvas: seek, flee, arrive, pursue, evade, wander, path following, obstacle avoidance and flocks, as plain data, combined by weight or by priority, for agents of their own or entities of a World."
 ---
 
 # Steering
@@ -157,6 +157,46 @@ crowd.queryRadius(x, y, 60); // the agents around a point, as they were at the s
 
 Without a crowd, `agent.update(dt, neighbors)` takes any object with `queryRadius(x, y, radius, out)` (a `Quadtree` of agents, a structure of your own).
 
+## In a World
+
+In a [World](./world.md), the agents are entities: `createSteering(world)` is a system that runs the behaviors of every entity with a `Steering` component, at the `update` phase, and writes its `Velocity` (cut to `maxSpeed`). The World moves it, or the physics engine with its contacts when it has a `Body`: a dynamic agent is stopped by the walls.
+
+```js
+import { avoidObstacles, createSteering, followPath, separation, Steering } from "@noxfly/canvas/steering";
+import { createPathfinding, PathAgent } from "@noxfly/canvas/pathfinding";
+
+createPathfinding(world);
+createSteering(world);
+
+world
+    .spawn({ x: -200, y: 0, shape: { type: "circle", radius: 6 } })
+    .add(PathAgent, { radius: 6, target: { x: 200, y: 0 } }) // speed 0 (default): the Steering walks the path
+    .add(Steering, {
+        maxSpeed: 90,
+        maxForce: 400,
+        radius: 6,
+        behaviors: [followPath(), separation({ radius: 16 }), avoidObstacles()],
+    });
+```
+
+| `Steering` | |
+| --- | --- |
+| `maxSpeed`, `maxForce`, `radius` | As for an `Agent` (defaults 100, 200, 0) |
+| `group`, `mask` | Who counts as a neighbor (bits) |
+| `combine` | `"weighted"` (default) or `"priority"` |
+| `face` | 1 (default): turns toward its velocity; 0: keeps its rotation |
+| `turnRate` | The fastest it turns, in radians per second. Default `Infinity` |
+| `behaviors` | The behaviors, as data: saved with the entity |
+
+- **`followPath()`** without a path follows the path of the entity's `PathAgent`, replanned by [`createPathfinding`](./pathfinding.md#in-a-world): the agent cuts no corner of a blocked cell (it aims at a point of the path it can see, by the line of sight of the grid, at its radius).
+- **`avoidObstacles()`** steers round the colliders of the World as well as its own `obstacles`, `segments` and `grid`: the agent, grown by its radius, is cast along its velocity against the exact shapes. By default the colliders of static and kinematic bodies; `createSteering(world, { avoid: { bodies, mask } })` chooses, `avoidObstacles({ colliders: false })` leaves them out. The other agents are kept away by `separation`.
+- **Targets** of `seek`, `arrive`, `pursue`… may be entities: their position and their velocity are read at every step; a destroyed one counts as no target.
+- **Facing**: an agent turns toward its velocity, no faster than `turnRate`; one with a body that turns gets an angular velocity instead, so that the physics turns it.
+- **Neighbors** come from a `SpatialHash` of the agents, rebuilt at every step (`createSteering(world, { cellSize })`). `steering.agentOf(entity)` gives what the system sees of an entity (position, velocity, last force); `steering.queryRadius(x, y, radius)` the agents around a point.
+- **Saved**: the behaviors are plain data, saved with the entity by `@noxfly/canvas/save` (entity targets included). The `grid` of `avoidObstacles` is not saved: give it again after a load.
+
+`drawSteering(g, world)` and `new SteeringHelper(steering)` draw the agents of the World; F3 draws them too (`createSteering(world, { debug: false })` to turn it off).
+
 ## Seeing it
 
 ```js
@@ -173,9 +213,10 @@ The velocity (blue, to where the agent will be in `time` seconds), the steering 
 - `seek` overshoots and circles the target: use `arrive` to stop on it.
 - A behavior that fights another (separation against arrive, a goal against a wall) makes agents shake: lower a weight, raise `maxForce`, or switch to `combine: "priority"`.
 - Steering is for top-down views: a gravity is none of its business.
-- Agents of the World (a `Steering` component that writes `Velocity`, the colliders avoided by `raycast`), `followPath()` along the path of a `PathAgent`, and flow fields for crowds are planned next.
+- Flow fields for crowds are planned next.
 
 ## Examples
 
 - [Steering](https://noxfly.github.io/canvas/examples/#steering): `seek`, `flee`, `arrive` and `wander` side by side, around a target on a Lissajous curve.
 - [Boids](https://noxfly.github.io/canvas/examples/#boids): a `Crowd` that flocks around rocks and flees the pointer; Q shows what steers a few of them.
+- [Village](https://noxfly.github.io/canvas/examples/#village): villagers of a World that walk the paths of `createPathfinding` with `followPath()`, `separation` and `avoidObstacles`; V shows their vectors.

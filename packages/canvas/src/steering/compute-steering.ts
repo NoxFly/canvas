@@ -10,6 +10,7 @@ import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import type { SteeringBehavior } from "./behaviors";
 import { magnitude } from "./magnitude";
+import type { ObstacleSource } from "./obstacles";
 import { behaviorForce } from "./steering-forces";
 
 /**
@@ -65,6 +66,16 @@ export interface SteeringContext {
     dt: number;
     /** Where neighbors are found, for `separation`, `alignment`, `cohesion` and `flock`. */
     neighbors?: NeighborSource | null;
+    /** The path a `followPath` without a path of its own follows (in a World: the path of the `PathAgent`). */
+    path?: readonly Vec2Like[] | null;
+    /** More obstacles for `avoidObstacles` (in a World: its colliders). */
+    obstacles?: ObstacleSource | null;
+    /**
+     * Whether an agent of `radius` can go straight from (ax, ay) to (bx, by): `followPath` heads for the next corner of
+     * its path instead of a point out of sight, so that it never cuts a corner through a wall (in a World: the line of
+     * sight on the grid of `createPathfinding`).
+     */
+    sight?: ((ax: number, ay: number, bx: number, by: number, radius: number) => boolean) | null;
 }
 
 const force = new Vec2();

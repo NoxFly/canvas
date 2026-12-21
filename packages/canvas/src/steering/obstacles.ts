@@ -40,20 +40,28 @@ export interface ObstacleHit {
     pushY: number;
 }
 
+/**
+ * Obstacles of your own for `avoidObstacles`, given by the context of the step (in a World: its colliders): writes
+ * into `hit` what the feeler of `agent` meets and brushes, the nearest hit winning (see {@link ObstacleHit}).
+ */
+export interface ObstacleSource {
+    cast(feeler: Feeler, hit: ObstacleHit, agent: object): void;
+}
+
 /** How far around an agent an obstacle starts to push it away: its radius, 2 units at least. */
 export function skinOf(radius: number): number {
     return Math.max(2, radius);
 }
 
 /** Adds the push of an obstacle whose surface is `gap` away from the agent's edge along the normal (nx, ny). */
-function brush(hit: ObstacleHit, feeler: Feeler, gap: number, nx: number, ny: number): void {
+export function brush(hit: ObstacleHit, feeler: Feeler, gap: number, nx: number, ny: number): void {
     const skin = skinOf(feeler.radius);
     const depth = Math.min(1, 1 - gap / skin);
     hit.pushX += nx * depth;
     hit.pushY += ny * depth;
 }
 
-function record(hit: ObstacleHit, distance: number, nx: number, ny: number, awayX: number, awayY: number): void {
+export function record(hit: ObstacleHit, distance: number, nx: number, ny: number, awayX: number, awayY: number): void {
     hit.distance = distance;
     hit.nx = nx;
     hit.ny = ny;

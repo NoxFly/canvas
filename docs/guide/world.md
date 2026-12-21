@@ -247,6 +247,8 @@ What a step does:
 
 `world.time` is the simulated time (sum of the steps) and `world.stepCount` the number of steps. As a plugin, the world steps with the sketch's `dt` (the fixed step, 1/60 s by default), before the sketch's `update`: what `update` changes is applied at the next step. Without a sketch, call `world.step(dt)` yourself.
 
+Some modules bring systems of their own: [`createPathfinding(world)`](./pathfinding.md#in-a-world) finds the way of the entities with a `PathAgent` (at `preUpdate`), [`createSteering(world)`](./steering.md#in-a-world) runs the behaviors of the entities with a `Steering` and writes their `Velocity` (at `update`).
+
 ## Drawing
 
 Before the sketch's `draw`, under each camera, the world draws the entities that have `Transform` and `Shape`:

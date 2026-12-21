@@ -87,6 +87,11 @@ function resolveTarget(target: SteeringTarget | null): boolean {
         return true;
     }
 
+    if ((target as { alive?: boolean }).alive === false) {
+        // an entity of the World that is destroyed
+        return false;
+    }
+
     if ("position" in target) {
         point.x = target.position.x;
         point.y = target.position.y;
@@ -101,6 +106,14 @@ function resolveTarget(target: SteeringTarget | null): boolean {
 
     point.x = target.x;
     point.y = target.y;
+    const moving = target as { vx?: unknown; vy?: unknown };
+
+    // an entity of the World: its velocity
+    if (typeof moving.vx === "number" && typeof moving.vy === "number") {
+        motion.x = moving.vx;
+        motion.y = moving.vy;
+    }
+
     return true;
 }
 
@@ -209,9 +222,9 @@ export function behaviorForce(
         case "wander":
             return wanderForce(agent, behavior, dt, out);
         case "followPath":
-            return followPathForce(agent, behavior, dt, out);
+            return followPathForce(agent, behavior, behavior.path ?? context.path ?? null, context, out);
         case "avoidObstacles":
-            return avoidForce(agent, behavior, out);
+            return avoidForce(agent, behavior, context, out);
         case "separation":
         case "alignment":
         case "cohesion":
@@ -282,8 +295,14 @@ function closestOnSegment(px: number, py: number, a: Vec2Like, b: Vec2Like): num
     return dx * dx + dy * dy;
 }
 
-function followPathForce(agent: SteeringAgent, behavior: FollowPathBehavior, dt: number, out: Vec2): Vec2 {
-    const path = behavior.path;
+function followPathForce(
+    agent: SteeringAgent,
+    behavior: FollowPathBehavior,
+    path: readonly Vec2Like[] | null,
+    context: SteeringContext,
+    out: Vec2,
+): Vec2 {
+    const dt = context.dt;
 
     if (!path || path.length === 0) {
         return out;
@@ -339,11 +358,15 @@ function followPathForce(agent: SteeringAgent, behavior: FollowPathBehavior, dt:
     let x = bestX;
     let y = bestY;
     let index = state.pathIndex;
+    let past = false;
 
     while (ahead > 0) {
         if (!loop && index >= segments) {
             // past the end: arrive on the last point
-            return arriveAt(agent, last.x, last.y, 0, 1e-3, dt, out);
+            past = true;
+            x = last.x;
+            y = last.y;
+            break;
         }
 
         const next = path[(index + 1) % path.length] as Vec2Like;
@@ -361,10 +384,39 @@ function followPathForce(agent: SteeringAgent, behavior: FollowPathBehavior, dt:
         index++;
     }
 
-    return steerAlong(agent, x - agent.position.x, y - agent.position.y, agent.maxSpeed, dt, out);
+    const sight = context.sight;
+    const from = agent.position;
+
+    if (sight && !sight(from.x, from.y, x, y, agent.radius ?? 0)) {
+        // the carrot is round a corner, out of sight: the end of the segment, or its start, or the path itself
+        const radius = agent.radius ?? 0;
+        const end = (state.pathIndex + 1) % path.length;
+        const start = state.pathIndex % path.length;
+        const endPoint = path[end] as Vec2Like;
+        const startPoint = path[start] as Vec2Like;
+        past = false;
+
+        if (sight(from.x, from.y, endPoint.x, endPoint.y, radius)) {
+            x = endPoint.x;
+            y = endPoint.y;
+            past = !loop && end === path.length - 1;
+        } else if (sight(from.x, from.y, startPoint.x, startPoint.y, radius)) {
+            x = startPoint.x;
+            y = startPoint.y;
+        } else {
+            x = bestX;
+            y = bestY;
+        }
+    }
+
+    if (past) {
+        return arriveAt(agent, x, y, 0, 1e-3, dt, out);
+    }
+
+    return steerAlong(agent, x - from.x, y - from.y, agent.maxSpeed, dt, out);
 }
 
-function avoidForce(agent: SteeringAgent, behavior: AvoidObstaclesBehavior, out: Vec2): Vec2 {
+function avoidForce(agent: SteeringAgent, behavior: AvoidObstaclesBehavior, context: SteeringContext, out: Vec2): Vec2 {
     headingOf(agent, heading);
     const speed = magnitude(agent.velocity.x, agent.velocity.y);
     feeler.x = agent.position.x;
@@ -387,6 +439,10 @@ function avoidForce(agent: SteeringAgent, behavior: AvoidObstaclesBehavior, out:
 
     if (behavior.grid) {
         castGrid(feeler, behavior.grid, hit);
+    }
+
+    if (context.obstacles && behavior.colliders !== false) {
+        context.obstacles.cast(feeler, hit, agent);
     }
 
     // what the agent brushes pushes it straight out, from nothing at the edge of its skin to all of maxForce

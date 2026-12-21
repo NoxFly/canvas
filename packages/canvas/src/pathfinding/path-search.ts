@@ -47,7 +47,7 @@ export interface PathOptions {
 }
 
 /** The working arrays of the searches in one space: a mark of generation spares clearing them between searches. */
-interface Workspace {
+export interface Workspace {
     cost: Float64Array;
     parent: Int32Array;
     mark: Uint32Array;
@@ -57,7 +57,8 @@ interface Workspace {
     stepCosts: Float64Array;
 }
 
-function createWorkspace(space: SearchSpace): Workspace {
+/** @internal */
+export function createWorkspace(space: SearchSpace): Workspace {
     const size = space.nodeCount;
     const neighbours = Math.max(1, space.maxNeighbors);
     return {
@@ -421,6 +422,21 @@ export class PathSearch {
 
         return smoothPath(this.space, points, cells, this.#query.radius);
     }
+}
+
+/**
+ * @internal A search in a workspace of its own, kept from search to search (a `PathQueue` runs one at a time): no
+ * allocation of working arrays once warm.
+ */
+export function searchIn(
+    workspace: Workspace,
+    space: SearchSpace,
+    from: Vec2Like,
+    to: Vec2Like,
+    options: PathOptions,
+): PathSearch {
+    borrowed = workspace;
+    return new PathSearch(space, from, to, options);
 }
 
 /**
