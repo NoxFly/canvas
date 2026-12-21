@@ -25,7 +25,9 @@ const codeContent = document.getElementById("code-content");
 const codeCopy = document.getElementById("code-copy");
 
 /** Raw sources of the examples, loaded on demand (Vite `?raw`: works in dev and in the build). */
-const sources = import.meta.glob("./*/*/sketch.js", { query: "?raw", import: "default" });
+const sources = import.meta.glob("./*/*/{sketch,sim,components}.js", { query: "?raw", import: "default" });
+// the files of an example shown in the code panel, in this order, when it has them (sim.js: the code of its worker)
+const SOURCE_FILES = ["sketch.js", "sim.js", "components.js"];
 const CODE_KEY = "noxfly-canvas-gallery-code";
 const RENDERER_KEY = "noxfly-canvas-gallery-renderer";
 const rendererButtons = document.querySelectorAll("#renderer button");
@@ -101,9 +103,11 @@ async function showCode(path) {
     }
 
     shownPath = path;
-    codeFile.textContent = `${path}/sketch.js`;
-    const load = sources[`./${path}/sketch.js`];
-    const code = load ? await load() : "// source not found";
+    const files = SOURCE_FILES.filter(file => sources[`./${path}/${file}`]);
+    codeFile.textContent = `${path}/${files.join(" + ") || "sketch.js"}`;
+    const parts = await Promise.all(files.map(file => sources[`./${path}/${file}`]()));
+    const sections = parts.map((part, i) => (i === 0 ? part : `// ─── ${files[i]} ───\n\n${part}`));
+    const code = sections.length > 0 ? sections.join("\n") : "// source not found";
 
     if (shownPath === path) {
         codeContent.innerHTML = highlight(code);

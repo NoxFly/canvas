@@ -178,6 +178,12 @@ export interface DebugOverlay {
     draw?(g: Graphics, camera: Camera): void;
 }
 
+/**
+ * @internal Kinds of the records of {@link World.takeJournal}: `Create index generation`, `Release index`, `Add index
+ * component`, `Remove index component`, `Parent index old new` (component ids of the world that recorded them).
+ */
+export const JournalOp = { Create: 1, Release: 2, Add: 3, Remove: 4, Parent: 5 } as const;
+
 const DEAD = 0;
 const ALIVE = 1;
 const DYING = 2;
@@ -247,6 +253,12 @@ export class World implements Plugin {
     readonly #mass: MassProperties = { mass: 0, area: 0, centerX: 0, centerY: 0, inertia: 0 };
     readonly #parts: number[] = [];
     #physics: PhysicsEngine | null = null;
+    /** The changes of structure recorded for a worker, or `null` (a condition per change, nothing per step). */
+    #journal: number[] | null = null;
+    /** The arrays were written as a whole (a restore) since the journal was last taken. */
+    #resynced = false;
+    /** Stepped by someone else (a simulation): it does not step as a plugin, and draws with this interpolation. */
+    #driven: (() => number) | null = null;
 
     readonly #isAlive = (index: number): boolean => this.#state[index] === ALIVE;
     readonly #isLocked = (): boolean => this.#locked > 0;
@@ -336,6 +348,7 @@ export class World implements Plugin {
     ): void {
         this.#next = next;
         this.#count = count;
+        this.#resynced = true;
 
         for (const query of this.#queries.values()) {
             let order = orders.get(query);
@@ -386,18 +399,10 @@ export class World implements Plugin {
 
     /** Creates an entity with the given components (default values); returns its index. */
     public create(...types: ComponentType[]): number {
-        let index = this.#free.pop();
-
-        if (index === undefined) {
-            if (this.#next === this.#capacity) {
-                this.#grow(this.#capacity * 2);
-            }
-
-            index = this.#next++;
-        }
-
+        const index = this.#allocate();
         this.#state[index] = ALIVE;
         this.#count++;
+        this.#journal?.push(JournalOp.Create, index, this.#generation[index] as number);
 
         for (const query of this.#everything) {
             query.add(index);
@@ -589,8 +594,14 @@ export class World implements Plugin {
     public setParent(index: number, parent: number | null, options: SetParentOptions = {}): this {
         this.#assertAlive(index, "setParent");
         const before = this.#bodyAbove(index);
+        const oldParent = this.#hierarchy.parentOf(index);
         this.#hierarchy.setParent(index, parent ?? -1, options.keepWorld ?? true, options.inherit);
         const after = this.#bodyAbove(index);
+        const newParent = this.#hierarchy.parentOf(index);
+
+        if (this.#journal && newParent !== oldParent) {
+            this.#journal.push(JournalOp.Parent, index, oldParent, newParent);
+        }
 
         // the colliders of the moved branch leave one compound body for another
         if (before !== after) {
@@ -1152,6 +1163,7 @@ export class World implements Plugin {
 
         store.init(index, values);
         store.has[index] = 1;
+        this.#journal?.push(JournalOp.Add, index, type.id);
 
         if ((type as ComponentType) === Transform) {
             const t = (store as unknown as Store<typeof Transform.schema>).columns;
@@ -1406,7 +1418,7 @@ export class World implements Plugin {
 
     /** @internal Steps once per step of the ticker, even when several sketches share the world. */
     public beforeUpdate(dt: number, sketch: Sketch): void {
-        if (this.paused) {
+        if (this.paused || this.#driven) {
             return;
         }
 
@@ -1423,9 +1435,104 @@ export class World implements Plugin {
 
     /** @internal */
     public beforeDraw(g: Graphics, camera: Camera, sketch: Sketch): void {
-        if (this.render) {
-            this.draw(g, this.paused ? 1 : sketch.ticker.alpha, camera);
+        if (!this.render) {
+            return;
         }
+
+        let alpha = this.#driven ? this.#driven() : sketch.ticker.alpha;
+
+        if (this.paused) {
+            alpha = 1;
+        }
+
+        this.draw(g, alpha, camera);
+    }
+
+    // ── simulation in a worker ───────────────────────────────────────────
+
+    /**
+     * @internal Records the changes of structure from now on (`true`: a new journal) or stops; read them with
+     * {@link takeJournal}. Nothing is recorded by default: a World that no worker reads pays one condition per change.
+     */
+    public record(on: boolean): void {
+        this.#journal = on ? [] : null;
+        this.#resynced = false;
+    }
+
+    /**
+     * @internal The changes recorded since the last call (see {@link JournalOp}), and a new journal; `null` when the
+     * arrays were written as a whole since ({@link resync}, a restore): the whole state must be sent instead.
+     */
+    public takeJournal(): number[] | null {
+        const journal = this.#journal;
+        const whole = this.#resynced;
+        this.#journal = journal ? [] : null;
+        this.#resynced = false;
+
+        if (whole) {
+            return null;
+        }
+
+        return journal;
+    }
+
+    /**
+     * @internal Replays the changes of structure of another world (its journal), at the same slots and generations:
+     * `types` gives the component of each id written there (`undefined`: not kept here). Grows to `capacity` first.
+     * The values are not written: they come with the columns.
+     */
+    public applyJournal(ops: ArrayLike<number>, types: readonly (ComponentType | undefined)[], capacity: number): void {
+        if (capacity > this.#capacity) {
+            this.#grow(capacity);
+        }
+
+        let i = 0;
+
+        while (i < ops.length) {
+            const op = ops[i] as number;
+            const index = ops[i + 1] as number;
+
+            if (op === JournalOp.Create) {
+                this.#createAt(index, ops[i + 2] as number);
+                i += 3;
+            } else if (op === JournalOp.Release) {
+                if (this.#state[index] === ALIVE) {
+                    this.#count--;
+                    this.#release(index);
+                }
+
+                i += 2;
+            } else if (op === JournalOp.Parent) {
+                const parent = ops[i + 3] as number;
+
+                if (this.has(index, Parent)) {
+                    this.fields(Parent).parent[index] = parent;
+                }
+
+                this.#hierarchy.link(index, ops[i + 2] as number, parent);
+                i += 4;
+            } else {
+                const type = types[ops[i + 2] as number];
+
+                if (type && this.#state[index] === ALIVE) {
+                    if (op === JournalOp.Add) {
+                        this.add(index, type);
+                    } else if (this.has(index, type)) {
+                        this.#detach(index, type);
+                    }
+                }
+
+                i += 3;
+            }
+        }
+    }
+
+    /**
+     * @internal Hands the stepping to someone else (a simulation): the world no longer steps as a plugin, and draws
+     * with the interpolation `alpha()` gives. `null`: back to normal.
+     */
+    public drive(alpha: (() => number) | null): void {
+        this.#driven = alpha;
     }
 
     // ── internals ────────────────────────────────────────────────────────
@@ -1544,6 +1651,45 @@ export class World implements Plugin {
         }
     };
 
+    /** A free slot (the last one freed first), or a new one: one place to bound the slots a world takes. */
+    #allocate(): number {
+        const index = this.#free.pop();
+
+        if (index !== undefined) {
+            return index;
+        }
+
+        if (this.#next === this.#capacity) {
+            this.#grow(this.#capacity * 2);
+        }
+
+        return this.#next++;
+    }
+
+    /** A creation replayed from another world: this slot, this generation. */
+    #createAt(index: number, generation: number): void {
+        if (index >= this.#capacity) {
+            this.#grow(Math.max(this.#capacity * 2, index + 1));
+        }
+
+        const free = this.#free;
+        // the other world took the slot freed last, as this one would have
+        const at = free[free.length - 1] === index ? free.length - 1 : free.lastIndexOf(index);
+
+        if (at >= 0) {
+            free.splice(at, 1);
+        }
+
+        this.#next = Math.max(this.#next, index + 1);
+        this.#state[index] = ALIVE;
+        this.#generation[index] = generation;
+        this.#count++;
+
+        for (const query of this.#everything) {
+            query.add(index);
+        }
+    }
+
     #store<S extends Schema>(type: ComponentType<S>): Store<S> {
         let store = this.#stores[type.id];
 
@@ -1588,6 +1734,7 @@ export class World implements Plugin {
     }
 
     #detach(index: number, type: ComponentType): void {
+        this.#journal?.push(JournalOp.Remove, index, type.id);
         this.#stores[type.id]?.clear(index);
         this.#refresh(index, type);
     }
@@ -1614,6 +1761,7 @@ export class World implements Plugin {
         this.#generation[index] = nextGeneration >>> 0;
         this.#facades[index] = undefined;
         this.#free.push(index);
+        this.#journal?.push(JournalOp.Release, index);
 
         if (carrier >= 0 && this.#state[carrier] === ALIVE) {
             this.#updateMass(carrier);

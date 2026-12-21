@@ -173,6 +173,24 @@ export class Hierarchy {
         this.placeSubtree(index, false);
     }
 
+    /**
+     * A change of parent made in another world (a simulation in a worker): only the lists of children follow here,
+     * the values come with the columns.
+     */
+    public link(index: number, old: number, parent: number): void {
+        if (old >= 0) {
+            this.#unlink(index, old);
+        }
+
+        if (parent >= 0) {
+            const list = this.#children[parent] ?? [];
+            list.push(index);
+            this.#children[parent] = list;
+        }
+
+        this.#version++;
+    }
+
     /** Sets `depth` and `root` of an entity and of its descendants. */
     #relink(index: number): void {
         const world = this.#world;
