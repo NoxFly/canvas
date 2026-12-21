@@ -13,17 +13,22 @@ export type BlendFactor =
     | "SRC_COLOR"
     | "ONE_MINUS_SRC_COLOR"
     | "DST_COLOR"
+    | "ONE_MINUS_DST_COLOR"
     | "SRC_ALPHA"
     | "ONE_MINUS_SRC_ALPHA"
     | "DST_ALPHA"
     | "ONE_MINUS_DST_ALPHA";
 
-/** `blendFuncSeparate` arguments, for a source in premultiplied alpha. */
+/**
+ * `blendFuncSeparate` arguments, for a source in premultiplied alpha, and the equation of the colors: `MIN` and `MAX`
+ * (`darken`, `lighten`) ignore the factors of the colors; the alpha is always added.
+ */
 export interface BlendFunc {
     readonly srcRgb: BlendFactor;
     readonly dstRgb: BlendFactor;
     readonly srcAlpha: BlendFactor;
     readonly dstAlpha: BlendFactor;
+    readonly equation?: "MIN" | "MAX";
 }
 
 function both(source: BlendFactor, destination: BlendFactor): BlendFunc {
@@ -37,7 +42,9 @@ export const SOURCE_OVER: BlendFunc = both("ONE", "ONE_MINUS_SRC_ALPHA");
  * The composite operations that a blend function can do: they only change the pixels a shape covers,
  * like Canvas2D does. `source-in`, `destination-in`, `copy`… also clear what the shape does not
  * cover, and `overlay`, `hue`… read the backdrop in a way a blend function cannot: not supported.
- * `multiply` is exact on an opaque backdrop.
+ * `multiply` and `exclusion` are exact on an opaque backdrop; `darken` and `lighten` (the smallest and the largest
+ * of the two colors) for an opaque shape, and close on its smooth edge. For `darken`, the shader paints white where
+ * the shape is transparent (`uColorBias`), which the smallest color then leaves out.
  */
 const BLEND_FUNCS: Readonly<Partial<Record<GlobalCompositeOperation, BlendFunc>>> = {
     "source-over": SOURCE_OVER,
@@ -48,6 +55,14 @@ const BLEND_FUNCS: Readonly<Partial<Record<GlobalCompositeOperation, BlendFunc>>
     lighter: both("ONE", "ONE"),
     multiply: { srcRgb: "DST_COLOR", dstRgb: "ONE_MINUS_SRC_ALPHA", srcAlpha: "ONE", dstAlpha: "ONE_MINUS_SRC_ALPHA" },
     screen: { srcRgb: "ONE", dstRgb: "ONE_MINUS_SRC_COLOR", srcAlpha: "ONE", dstAlpha: "ONE_MINUS_SRC_ALPHA" },
+    exclusion: {
+        srcRgb: "ONE_MINUS_DST_COLOR",
+        dstRgb: "ONE_MINUS_SRC_COLOR",
+        srcAlpha: "ONE",
+        dstAlpha: "ONE_MINUS_SRC_ALPHA",
+    },
+    darken: { srcRgb: "ONE", dstRgb: "ONE", srcAlpha: "ONE", dstAlpha: "ONE_MINUS_SRC_ALPHA", equation: "MIN" },
+    lighten: { srcRgb: "ONE", dstRgb: "ONE", srcAlpha: "ONE", dstAlpha: "ONE_MINUS_SRC_ALPHA", equation: "MAX" },
 };
 
 /** The blend function of a composite operation; `null` when WebGL cannot do it. */

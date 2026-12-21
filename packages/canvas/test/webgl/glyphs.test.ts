@@ -223,7 +223,7 @@ describe("WebglRenderer.glyphs of distance fields", () => {
         expect(fragment).toContain("if (vKind == 7) {");
         // the field goes through the common end of the shader: the color and the normal of the instances
         const branch = fragment.slice(fragment.indexOf("if (vKind == 7) {"));
-        expect(branch.indexOf("outColor = color;")).toBeGreaterThan(0);
-        expect(branch.slice(0, branch.indexOf("outColor = color;"))).not.toContain("return");
+        expect(branch.indexOf("outColor = colorFilter(color);")).toBeGreaterThan(0);
+        expect(branch.slice(0, branch.indexOf("outColor = colorFilter(color);"))).not.toContain("return");
     });
 });

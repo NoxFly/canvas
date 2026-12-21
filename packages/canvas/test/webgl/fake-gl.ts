@@ -52,7 +52,11 @@ export function createFakeGl(): FakeGl {
             }
 
             return (...args: unknown[]): unknown => {
-                calls.push({ name: key, args });
+                // a renderer reuses its arrays of uniforms: keep the values they had at the call
+                const kept = key.startsWith("uniform")
+                    ? args.map((arg: unknown): unknown => (arg instanceof Float32Array ? arg.slice() : arg))
+                    : args;
+                calls.push({ name: key, args: kept });
 
                 if (key === "bufferData" && ArrayBuffer.isView(args[1])) {
                     const view = args[1] as Float32Array;

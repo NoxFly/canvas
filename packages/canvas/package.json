@@ -130,6 +130,10 @@
             "types": "./dist/character.d.ts",
             "import": "./dist/character.js"
         },
+        "./filters": {
+            "types": "./dist/filters.d.ts",
+            "import": "./dist/filters.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

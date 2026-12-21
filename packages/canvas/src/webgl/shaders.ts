@@ -125,6 +125,31 @@ vec3 decodeNormal(vec4 texel, bool directx) {
 #endif
 `;
 
+/**
+ * Part of the contract of every program that draws into the scene, with {@link NORMAL_OUTPUT}: the color filters of the
+ * batch (`g.filter()`), which `colorFilter()` applies to the premultiplied color the program writes to `outColor`,
+ * once, where its `main` ends (no early `return`). `uColorMatrix` and `uColorOffset.rgb` are the matrix of the filters
+ * (`c' = M·c + o·a` in premultiplied colors, then clamped), `uColorOffset.a` scales the alpha; `uColorBias.rgb` is
+ * added where the pixel is transparent (white for the `darken` of WebGL, which takes the smallest color), and
+ * `uColorBias.a` is 1 when the matrix is on. Left at 0, they change nothing. `uOrigin`: the lower-left corner of the
+ * image drawn into in the canvas, in device pixels (0 on the canvas itself); `gl_FragCoord.xy + uOrigin` is where the
+ * pixel is in the canvas. @internal
+ */
+export const COLOR_FILTER = `
+uniform mat3 uColorMatrix;
+uniform vec4 uColorOffset;
+uniform vec4 uColorBias;
+uniform vec2 uOrigin;
+
+vec4 colorFilter(vec4 c) {
+    if (uColorBias.a > 0.5) {
+        c = vec4(clamp(uColorMatrix * c.rgb + uColorOffset.rgb * c.a, 0.0, c.a), c.a) * uColorOffset.a;
+    }
+
+    return vec4(c.rgb + uColorBias.rgb * (1.0 - c.a), c.a);
+}
+`;
+
 /** The source of a program with `NOX_NORMALS` defined: its variant that writes normals. */
 export function withNormals(source: string): string {
     const end = source.indexOf("\n") + 1;
@@ -208,11 +233,12 @@ vec4 ramp(float t, float row) {
     return textureLod(uRamp, vec2(u, row), 0.0);
 }
 
-// where this fragment is in the space of the paint of the slot
+// where this fragment is in the space of the paint of the slot (uViewport: the size of the canvas)
 vec2 paintAt(int slot) {
     vec4 a = uPaintA[slot];
     vec4 b = uPaintB[slot];
-    vec2 device = vec2(gl_FragCoord.x, uViewport.y - gl_FragCoord.y);
+    vec2 frag = gl_FragCoord.xy + uOrigin;
+    vec2 device = vec2(frag.x, uViewport.y - frag.y);
     return vec2(a.x * device.x + a.z * device.y + b.x, a.y * device.x + a.w * device.y + b.y);
 }
 
@@ -411,10 +437,6 @@ ${sizes.join("\n")}
 }
 
 /** A shape painted by a shader with a normal(): the normal of its fill, then of its stroke over it, as the colors. */
-const OWN_SURFACE = `#ifdef NOX_NORMALS
-    vec4 surface;
-#endif
-`;
 const OWN_FILL_NORMAL = `#ifdef NOX_NORMALS
         surface = (vPaint & 1) != 0 ? paintNormal(0, color.a) : flatNormal(color.a);
 #endif
@@ -423,11 +445,6 @@ const OWN_STROKE_NORMAL = `
 #ifdef NOX_NORMALS
             vec4 edge = (vPaint & 2) != 0 ? paintNormal(1, stroke.a) : flatNormal(stroke.a);
             surface = edge + surface * (1.0 - stroke.a);
-#endif`;
-/** The glyph of a distance field is flat, even in a program whose shader has a normal(). */
-const OWN_FIELD_NORMAL = `
-#ifdef NOX_NORMALS
-        surface = flatNormal(color.a);
 #endif`;
 
 function instanceFragment(custom: CustomGlsl | null): string {
@@ -452,6 +469,7 @@ flat in int vNormal;
 
 layout(location = 0) out vec4 outColor;
 ${NORMAL_OUTPUT}
+${COLOR_FILTER}
 ${paintGlsl(custom)}
 ${textureSelector()}
 #ifdef NOX_NORMALS
@@ -533,6 +551,11 @@ void main() {
     gHasShapeUv = true;
     // size of a pixel in the units of the shape: where the edge fades out
     float pixel = max(length(vec2(length(dFdx(p)), length(dFdy(p)))) * 0.70710678, 1e-6);
+    // the one exit writes color, through the color filters, and surface, the normal
+    vec4 color;
+#ifdef NOX_NORMALS
+    vec4 surface;
+#endif
 
     if (vKind == 4) {
         vec2 t = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
@@ -543,28 +566,24 @@ void main() {
         // picture with sharp edges covers whole the pixels whose center it holds, as the tiles next to it do)
         vec2 q = abs(p) - vSize.xy;
         float edge = (vPaint & 1) != 0 ? 1.0 : coverage(max(q.x, q.y), pixel);
-        outColor = sampleWithin(vUnit, uv, lo, hi) * vFill * edge;
+        color = sampleWithin(vUnit, uv, lo, hi) * vFill * edge;
 #ifdef NOX_NORMALS
-        outNormal = imageNormal(uv, lo, hi, outColor.a);
+        surface = imageNormal(uv, lo, hi, color.a);
 #endif
-        return;
-    }
-
-    if (vKind == 5) {
+    } else if (vKind == 5) {
         // the alpha of the texture, painted with the fill
         vec2 t = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
         vec4 paint = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
-        outColor = paint * sampleUnit(vUnit, mix(vP.xy, vP.zw, t)).a;
+        color = paint * sampleUnit(vUnit, mix(vP.xy, vP.zw, t)).a;
 #ifdef NOX_NORMALS
-        outNormal = shapeNormal(outColor.a);
+        surface = shapeNormal(color.a);
 #endif
-        return;
-    }
-
-    vec4 color;
-${own ? OWN_SURFACE : ""}
-    if (vKind == 7) {
-        color = fieldColor(p, pixel);${own ? OWN_FIELD_NORMAL : ""}
+    } else if (vKind == 7) {
+        // the glyph of a distance field is flat, even in a program whose shader has a normal()
+        color = fieldColor(p, pixel);
+#ifdef NOX_NORMALS
+        surface = shapeNormal(color.a);
+#endif
     } else {
         float d;
 
@@ -591,11 +610,15 @@ ${own ? OWN_FILL_NORMAL : ""}
             vec4 stroke = strokeColor * coverage(band, pixel);
             color = stroke + color * (1.0 - stroke.a);${own ? OWN_STROKE_NORMAL : ""}
         }
+#ifdef NOX_NORMALS
+
+        surface = ${own ? `vNormal == ${NO_NORMAL} ? vec4(0.0) : surface` : "shapeNormal(color.a)"};
+#endif
     }
 
-    outColor = color;
+    outColor = colorFilter(color);
 #ifdef NOX_NORMALS
-    outNormal = ${own ? `vNormal == ${NO_NORMAL} ? vec4(0.0) : surface` : "shapeNormal(color.a)"};
+    outNormal = surface;
 #endif
 }
 `;
@@ -699,7 +722,7 @@ void main() {
 `;
 
 /** A path painted by a shader with a normal(): that normal where it paints, none for a shadow. */
-const OWN_MESH_NORMAL = `vShadow != 0 ? vec4(0.0) : (vSlot == 0 ? flatNormal(outColor.a) : paintNormal(vSlot - 1, outColor.a))`;
+const OWN_MESH_NORMAL = `vShadow != 0 ? vec4(0.0) : (vSlot == 0 ? flatNormal(color.a) : paintNormal(vSlot - 1, color.a))`;
 
 function meshFragment(custom: CustomGlsl | null): string {
     return `#version 300 es
@@ -718,6 +741,7 @@ flat in int vShadow;
 layout(location = 0) out vec4 outColor;
 uniform sampler2D uMeshTexture;
 ${NORMAL_OUTPUT}
+${COLOR_FILTER}
 ${paintGlsl(custom)}
 #ifdef NOX_NORMALS
 // the normal map of a textured mesh, and how to read it: 0 none, 1 OpenGL, 2 DirectX
@@ -740,21 +764,31 @@ vec4 meshNormal(bool textured, vec2 uv, float coverage) {
 #endif
 
 void main() {
+    // the one exit writes color, through the color filters, and surface, the normal
+    vec4 color;
+#ifdef NOX_NORMALS
+    vec4 surface;
+#endif
+
     if (vSlot >= ${MESH_TEXTURED}) {
         // a triangle of a mesh: the texture coordinates are in vEdge.xy, the color of the vertex multiplies the picture
-        outColor = (vSlot == ${MESH_TEXTURED} ? textureLod(uMeshTexture, vEdge.xy, 0.0) : vec4(1.0)) * vColor * vCover;
+        color = (vSlot == ${MESH_TEXTURED} ? textureLod(uMeshTexture, vEdge.xy, 0.0) : vec4(1.0)) * vColor * vCover;
 #ifdef NOX_NORMALS
-        outNormal = meshNormal(vSlot == ${MESH_TEXTURED}, vEdge.xy, outColor.a);
+        surface = meshNormal(vSlot == ${MESH_TEXTURED}, vEdge.xy, color.a);
 #endif
-        return;
+    } else {
+        // distance to the line, in pixels: 1 inside it, 0 outside, a soft edge between
+        float coverage = vCover * clamp((vEdge.y - abs(vEdge.x) + 0.5 * vEdge.z) / vEdge.z, 0.0, 1.0);
+        vec4 painted = vSlot == 0 ? vColor : paintColor(vSlot - 1, vColor);
+        color = painted * coverage;
+#ifdef NOX_NORMALS
+        surface = ${ownNormal(custom) ? OWN_MESH_NORMAL : "meshNormal(false, vEdge.xy, color.a)"};
+#endif
     }
 
-    // distance to the line, in pixels: 1 inside it, 0 outside, a soft edge between
-    float coverage = vCover * clamp((vEdge.y - abs(vEdge.x) + 0.5 * vEdge.z) / vEdge.z, 0.0, 1.0);
-    vec4 color = vSlot == 0 ? vColor : paintColor(vSlot - 1, vColor);
-    outColor = color * coverage;
+    outColor = colorFilter(color);
 #ifdef NOX_NORMALS
-    outNormal = ${ownNormal(custom) ? OWN_MESH_NORMAL : "meshNormal(false, vEdge.xy, outColor.a)"};
+    outNormal = surface;
 #endif
 }
 `;
@@ -867,6 +901,10 @@ export interface Locations {
     meshNormal: WebGLUniformLocation | null;
     /** The distance ranges of the fields on the texture units, in the program of the instances. */
     fieldRange: WebGLUniformLocation | null;
+    /** The color filters of the batch: see {@link COLOR_FILTER}. */
+    colorMatrix: WebGLUniformLocation | null;
+    colorOffset: WebGLUniformLocation | null;
+    colorBias: WebGLUniformLocation | null;
 }
 
 /** Finds the uniforms of `program`, and points its samplers of paints at their units. The program must be in use. */
@@ -885,5 +923,8 @@ export function locate(gl: WebGL2RenderingContext, program: WebGLProgram): Locat
         q: gl.getUniformLocation(program, "uPaintQ"),
         meshNormal: gl.getUniformLocation(program, "uMeshNormalKind"),
         fieldRange: gl.getUniformLocation(program, "uFieldRange"),
+        colorMatrix: gl.getUniformLocation(program, "uColorMatrix"),
+        colorOffset: gl.getUniformLocation(program, "uColorOffset"),
+        colorBias: gl.getUniformLocation(program, "uColorBias"),
     };
 }

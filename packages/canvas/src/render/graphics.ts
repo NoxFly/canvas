@@ -11,6 +11,7 @@ import { Mat3 } from "../core/geometry/mat3";
 import { Rect } from "../core/geometry/rect";
 import type { Context2D } from "./canvas-factory";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
+import { type BlendMode, type FilterInput, filterChain } from "./filter";
 import { type ColorStop, Gradient, Pattern, type PatternRepetition } from "./gradient";
 import { type ImageSource, imageOf } from "./image-source";
 import type { MeshData } from "./mesh";
@@ -218,8 +219,31 @@ export class Graphics {
         return this;
     }
 
-    public blendMode(mode: GlobalCompositeOperation): this {
+    /**
+     * How the next drawings mix with what is under them: a name of `globalCompositeOperation` (`"multiply"`,
+     * `"screen"`…), or `"normal"` (`"source-over"`) and `"add"` (`"lighter"`).
+     */
+    public blendMode(mode: BlendMode): this {
         this.renderer.setBlendMode(mode);
+        return this;
+    }
+
+    /**
+     * Filters the colors of the next drawings, until `pop()` or `noFilter()`: the filters of
+     * `@noxfly/canvas/filters` (`grayscale()`, `hueRotate(angle)`…), or lists of them, applied in order. It replaces
+     * the filters set before; without argument, it removes them. A color filter costs no layer: the colors are changed
+     * as they are drawn (on the CPU in Canvas2D, an image through `ctx.filter` or a filtered copy; in the shader on
+     * WebGL). The uniforms of the filters are read here: after a change, call `filter()` again (each frame, in `draw`).
+     * The background is not filtered.
+     */
+    public filter(...filters: FilterInput[]): this {
+        this.renderer.setFilter(filterChain(filters));
+        return this;
+    }
+
+    /** Removes the filters set by `filter()`. */
+    public noFilter(): this {
+        this.renderer.setFilter(null);
         return this;
     }
 

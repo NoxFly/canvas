@@ -10,6 +10,7 @@
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
 import { loadImage, SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { importSvg } from "@noxfly/canvas/assets";
+import { brightness, contrast, grayscale, hueRotate, invert, saturate, sepia, tint } from "@noxfly/canvas/filters";
 import { emitter } from "@noxfly/canvas/particles";
 import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
@@ -1037,6 +1038,59 @@ export const scenes = [
             g.push().translate(0, -90).scale(1.5);
             g.text(at(textBlock("[wave]Scaled[/wave]", { size: 16, font: "serif", align: "center" }), 0.4), 0, 0);
             g.pop();
+        },
+    },
+    {
+        name: "color-filters",
+        draw(g) {
+            const filters = [
+                grayscale(),
+                sepia(),
+                saturate(2.5),
+                hueRotate(2),
+                null,
+                invert(),
+                brightness(1.5),
+                contrast(2),
+                tint("#7fd4ff"),
+            ];
+            const ribbon = g.linearGradient(-10, 0, 30, 0, [
+                [0, "#06d6a0"],
+                [1, "#118ab2"],
+            ]);
+
+            filters.forEach((colors, i) => {
+                g.push().translate(((i % 3) - 1) * 110, (1 - Math.floor(i / 3)) * 90);
+
+                if (colors) {
+                    g.filter(colors);
+                }
+
+                g.image(gallery[i % gallery.length], -45, -20, 40, 40);
+                g.noStroke().fill("#e63946").circle(20, 15, 14);
+                g.stroke("#ffffff").strokeWeight(2).fill(ribbon).rect(-10, -30, 40, 22, 4);
+                g.pop();
+            });
+        },
+    },
+    {
+        name: "blend-modes",
+        draw(g) {
+            const modes = ["normal", "add", "multiply", "screen", "darken", "lighten", "exclusion", "source-over"];
+            const backdrop = g.linearGradient(-40, 0, 40, 0, [
+                [0, "#1d2440"],
+                [0.5, "#e76f51"],
+                [1, "#f4f1de"],
+            ]);
+
+            modes.forEach((mode, i) => {
+                g.push().translate(((i % 4) - 1.5) * 95, (0.5 - Math.floor(i / 4)) * 120);
+                g.noStroke().fill(backdrop).rect(-40, -35, 80, 70);
+                g.blendMode(mode);
+                g.fill("#ff4fa0").circle(-12, 4, 22);
+                g.fill("#3ec1d3").circle(12, -4, 22);
+                g.pop();
+            });
         },
     },
 ];

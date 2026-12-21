@@ -81,6 +81,7 @@ export default defineConfig({
             { find: /^@noxfly\/canvas\/steering$/, replacement: src("steering/index.ts") },
             { find: /^@noxfly\/canvas\/capture$/, replacement: src("capture/index.ts") },
             { find: /^@noxfly\/canvas\/character$/, replacement: src("character/index.ts") },
+            { find: /^@noxfly\/canvas\/filters$/, replacement: src("filters/index.ts") },
         ],
     },
     build: {

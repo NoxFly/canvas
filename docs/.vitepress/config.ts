@@ -67,6 +67,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Normal maps", link: "/guide/normal-maps" },
             { text: "Text", link: "/guide/text" },
             { text: "Capture", link: "/guide/capture" },
+            { text: "Filters and blend modes", link: "/guide/filters" },
         ],
     },
     {
@@ -175,6 +176,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas\/steering$/, replacement: librarySource("steering/index.ts") },
                 { find: /^@noxfly\/canvas\/capture$/, replacement: librarySource("capture/index.ts") },
                 { find: /^@noxfly\/canvas\/character$/, replacement: librarySource("character/index.ts") },
+                { find: /^@noxfly\/canvas\/filters$/, replacement: librarySource("filters/index.ts") },
             ],
         },
     },

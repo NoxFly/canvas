@@ -10,6 +10,7 @@ import { Color } from "../core/color/color";
 import { flattenPath } from "../core/geometry/svg-path";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { type AnyCanvas, measureContext } from "../render/canvas-factory";
+import { type BlendMode, compositeOf, type FilterChain } from "../render/filter";
 import { Gradient, Pattern } from "../render/gradient";
 import { type MeshData, meshTriangles } from "../render/mesh";
 import { type NormalMapFormat, normalMapOf } from "../render/normal-map";
@@ -326,9 +327,16 @@ export class WebglRenderer implements Renderer {
     #hasStencil = false;
     #batchBlend: BlendFunc = SOURCE_OVER;
     #batchClip: ClipBox | null = null;
+    /** The color filters of the batch being built, the version of their matrix, and that matrix as the shader takes it. */
+    #batchFilter: FilterChain | null = null;
+    #batchVersion = 0;
+    readonly #colorMatrix = new Float32Array(9);
+    readonly #colorOffset = new Float32Array(4);
     #unitCount = 0;
     /** What the GL context has now, to skip redundant calls; `undefined`: unknown. */
     #glBlend: BlendFunc | undefined;
+    /** The equation of the colors the context has: `FUNC_ADD`, `MIN` or `MAX`; `undefined`: unknown. */
+    #glEquation: string | undefined;
     #glClip: ClipBox | null | undefined;
     #frame = 0;
     #lost = false;
@@ -420,6 +428,7 @@ export class WebglRenderer implements Renderer {
 
         // the effects changed what the context was set to
         this.#glBlend = undefined;
+        this.#glEquation = undefined;
         this.#glClip = undefined;
     }
 
@@ -445,7 +454,8 @@ export class WebglRenderer implements Renderer {
         matrix.set([1, 0, 0, 1, width / 2, height / 2]);
         // a gradient is placed in the space of the surface, whatever the transform
         const source = this.#sourceOf(paint);
-        const mask = this.#startBatch(false, source, null, SOURCE_OVER, this.#state.clip, IDENTITY);
+        // whatever the filters too
+        const mask = this.#startBatch(false, source, null, SOURCE_OVER, this.#state.clip, IDENTITY, null);
 
         if (mask !== NOTHING) {
             const paints = mask & FILL_SLOT ? FILL_PAINT : 0;
@@ -602,7 +612,8 @@ export class WebglRenderer implements Renderer {
         this.#state.alpha = alpha;
     }
 
-    public setBlendMode(mode: GlobalCompositeOperation): void {
+    public setBlendMode(blendMode: BlendMode): void {
+        const mode = compositeOf(blendMode);
         const blend = blendFuncOf(mode);
 
         if (!blend) {
@@ -611,6 +622,11 @@ export class WebglRenderer implements Renderer {
 
         this.#state.blendMode = mode;
         this.#state.blend = blend ?? SOURCE_OVER;
+    }
+
+    public setFilter(chain: FilterChain | null): void {
+        chain?.refresh();
+        this.#state.filter = chain === null || chain.identity ? null : chain;
     }
 
     public setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void {
@@ -1565,7 +1581,7 @@ export class WebglRenderer implements Renderer {
         const halfHeight = pixels.height / 2;
         const matrix = this.#scratch;
         matrix.set([1, 0, 0, 1, x + halfWidth, y + halfHeight]);
-        this.#startBatch(false, null, null, REPLACE, null);
+        this.#startBatch(false, null, null, REPLACE, null, this.#state.matrix, null);
         const unit = this.#unitOf(entry);
         this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, 0, 0, 1, 1, 0, WHITE, 0);
         this.#flush();
@@ -1749,6 +1765,7 @@ export class WebglRenderer implements Renderer {
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
         this.#hasStencil = gl.getContextAttributes()?.stencil === true;
         this.#glBlend = undefined;
+        this.#glEquation = undefined;
         this.#glClip = undefined;
     }
 
@@ -1900,6 +1917,7 @@ export class WebglRenderer implements Renderer {
         const locations = program.locations;
         gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
         this.#paints.upload(locations);
+        this.#uploadFilter(locations);
 
         if (this.#hasFields) {
             gl.uniform1fv(locations.fieldRange, this.#fieldRanges);
@@ -1950,6 +1968,7 @@ export class WebglRenderer implements Renderer {
         gl.bindVertexArray(this.#meshVao);
         gl.uniform2f(locations.viewport, this.canvas.width, this.canvas.height);
         this.#paints.upload(locations);
+        this.#uploadFilter(locations);
         const textured = batch === this.#mesh && this.#meshTexture !== null;
 
         if (textured && this.#meshTexture) {
@@ -1984,6 +2003,46 @@ export class WebglRenderer implements Renderer {
         gl.bufferData(gl.ARRAY_BUFFER, batch.vertexData, gl.STREAM_DRAW);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, batch.indexData, gl.STREAM_DRAW);
         gl.drawElements(gl.TRIANGLES, batch.indexCount, gl.UNSIGNED_INT, 0);
+    }
+
+    /**
+     * The color filters of the batch, for its program: the matrix while there is one, and the bias of `darken`, which
+     * takes the smallest color (what is transparent must be white, not black).
+     */
+    #uploadFilter(locations: Locations): void {
+        const gl = this.#gl;
+        const on = this.#batchFilter !== null;
+        const bias = this.#batchBlend.equation === "MIN" ? 1 : 0;
+
+        if (on) {
+            gl.uniformMatrix3fv(locations.colorMatrix, false, this.#colorMatrix);
+            gl.uniform4fv(locations.colorOffset, this.#colorOffset);
+        }
+
+        gl.uniform4f(locations.colorBias, bias, bias, bias, on ? 1 : 0);
+    }
+
+    /** Makes `filter` the one of the batch: its matrix (4 × 5, row by row) as `uColorMatrix` and `uColorOffset`. */
+    #useFilter(filter: FilterChain | null): void {
+        this.#batchFilter = filter;
+        this.#batchVersion = filter === null ? 0 : filter.version;
+
+        if (filter === null) {
+            return;
+        }
+
+        const m = filter.matrix;
+
+        for (let row = 0; row < 3; row++) {
+            for (let column = 0; column < 3; column++) {
+                // GL reads a matrix column by column
+                this.#colorMatrix[column * 3 + row] = m[row * 5 + column] as number;
+            }
+
+            this.#colorOffset[row] = m[row * 5 + 4] as number;
+        }
+
+        this.#colorOffset[3] = m[18] as number;
     }
 
     /** The size of a unit of the current transform, in device pixels. */
@@ -2021,6 +2080,7 @@ export class WebglRenderer implements Renderer {
         blend: BlendFunc = this.#state.blend,
         clip: ClipBox | null = this.#state.clip,
         matrix: ArrayLike<number> = this.#state.matrix,
+        filter: FilterChain | null = this.#state.filter,
     ): number {
         let mask = 0;
 
@@ -2044,7 +2104,7 @@ export class WebglRenderer implements Renderer {
             }
         }
 
-        this.#begin(blend, clip, mesh);
+        this.#begin(blend, clip, mesh, filter);
         this.#paints.adopt(mask);
         return mask;
     }
@@ -2223,6 +2283,10 @@ export class WebglRenderer implements Renderer {
         }
 
         this.#applyClip(state.clip);
+        // drawn now, not as a batch: the blend mode and the filters of the state are the ones of its draws
+        this.#batchBlend = state.blend;
+        this.#batchClip = state.clip;
+        this.#useFilter(state.filter);
         gl.enable(gl.STENCIL_TEST);
         gl.colorMask(false, false, false, false);
         gl.stencilFunc(gl.ALWAYS, 0, 0xff);
@@ -2399,7 +2463,14 @@ export class WebglRenderer implements Renderer {
         const gl = this.#gl;
         const factor = (name: BlendFactor): number => gl[name];
         const { srcRgb, dstRgb, srcAlpha, dstAlpha } = blend;
+        const equation = blend.equation ?? "FUNC_ADD";
         gl.blendFuncSeparate(factor(srcRgb), factor(dstRgb), factor(srcAlpha), factor(dstAlpha));
+
+        if (equation !== this.#glEquation) {
+            gl.blendEquationSeparate(gl[equation], gl.FUNC_ADD);
+            this.#glEquation = equation;
+        }
+
         this.#glBlend = blend;
     }
 
@@ -2421,18 +2492,35 @@ export class WebglRenderer implements Renderer {
         this.#glClip = clip;
     }
 
-    /** Sends what is waiting when the next shape cannot join it: other blend mode, other clip, the other kind of batch, or full. */
-    #begin(blend: BlendFunc, clip: ClipBox | null, mesh = false): void {
+    /**
+     * Sends what is waiting when the next shape cannot join it: other blend mode, other clip, other color filters (or
+     * the same ones with other values), the other kind of batch, or full.
+     */
+    #begin(
+        blend: BlendFunc,
+        clip: ClipBox | null,
+        mesh = false,
+        filter: FilterChain | null = this.#state.filter,
+    ): void {
         const waiting = this.#batch.count + this.#mesh.indexCount;
         const otherKind = mesh ? this.#batch.count > 0 : this.#mesh.indexCount > 0;
         const full = mesh ? this.#mesh.full : this.#batch.full;
+        const version = filter === null ? 0 : filter.version;
+        const otherFilter = filter !== this.#batchFilter || version !== this.#batchVersion;
 
-        if (waiting > 0 && (otherKind || full || blend !== this.#batchBlend || clip !== this.#batchClip)) {
+        if (
+            waiting > 0
+            && (otherKind || full || blend !== this.#batchBlend || clip !== this.#batchClip || otherFilter)
+        ) {
             this.#flush();
         }
 
         this.#batchBlend = blend;
         this.#batchClip = clip;
+
+        if (otherFilter) {
+            this.#useFilter(filter);
+        }
     }
 
     /**

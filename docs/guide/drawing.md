@@ -226,7 +226,7 @@ These apply to every next draw call, until `pop()`:
 
 - `shadow(color, blur, offsetX?, offsetY?)`: blur and offsets are in CSS pixels whatever the transform or the zoom. `offsetY` follows the Y axis of the space: in the Y-up world a positive `offsetY` moves the shadow up, with `yUp: false` down. `noShadow()` removes it.
 - `alpha(a)`: global opacity, clamped to [0, 1], multiplied with the alpha of the colors.
-- `blendMode(mode)`: how new pixels mix with the existing ones, any canvas `globalCompositeOperation` (`"lighter"`, `"multiply"`, `"screen"`…).
+- `blendMode(mode)`: how new pixels mix with the existing ones, any canvas `globalCompositeOperation` (`"lighter"`, `"multiply"`, `"screen"`…), or `"normal"` and `"add"`, short names of `"source-over"` and `"lighter"`. See [Filters and blend modes](./filters), which also changes the colors of what is drawn (`filter(grayscale())`).
 
 ```js
 window.draw = () => {

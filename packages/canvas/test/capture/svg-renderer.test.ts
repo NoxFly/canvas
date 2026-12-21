@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SvgRenderer } from "../../src/capture/index";
+import { grayscale } from "../../src/filters/index";
 import { Color, Graphics, Mat3, Path, shader } from "../../src/index";
 import { createWorld } from "../../src/world/index";
 import "../helpers/env";
@@ -259,5 +260,25 @@ describe("SvgRenderer", () => {
         expect(svg.toString()).not.toContain("<rect");
         svg.beginFrame();
         expect(svg.toString()).not.toContain("<circle");
+    });
+});
+
+describe("SvgRenderer color filters", () => {
+    it("writes the matrix of the filters as an feColorMatrix, in sRGB, after the shadow", () => {
+        const { svg, g } = setup();
+        g.filter(grayscale()).noStroke().fill("#ff0000").rect(0, 0, 10, 10);
+        g.shadow("#000", 4, 2, 2).circle(20, 20, 5);
+        g.noFilter().circle(40, 20, 5);
+        const doc = parse(svg);
+        const filters = [...doc.querySelectorAll("filter")];
+        expect(filters).toHaveLength(3);
+        expect(filters[0]?.getAttribute("color-interpolation-filters")).toBe("sRGB");
+        expect(filters[0]?.querySelector("feColorMatrix")?.getAttribute("values")?.startsWith("0.2126 0.7152")).toBe(
+            true,
+        );
+        const [, shadowed, plain] = filters;
+        expect([...(shadowed?.children ?? [])].map(node => node.tagName)).toEqual(["feDropShadow", "feColorMatrix"]);
+        expect(plain?.querySelector("feColorMatrix")).toBeNull();
+        expect(doc.querySelector("rect")?.getAttribute("filter")).toBe(`url(#${filters[0]?.id})`);
     });
 });

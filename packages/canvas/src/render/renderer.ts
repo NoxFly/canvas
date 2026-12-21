@@ -9,6 +9,7 @@
 import type { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { AnyCanvas } from "./canvas-factory";
+import type { BlendMode, FilterChain } from "./filter";
 import type { MeshData } from "./mesh";
 import type { Paint } from "./paint";
 import type { Path } from "./path";
@@ -213,7 +214,13 @@ export interface Renderer {
     readonly alpha: number;
     /** In [0, 1]. */
     setAlpha(alpha: number): void;
-    setBlendMode(mode: GlobalCompositeOperation): void;
+    /** A name of `globalCompositeOperation`, or one of its aliases `"normal"` and `"add"`. */
+    setBlendMode(mode: BlendMode): void;
+    /**
+     * The color filters of the next drawings, kept by `save()` and `restore()`; `null`: none. It reads the uniforms
+     * of the chain again (`chain.refresh()`). The background and `updatePixels` are not filtered.
+     */
+    setFilter(chain: FilterChain | null): void;
     /** Blur and offsets in device pixels, Y down, whatever the transform. */
     setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void;
     clearShadow(): void;
