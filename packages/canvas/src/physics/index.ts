@@ -6,6 +6,8 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+export type { AabbTreeNodeInfo, AabbTreeOptions } from "../core/spatial/aabb-tree";
+export { AabbTree } from "../core/spatial/aabb-tree";
 export type { Chain, ChainOptions } from "./chain";
 export { createChain } from "./chain";
 /**

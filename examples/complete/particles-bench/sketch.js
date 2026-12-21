@@ -12,7 +12,9 @@
 // on typed arrays, without allocating per frame. The debug panel (F3) shows the frame times, the
 // entity count and the time of the physics step. The balls at rest fall asleep by islands, out of the solver: they
 // are drawn dim, and cost almost nothing until a ball awake (or the mouse) touches them.
-// ↑ / ↓: number of balls · hold the mouse: stir · G: gravity on / off · S: sleep on / off
+// The peg field (P) adds 10000 static pegs: they sit in an AABB tree built once, out of the grid, and each moving
+// ball only asks the tree for the pegs around it.
+// ↑ / ↓: number of balls · hold the mouse: stir · G: gravity on / off · S: sleep on / off · P: peg field
 import { createSketch, debugPlugin, Rect, random } from "@noxfly/canvas";
 import { createPhysics } from "@noxfly/canvas/physics";
 import { Body, createWorld, Shape, Transform, Velocity } from "@noxfly/canvas/world";
@@ -31,15 +33,47 @@ const balls = world.query([Transform, Velocity, Shape]);
 let level = 3;
 let radius = 4;
 let sleep = true;
+let pegField = false;
+/** The pegs, x and y in turn: static colliders without a shape, drawn in one pass. */
+let pegs = new Float64Array(0);
+
+const PEGS = 10000;
+const PEG_RADIUS = 1;
+
+/** 10000 pegs in staggered rows over the screen; the spacing between them. */
+function plantPegs(width, height) {
+    const columns = Math.round(Math.sqrt((PEGS * width) / height));
+    const rows = Math.ceil(PEGS / columns);
+    const spacing = width / columns;
+    pegs = new Float64Array(PEGS * 2);
+
+    for (let i = 0; i < PEGS; i++) {
+        const row = Math.floor(i / columns);
+        const shift = row % 2 === 0 ? 0.25 : 0.75;
+        const x = -width / 2 + spacing * ((i % columns) + shift);
+        const y = -height / 2 + (height / rows) * (row + 0.5);
+        pegs[i * 2] = x;
+        pegs[i * 2 + 1] = y;
+        world.spawn({ x, y, body: "static", collider: { type: "circle", radius: PEG_RADIUS } });
+    }
+
+    return { spacing, rowHeight: height / rows, columns };
+}
 
 function fill(sketch) {
     world.clear();
+    pegs = new Float64Array(0);
     const count = COUNTS[level];
     const { width, height } = sketch;
     // about 40% of the screen covered, whatever the count
     const coverRadius = Math.sqrt((0.4 * width * height) / (count * Math.PI));
     radius = Math.max(1.2, Math.min(10, coverRadius));
     physics.bounds = new Rect(-width / 2, -height / 2, width, height);
+
+    if (pegField) {
+        fillPegField(count, width, height);
+        return;
+    }
 
     // a jittered grid from the bottom: no overlap at the start
     const step = radius * 2.1;
@@ -48,6 +82,33 @@ function fill(sketch) {
     for (let i = 0; i < count; i++) {
         const x = -width / 2 + step * (1 + (i % columns)) + random(-0.1, 0.1) * radius;
         const y = -height / 2 + step * (1 + Math.floor(i / columns));
+        world.spawn({
+            x,
+            y,
+            velocity: { x: random(-60, 60), y: random(-60, 60) },
+            shape: { type: "circle", radius },
+            fill: "#4cc9f0",
+            body: { restitution: 0.2, friction: 0.1 },
+        });
+    }
+}
+
+/**
+ * The pegs, then the balls from the top row down, one between two rows of pegs (at most one per peg), small enough to
+ * pass between them.
+ */
+function fillPegField(count, width, height) {
+    const { spacing, rowHeight, columns } = plantPegs(width, height);
+    const gap = Math.min(spacing, rowHeight) / 2 - PEG_RADIUS;
+    radius = Math.max(1, Math.min(radius, gap * 0.8));
+
+    const top = PEGS - columns;
+
+    for (let i = 0; i < Math.min(count, top); i++) {
+        // halfway between a peg and the two of the next row
+        const peg = top - 1 - i;
+        const x = pegs[peg * 2] + spacing / 4;
+        const y = pegs[peg * 2 + 1] + rowHeight / 2;
         world.spawn({
             x,
             y,
@@ -82,6 +143,13 @@ createSketch({
 
         if (input.justPressed("g")) {
             physics.gravity.y = physics.gravity.y === 0 ? GRAVITY : 0;
+        }
+
+        if (input.justPressed("p")) {
+            pegField = !pegField;
+            // 2000 balls to start in the pegs: they fall through them
+            level = pegField ? Math.min(level, 1) : level;
+            fill(s);
         }
 
         if (input.justPressed("s")) {
@@ -121,15 +189,28 @@ createSketch({
         }
     },
 
+    draw(g) {
+        g.noStroke().fill("#5c6773");
+
+        for (let i = 0; i < pegs.length; i += 2) {
+            g.circle(pegs[i], pegs[i + 1], PEG_RADIUS);
+        }
+    },
+
     drawHud(g) {
         const { stats } = physics;
         g.noStroke().fill("#e6edf3").textSize(15).textAlign("left", "top");
         const physicsTime = stats.time.toFixed(1);
         const cellSize = physics.lastCellSize.toFixed(1);
         const asleep = sleep ? `${stats.sleeping} asleep` : "sleep off";
-        const status = `${balls.count} balls · ${asleep} · physics ${physicsTime} ms · ${stats.contacts} contacts · grid ${cellSize}`;
+        const field = pegField ? ` · ${PEGS} pegs` : "";
+        const status = `${balls.count} balls${field} · ${asleep} · physics ${physicsTime} ms · ${stats.contacts} contacts · grid ${cellSize}`;
         g.text(status, 12, 12);
         g.fill("#8b98a8").textSize(13);
-        g.text("↑ / ↓: number of balls · hold the mouse: stir · G: gravity · S: sleep · F3: debug panel", 12, 34);
+        g.text(
+            "↑ / ↓: number of balls · hold the mouse: stir · G: gravity · S: sleep · P: peg field · F3: debug panel",
+            12,
+            34,
+        );
     },
 });

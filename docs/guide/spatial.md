@@ -1,10 +1,10 @@
 ---
-description: "Quadtree and SpatialHash of @noxfly/canvas: find items by area or distance without testing every one."
+description: "Quadtree, SpatialHash and AabbTree of @noxfly/canvas: find items by area or distance without testing every one."
 ---
 
 # Spatial structures
 
-`Quadtree` and `SpatialHash` store items at a 2D position and find them by area or by distance, without testing every item. Both hold points: an item is any value (an object, an index…), stored with the x, y given at insertion.
+`Quadtree` and `SpatialHash` store items at a 2D position and find them by area or by distance, without testing every item. Both hold points: an item is any value (an object, an index…), stored with the x, y given at insertion. `AabbTree`, from `@noxfly/canvas/physics`, holds boxes instead, and follows them as they move.
 
 ## Which one?
 
@@ -14,6 +14,8 @@ description: "Quadtree and SpatialHash of @noxfly/canvas: find items by area or 
 | Structure | regions split in four where points are dense | uniform grid of square cells |
 | Queries | rectangle, radius, **nearest** | rectangle, radius |
 | Best for | uneven density, nearest-neighbour search | many moving objects of similar size, rebuilt every step |
+
+`AabbTree` holds boxes of any size, unbounded, with rectangle, ray (or swept box) and nearest queries, and moves them without a rebuild: for shapes of mixed sizes, large ones among small ones, and for what rarely moves (see [AabbTree](#aabbtree)).
 
 With a `SpatialHash`, choose a cell size close to a typical query: about the search radius, or the diameter of the largest object. Too small, a query reads many cells; too large, each cell holds many items to test.
 
@@ -129,9 +131,37 @@ The queries **append** to the `out` array they are given, without emptying it. W
 
 A query also returns the item it starts from, when that item is inside the searched area: skip it, as above.
 
+## AabbTree
+
+`new AabbTree({ margin })` from `@noxfly/canvas/physics` is a dynamic AABB tree (a bounding volume hierarchy, as in Box2D), the one the [physics](./physics.md#broadphase) uses for the static colliders and its queries. Each item is a leaf with its box grown by `margin` on each side (its fat box), each inner node the union of its two children. An item goes in next to the sibling that grows the tree the least (surface area heuristic), and the nodes on the way back up turn when that makes them smaller (tree rotations): the tree stays shallow without ever being rebuilt.
+
+```js
+import { AabbTree } from "@noxfly/canvas/physics";
+
+const tree = new AabbTree({ margin: 4 });
+const proxy = tree.insert(enemy.bounds, enemy); // a number that stands for the item
+
+// each frame: nothing to do while the box stays in its fat box
+tree.move(proxy, enemy.bounds);
+
+const near = [];
+tree.query(area, p => {
+    near.push(tree.item(p));
+});
+tree.raycast(from, to, p => {
+    // the boxes the segment crosses; extents as 4th and 5th arguments sweep a box along it
+});
+```
+
+- `insert(box, item, margin?)` returns the proxy of the item, `remove(proxy)` takes it out, `move(proxy, box, margin?)` returns `true` when the box left its fat box and the leaf went in again (counted in `moves`).
+- `query(box, visit)`, `raycast(from, to, visit, extentX?, extentY?)` and `nearest(x, y, visit, maxDistance?)` call `visit` with each proxy whose fat box matches; `false` from `visit` stops a query and a ray, `nearest` goes from the closest boxes on and takes what `visit` returns as its new bound (the best distance so far): the far boxes are skipped. The test on the exact shapes is yours.
+- `visited` is the number of nodes the last query looked at, `rotations` the turns done, `height` and `count` the levels and the items, `cost` the sum of the half perimeters of the inner nodes (lower: fewer nodes per query); `forEachNode(callback)` visits them, parents first (with `minX`, `minY`, `maxX`, `maxY`, `depth`, `leaf`), to draw the tree; `fatBox(proxy)` and `clear()`.
+
+Against a quadtree of points, the [AABB tree and quadtree](https://noxfly.github.io/canvas/examples/#bvh-vs-quadtree) example shows both side by side, with points, small and large shapes, moving or not: the quadtree is rebuilt at each frame and widens its queries by the largest shape, the tree moves the few boxes that left their fat box and tests only what overlaps.
+
 ## Examples
 
-- [Quadtree](https://noxfly.github.io/canvas/examples/#quadtree), [Spatial hash](https://noxfly.github.io/canvas/examples/#spatial-hash)
+- [Quadtree](https://noxfly.github.io/canvas/examples/#quadtree), [Spatial hash](https://noxfly.github.io/canvas/examples/#spatial-hash), [AABB tree and quadtree](https://noxfly.github.io/canvas/examples/#bvh-vs-quadtree)
 - Complete: [Boids](https://noxfly.github.io/canvas/examples/#boids) (a Quadtree rebuilt every step), [Collisions](https://noxfly.github.io/canvas/examples/#collisions) and [Ecosystem](https://noxfly.github.io/canvas/examples/#ecosystem) (a SpatialHash)
 
 For bodies that collide and bounce, the [Physics](./physics.md) guide does the broad phase for you. To find a way around obstacles, see [Pathfinding](./pathfinding.md). The [API reference](https://noxfly.github.io/canvas/api/) lists every option.
