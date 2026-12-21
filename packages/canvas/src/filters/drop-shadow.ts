@@ -8,9 +8,10 @@
 
 import { Color } from "../core/color/color";
 import type { Context2D } from "../render/canvas-factory";
-import type { FilterContext, FilterMargin, FilterPass } from "../render/filter";
+import type { FilterContext, FilterMargin, FilterPass, FilterSource } from "../render/filter";
 import type { UniformValue } from "../render/shader";
 import { blurChain } from "../webgl/blur-passes";
+import { catalogued } from "./catalogue";
 import type { Filter } from "./color";
 import { cssColor } from "./scratch";
 
@@ -138,41 +139,44 @@ export function dropShadow(options: DropShadowOptions = {}): Filter<DropShadowUn
         uColor: rgba(options.color ?? "#0008"),
     };
 
-    return {
-        name: "dropShadow",
-        enabled: true,
-        scope: "object",
-        uniforms,
-        passes: (context: FilterContext): readonly FilterPass[] => {
-            const sigma = (uniforms.uBlur / 2) * context.pixelRatio;
-            const last = context.yUp ? SHADOW_UP : SHADOW_DOWN;
-            return shadowPasses(sigma, "uBlur * 0.5 * uPixelRatio", last);
-        },
-        margin: (values: Readonly<Record<string, UniformValue>>, context: FilterContext): FilterMargin => {
-            const [x = 0, y = 0] = values.uOffset as readonly number[];
-            const down = context.yUp ? -y : y;
-            return shadowMargin(x, down, (values.uBlur as number) / 2);
-        },
-        canvas2d: {
-            draw(
-                target: Context2D,
-                layer: CanvasImageSource,
-                x: number,
-                y: number,
-                width: number,
-                height: number,
-                values: Readonly<Record<string, UniformValue>>,
-                context: FilterContext,
-            ): void {
-                const [offsetX = 0, offsetY = 0] = values.uOffset as readonly number[];
-                const ratio = context.pixelRatio;
-                const down = context.yUp ? -offsetY : offsetY;
-                const blur = (values.uBlur as number) * ratio;
-                const color = cssColor(values.uColor as readonly number[]);
-                drawShadowed(target, layer, x, y, width, height, color, blur, offsetX * ratio, down * ratio);
+    return catalogued<Filter<DropShadowUniforms>>(
+        {
+            name: "dropShadow",
+            enabled: true,
+            scope: "object",
+            uniforms,
+            passes: (context: FilterContext): readonly FilterPass[] => {
+                const sigma = (uniforms.uBlur / 2) * context.pixelRatio;
+                const last = context.yUp ? SHADOW_UP : SHADOW_DOWN;
+                return shadowPasses(sigma, "uBlur * 0.5 * uPixelRatio", last);
+            },
+            margin: (values: Readonly<Record<string, UniformValue>>, context: FilterContext): FilterMargin => {
+                const [x = 0, y = 0] = values.uOffset as readonly number[];
+                const down = context.yUp ? -y : y;
+                return shadowMargin(x, down, (values.uBlur as number) / 2);
+            },
+            canvas2d: {
+                draw(
+                    target: Context2D,
+                    layer: CanvasImageSource,
+                    x: number,
+                    y: number,
+                    width: number,
+                    height: number,
+                    values: Readonly<Record<string, UniformValue>>,
+                    context: FilterContext,
+                ): void {
+                    const [offsetX = 0, offsetY = 0] = values.uOffset as readonly number[];
+                    const ratio = context.pixelRatio;
+                    const down = context.yUp ? -offsetY : offsetY;
+                    const blur = (values.uBlur as number) * ratio;
+                    const color = cssColor(values.uColor as readonly number[]);
+                    drawShadowed(target, layer, x, y, width, height, color, blur, offsetX * ratio, down * ratio);
+                },
             },
         },
-    };
+        (): FilterSource => dropShadow(),
+    );
 }
 
 /**
@@ -188,41 +192,44 @@ export function glow(options: GlowOptions = {}): Filter<GlowUniforms> {
         uStrength: Math.max(0, options.strength ?? 1),
     };
 
-    return {
-        name: "glow",
-        enabled: true,
-        scope: "object",
-        uniforms,
-        passes: (context: FilterContext): readonly FilterPass[] => {
-            const sigma = uniforms.uRadius * context.pixelRatio;
-            return shadowPasses(sigma, "uRadius * uPixelRatio", GLOW);
-        },
-        margin: (values: Readonly<Record<string, UniformValue>>): number => 3 * (values.uRadius as number),
-        canvas2d: {
-            draw(
-                target: Context2D,
-                layer: CanvasImageSource,
-                x: number,
-                y: number,
-                width: number,
-                height: number,
-                values: Readonly<Record<string, UniformValue>>,
-                context: FilterContext,
-            ): void {
-                const strength = values.uStrength as number;
-                const times = Math.max(1, Math.ceil(strength));
-                const [r = 1, g = 1, b = 1, a = 1] = values.uColor as readonly number[];
-                const color = cssColor([r, g, b, a * Math.min(strength / times, 1)]);
-                const blur = 2 * (values.uRadius as number) * context.pixelRatio;
-                // past a strength of 1, the halo alone (the image far away, its shadow back in place) drawn again
-                const away = 4 * (width + height) + 1000;
+    return catalogued<Filter<GlowUniforms>>(
+        {
+            name: "glow",
+            enabled: true,
+            scope: "object",
+            uniforms,
+            passes: (context: FilterContext): readonly FilterPass[] => {
+                const sigma = uniforms.uRadius * context.pixelRatio;
+                return shadowPasses(sigma, "uRadius * uPixelRatio", GLOW);
+            },
+            margin: (values: Readonly<Record<string, UniformValue>>): number => 3 * (values.uRadius as number),
+            canvas2d: {
+                draw(
+                    target: Context2D,
+                    layer: CanvasImageSource,
+                    x: number,
+                    y: number,
+                    width: number,
+                    height: number,
+                    values: Readonly<Record<string, UniformValue>>,
+                    context: FilterContext,
+                ): void {
+                    const strength = values.uStrength as number;
+                    const times = Math.max(1, Math.ceil(strength));
+                    const [r = 1, g = 1, b = 1, a = 1] = values.uColor as readonly number[];
+                    const color = cssColor([r, g, b, a * Math.min(strength / times, 1)]);
+                    const blur = 2 * (values.uRadius as number) * context.pixelRatio;
+                    // past a strength of 1, the halo alone (the image far away, its shadow back in place) drawn again
+                    const away = 4 * (width + height) + 1000;
 
-                for (let i = 1; i < times; i++) {
-                    drawShadowed(target, layer, x - away, y, width, height, color, blur, away, 0);
-                }
+                    for (let i = 1; i < times; i++) {
+                        drawShadowed(target, layer, x - away, y, width, height, color, blur, away, 0);
+                    }
 
-                drawShadowed(target, layer, x, y, width, height, color, blur, 0, 0);
+                    drawShadowed(target, layer, x, y, width, height, color, blur, 0, 0);
+                },
             },
         },
-    };
+        (): FilterSource => glow(),
+    );
 }

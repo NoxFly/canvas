@@ -385,6 +385,11 @@ const notions = [
         "Joints",
         "world.spawn({ joint }) in four panels: a double pendulum on revolute joints and a rope (a distance joint with max); crates on springs of 1, 2 and 3 Hz; a lift and a shuttle on prismatic joints, their motors turned around every 3 s, stopped by their limits; a rigid and a soft beam of welded pieces, a ball falling on them. R to start again.",
     ],
+    [
+        "entity-filters",
+        "Entity filters",
+        'spawn({ blend, filter, opacity }) and the accessors of an entity: three lights blended with "add" (white where they overlap, no layer), a star with outline() (a layer that holds the star only), the human of the examples at opacity 0.5 as a whole (its arms do not show the torso through them).',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -643,6 +648,11 @@ const complete = [
         "car",
         "Car",
         "A chassis on two wheel joints (a spring for the suspension, a motor that drives each wheel) over hills of one chain collider, across a bridge of planks pinned by revolute joints, crates on the way. Drag a crate, a plank or the car: a mouse joint pulls it. Keys by position to drive, R to start again, F3: the joints.",
+    ],
+    [
+        "night-garden",
+        "Night garden",
+        "Filters and blend modes of entities and actors: trees far away blurred in one layer (one filter object), a knight with a drop shadow, a ghost in screen at a breathing opacity (one layer), fireflies in add (no layer), stained glass in multiply, an outline on the actor under the pointer and a brightness flash on a click (interaction). The layers and passes of the frame are shown.",
     ],
 ];
 

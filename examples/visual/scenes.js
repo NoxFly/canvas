@@ -1212,4 +1212,60 @@ export const scenes = [
             });
         },
     },
+    {
+        name: "entity-filters",
+        draw(g) {
+            // filters, blend modes and opacities of entities and actors, through the World
+            const filtered = createWorld();
+            const panel = { type: "rect", width: 110, height: 100 };
+            const round = radius => ({ type: "circle", radius });
+
+            for (const x of [-120, 0, 120]) {
+                filtered.spawn({ x, y: 40, shape: panel, fill: "#1d2440", layer: -1 });
+                filtered.spawn({ x, y: -70, shape: panel, fill: "#e76f51", layer: -1 });
+            }
+
+            ["#ff2a2a", "#2aff4a", "#2a5cff"].forEach((fill, i) => {
+                const angle = (i * Math.PI * 2) / 3;
+                filtered.spawn({
+                    x: -120 + Math.cos(angle) * 14,
+                    y: 40 + Math.sin(angle) * 14,
+                    shape: round(22),
+                    fill,
+                    blend: "add",
+                });
+            });
+
+            filtered.spawn({
+                x: 0,
+                y: 40,
+                shape: { type: "rect", width: 50, height: 36 },
+                fill: "#ffd166",
+                filter: outline({ width: 3, color: "#ffffff" }),
+            });
+            const ghost = filtered.spawn({ x: 120, y: 40, shape: round(26), fill: "#3ec1d3", opacity: 0.5 });
+            filtered.spawn({ x: 22, shape: round(16), fill: "#ff4fa0", parent: ghost });
+            const shade = dropShadow({ x: 5, y: -5, blur: 6, color: "#000c" });
+            const pair = filtered.spawn({ x: -120, y: -70, shape: round(22), fill: "#3ec1d3", filter: shade });
+            filtered.spawn({ x: 20, shape: round(16), fill: "#ffd166", parent: pair });
+            const stained = filtered.spawn({
+                x: 0,
+                y: -70,
+                shape: round(24),
+                fill: "#ff4fa0",
+                blend: "multiply",
+                isolate: true,
+            });
+            filtered.spawn({ x: 18, shape: round(18), fill: "#3ec1d3", parent: stained });
+            filtered.spawn({
+                x: 120,
+                y: -70,
+                shape: round(26),
+                fill: "#ffd166",
+                filter: [grayscale(), brightness(0.8)],
+            });
+            filtered.updateTransforms();
+            filtered.draw(g, 1);
+        },
+    },
 ];

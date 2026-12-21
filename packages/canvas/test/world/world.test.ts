@@ -20,7 +20,7 @@ import {
     Velocity,
     World,
 } from "../../src/world/index";
-import { createGraphics, ctxLog, fakeCtx, record } from "../helpers/env";
+import { type CtxEntry, createGraphics, ctxLog, fakeCtx, record } from "../helpers/env";
 
 const Energy = defineComponent("Energy", { value: "f32", max: "f32" }, { max: 100 });
 const Frozen = defineComponent("Frozen");
@@ -447,6 +447,24 @@ describe("drawing", () => {
         expect(count(log, "rect")).toBe(1);
         expect(count(log, "fill")).toBe(2);
         expect(count(log, "stroke")).toBe(0);
+    });
+
+    it("turns the polygons of a batch the way of its circles, so that their overlap is not a hole", () => {
+        const world = new World();
+        const square = [
+            { x: -2, y: -2 },
+            { x: -2, y: 2 },
+            { x: 2, y: 2 },
+            { x: 2, y: -2 },
+        ];
+        world.spawn({ shape: { type: "circle", radius: 2 }, fill: "red" });
+        world.spawn({ shape: { type: "polygon", points: square }, fill: "red" });
+        world.spawn({ x: 9, shape: { type: "polygon", points: [...square].reverse() }, fill: "red" });
+        const log = record(() => world.draw(graphics()));
+        const corners = log.filter(([n]: CtxEntry): boolean => n === "moveTo" || n === "lineTo").slice(1);
+        const points = corners.map(([, x, y]: CtxEntry): string => `${x},${y}`);
+        expect(points).toEqual(["2,-2", "2,2", "-2,2", "-2,-2", "11,-2", "11,2", "7,2", "7,-2"]);
+        expect(count(log, "fill")).toBe(1);
     });
 
     it("draws by layer, then in creation order", () => {

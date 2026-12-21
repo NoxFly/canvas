@@ -7,9 +7,10 @@
  */
 
 import type { Context2D } from "../render/canvas-factory";
-import type { FilterContext, FilterPass } from "../render/filter";
+import type { FilterContext, FilterPass, FilterSource } from "../render/filter";
 import type { UniformValue } from "../render/shader";
 import { blurChain } from "../webgl/blur-passes";
+import { catalogued } from "./catalogue";
 import type { Filter } from "./color";
 import { scratch } from "./scratch";
 
@@ -62,34 +63,38 @@ function shrinkBlur(
 export function blur(radius = 4): Filter<BlurUniforms> {
     const uniforms: BlurUniforms = { uRadius: radius };
 
-    return {
-        name: "blur",
-        enabled: true,
-        scope: "any",
-        uniforms,
-        passes: (context: FilterContext): readonly FilterPass[] => {
-            const device = Math.max(uniforms.uRadius, 0) * context.pixelRatio;
-            return blurChain(device, 1, "uRadius * uPixelRatio", 1);
-        },
-        margin: (values: Readonly<Record<string, UniformValue>>): number => 3 * Math.max(values.uRadius as number, 0),
-        canvas2d: {
-            css: (values: Readonly<Record<string, UniformValue>>, context: FilterContext): string => {
-                const device = Math.max(values.uRadius as number, 0) * context.pixelRatio;
-                return `blur(${device}px)`;
+    return catalogued<Filter<BlurUniforms>>(
+        {
+            name: "blur",
+            enabled: true,
+            scope: "any",
+            uniforms,
+            passes: (context: FilterContext): readonly FilterPass[] => {
+                const device = Math.max(uniforms.uRadius, 0) * context.pixelRatio;
+                return blurChain(device, 1, "uRadius * uPixelRatio", 1);
             },
-            draw(
-                target: Context2D,
-                layer: CanvasImageSource,
-                x: number,
-                y: number,
-                width: number,
-                height: number,
-                values: Readonly<Record<string, UniformValue>>,
-                context: FilterContext,
-            ): void {
-                const device = Math.max(values.uRadius as number, 0) * context.pixelRatio;
-                shrinkBlur(target, layer, x, y, width, height, device);
+            margin: (values: Readonly<Record<string, UniformValue>>): number =>
+                3 * Math.max(values.uRadius as number, 0),
+            canvas2d: {
+                css: (values: Readonly<Record<string, UniformValue>>, context: FilterContext): string => {
+                    const device = Math.max(values.uRadius as number, 0) * context.pixelRatio;
+                    return `blur(${device}px)`;
+                },
+                draw(
+                    target: Context2D,
+                    layer: CanvasImageSource,
+                    x: number,
+                    y: number,
+                    width: number,
+                    height: number,
+                    values: Readonly<Record<string, UniformValue>>,
+                    context: FilterContext,
+                ): void {
+                    const device = Math.max(values.uRadius as number, 0) * context.pixelRatio;
+                    shrinkBlur(target, layer, x, y, width, height, device);
+                },
             },
         },
-    };
+        (): FilterSource => blur(),
+    );
 }

@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+export type { FilterData } from "../world/filter-data";
 /**
  * `@noxfly/canvas/filters`: filters of a drawing, of a group (`g.layer()`) or of the whole screen, on Canvas2D and on
  * WebGL2. The color filters cost no layer: `g.push().filter(grayscale()).image(photo, 0, 0).pop()`. The others read
@@ -23,3 +24,4 @@ export type { OutlineOptions, OutlineUniforms } from "./outline";
 export { outline } from "./outline";
 export type { PixelateUniforms } from "./pixelate";
 export { pixelate } from "./pixelate";
+export { filterFromJSON, registerFilters } from "./registry";

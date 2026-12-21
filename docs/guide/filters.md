@@ -159,3 +159,28 @@ An effect is GLSL: on an object, Canvas2D skips it with one warning, unless it h
 | `source-in`, `source-out`, `destination-in`, `destination-atop`, `copy` | yes | not yet: warns once and draws in `normal` |
 
 `darken` and `lighten` are exact for opaque shapes; on an antialiased edge they are close. The blend mode applies to each drawing: two overlapping circles in `multiply` multiply each other too. With WebGL2, the drawings that follow one another in an advanced mode share a layer: they cover each other first, then blend with what is under them as a group (Canvas2D blends each of them). Draw them in a `g.layer()` to get the same result on both.
+
+## Entities and actors
+
+In the [World](./world.md#filters-blend-modes-and-opacity), `spawn({ filter, blend, opacity, isolate })` and the accessors of an entity give the same filters and blend modes to an entity, an actor or a part, with its children. The world opens as few layers as it can: none for a color filter, a hardware blend mode or the opacity of a lone entity; one for a series of entities that share the same filter objects.
+
+```js
+import { dropShadow, outline } from "@noxfly/canvas/filters";
+
+const shadow = dropShadow({ x: -6, y: -4, blur: 6, color: "#000000b0" });
+const hero = scene.spawn(knight, { filter: shadow }); // one shadow for the whole actor
+hero.filter = [outline({ color: "#fff3b0" }), shadow]; // the outline goes round the actor, then the shadow
+```
+
+## Saving filters
+
+A filter of the catalogue writes itself as `{ name, uniforms }` (`enabled: false` too when it is off): `filter.toJSON()`, and `JSON.stringify` does it. `filterFromJSON(data)` makes it again.
+
+```js
+import { blur, filterFromJSON } from "@noxfly/canvas/filters";
+
+const data = JSON.parse(JSON.stringify(blur(4))); // { name: "blur", uniforms: { uRadius: 4 } }
+const again = filterFromJSON(data);
+```
+
+[`saveWorld`](./save.md) writes the filters of the entities this way, once for a filter several entities share: on load, they share it again (the same object, so still one layer). A filter is found again by its name, once its factory is known: each factory of `@noxfly/canvas/filters` or `@noxfly/canvas/shaders` called once is enough, `registerFilters()` adds all the catalogue at once. A filter whose name is unknown on load is kept off, with a warning. An effect of `@noxfly/canvas/shaders` comes back with its uniforms; an option written into its GLSL when it was made (the number of colors of a palette…) takes its default.

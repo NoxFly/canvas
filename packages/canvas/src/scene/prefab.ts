@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { BlendMode, FilterInput } from "../render/filter";
 import type { Paint } from "../render/paint";
 import type { EntityUpdate, ShapeSpec, SpriteSpec } from "../world/builtins";
 import type { ComponentType } from "../world/component";
@@ -30,6 +31,12 @@ export interface SkinPart {
     visible?: boolean;
     shape?: ShapeSpec;
     sprite?: SpriteSpec;
+    /** Filters of the part and its sub-parts (`@noxfly/canvas/filters`); `null` removes them. */
+    filter?: FilterInput | null;
+    /** Its blend mode; `null`: the one it is drawn in. */
+    blend?: BlendMode | null;
+    /** Opacity of the part with its sub-parts, as a whole. */
+    opacity?: number;
 }
 
 /**

@@ -8,7 +8,9 @@
 
 import { MessageChannel } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { blur, grayscale, outline } from "../../src/filters/index";
 import { createPhysics } from "../../src/physics/index";
+import type { FilterSource } from "../../src/render/filter";
 import { restore, snapshot, type WorldSnapshot } from "../../src/save/snapshot";
 import { createSketch, type Sketch, type SketchOptions } from "../../src/sketch/sketch";
 import type { Port } from "../../src/worker/protocol";
@@ -20,7 +22,7 @@ import {
     simulation,
 } from "../../src/worker/simulation";
 import { defineComponent } from "../../src/world/component";
-import { Body, Shape, Transform, Velocity } from "../../src/world/index";
+import { Body, Composite, Shape, Transform, Velocity } from "../../src/world/index";
 import { createWorld, type World } from "../../src/world/world";
 import "../helpers/env";
 
@@ -444,5 +446,43 @@ describe("simulation in a worker", () => {
         sketches.push(sketch);
         await started(sketch);
         expect(String(sketch.error)).toContain("needs one World in plugins, not 0");
+    });
+
+    it("copies the filters, blend mode and opacity of entities (Composite), a filter shared once", async () => {
+        let far: FilterSource | null = null;
+        const garden: SimulationDefinition = {
+            setup(world: World, sim: SimulationContext): void {
+                const shared = blur(3);
+                far = shared;
+                world.spawn({ shape: { type: "circle", radius: 4 }, filter: shared });
+                world.spawn({ x: 10, shape: { type: "circle", radius: 4 }, filter: shared, layer: 1 });
+                const ghost = world.spawn({
+                    x: 20,
+                    shape: { type: "circle", radius: 4 },
+                    blend: "screen",
+                    opacity: 0.5,
+                });
+
+                sim.on("glow", (): void => {
+                    ghost.filter = [grayscale(), outline({ width: 3 })];
+                });
+            },
+        };
+        const world = createWorld({ capacity: 8 });
+        const sketch = make(world, { simulation: { file: fakeWorker(garden), components: [Composite] } });
+        await started(sketch);
+        await step(sketch);
+        const [a, b, ghost] = [world.entity(0), world.entity(1), world.entity(2)];
+        const copy = a.filter as FilterSource;
+        expect(copy).not.toBe(far);
+        expect([copy.name, copy.uniforms.uRadius]).toEqual(["blur", 3]);
+        expect(b.filter).toBe(copy);
+        expect([ghost.filter, ghost.blend, ghost.opacity]).toEqual([null, "screen", 0.5]);
+        sketch.simulation?.send("glow");
+        await step(sketch);
+        await step(sketch);
+        const names = (ghost.filter as FilterSource[]).map((filter: FilterSource): string | undefined => filter.name);
+        expect(names).toEqual(["grayscale", "outline"]);
+        expect(a.filter).toBe(copy);
     });
 });

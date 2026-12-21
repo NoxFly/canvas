@@ -7,8 +7,9 @@
  */
 
 import type { Context2D } from "../render/canvas-factory";
-import type { FilterContext, FilterPass } from "../render/filter";
+import type { FilterContext, FilterPass, FilterSource } from "../render/filter";
 import type { UniformValue } from "../render/shader";
+import { catalogued } from "./catalogue";
 import type { Filter } from "./color";
 import { scratch } from "./scratch";
 
@@ -41,56 +42,59 @@ vec4 effect(vec2 uv) {
  * made smaller without smoothing, then larger.
  */
 export function pixelate(size = 4): Filter<PixelateUniforms> {
-    return {
-        name: "pixelate",
-        enabled: true,
-        scope: "any",
-        uniforms: { uSize: Math.max(1, size) },
-        passes: [PASS],
-        canvas2d: {
-            draw(
-                target: Context2D,
-                layer: CanvasImageSource,
-                x: number,
-                y: number,
-                width: number,
-                height: number,
-                values: Readonly<Record<string, UniformValue>>,
-                context: FilterContext,
-            ): void {
-                const block = Math.max((values.uSize as number) * context.pixelRatio, 1);
-                // the corner of the layer inside its block of the canvas: the rows start at its bottom, as on WebGL2
-                const bottom = y - target.canvas.height;
-                const offsetX = ((x % block) + block) % block;
-                const offsetY = ((bottom % block) + block) % block;
-                const columns = Math.ceil((width + offsetX) / block);
-                const rows = Math.ceil((height + offsetY) / block);
-                const small = scratch(0, columns, rows);
-                small.imageSmoothingEnabled = false;
-                small.drawImage(
-                    layer,
-                    0,
-                    0,
-                    width,
-                    height,
-                    offsetX / block,
-                    offsetY / block,
-                    width / block,
-                    height / block,
-                );
-                target.imageSmoothingEnabled = false;
-                target.drawImage(
-                    small.canvas,
-                    0,
-                    0,
-                    columns,
-                    rows,
-                    x - offsetX,
-                    y - offsetY,
-                    columns * block,
-                    rows * block,
-                );
+    return catalogued<Filter<PixelateUniforms>>(
+        {
+            name: "pixelate",
+            enabled: true,
+            scope: "any",
+            uniforms: { uSize: Math.max(1, size) },
+            passes: [PASS],
+            canvas2d: {
+                draw(
+                    target: Context2D,
+                    layer: CanvasImageSource,
+                    x: number,
+                    y: number,
+                    width: number,
+                    height: number,
+                    values: Readonly<Record<string, UniformValue>>,
+                    context: FilterContext,
+                ): void {
+                    const block = Math.max((values.uSize as number) * context.pixelRatio, 1);
+                    // the corner of the layer inside its block of the canvas: the rows start at its bottom, as on WebGL2
+                    const bottom = y - target.canvas.height;
+                    const offsetX = ((x % block) + block) % block;
+                    const offsetY = ((bottom % block) + block) % block;
+                    const columns = Math.ceil((width + offsetX) / block);
+                    const rows = Math.ceil((height + offsetY) / block);
+                    const small = scratch(0, columns, rows);
+                    small.imageSmoothingEnabled = false;
+                    small.drawImage(
+                        layer,
+                        0,
+                        0,
+                        width,
+                        height,
+                        offsetX / block,
+                        offsetY / block,
+                        width / block,
+                        height / block,
+                    );
+                    target.imageSmoothingEnabled = false;
+                    target.drawImage(
+                        small.canvas,
+                        0,
+                        0,
+                        columns,
+                        rows,
+                        x - offsetX,
+                        y - offsetY,
+                        columns * block,
+                        rows * block,
+                    );
+                },
             },
         },
-    };
+        (): FilterSource => pixelate(),
+    );
 }

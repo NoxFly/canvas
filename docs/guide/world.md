@@ -62,6 +62,7 @@ There are two ways to work with a world, and they mix freely: **objects** (`worl
 - `velocity` (`{ x, y }`, units per second) and `angularVelocity` (radians per second): add `Velocity`, and the world moves the entity;
 - `shape`, `fill`, `stroke`, `lineWidth`, `alpha`, `layer`, `visible`, `onDraw`: add `Shape`, drawn by the world;
 - `onUpdate`: per-entity logic at each step (adds `Behavior`);
+- `filter`, `blend`, `opacity`, `isolate`: filters, a blend mode and an opacity for the entity and its children (adds `Composite`, see [Filters, blend modes and opacity](#filters-blend-modes-and-opacity));
 - `body`, `collider`, `onCollisionStart`, `onCollisionEnd`: see [Physics](./physics.md).
 
 A shape is `{ type: "circle", radius }`, `{ type: "rect", width, height }`, `{ type: "polygon", points }` (points relative to the entity) or `{ type: "none" }`. Shapes are centered on the entity's position. A shape without `fill` nor `stroke` is filled in white; give `stroke` alone for an outline.
@@ -101,6 +102,7 @@ The `Entity` returned by `spawn()` (or by `world.entity(index)`, always the same
 - `x`, `y`, `rotation`; `teleport(x, y, rotation?)` moves without interpolating from the old position (a jump, not a motion);
 - `vx`, `vy`, `angularVelocity`: `Velocity` is added on the first write;
 - `shape`, `fill`, `stroke`, `lineWidth`, `alpha` (0–1), `layer`, `visible`: `Shape` is added on the first write;
+- `filter`, `blend`, `opacity` (0–1), `isolate`: `Composite` is added on the first write; `null` removes a filter or a blend mode;
 - `onUpdate(fn)` and `onDraw(fn)` set or remove (`null`) the callbacks;
 - `destroy()`, and `alive`, false once destroyed. Using any accessor after that throws.
 
@@ -298,6 +300,39 @@ The components are `Parent`, `Local` and `Scale` (exported from `@noxfly/canvas/
 
 `spawn({ sprite: { sheet, frame, animation } })` draws a frame of a [sprite sheet](./sprites) on the entity, in its layer, culled with the camera. See [Sprites](./sprites#sprites-in-the-world).
 
+## Filters, blend modes and opacity
+
+`spawn({ filter, blend, opacity, isolate })`, or the same accessors on the `Entity`, give an entity the filters of [`@noxfly/canvas/filters`](./filters.md) (one, or a list), a [blend mode](./filters.md#blend-modes) and an opacity. They add the `Composite` component; a world without it draws exactly as before.
+
+```js
+import { blur, brightness, outline } from "@noxfly/canvas/filters";
+
+// a spark: a hardware blend, no layer (2 000 sparks: still no layer, one batch)
+world.spawn({ shape: { type: "circle", radius: 2 }, fill: "#ffcc80", blend: "add" });
+
+// a selection line, a flash on a hit
+hero.filter = outline({ color: "#ffeb3b" });
+hero.filter = [brightness(1.8), outline({ color: "#ffeb3b" })];
+hero.filter = null;
+
+// the far scenery: entities that follow one another with the same filter share one layer
+const farBlur = blur(3);
+
+for (const tree of farTrees) {
+    tree.filter = farBlur; // the same object: what lets them share it
+}
+```
+
+- **On an entity with children**, the settings hold for it and all its descendants. A filter that reads its neighbours (blur, shadow, outline…), an opacity below 1 or `isolate: true` draw the whole group into one layer, put down once: the parts of a half-seen actor do not show through one another. A blend mode alone is **passed down to each child** (no layer for `add`, `multiply`, `screen`), unless `isolate` groups them first.
+- **On an entity without children**, the opacity is folded into its alpha and color filters (grayscale, brightness, tint…) into its color: no layer. Only a filter that reads its neighbours (or an advanced blend mode in WebGL) opens one.
+- **Fewest layers**: the entities drawn one after another with the same settings (the same filter **objects**, blend mode and opacity) share one layer, or one batch when they need none. Make a filter once and give it to all of them; a new `blur(3)` per entity is a layer per entity. An entity of another style drawn between them cuts the series: give the group its own `layer` so that they follow one another.
+- **A layer has the size of its group**: the culling radii of its members, plus what the filter spreads (a shadow, a blur), seen through the camera. A member with an `onDraw` (other than a sprite) may draw anywhere: the layer then covers the canvas.
+- **Parts**: in an actor, a part with settings and children of its own is drawn as a block, at its `layer` within the actor, like an actor in the actor. Without settings, the order of the parts is the usual one.
+- **Changing a filter's uniforms** (`f.uniforms.uAmount = 2`) is read at the next frame; keep the same filter objects from frame to frame (a list made once per look, as in the Night garden example) rather than new ones.
+- The debug plugin shows the layers, passes and copies of the frame.
+
+Examples: [Entity filters](https://noxfly.github.io/canvas/examples/#entity-filters), [Night garden](https://noxfly.github.io/canvas/examples/#night-garden).
+
 ## Destroying entities
 
 `entity.destroy()` or `world.destroy(index)` removes an entity, and `world.clear()` all of them. Inside a system, an entity callback or a draw:
@@ -340,7 +375,7 @@ const Health = defineComponent("Health", { hp: "f32", target: "i32", path: "ref"
 });
 ```
 
-A field added with a default needs nothing: old files load, the field gets its default. Built-in components already say what is derived (`Transform.prevX`, `Body.forceX`…). Tag with `Transient` the entities your code makes again by itself (helpers, generated colliders): a save leaves them out, a load keeps them.
+A field added with a default needs nothing: old files load, the field gets its default. Built-in components already say what is derived (`Transform.prevX`, `Body.forceX`…). The filters of `Composite` are saved by their name and uniforms (an entity's blend mode and opacity as values): see [Filters in a save](./filters.md#saving-filters). Tag with `Transient` the entities your code makes again by itself (helpers, generated colliders): a save leaves them out, a load keeps them.
 
 To go back in time in memory (a replay, a rewind, an editor that stops the play), [`snapshot(world)` and `restore(world, snap)`](./save.md#snapshots) keep the exact state of a world: the same slots, the same entity objects, the same order of drawing; `snapshot(world, { components: [Transform, Velocity] })` keeps only some values, for a frame of a rewind.
 

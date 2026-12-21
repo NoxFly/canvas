@@ -13,10 +13,14 @@
 import { Color } from "../core/color/color";
 import type { FilterSource } from "../render/filter";
 import type { UniformValue } from "../render/shader";
+import type { FilterData } from "../world/filter-data";
+import { catalogued } from "./catalogue";
 
 /** A filter of `@noxfly/canvas/filters`, with its uniforms typed: `filter.uniforms.uRadius = 2`. */
 export interface Filter<U extends Record<string, UniformValue>> extends FilterSource {
     readonly uniforms: U;
+    /** The filter as data (`{ name, uniforms }`, `enabled` when off): read back by `filterFromJSON`, written in saves. */
+    toJSON(): FilterData;
 }
 
 /** A color filter of `@noxfly/canvas/filters`: it only reads its own pixel, and costs no layer. */
@@ -53,6 +57,7 @@ export interface MatrixUniforms {
 type Matrix3 = readonly number[];
 
 const IDENTITY: Matrix3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const IDENTITY_4X5: readonly number[] = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
 
 /** Each color becomes its luminance (the weights of `grayscale` in the specification). */
 const GRAY: Matrix3 = [0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722];
@@ -90,11 +95,12 @@ function write(out: Float32Array, rgb: Matrix3, offset = 0): void {
 /** A color filter: `matrix` writes its matrix from its uniforms, `css` is its `ctx.filter` string, when it has one. */
 function colorFilter<U extends Record<string, UniformValue>>(
     name: string,
+    make: () => FilterSource,
     uniforms: U,
     matrix: (uniforms: U, out: Float32Array) => void,
     css?: (uniforms: U) => string,
 ): ColorFilter<U> {
-    const filter: ColorFilter<U> = {
+    const filter: Omit<ColorFilter<U>, "toJSON"> = {
         name,
         enabled: true,
         uniforms,
@@ -105,19 +111,18 @@ function colorFilter<U extends Record<string, UniformValue>>(
     };
 
     if (css) {
-        return {
-            ...filter,
-            canvas2d: { css: (values: Readonly<Record<string, UniformValue>>): string => css(values as U) },
-        };
+        const canvas2d = { css: (values: Readonly<Record<string, UniformValue>>): string => css(values as U) };
+        return catalogued<ColorFilter<U>>({ ...filter, canvas2d }, make);
     }
 
-    return filter;
+    return catalogued<ColorFilter<U>>(filter, make);
 }
 
 /** Gray: `amount` from 0 (unchanged) to 1 (all gray), as CSS `grayscale()`. */
 export function grayscale(amount = 1): ColorFilter<AmountUniforms> {
     return colorFilter(
         "grayscale",
+        (): FilterSource => grayscale(),
         { uAmount: amount },
         (u: AmountUniforms, out: Float32Array): void => write(out, mix(IDENTITY, GRAY, clamp01(u.uAmount))),
         (u: AmountUniforms): string => `grayscale(${clamp01(u.uAmount)})`,
@@ -128,6 +133,7 @@ export function grayscale(amount = 1): ColorFilter<AmountUniforms> {
 export function sepia(amount = 1): ColorFilter<AmountUniforms> {
     return colorFilter(
         "sepia",
+        (): FilterSource => sepia(),
         { uAmount: amount },
         (u: AmountUniforms, out: Float32Array): void => write(out, mix(IDENTITY, SEPIA, clamp01(u.uAmount))),
         (u: AmountUniforms): string => `sepia(${clamp01(u.uAmount)})`,
@@ -138,6 +144,7 @@ export function sepia(amount = 1): ColorFilter<AmountUniforms> {
 export function saturate(amount: number): ColorFilter<AmountUniforms> {
     return colorFilter(
         "saturate",
+        (): FilterSource => saturate(1),
         { uAmount: amount },
         (u: AmountUniforms, out: Float32Array): void => write(out, mix(LUMA, IDENTITY, Math.max(u.uAmount, 0))),
         (u: AmountUniforms): string => `saturate(${Math.max(u.uAmount, 0)})`,
@@ -148,6 +155,7 @@ export function saturate(amount: number): ColorFilter<AmountUniforms> {
 export function hueRotate(angle: number): ColorFilter<AngleUniforms> {
     return colorFilter(
         "hueRotate",
+        (): FilterSource => hueRotate(0),
         { uAngle: angle },
         (u: AngleUniforms, out: Float32Array): void => {
             const cos = Math.cos(u.uAngle);
@@ -166,6 +174,7 @@ export function hueRotate(angle: number): ColorFilter<AngleUniforms> {
 export function invert(amount = 1): ColorFilter<AmountUniforms> {
     return colorFilter(
         "invert",
+        (): FilterSource => invert(),
         { uAmount: amount },
         (u: AmountUniforms, out: Float32Array): void => {
             const a = clamp01(u.uAmount);
@@ -180,6 +189,7 @@ export function invert(amount = 1): ColorFilter<AmountUniforms> {
 export function brightness(amount: number): ColorFilter<AmountUniforms> {
     return colorFilter(
         "brightness",
+        (): FilterSource => brightness(1),
         { uAmount: amount },
         (u: AmountUniforms, out: Float32Array): void => {
             const b = Math.max(u.uAmount, 0);
@@ -193,6 +203,7 @@ export function brightness(amount: number): ColorFilter<AmountUniforms> {
 export function contrast(amount: number): ColorFilter<AmountUniforms> {
     return colorFilter(
         "contrast",
+        (): FilterSource => contrast(1),
         { uAmount: amount },
         (u: AmountUniforms, out: Float32Array): void => {
             const c = Math.max(u.uAmount, 0);
@@ -210,6 +221,7 @@ export function tint(color: Color | string, amount = 1): ColorFilter<TintUniform
     const parsed = typeof color === "string" ? Color.parse(color) : color;
     return colorFilter(
         "tint",
+        (): FilterSource => tint("#fff"),
         { uColor: [parsed.r, parsed.g, parsed.b], uAmount: amount },
         (u: TintUniforms, out: Float32Array): void => {
             const a = clamp01(u.uAmount);
@@ -231,7 +243,12 @@ export function colorMatrix(matrix: readonly number[]): ColorFilter<MatrixUnifor
         throw new RangeError(`colorMatrix: 20 numbers are needed (4 rows of 5), got ${matrix.length}`);
     }
 
-    return colorFilter("colorMatrix", { uMatrix: [...matrix] }, (u: MatrixUniforms, out: Float32Array): void => {
-        out.set(u.uMatrix);
-    });
+    return colorFilter(
+        "colorMatrix",
+        (): FilterSource => colorMatrix(IDENTITY_4X5),
+        { uMatrix: [...matrix] },
+        (u: MatrixUniforms, out: Float32Array): void => {
+            out.set(u.uMatrix);
+        },
+    );
 }

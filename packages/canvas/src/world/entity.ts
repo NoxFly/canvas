@@ -7,6 +7,7 @@
  */
 
 import type { Vec2Like } from "../core/geometry/vec-like";
+import type { BlendMode, FilterInput } from "../render/filter";
 import type { Paint } from "../render/paint";
 import {
     Behavior,
@@ -23,6 +24,7 @@ import {
     Velocity,
 } from "./builtins";
 import type { Columns, ComponentType, Schema, Values } from "./component";
+import { Composite } from "./composite";
 import { type InheritOptions, Local, Parent, Scale } from "./hierarchy";
 import { bodyColliders } from "./mass";
 import type { SetParentOptions, World } from "./world";
@@ -377,6 +379,47 @@ export class Entity {
 
     public set visible(value: boolean) {
         this.#shape().visible[this.index] = value ? 1 : 0;
+    }
+
+    // ── filters and blending (Composite) ─────────────────────────────────
+
+    /**
+     * Filters of `@noxfly/canvas/filters` of the entity and its children (a filter, or a list applied in order), or
+     * `null`. Give the same object to entities drawn one after the other: they share a layer.
+     */
+    public get filter(): FilterInput | null {
+        return this.#read(Composite, "filter", undefined) ?? null;
+    }
+
+    public set filter(value: FilterInput | null) {
+        this.#composite().filter[this.index] = value ?? undefined;
+    }
+
+    /** How it is blended with what is under it (`"add"`, `"screen"`…), or `null`: the mode it is drawn in. */
+    public get blend(): BlendMode | null {
+        return this.#read(Composite, "blend", undefined) ?? null;
+    }
+
+    public set blend(value: BlendMode | null) {
+        this.#composite().blend[this.index] = value ?? undefined;
+    }
+
+    /** Opacity of the entity with its children, as a whole (0–1). */
+    public get opacity(): number {
+        return this.#read(Composite, "opacity", 1);
+    }
+
+    public set opacity(value: number) {
+        this.#composite().opacity[this.index] = Math.min(Math.max(value, 0), 1);
+    }
+
+    /** With children: they are put together first, then blended and filtered as one. */
+    public get isolate(): boolean {
+        return this.#read(Composite, "isolate", 0) === 1;
+    }
+
+    public set isolate(value: boolean) {
+        this.#composite().isolate[this.index] = value ? 1 : 0;
     }
 
     // ── logic ────────────────────────────────────────────────────────────
@@ -784,6 +827,16 @@ export class Entity {
         }
 
         return this.world.fields(Shape);
+    }
+
+    #composite(): Columns<typeof Composite.schema> {
+        this.#check();
+
+        if (!this.world.has(this.index, Composite)) {
+            this.world.add(this.index, Composite);
+        }
+
+        return this.world.fields(Composite);
     }
 
     #read<S extends Schema, F extends keyof S & string, D>(

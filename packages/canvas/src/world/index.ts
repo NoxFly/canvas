@@ -82,6 +82,7 @@ export type {
     Values,
 } from "./component";
 export { ComponentType, defineComponent } from "./component";
+export { Composite } from "./composite";
 export { Entity } from "./entity";
 export type { InheritOptions } from "./hierarchy";
 export { Local, Parent, Scale } from "./hierarchy";

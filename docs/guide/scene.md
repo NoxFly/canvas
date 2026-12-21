@@ -67,7 +67,25 @@ hero.skin = "golden";                  // the whole actor
 hero.part("head").skin = "default";    // one part (and its sub-parts) only
 ```
 
-A skin changes only what it names (`fill`, `stroke`, `lineWidth`, `alpha`, `visible`, `shape`, `sprite`); `null` clears a paint. `"default"` is the look the actor was created with, for everything the skins touch (a skin you call `default` adds to it). `skin: "golden"` in the spec starts with it.
+A skin changes only what it names (`fill`, `stroke`, `lineWidth`, `alpha`, `visible`, `shape`, `sprite`, and `filter`, `blend`, `opacity`); `null` clears a paint, a filter or a blend mode. `"default"` is the look the actor was created with, for everything the skins touch (a skin you call `default` adds to it). `skin: "golden"` in the spec starts with it.
+
+A skin with filters, a blend mode or an opacity gives the actor (or a part) another look in one write: they hold for the part and its children, as with [`spawn()`](./world.md#filters-blend-modes-and-opacity).
+
+```js
+import { grayscale } from "@noxfly/canvas/filters";
+
+const stone = grayscale();
+const hero = scene.actor("hero", {
+    parts: { /* … */ },
+    skins: {
+        ghost: { ".": { blend: "screen", opacity: 0.6 } },
+        petrified: { ".": { filter: stone } },
+    },
+});
+
+hero.skin = "ghost";
+hero.skin = "default"; // no filter, the normal blend mode, opacity 1
+```
 
 ## Prefabs
 
