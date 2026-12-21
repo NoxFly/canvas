@@ -20,7 +20,8 @@ import type { Entity } from "../world/entity";
 import type { Query } from "../world/query";
 import { type AfterLoad, registerAfterLoad } from "../world/registry";
 import type { World } from "../world/world";
-import { drawNavGrid, drawPath } from "./nav-debug";
+import { FlowField } from "./flow-field";
+import { drawFlowField, drawNavGrid, drawPath } from "./nav-debug";
 import { NavGrid, type NavGridWorldOptions } from "./nav-grid";
 import { PathAgent, PathAgentStatus, worldSpaces } from "./path-agent";
 import { PathQueue, type PathRequest } from "./path-queue";
@@ -34,6 +35,8 @@ export interface PathfindingDebug {
     grid: boolean;
     /** The path of every agent. Default `true`. */
     paths: boolean;
+    /** The arrows of the flow fields groups follow (`moveGroup`). Default `true`. */
+    fields: boolean;
 }
 
 /** Settings of {@link createPathfinding}. */
@@ -51,6 +54,8 @@ export interface PathfindingOptions extends Omit<NavGridWorldOptions, "include">
     diagonal?: boolean;
     /** `"jps"`: Jump Point Search where the grid allows it (every free cell at the same cost). Default `"astar"`. */
     algorithm?: PathAlgorithm;
+    /** How many flow fields of `moveGroup` are kept for goals no one walks to any more (by the cell of the goal). Default 4. */
+    fieldCache?: number;
     /** What F3 draws. */
     debug?: Partial<PathfindingDebug>;
 }
@@ -73,6 +78,21 @@ interface AgentRecord {
     timer: number;
     /** The velocity of a direct move is put back to 0 once at the goal. */
     halt: boolean;
+    /** The target shared by the group of `moveGroup` the agent is in, and the field it follows. */
+    group: Vec2Like | null;
+    field: FieldEntry | null;
+    /** How close to the goal (in cost) counts as arrived for the group: the room the whole group takes. */
+    spread: number;
+}
+
+/** A flow field of `moveGroup`, by the cell of its goal. */
+interface FieldEntry {
+    field: FlowField;
+    goal: number;
+    /** How many agents follow it. */
+    users: number;
+    /** When it was last asked for, to keep the latest ones. */
+    used: number;
 }
 
 /** A static collider laid on a grid of the World, and where it was. */
@@ -82,6 +102,7 @@ interface StaticRecord {
 }
 
 const scratch = new Rect();
+const direction = { x: 0, y: 0 };
 const changed = new Rect();
 
 function indexOf(entity: Entity | number): number {
@@ -120,6 +141,8 @@ export class Pathfinding {
     readonly #added = new Set<number>();
     readonly #dirty: Rect[] = [];
     readonly #undo: (() => void)[] = [];
+    readonly #fields = new Map<number, FieldEntry>();
+    #tick = 0;
     #rebuild = false;
 
     public constructor(world: World, options: PathfindingOptions = {}) {
@@ -127,7 +150,7 @@ export class Pathfinding {
         this.#options = options;
         this.#auto = options.grid === undefined;
         this.#space = options.grid ?? null;
-        this.debug = { grid: true, paths: true, ...options.debug };
+        this.debug = { grid: true, paths: true, fields: true, ...options.debug };
         this.#agents = world.query([Transform, PathAgent]);
         this.#colliders = world.query([Transform, Collider]);
         const diagonal = options.diagonal === undefined ? {} : { diagonal: options.diagonal };
@@ -217,6 +240,85 @@ export class Pathfinding {
         }
 
         return this;
+    }
+
+    /**
+     * Sends a group of entities to one point through a shared {@link FlowField} instead of a path each: one search
+     * for the whole group, kept (by the cell of the goal, `fieldCache` of them) for the next group sent there. Each
+     * entity gets a `PathAgent` if it has none; it walks the field at `PathAgent.speed`, or by `followField()` /
+     * `followPath()` of a `Steering`. It is `"arrived"` within the room the group takes round the point. On a
+     * space that is not a `NavGrid`, each entity searches its own path (`moveTo`).
+     */
+    public moveGroup(entities: Iterable<Entity | number>, point: Vec2Like): this {
+        const world = this.world;
+        const target = { x: point.x, y: point.y };
+        const members: number[] = [];
+
+        if (!this.#auto && !(this.#space instanceof NavGrid)) {
+            for (const entity of entities) {
+                this.moveTo(entity, target);
+            }
+
+            return this;
+        }
+
+        for (const entity of entities) {
+            const e = indexOf(entity);
+
+            if (!world.has(e, PathAgent)) {
+                world.add(e, PathAgent);
+            }
+
+            members.push(e);
+        }
+
+        const agent = world.fields(PathAgent);
+        // the room of the group: discs of the agents' radius, packed at about 80 %
+        let area = 0;
+
+        for (const e of members) {
+            const radius = agent.radius[e] as number;
+            area += radius * radius;
+        }
+
+        const spread = Math.sqrt(area / 0.8);
+
+        for (const e of members) {
+            const record = this.#record(e);
+            this.#leaveGroup(record);
+            record.request?.cancel();
+            record.request = null;
+            record.target = undefined;
+            record.group = target;
+            record.spread = spread;
+            agent.target[e] = target;
+            agent.path[e] = null;
+
+            if (agent.status[e] !== PathAgentStatus.Moving) {
+                agent.status[e] = PathAgentStatus.Pending;
+            }
+        }
+
+        return this;
+    }
+
+    /** The flow field an entity sent by {@link Pathfinding.moveGroup} follows, `null` otherwise or until it is ready. */
+    public fieldOf(entity: Entity | number): FlowField | null {
+        const e = indexOf(entity);
+        const record = this.#records[e];
+
+        if (!record?.field || record.generation !== this.world.generation(e) || !record.field.field.ready) {
+            return null;
+        }
+
+        return record.field.field;
+    }
+
+    /** Calls `visit` with every flow field of `moveGroup` kept, and how many agents follow it. */
+    public forEachField(visit: (field: FlowField, users: number) => void): void {
+        for (const entry of this.#fields.values()) {
+            visit(entry.field, entry.users);
+        }
     }
 
     /** Where an entity is on its way, `"idle"` for one without `PathAgent`. */
@@ -322,7 +424,7 @@ export class Pathfinding {
             });
         }
 
-        this.queue.step();
+        this.queue.step(this.#updateFields());
 
         this.#agents.forEach((e: number): void => {
             this.#walk(e, dt);
@@ -353,6 +455,16 @@ export class Pathfinding {
         if (this.#auto && (goal < 0 || space.nodeAt(x, y) < 0)) {
             this.#rebuild = true;
             return;
+        }
+
+        if (record.group) {
+            if (agent.target[e] === record.group) {
+                this.#joinField(record);
+                return;
+            }
+
+            // a target of its own since: it leaves the group
+            this.#leaveGroup(record);
         }
 
         const status = agent.status[e] as number;
@@ -432,6 +544,11 @@ export class Pathfinding {
 
         const speed = agent.speed[e] as number;
 
+        if (record.group) {
+            this.#walkField(e, record, speed);
+            return;
+        }
+
         if (agent.status[e] === PathAgentStatus.Arrived && record.halt) {
             record.halt = false;
             this.#halt(e);
@@ -470,6 +587,59 @@ export class Pathfinding {
         if (Math.hypot(last.x - x, last.y - y) <= reach) {
             agent.status[e] = PathAgentStatus.Arrived;
         }
+    }
+
+    /**
+     * Walks the field of the group: arrived within the room the group takes round the goal, unreachable out of its
+     * reach; a direct move goes along the field at `speed` (a `Steering` reads it otherwise).
+     */
+    #walkField(e: number, record: AgentRecord, speed: number): void {
+        const world = this.world;
+        const agent = world.fields(PathAgent);
+        const field = record.field?.field;
+
+        if (!field?.ready) {
+            return;
+        }
+
+        const t = world.fields(Transform);
+        const x = t.x[e] as number;
+        const y = t.y[e] as number;
+        const distance = field.distance(x, y);
+        const node = field.grid.nodeAt(x, y);
+        const radius = field.options.radius ?? 0;
+        const stranded = distance === Number.POSITIVE_INFINITY && (node < 0 || field.grid.passable(node, radius));
+        const was = agent.status[e] as number;
+        let status: number = PathAgentStatus.Moving;
+
+        if (stranded) {
+            status = PathAgentStatus.Unreachable;
+        } else if (distance <= Math.max(agent.reach[e] as number, record.spread)) {
+            status = PathAgentStatus.Arrived;
+        }
+
+        agent.status[e] = status;
+
+        if (status !== PathAgentStatus.Moving) {
+            if (was === PathAgentStatus.Moving) {
+                this.#halt(e);
+            }
+
+            return;
+        }
+
+        if (speed <= 0) {
+            return;
+        }
+
+        if (!world.has(e, Velocity)) {
+            world.add(e, Velocity);
+        }
+
+        field.sample(x, y, direction);
+        const v = world.fields(Velocity);
+        v.x[e] = direction.x * speed;
+        v.y[e] = direction.y * speed;
     }
 
     /** Moves at `speed` along the path: the velocity that lands this step where the distance runs out. */
@@ -572,6 +742,7 @@ export class Pathfinding {
             record.request?.cancel();
             record.request = null;
             record.target = null;
+            this.#leaveGroup(record);
         }
 
         const moving = agent.status[e] === PathAgentStatus.Moving;
@@ -600,6 +771,11 @@ export class Pathfinding {
 
         if (!record || record.generation !== generation) {
             record?.request?.cancel();
+
+            if (record) {
+                this.#leaveGroup(record);
+            }
+
             record = {
                 generation,
                 request: null,
@@ -608,6 +784,9 @@ export class Pathfinding {
                 version: -1,
                 timer: 0,
                 halt: false,
+                group: null,
+                field: null,
+                spread: 0,
             };
             this.#records[e] = record;
         }
@@ -621,8 +800,85 @@ export class Pathfinding {
 
         if (record) {
             record.request?.cancel();
+            this.#leaveGroup(record);
             this.#records[e] = undefined;
         }
+    }
+
+    // ── flow fields of groups ────────────────────────────────────────────
+
+    /** Gives an agent of a group the field of its goal, kept or made (its users count it). */
+    #joinField(record: AgentRecord): void {
+        if (record.field || !record.group) {
+            return;
+        }
+
+        const grid = this.#space as NavGrid;
+        const goal = grid.nodeAt(record.group.x, record.group.y);
+
+        if (goal < 0 && this.#auto) {
+            // out of the grid made from the World: a larger one first
+            this.#rebuild = true;
+            return;
+        }
+
+        this.#tick++;
+        let entry = this.#fields.get(goal);
+
+        if (!entry) {
+            const field = new FlowField(grid, [record.group]);
+            entry = { field, goal, users: 0, used: 0 };
+            this.#fields.set(goal, entry);
+        }
+
+        entry.used = this.#tick;
+        entry.users++;
+        record.field = entry;
+        this.#trimFields();
+    }
+
+    #leaveGroup(record: AgentRecord): void {
+        if (record.field) {
+            record.field.users--;
+            record.field = null;
+            this.#trimFields();
+        }
+
+        record.group = null;
+    }
+
+    /** Forgets the fields no one follows beyond `fieldCache`, the least recently asked for first. */
+    #trimFields(): void {
+        const keep = this.#options.fieldCache ?? 4;
+
+        while (this.#fields.size > keep) {
+            let oldest: FieldEntry | null = null;
+
+            for (const entry of this.#fields.values()) {
+                if (entry.users <= 0 && (!oldest || entry.used < oldest.used)) {
+                    oldest = entry;
+                }
+            }
+
+            if (!oldest) {
+                return;
+            }
+
+            this.#fields.delete(oldest.goal);
+        }
+    }
+
+    /** Works on the fields that agents follow, within the budget of the step; returns what is left for the paths. */
+    #updateFields(): number {
+        let left = this.queue.budget;
+
+        for (const entry of this.#fields.values()) {
+            if (entry.users > 0 && left > 0) {
+                left -= entry.field.update({ budget: left });
+            }
+        }
+
+        return Math.max(0, left);
     }
 
     // ── the grid made from the World ─────────────────────────────────────
@@ -660,6 +916,15 @@ export class Pathfinding {
         this.#space = grid;
         this.queue.space = grid;
         this.#trackAll();
+
+        // the fields of the groups are made again on the new grid
+        this.#fields.clear();
+
+        for (const record of this.#records) {
+            if (record) {
+                record.field = null;
+            }
+        }
 
         for (const record of this.#records) {
             if (record) {
@@ -760,6 +1025,7 @@ export class Pathfinding {
         }
 
         this.#records.length = 0;
+        this.#fields.clear();
 
         if (this.#auto) {
             this.#rebuild = true;
@@ -781,7 +1047,8 @@ export class Pathfinding {
             grid = `${space.nodeCount} nodes`;
         }
 
-        return `pathfinding: ${this.#agents.count} agents · ${this.queue.pending} searching · ${grid}`;
+        const fields = this.#fields.size > 0 ? ` · ${this.#fields.size} flow fields` : "";
+        return `pathfinding: ${this.#agents.count} agents · ${this.queue.pending} searching · ${grid}${fields}`;
     }
 
     #drawDebug(g: Graphics): void {
@@ -789,6 +1056,14 @@ export class Pathfinding {
 
         if (this.debug.grid && space instanceof NavGrid) {
             drawNavGrid(g, space, { blocked: "#4d648280", lines: "#ffffff10" });
+        }
+
+        if (this.debug.fields) {
+            this.forEachField((field: FlowField, users: number): void => {
+                if (users > 0) {
+                    drawFlowField(g, field, { arrows: "#ffffff50", targets: "#06d6a060" });
+                }
+            });
         }
 
         if (this.debug.paths) {
@@ -808,6 +1083,7 @@ function gridOptions(options: PathfindingOptions): NavGridWorldOptions {
         diagonal: _diagonal,
         algorithm: _algorithm,
         debug: _debug,
+        fieldCache: _fieldCache,
         ...rest
     } = options;
     return rest;

@@ -9,6 +9,7 @@
 import type { RectLike } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Vec2 } from "../core/geometry/vec2";
+import type { VectorField } from "../pathfinding/flow-field";
 import type { NavGrid } from "../pathfinding/nav-grid";
 import type { SteeringAgent, SteeringContext } from "./compute-steering";
 
@@ -135,6 +136,25 @@ export interface FollowPathBehavior extends FollowPathOptions {
     path: readonly Vec2Like[] | null;
 }
 
+export interface FollowFieldOptions extends WeightOptions {
+    /**
+     * Slows down within this distance of the goal, for a field that knows its distance (a `FlowField`: its cost to
+     * the nearest target). Default 0: full speed until the field says stop.
+     */
+    slowRadius?: number;
+}
+
+/**
+ * Moves along a field of directions at full speed: a `FlowField` of `@noxfly/canvas/pathfinding` (the way to its
+ * targets, (0, 0) at a target: the agent stops), or any `VectorField` (a field of noise). Without a field
+ * (`null`), an entity of the World follows the field of its group (`pathfinding.moveGroup`). Not serializable with
+ * a field: give it again after loading.
+ */
+export interface FollowFieldBehavior extends FollowFieldOptions {
+    readonly type: "followField";
+    field: VectorField | null;
+}
+
 export interface AvoidObstaclesOptions extends WeightOptions {
     /** Round obstacles, read again at every step (they may move). */
     obstacles?: readonly CircleObstacle[];
@@ -221,6 +241,7 @@ export type SteeringBehavior =
     | EvadeBehavior
     | WanderBehavior
     | FollowPathBehavior
+    | FollowFieldBehavior
     | AvoidObstaclesBehavior
     | SeparationBehavior
     | AlignmentBehavior
@@ -301,6 +322,25 @@ export function followPath(
         path: list,
         radius: settings.radius ?? 10,
         loop: settings.loop ?? false,
+        weight: settings.weight ?? 1,
+    };
+}
+
+/**
+ * Follows `field` (a `FlowField`, any `VectorField`). Without one (`followField()`, `followField({ slowRadius })`),
+ * an entity of the World follows the field of its group, sent by `pathfinding.moveGroup`.
+ */
+export function followField(
+    field: VectorField | null | FollowFieldOptions = null,
+    options: FollowFieldOptions = {},
+): FollowFieldBehavior {
+    const given = field !== null && typeof (field as VectorField).sample === "function";
+    const settings = given || field === null ? options : (field as FollowFieldOptions);
+
+    return {
+        type: "followField",
+        field: given ? (field as VectorField) : null,
+        slowRadius: settings.slowRadius ?? 0,
         weight: settings.weight ?? 1,
     };
 }

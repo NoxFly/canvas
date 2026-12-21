@@ -25,6 +25,7 @@ const KINDS: ReadonlySet<string> = new Set<SteeringBehaviorType>([
     "evade",
     "wander",
     "followPath",
+    "followField",
     "avoidObstacles",
     "separation",
     "alignment",
@@ -56,6 +57,11 @@ const codec: Codec<SteeringBehavior, Data> = {
         for (const [key, value] of Object.entries(behavior)) {
             if (key === "grid" && value) {
                 context.warn("the NavGrid of avoidObstacles is not saved: give it again after loading");
+                continue;
+            }
+
+            if (key === "field" && value) {
+                context.warn("the field of followField is not saved: give it again after loading");
                 continue;
             }
 
@@ -91,6 +97,10 @@ const codec: Codec<SteeringBehavior, Data> = {
 
         if (out.type === "avoidObstacles") {
             out.grid ??= null;
+        }
+
+        if (out.type === "followField") {
+            out.field ??= null;
         }
 
         if (out.type === "custom" && typeof out.compute !== "function") {

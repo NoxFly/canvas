@@ -9,6 +9,7 @@
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Vec2 } from "../core/geometry/vec2";
 import { defineComponent, type Ref } from "../world/component";
+import type { VectorField } from "./flow-field";
 import type { SearchSpace } from "./search-space";
 
 /** Where an agent of `createPathfinding` is, as the numbers of {@link PathAgent.status}. */
@@ -64,5 +65,11 @@ export const PathAgent = defineComponent(
     { transient: ["path", "index", "nextX", "nextY"] },
 );
 
-/** The space each World's `createPathfinding` searches, for the steering of its agents (line of sight). @internal */
-export const worldSpaces = new WeakMap<object, { readonly grid: SearchSpace }>();
+/**
+ * The space each World's `createPathfinding` searches, for the steering of its agents (line of sight), and the flow
+ * field an entity sent by `moveGroup` follows. @internal
+ */
+export const worldSpaces = new WeakMap<
+    object,
+    { readonly grid: SearchSpace; fieldOf(entity: number): VectorField | null }
+>();

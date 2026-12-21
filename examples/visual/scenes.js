@@ -12,7 +12,7 @@ import { loadImage, SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas"
 import { importSvg } from "@noxfly/canvas/assets";
 import { brightness, contrast, grayscale, hueRotate, invert, saturate, sepia, tint } from "@noxfly/canvas/filters";
 import { emitter } from "@noxfly/canvas/particles";
-import { drawNavGrid, drawPath, findPath, NavGrid } from "@noxfly/canvas/pathfinding";
+import { drawFlowField, drawNavGrid, drawPath, findPath, flowField, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
 import { Agent, computeSteering, drawSteering, flock, seek, wander } from "@noxfly/canvas/steering";
 import { BitmapFont, loadFont, textBlock, textTemplate } from "@noxfly/canvas/text";
@@ -1091,6 +1091,27 @@ export const scenes = [
                 g.fill("#3ec1d3").circle(12, -4, 22);
                 g.pop();
             });
+        },
+    },
+    {
+        name: "flow-field-debug",
+        draw(g) {
+            // a flow field toward two targets: its heat map, its arrows and its targets, drawing only
+            const grid = NavGrid.fromRows(
+                [
+                    "............",
+                    "..####......",
+                    ".....#..#...",
+                    ".....#..#...",
+                    "..#.....####",
+                    "..#.........",
+                    "............",
+                ],
+                { cellSize: 24 },
+            );
+            const flow = flowField(grid, [grid.cellToWorld(0, 6), grid.cellToWorld(11, 0)]);
+            drawNavGrid(g, grid, { lines: null });
+            drawFlowField(g, flow, { heat: true, spacing: 1 });
         },
     },
 ];

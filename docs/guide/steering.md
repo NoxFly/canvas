@@ -86,6 +86,7 @@ A behavior is **plain data**: `seek(target)` returns `{ type: "seek", target, we
 | `evade(target, { maxPrediction, panicDistance })` | 1 s, `Infinity` | Flees from where the target will be |
 | `wander({ radius, distance, jitter })` | 30, 60, 4 | Seeks a point that drifts at random on a circle ahead: a smooth, aimless walk |
 | `followPath(path, { radius, loop })` | 10, `false` | Follows a list of points (a path of `findPath`), cutting the corners a little; arrives on the last point, or goes round with `loop` |
+| `followField(field, { slowRadius })` | 0 | Drives along a `VectorField`: a [flow field](./pathfinding.md#flow-fields), a field of your own with `sample(x, y, out)`; brakes where it gives (0, 0) (the goal, out of reach), slows down within `slowRadius` of the goal of a flow field |
 | `avoidObstacles({ obstacles, segments, grid, lookAhead })` | `[]`, `[]`, none, 0.6 s | Turns away from circles, walls and the blocked cells of a `NavGrid` ahead (see [Obstacles](#obstacles)) |
 | `separation({ radius })` | 50 | Moves away from the neighbors, the closer ones counting more |
 | `alignment({ radius })` | 50 | Heads the way the neighbors go |
@@ -189,11 +190,12 @@ world
 | `behaviors` | The behaviors, as data: saved with the entity |
 
 - **`followPath()`** without a path follows the path of the entity's `PathAgent`, replanned by [`createPathfinding`](./pathfinding.md#in-a-world): the agent cuts no corner of a blocked cell (it aims at a point of the path it can see, by the line of sight of the grid, at its radius).
+- **`followField()`** without a field follows the flow field of the entity's group, sent by [`pathfinding.moveGroup`](./pathfinding.md#in-a-world); so does `followPath()` while the entity walks a field instead of a path. For a crowd, `combine: "priority"` with `avoidObstacles`, then `separation`, then `followField` keeps the units apart and out of the walls.
 - **`avoidObstacles()`** steers round the colliders of the World as well as its own `obstacles`, `segments` and `grid`: the agent, grown by its radius, is cast along its velocity against the exact shapes (a `chain` segment by segment). By default the colliders of static and kinematic bodies; `createSteering(world, { avoid: { bodies, mask } })` chooses, `avoidObstacles({ colliders: false })` leaves them out. The other agents are kept away by `separation`.
 - **Targets** of `seek`, `arrive`, `pursue`… may be entities: their position and their velocity are read at every step; a destroyed one counts as no target.
 - **Facing**: an agent turns toward its velocity, no faster than `turnRate`; one with a body that turns gets an angular velocity instead, so that the physics turns it.
 - **Neighbors** come from a `SpatialHash` of the agents, rebuilt at every step (`createSteering(world, { cellSize })`). `steering.agentOf(entity)` gives what the system sees of an entity (position, velocity, last force); `steering.queryRadius(x, y, radius)` the agents around a point.
-- **Saved**: the behaviors are plain data, saved with the entity by `@noxfly/canvas/save` (entity targets included). The `grid` of `avoidObstacles` is not saved: give it again after a load.
+- **Saved**: the behaviors are plain data, saved with the entity by `@noxfly/canvas/save` (entity targets included). The `grid` of `avoidObstacles` and the `field` of `followField` are not saved: give them again after a load.
 
 `drawSteering(g, world)` and `new SteeringHelper(steering)` draw the agents of the World; F3 draws them too (`createSteering(world, { debug: false })` to turn it off).
 
@@ -213,10 +215,11 @@ The velocity (blue, to where the agent will be in `time` seconds), the steering 
 - `seek` overshoots and circles the target: use `arrive` to stop on it.
 - A behavior that fights another (separation against arrive, a goal against a wall) makes agents shake: lower a weight, raise `maxForce`, or switch to `combine: "priority"`.
 - Steering is for top-down views: a gravity is none of its business.
-- Flow fields for crowds are planned next.
+- For a crowd that goes to one place, a flow field read by `followField` costs the same for ten agents or ten thousand: see [Flow fields](./pathfinding.md#flow-fields).
 
 ## Examples
 
 - [Steering](https://noxfly.github.io/canvas/examples/#steering): `seek`, `flee`, `arrive` and `wander` side by side, around a target on a Lissajous curve.
 - [Boids](https://noxfly.github.io/canvas/examples/#boids): a `Crowd` that flocks around rocks and flees the pointer; Q shows what steers a few of them.
 - [Village](https://noxfly.github.io/canvas/examples/#village): villagers of a World that walk the paths of `createPathfinding` with `followPath()`, `separation` and `avoidObstacles`; V shows their vectors.
+- [Crowd](https://noxfly.github.io/canvas/examples/#crowd): 2000 units of a World sent to the clicked point by `moveGroup`, with `avoidObstacles`, `separation` and `followField()` in priority.

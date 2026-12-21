@@ -82,7 +82,7 @@ export class SteeringSystem implements NeighborSource {
     readonly #active: SteeringView[] = [];
     readonly #obstacles: WorldObstacles;
     readonly #cellSize: number | undefined;
-    readonly #context: SteeringContext = { dt: 0, neighbors: null, path: null, obstacles: null };
+    readonly #context: SteeringContext = { dt: 0, neighbors: null, path: null, field: null, obstacles: null };
     readonly #undo: (() => void)[] = [];
     #hash: SpatialHash<SteeringView> | null = null;
 
@@ -167,13 +167,17 @@ export class SteeringSystem implements NeighborSource {
         context.neighbors = this.#hash ? this : null;
         context.sight = worldSpaces.has(world) ? this.#sight : null;
         const paths = world.fields(PathAgent).path;
+        const ways = worldSpaces.get(world);
 
         for (const view of active) {
-            context.path = world.has(view.entity, PathAgent) ? (paths[view.entity] ?? null) : null;
+            const walker = world.has(view.entity, PathAgent);
+            context.path = walker ? (paths[view.entity] ?? null) : null;
+            context.field = walker && ways ? ways.fieldOf(view.entity) : null;
             computeSteering(view, view.behaviors, context, view.force);
         }
 
         context.path = null;
+        context.field = null;
 
         for (const view of active) {
             this.#write(view, dt);

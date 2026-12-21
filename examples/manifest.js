@@ -350,6 +350,11 @@ const notions = [
         "Blend modes",
         'blendMode(): two circles over the same gradient, one mode per panel: normal, add, multiply, screen, darken, lighten and exclusion. "normal" and "add" are the short names of "source-over" and "lighter"; all of them are blended by the GPU on WebGL2 too.',
     ],
+    [
+        "flow-field-navigation",
+        "Flow field (navigation)",
+        "@noxfly/canvas/pathfinding: flowField(grid, [target]) gives every cell of a NavGrid the way to the target, found once for all: its heat map (the cost to the target), its arrows, and dots that read flow.sample(). The target goes from one corner to the other by itself.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -593,6 +598,11 @@ const complete = [
         "kinematic-platformer",
         "Platformer 7: character controller",
         "A level for a kinematic hero moved by a character controller: slopes up to 50° (a 60° one is a wall), stairs, one-way walkways (down drops through), platforms that run, rise and tilt and carry it, a light crate to push and a heavy one to jump over, coins, checkpoints, a flag. Keys by position, a gamepad or touchControls; R restarts.",
+    ],
+    [
+        "crowd",
+        "Crowd",
+        "2000 units sent to the point clicked by pathfinding.moveGroup(): one FlowField for all of them instead of 2000 searches, walked with followField(), separation() and avoidObstacles(). Drag to draw walls, the field follows at once. F: the field, H: its heat map.",
     ],
 ];
 
