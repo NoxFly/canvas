@@ -9,11 +9,15 @@
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
 import { BinaryHeap } from "./binary-heap";
+import { cellsBetweenJumps, type JumpPoints, jumpPointsFor } from "./jump-point";
 import { smoothPath } from "./path-smoothing";
 import type { HeuristicFunction, HeuristicName, NeighborQuery, SearchSpace } from "./search-space";
 
 /** Where a search is: still going, done with a path, or done without one. */
 export type PathStatus = "pending" | "found" | "none";
+
+/** How a search goes: A\*, or Jump Point Search (`"jps"`). */
+export type PathAlgorithm = "astar" | "jps";
 
 /** Settings of {@link findPath} and {@link PathSearch}. */
 export interface PathOptions {
@@ -34,8 +38,12 @@ export interface PathOptions {
     nearest?: boolean;
     /** Gives up beyond this cost. Default `Infinity`. */
     maxCost?: number;
-    /** `"jps"` (Jump Point Search) comes later: for now, every search is an A\*. Default `"astar"`. */
-    algorithm?: "astar" | "jps";
+    /**
+     * `"jps"`: Jump Point Search, the same shortest path with far fewer nodes developed on open ground. Only on a
+     * {@link NavGrid} whose free cells all cost the same, with diagonals and without `nearest`: otherwise the search is
+     * an A\* (see {@link PathSearch.algorithm}). Default `"astar"`.
+     */
+    algorithm?: PathAlgorithm;
 }
 
 /** The working arrays of the searches in one space: a mark of generation spares clearing them between searches. */
@@ -113,6 +121,8 @@ export class PathSearch {
     readonly #start: number;
     /** The goal node, or -1 when it cannot be reached (blocked, outside): the search then floods for `nearest`. */
     readonly #goal: number;
+    /** The jumps of Jump Point Search, `null` for an A\*. */
+    readonly #jumps: JumpPoints | null;
     #status: PathStatus = "pending";
     #expanded = 0;
     #end = -1;
@@ -150,6 +160,7 @@ export class PathSearch {
         const goal = space.nodeAt(to.x, to.y);
         const reachable = goal >= 0 && space.passable(goal, this.#query.radius);
         this.#goal = reachable ? goal : -1;
+        this.#jumps = options.algorithm === "jps" ? jumpPointsFor(space, this.#query, this.#nearest, this.#goal) : null;
 
         if (this.#start < 0 || (!reachable && !this.#nearest)) {
             this.#status = "none";
@@ -168,7 +179,15 @@ export class PathSearch {
         return this.#status;
     }
 
-    /** Nodes developed so far. */
+    /**
+     * The search in use: `"jps"` when it was asked for and the space allows it, `"astar"` otherwise (a graph, four
+     * neighbours, `nearest`, cells of different costs).
+     */
+    public get algorithm(): PathAlgorithm {
+        return this.#jumps ? "jps" : "astar";
+    }
+
+    /** Nodes developed so far (jump points with Jump Point Search). */
     public get expanded(): number {
         return this.#expanded;
     }
@@ -187,7 +206,7 @@ export class PathSearch {
         return this.#workspace.cost[this.#end] as number;
     }
 
-    /** The nodes of the path (cells of a grid), from the start to the end, once found. */
+    /** The nodes of the path (every cell of a grid, also with Jump Point Search), from the start to the end, once found. */
     public get cells(): Int32Array | null {
         if (this.#end < 0) {
             return null;
@@ -220,7 +239,7 @@ export class PathSearch {
 
     /**
      * Develops at most `budget` nodes (all of them by default) and says where the search is. Calling it once it is
-     * over changes nothing.
+     * over changes nothing. With Jump Point Search a node is a jump point, which scans the cells of its lines.
      */
     public step(budget = Number.POSITIVE_INFINITY): PathStatus {
         const { cost, parent, mark, heap, nodes, stepCosts } = this.#workspace;
@@ -231,6 +250,7 @@ export class PathSearch {
         const goal = this.#goal;
         const maxCost = this.#maxCost;
         const weight = this.#weight;
+        const jumps = this.#jumps;
         let developed = 0;
 
         while (this.#status === "pending" && developed < budget) {
@@ -260,7 +280,13 @@ export class PathSearch {
             }
 
             const reached = cost[node] as number;
-            const count = space.neighbors(node, query, nodes, stepCosts);
+            let count = 0;
+
+            if (jumps) {
+                count = jumps.successors(node, parent[node] as number, nodes, stepCosts);
+            } else {
+                count = space.neighbors(node, query, nodes, stepCosts);
+            }
 
             for (let i = 0; i < count; i++) {
                 const next = nodes[i] as number;
@@ -288,6 +314,7 @@ export class PathSearch {
     /**
      * Calls `visit(column, row, cost, closed)` for every node the search has reached: `closed` when it was developed,
      * otherwise it waits in the open list. For a space without columns (a graph), `column` is the node and `row` 0.
+     * Jump Point Search reaches only its jump points: the cells it runs over are not visited.
      */
     public forEachVisited(visit: (column: number, row: number, cost: number, closed: boolean) => void): void {
         const { mark, cost } = this.#workspace;
@@ -359,6 +386,10 @@ export class PathSearch {
         for (let node = this.#end; node >= 0; node = parent[node] as number) {
             cells[i] = node;
             i--;
+        }
+
+        if (this.#jumps) {
+            return cellsBetweenJumps(cells, this.space.columns ?? 0);
         }
 
         return cells;
