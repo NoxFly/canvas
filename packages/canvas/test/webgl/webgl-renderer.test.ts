@@ -1131,7 +1131,7 @@ describe("WebglRenderer surface", () => {
         renderer.destroy();
         // the program of the instances and the one of the mesh
         expect(fake.named("deleteProgram")).toHaveLength(2);
-        expect(fake.named("getExtension")[0]?.args).toEqual(["WEBGL_lose_context"]);
+        expect(fake.named("getExtension").at(-1)?.args).toEqual(["WEBGL_lose_context"]);
     });
 
     it("measures text with a 2D context and the current font", () => {

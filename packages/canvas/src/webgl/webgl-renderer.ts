@@ -86,8 +86,6 @@ import { type EffectSource, PostProcess } from "./post-process";
 import { RampAtlas } from "./ramps";
 import {
     ATTRIBUTES,
-    createMeshProgram,
-    createShapeProgram,
     type Locations,
     locate,
     MESH_ATTRIBUTES,
@@ -95,7 +93,11 @@ import {
     MESH_NORMAL_UNIT,
     MESH_TEXTURED,
     MESH_UNIT,
+    meshSources,
+    type ProgramBuild,
+    ProgramCompiler,
     SCRATCH_UNIT,
+    shapeSources,
 } from "./shaders";
 import { TextAtlas, type TextEntry, type TextStyle } from "./text-atlas";
 import { TextureCache, type TextureEntry } from "./textures";
@@ -132,6 +134,12 @@ type ProgramVariant = Pick<Variant, "program" | "locations" | "normals">;
 interface ProgramPair {
     readonly instance: ProgramVariant;
     readonly mesh: ProgramVariant;
+}
+
+/** The same two programs while the driver compiles them. */
+interface BuildPair {
+    readonly instance: ProgramBuild;
+    readonly mesh: ProgramBuild;
 }
 
 /** The sizes of the layers are rounded up to this, so that the pool keeps few of them. */
@@ -347,11 +355,17 @@ export class WebglRenderer implements Renderer {
     /** The `uTime` of the frame, in seconds, read from the clock at its start. */
     #time = 0;
     #depth = 0;
-    #program: WebGLProgram | null = null;
-    #instanceLocations: Locations | null = null;
+    /** Starts the programs and tells when the driver is done with them. */
+    readonly #compiler: ProgramCompiler;
+    /** The two programs of the scene, built or not; `#plain` once built. */
+    #core: BuildPair | null = null;
+    /** They did not build (not expected): nothing is drawn, the error was reported once. */
+    #coreFailed = false;
+    /** Those that wait for {@link whenCompiled}, and how to cancel the frame request that polls for them. */
+    #compiledWaiters: (() => void)[] = [];
+    #cancelPoll: (() => void) | null = null;
     #buffer: WebGLBuffer | null = null;
     #instanceVao: WebGLVertexArrayObject | null = null;
-    #meshProgram: WebGLProgram | null = null;
     /** The image the triangles waiting are drawn with, when they are those of a textured mesh. */
     #meshTexture: TextureEntry | null = null;
     /** Its normal map, while the G-buffer is on. */
@@ -364,9 +378,10 @@ export class WebglRenderer implements Renderer {
     #normalVariants: ProgramPair | null = null;
     /** The two programs of the scene, as variants. */
     #plain: ProgramPair | null = null;
+    /** The variants that write the normals while the driver compiles them: the plain ones are used until then. */
+    #normalBuilds: BuildPair | null = null;
     /** What `drawBuffers` has now, while the G-buffer is on: colors and normals, or colors only; `undefined`: unknown. */
     #glNormals: boolean | undefined;
-    #meshLocations: Locations | null = null;
     #meshBuffer: WebGLBuffer | null = null;
     #indexBuffer: WebGLBuffer | null = null;
     #meshVao: WebGLVertexArrayObject | null = null;
@@ -401,14 +416,15 @@ export class WebglRenderer implements Renderer {
     public constructor(canvas: AnyCanvas, gl: WebGL2RenderingContext, options: WebglRendererOptions = {}) {
         this.canvas = canvas;
         this.#gl = gl;
+        this.#compiler = new ProgramCompiler(gl);
         this.#textures = new TextureCache(gl);
         const effects = options.effects ?? [];
-        this.#passes = new Passes(gl, this.#textures, this.#stats);
+        this.#passes = new Passes(gl, this.#textures, this.#stats, this.#compiler);
         this.#post = new PostProcess(gl, this.#passes, effects);
         this.#effectsOnHud = options.effectsOnHud === true;
         this.#texts = new TextAtlas(gl, SCRATCH_UNIT);
         this.#ramps = new RampAtlas(gl, SCRATCH_UNIT);
-        this.#shaders = new CustomShaders(gl);
+        this.#shaders = new CustomShaders(gl, this.#compiler);
         this.#paints = new PaintSlots(gl, this.#textures, this.#ramps, this.#shaders);
         this.#setup();
         canvas.addEventListener("webglcontextlost", this.#onLost);
@@ -425,14 +441,72 @@ export class WebglRenderer implements Renderer {
         return this.#stats;
     }
 
+    /**
+     * Whether the programs compile without blocking the page (`KHR_parallel_shader_compile`): then a program is
+     * used once the driver is done with it, and the frames before go without it. Otherwise each one is built the
+     * first time it is needed, and the page waits for it.
+     */
+    public get parallelCompile(): boolean {
+        return this.#compiler.parallel;
+    }
+
+    /** The programs the driver is still compiling. */
+    public get compiling(): number {
+        return this.#compiler.compiling;
+    }
+
+    /**
+     * Starts compiling the programs of a shader paint, or of a filter or an effect, now: they compile side by side
+     * while the page goes on, and are ready by the time they are drawn, or sooner. A sketch hands its renderer the
+     * shader paints its `setup` makes, and the effects of `webgl({ effects })` start with the renderer. Does nothing
+     * when the programs cannot compile without blocking: each one is then built the first time it is drawn.
+     */
+    public precompile(source: Shader | FilterSource): void {
+        if (this.#lost || !this.#compiler.parallel) {
+            return;
+        }
+
+        if (source instanceof Shader) {
+            this.#shaders.get(source);
+            return;
+        }
+
+        const { width, height } = this.canvas;
+        this.#passes.precompile(source, { pixelRatio: pixelRatioOf(this.canvas), yUp: false, width, height });
+    }
+
+    /**
+     * Resolves once no program is compiling: the shapes, the shader paints and the effects started so far are drawn
+     * as they should. At once without the parallel compile. It asks the driver at each frame of the page, even
+     * while no frame is drawn.
+     */
+    public whenCompiled(): Promise<void> {
+        if (this.#compiler.compiling === 0 && !this.#lost) {
+            return Promise.resolve();
+        }
+
+        return new Promise((resolve: () => void): void => {
+            this.#compiledWaiters.push(resolve);
+            // asked from the next frame of the page on: what the frame just drawn went without stays counted until then
+            this.#schedulePoll();
+        });
+    }
+
     // ── surface ──────────────────────────────────────────────────────────
 
     public resize(pixelWidth: number, pixelHeight: number): void {
         this.#closeLayers();
         this.#flush();
+        this.#gl.viewport(0, 0, pixelWidth, pixelHeight);
+
+        // setting the size makes the drawing buffer again even when it does not change: a round trip to the GPU
+        // process, which waits behind the shaders it compiles. A canvas sized before its context has it already
+        if (this.canvas.width === pixelWidth && this.canvas.height === pixelHeight) {
+            return;
+        }
+
         this.canvas.width = pixelWidth;
         this.canvas.height = pixelHeight;
-        this.#gl.viewport(0, 0, pixelWidth, pixelHeight);
         this.#post.resize();
         // the layers have the size of the canvas
         this.#passes.clearPool();
@@ -444,6 +518,11 @@ export class WebglRenderer implements Renderer {
 
     public beginFrame(): boolean {
         this.#frame++;
+
+        if (!this.#lost) {
+            this.#settleCompiles();
+        }
+
         this.#time = this.#clock === null ? (performance.now() - this.#epoch) / 1000 : this.#clock();
         this.#sceneBound = false;
         this.#stats.layers = 0;
@@ -464,7 +543,7 @@ export class WebglRenderer implements Renderer {
         return !this.#lost;
     }
 
-    /** Adds an effect to the ones applied to the world: after them, or before them with `first`. */
+    /** Adds an effect to the ones applied to the world: after them, or before them with `first`. Its programs start now. */
     public addEffect(effect: EffectSource, first = false): void {
         this.#post.add(effect, first);
     }
@@ -529,6 +608,12 @@ export class WebglRenderer implements Renderer {
             return;
         }
 
+        // the program of the shapes is not built yet: the surface is still cleared to the color
+        if (this.#scene() === null) {
+            this.#clearTo(this.#sourceOf(paint) === null ? color : 0);
+            return;
+        }
+
         const { width, height } = this.canvas;
         const matrix = this.#scratch;
         matrix.set([1, 0, 0, 1, width / 2, height / 2]);
@@ -554,6 +639,9 @@ export class WebglRenderer implements Renderer {
         this.#mesh.clear();
         this.#layers.length = 0;
         this.#release();
+        this.#compiler.reset();
+        // nothing compiles any more
+        this.#resolveCompiled();
         // browsers allow few contexts per page: give this one back
         gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
@@ -668,12 +756,14 @@ export class WebglRenderer implements Renderer {
         const state = this.#state;
         state.fill = paint === null ? null : this.#colorOf(paint);
         state.fillPaint = paint === null ? null : this.#sourceOf(paint);
+        state.fillShader = paint instanceof Shader ? paint : null;
     }
 
     public setStroke(paint: Paint | null): void {
         const state = this.#state;
         state.stroke = paint === null ? null : this.#colorOf(paint);
         state.strokePaint = paint === null ? null : this.#sourceOf(paint);
+        state.strokeShader = paint instanceof Shader ? paint : null;
     }
 
     public setLineWidth(width: number): void {
@@ -2255,17 +2345,21 @@ export class WebglRenderer implements Renderer {
         }
     }
 
+    /**
+     * Starts the two programs of the scene, and makes their buffers. Without the parallel compile they are built now:
+     * a program that does not build throws, as the renderer is made. With it, the frames draw nothing until they are
+     * built (see {@link #scene}), and the effects of the renderer start too.
+     */
     #setup(): void {
         const gl = this.#gl;
-        const program = createShapeProgram(gl);
-        this.#program = program;
-        gl.useProgram(program);
-        this.#instanceLocations = locate(gl, program);
-
-        for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
-            gl.uniform1i(gl.getUniformLocation(program, `uTexture${unit}`), unit);
-        }
-
+        const compiler = this.#compiler;
+        const [shapeVertex, shapeFragment] = shapeSources();
+        const instance = compiler.start(shapeVertex, shapeFragment, null);
+        const [meshVertex, meshFragment] = meshSources();
+        const mesh = compiler.start(meshVertex, meshFragment, null);
+        this.#core = { instance, mesh };
+        this.#coreFailed = false;
+        this.#plain = null;
         this.#buffer = gl.createBuffer();
         this.#instanceVao = gl.createVertexArray();
         gl.bindVertexArray(this.#instanceVao);
@@ -2284,9 +2378,6 @@ export class WebglRenderer implements Renderer {
             gl.vertexAttribDivisor(attribute.location, 1);
         }
 
-        this.#meshProgram = createMeshProgram(gl);
-        gl.useProgram(this.#meshProgram);
-        this.#meshLocations = locate(gl, this.#meshProgram);
         this.#meshBuffer = gl.createBuffer();
         this.#indexBuffer = gl.createBuffer();
         this.#meshVao = gl.createVertexArray();
@@ -2306,10 +2397,6 @@ export class WebglRenderer implements Renderer {
             );
         }
 
-        this.#plain = {
-            instance: { program, locations: this.#instanceLocations, normals: false },
-            mesh: { program: this.#meshProgram, locations: this.#meshLocations, normals: false },
-        };
         gl.enable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -2317,6 +2404,147 @@ export class WebglRenderer implements Renderer {
         this.#glBlend = undefined;
         this.#glEquation = undefined;
         this.#glClip = undefined;
+
+        if (compiler.parallel) {
+            this.#post.precompile();
+        } else {
+            this.#plain = this.#buildScene(this.#core);
+        }
+    }
+
+    /**
+     * The two programs of the scene, `null` while the driver compiles them. They are found once built; when they do
+     * not build (not expected: they are those of the library), the error is reported once and nothing is drawn.
+     */
+    #scene(): ProgramPair | null {
+        const core = this.#core;
+
+        if (this.#plain || this.#coreFailed || !core || core.instance.compiling || core.mesh.compiling) {
+            return this.#plain;
+        }
+
+        try {
+            this.#plain = this.#buildScene(core);
+        } catch (error) {
+            this.#coreFailed = true;
+            console.error(error);
+        }
+
+        return this.#plain;
+    }
+
+    /** Finds the uniforms of the two programs of the scene, built; throws the message of the compiler when they are not. */
+    #buildScene(core: BuildPair): ProgramPair {
+        const gl = this.#gl;
+        const program = core.instance.result() as WebGLProgram;
+        const meshProgram = core.mesh.result() as WebGLProgram;
+        gl.useProgram(program);
+        const locations = locate(gl, program);
+
+        for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
+            gl.uniform1i(gl.getUniformLocation(program, `uTexture${unit}`), unit);
+        }
+
+        gl.useProgram(meshProgram);
+        const meshLocations = locate(gl, meshProgram);
+        return {
+            instance: { program, locations, normals: false },
+            mesh: { program: meshProgram, locations: meshLocations, normals: false },
+        };
+    }
+
+    /**
+     * Reads, without waiting, which programs the driver is done with (once a frame, and while something waits for
+     * {@link whenCompiled}). When a shader paint became ready, the styles that stood for it with its fallback color
+     * take it again.
+     */
+    #settleCompiles(): void {
+        if (this.#compiler.compiling === 0) {
+            return;
+        }
+
+        if (this.#compiler.poll() > 0) {
+            this.#scene();
+            this.#refreshShaders(this.#state);
+
+            for (const state of this.#stack) {
+                this.#refreshShaders(state);
+            }
+        }
+
+        if (this.#compiler.compiling === 0) {
+            this.#resolveCompiled();
+        }
+    }
+
+    #refreshShaders(state: DrawState): void {
+        if (state.fillShader) {
+            state.fill = this.#colorOf(state.fillShader);
+            state.fillPaint = this.#sourceOf(state.fillShader);
+        }
+
+        if (state.strokeShader) {
+            state.stroke = this.#colorOf(state.strokeShader);
+            state.strokePaint = this.#sourceOf(state.strokeShader);
+        }
+    }
+
+    /** Polls the driver at each frame of the page while something waits for {@link whenCompiled}. */
+    #pollCompiles(): void {
+        if (!this.#lost) {
+            this.#settleCompiles();
+        }
+
+        if (this.#compiler.compiling === 0 && !this.#lost) {
+            this.#resolveCompiled();
+            return;
+        }
+
+        this.#schedulePoll();
+    }
+
+    #schedulePoll(): void {
+        if (this.#compiledWaiters.length === 0 || this.#cancelPoll) {
+            return;
+        }
+
+        const poll = (): void => {
+            this.#cancelPoll = null;
+            this.#pollCompiles();
+        };
+
+        if (typeof requestAnimationFrame === "function") {
+            const id = requestAnimationFrame(poll);
+            this.#cancelPoll = (): void => cancelAnimationFrame(id);
+        } else {
+            const id = setTimeout(poll, 16);
+            this.#cancelPoll = (): void => clearTimeout(id);
+        }
+    }
+
+    #resolveCompiled(): void {
+        this.#cancelPoll?.();
+        this.#cancelPoll = null;
+
+        for (const resolve of this.#compiledWaiters.splice(0)) {
+            resolve();
+        }
+    }
+
+    /** Clears the surface (under the clip) to a packed color, while the program of the shapes is not built. */
+    #clearTo(color: number): void {
+        this.#closeImplicit();
+        this.#flush();
+        const gl = this.#gl;
+        // the colors only: the normals are not those of a surface
+        this.#applyClip(this.#state.clip);
+        this.#applyNormals(false);
+        const alpha = (color >>> 24) / 255;
+        const red = (color & 0xff) / 255;
+        const green = ((color >>> 8) & 0xff) / 255;
+        const blue = ((color >>> 16) & 0xff) / 255;
+        gl.clearColor(red * alpha, green * alpha, blue * alpha, alpha);
+        gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
     #release(): void {
@@ -2324,15 +2552,15 @@ export class WebglRenderer implements Renderer {
         this.#shaders.dispose();
         this.#post.dispose();
         this.#passes.dispose();
-        gl.deleteProgram(this.#program);
-        gl.deleteProgram(this.#meshProgram);
+        this.#core?.instance.dispose();
+        this.#core?.mesh.dispose();
         gl.deleteBuffer(this.#buffer);
         gl.deleteBuffer(this.#meshBuffer);
         gl.deleteBuffer(this.#indexBuffer);
         gl.deleteVertexArray(this.#instanceVao);
         gl.deleteVertexArray(this.#meshVao);
-        this.#program = null;
-        this.#meshProgram = null;
+        this.#core = null;
+        this.#plain = null;
         this.#releaseNormalVariants();
         this.#buffer = null;
         this.#meshBuffer = null;
@@ -2341,38 +2569,49 @@ export class WebglRenderer implements Renderer {
         this.#meshVao = null;
     }
 
-    /** The programs of the scene, or their variants that write the normals of the G-buffer (made the first time). */
-    #variants(normals: boolean): ProgramPair {
-        const plain = this.#plain as ProgramPair;
+    /**
+     * The programs of the scene, or their variants that write the normals of the G-buffer (started the first time,
+     * the plain ones drawing until they are built); `null` while the programs of the scene compile.
+     */
+    #variants(normals: boolean): ProgramPair | null {
+        const plain = this.#scene();
 
-        if (!normals) {
+        if (!normals || !plain) {
             return plain;
         }
 
-        if (!this.#normalVariants) {
-            const gl = this.#gl;
+        if (this.#normalVariants) {
+            return this.#normalVariants;
+        }
 
-            try {
-                const instance = createShapeProgram(gl, null, true);
-                const mesh = createMeshProgram(gl, null, true);
-                gl.useProgram(instance);
-                const instanceLocations = locate(gl, instance);
+        let builds = this.#normalBuilds;
 
-                for (let unit = 0; unit < TEXTURE_UNITS; unit++) {
-                    gl.uniform1i(gl.getUniformLocation(instance, `uTexture${unit}`), unit);
-                }
-
-                gl.useProgram(mesh);
-                const meshLocations = locate(gl, mesh);
-                this.#normalVariants = {
-                    instance: { program: instance, locations: instanceLocations, normals: true },
-                    mesh: { program: mesh, locations: meshLocations, normals: true },
-                };
-            } catch (error) {
-                // not expected: the plain programs build. The world is drawn without its relief
-                warnOnce("webgl-normals", `WebGL: the normals cannot be drawn, the relief is flat.\n${String(error)}`);
-                this.#normalVariants = plain;
+        try {
+            if (!builds) {
+                const [shapeVertex, shapeFragment] = shapeSources(null, true);
+                const instance = this.#compiler.start(shapeVertex, shapeFragment, null);
+                const [meshVertex, meshFragment] = meshSources(null, true);
+                builds = { instance, mesh: this.#compiler.start(meshVertex, meshFragment, null) };
+                this.#normalBuilds = builds;
             }
+
+            if (builds.instance.compiling || builds.mesh.compiling) {
+                return plain;
+            }
+
+            this.#normalBuilds = null;
+            const built = this.#buildScene(builds);
+            this.#normalVariants = {
+                instance: { ...built.instance, normals: true },
+                mesh: { ...built.mesh, normals: true },
+            };
+        } catch (error) {
+            // not expected: the plain programs build. The world is drawn without its relief
+            warnOnce("webgl-normals", `WebGL: the normals cannot be drawn, the relief is flat.\n${String(error)}`);
+            builds?.instance.dispose();
+            builds?.mesh.dispose();
+            this.#normalBuilds = null;
+            this.#normalVariants = plain;
         }
 
         return this.#normalVariants;
@@ -2386,6 +2625,9 @@ export class WebglRenderer implements Renderer {
             this.#gl.deleteProgram(variants.mesh.program);
         }
 
+        this.#normalBuilds?.instance.dispose();
+        this.#normalBuilds?.mesh.dispose();
+        this.#normalBuilds = null;
         this.#normalVariants = null;
     }
 
@@ -2419,10 +2661,12 @@ export class WebglRenderer implements Renderer {
         this.#shaders.reset();
         this.#post.reset();
         this.#passes.reset();
+        this.#compiler.restore();
         this.#layers.length = 0;
         this.#originX = 0;
         this.#originY = 0;
         this.#normalVariants = null;
+        this.#normalBuilds = null;
         this.#setup();
         this.#lost = false;
         // what was on the canvas is gone
@@ -2455,11 +2699,19 @@ export class WebglRenderer implements Renderer {
         }
 
         const gl = this.#gl;
-        this.#applyBlend(this.#batchBlend);
-        this.#applyClip(this.#batchClip);
         const use = this.#paints.shaderUse;
         const variant = use ? this.#shaders.variant(use.compiled, false, this.#normalsOn) : null;
-        const program = variant ?? this.#variants(this.#normalsOn).instance;
+        const program = variant ?? this.#variants(this.#normalsOn)?.instance;
+
+        // the program of the shapes is still compiling: the frame goes without them
+        if (!program) {
+            batch.clear();
+            this.#resetUnits();
+            return;
+        }
+
+        this.#applyBlend(this.#batchBlend);
+        this.#applyClip(this.#batchClip);
         this.#applyNormals(program.normals && this.#batchBlend === SOURCE_OVER);
         gl.useProgram(program.program);
         gl.bindVertexArray(this.#instanceVao);
@@ -2517,7 +2769,13 @@ export class WebglRenderer implements Renderer {
         const gl = this.#gl;
         const use = this.#paints.shaderUse;
         const variant = use ? this.#shaders.variant(use.compiled, true, this.#normalsOn) : null;
-        const program = variant ?? this.#variants(this.#normalsOn).mesh;
+        const program = variant ?? this.#variants(this.#normalsOn)?.mesh;
+
+        // the program of the triangles is still compiling: the frame goes without them
+        if (!program) {
+            return;
+        }
+
         const locations = program.locations;
         this.#applyNormals(program.normals && this.#batchBlend === SOURCE_OVER);
         gl.useProgram(program.program);

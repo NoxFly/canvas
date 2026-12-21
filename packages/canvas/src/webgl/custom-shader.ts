@@ -12,11 +12,13 @@ import type { Shader } from "../render/shader";
 import { TEXTURE_UNITS } from "./instance-batch";
 import {
     type CustomGlsl,
-    createMeshProgram,
-    createShapeProgram,
     type Locations,
     locate,
+    meshSources,
+    ProgramBuild,
+    type ProgramCompiler,
     paintHasNormal,
+    shapeSources,
     UNITS,
 } from "./shaders";
 import type { TextureEntry } from "./textures";
@@ -48,15 +50,25 @@ export interface Variant {
     readonly resolution: WebGLUniformLocation | null;
 }
 
-/** The two programs built from one source (code and declarations of the uniforms), shared by its shaders. */
+/** The two programs of a source, while the driver compiles them. */
+interface Builds {
+    readonly instance: ProgramBuild;
+    readonly mesh: ProgramBuild;
+}
+
+/**
+ * The two programs built from one source (code and declarations of the uniforms), shared by its shaders. While the
+ * driver compiles them (`builds`), the shader cannot run: its shapes are drawn with its `fallback` color.
+ */
 interface Programs {
-    readonly failed: boolean;
-    readonly instance: Variant | null;
-    readonly mesh: Variant | null;
+    builds: Builds | null;
+    failed: boolean;
+    instance: Variant | null;
+    mesh: Variant | null;
     readonly glsl: CustomGlsl | null;
     readonly layout: readonly UniformEntry[];
-    /** Their variants that write normals, made the first time the G-buffer is on. */
-    readonly normals: { instance?: Variant; mesh?: Variant };
+    /** Their variants that write normals, started the first time the G-buffer is on; the plain one until built. */
+    readonly normals: { instance?: Variant | ProgramBuild; mesh?: Variant | ProgramBuild };
 }
 
 /** A shader of the user, with the layout of its uniforms and the two programs of its source. @internal */
@@ -65,13 +77,13 @@ export interface CompiledShader {
     readonly layout: readonly UniformEntry[];
     /** Values of a snapshot of its uniforms. */
     readonly size: number;
-    readonly failed: boolean;
-    readonly instance: Variant | null;
-    readonly mesh: Variant | null;
     readonly programs: Programs;
 }
 
-const FAILED: Programs = { failed: true, instance: null, mesh: null, glsl: null, layout: [], normals: {} };
+/** The programs of a source that does not compile. */
+function failedPrograms(): Programs {
+    return { builds: null, failed: true, instance: null, mesh: null, glsl: null, layout: [], normals: {} };
+}
 
 export function typeOf(value: unknown): UniformType {
     if (typeof value === "number") {
@@ -181,28 +193,32 @@ export function uploadUniforms(
 }
 
 /**
- * The shaders of the users that were drawn with: built into programs the first time, with the values of their
- * uniforms kept as snapshots, so that shapes with the same ones share a batch. The programs are shared by source:
- * ten `fire()` paints with the same code and uniforms are compiled once. @internal
+ * The shaders of the users that were drawn with: built into programs the first time (or as soon as they are made,
+ * see `precompile` of the renderer), with the values of their uniforms kept as snapshots, so that shapes with the
+ * same ones share a batch. The programs are shared by source: ten `fire()` paints with the same code and uniforms
+ * are compiled once. While the driver compiles them, a shader is not {@link ready}. @internal
  */
 export class CustomShaders {
     readonly #gl: WebGL2RenderingContext;
+    readonly #compiler: ProgramCompiler;
     #compiled = new WeakMap<Shader, CompiledShader>();
     /** The programs of each source, deleted once each. */
     readonly #programs = new Map<string, Programs>();
+    #failures = 0;
 
-    public constructor(gl: WebGL2RenderingContext) {
+    public constructor(gl: WebGL2RenderingContext, compiler: ProgramCompiler) {
         this.#gl = gl;
+        this.#compiler = compiler;
     }
 
-    /** The shader built into programs, made the first time; `failed` when its code does not compile. */
+    /** The shader with its programs, started the first time: see {@link ready}. */
     public get(shader: Shader): CompiledShader {
         let compiled = this.#compiled.get(shader);
 
         if (!compiled) {
             let layout: UniformEntry[] = [];
             let size = 0;
-            let programs: Programs = FAILED;
+            let programs: Programs = failedPrograms();
 
             try {
                 const made = layoutOf(shader.uniforms);
@@ -213,8 +229,7 @@ export class CustomShaders {
                 this.#warn(error);
             }
 
-            const { failed, instance, mesh } = programs;
-            compiled = { shader, layout, size, failed, instance, mesh, programs };
+            compiled = { shader, layout, size, programs };
             this.#compiled.set(shader, compiled);
         }
 
@@ -222,12 +237,31 @@ export class CustomShaders {
     }
 
     /**
+     * Whether the programs of the shader are built: false while the driver compiles them, and for good when its code
+     * does not compile (warned once, the moment it is known).
+     */
+    public ready(compiled: CompiledShader): boolean {
+        const programs = compiled.programs;
+
+        if (programs.builds) {
+            this.#settle(programs);
+        }
+
+        return !programs.failed && programs.builds === null;
+    }
+
+    /**
      * The program of the shader for the instances or for the triangles. With `normals`, its variant that writes the
      * normals of the G-buffer, built the first time; when it does not build, the plain one (it writes no normal).
      */
     public variant(compiled: CompiledShader, mesh: boolean, normals: boolean): Variant | null {
-        const plain = mesh ? compiled.mesh : compiled.instance;
         const programs = compiled.programs;
+
+        if (!this.ready(compiled)) {
+            return null;
+        }
+
+        const plain = mesh ? programs.mesh : programs.instance;
 
         if (!normals || !plain || !programs.glsl) {
             return plain;
@@ -238,10 +272,27 @@ export class CustomShaders {
 
         if (!variant) {
             try {
-                const program = mesh
-                    ? createMeshProgram(this.#gl, programs.glsl, true)
-                    : createShapeProgram(this.#gl, programs.glsl, true);
-                variant = this.#variant(program, programs.layout, !mesh, true);
+                const glsl = programs.glsl;
+                const [vertex, fragment] = mesh ? meshSources(glsl, true) : shapeSources(glsl, true);
+                variant = this.#compiler.start(vertex, fragment, glsl);
+            } catch (error) {
+                this.#warn(error);
+                variant = plain;
+            }
+
+            programs.normals[key] = variant;
+        }
+
+        if (variant instanceof ProgramBuild) {
+            // drawn without its relief until it is built
+            if (variant.compiling) {
+                return plain;
+            }
+
+            const build = variant;
+
+            try {
+                variant = this.#variant(build.result() as WebGLProgram, programs.layout, !mesh, true);
             } catch (error) {
                 this.#warn(error);
                 variant = plain;
@@ -253,9 +304,9 @@ export class CustomShaders {
         return variant;
     }
 
-    /** Whether the shader can run: false when its code did not compile. */
+    /** Whether the shader can run now: false while it compiles, and when its code did not compile. */
     public usable(shader: Shader): boolean {
-        return !this.get(shader).failed;
+        return this.ready(this.get(shader));
     }
 
     /** Writes the current values of the uniforms of the shader into `out`. `acquire` makes the texture of an image. */
@@ -300,14 +351,16 @@ export class CustomShaders {
         this.#programs.clear();
     }
 
-    /** Deletes the programs, each once whatever the number of shaders that share it. */
+    /** Deletes the programs, each once whatever the number of shaders that share it, built or not. */
     public dispose(): void {
         for (const programs of this.#programs.values()) {
-            const { instance, mesh, normals } = programs;
-            const variants = new Set([instance, mesh, normals.instance, normals.mesh]);
+            const { builds, instance, mesh, normals } = programs;
+            const variants = new Set([builds?.instance, builds?.mesh, instance, mesh, normals.instance, normals.mesh]);
 
             for (const variant of variants) {
-                if (variant) {
+                if (variant instanceof ProgramBuild) {
+                    variant.dispose();
+                } else if (variant) {
                     this.#gl.deleteProgram(variant.program);
                 }
             }
@@ -316,24 +369,34 @@ export class CustomShaders {
         this.reset();
     }
 
-    /** The programs of a source, built the first time it is met; a source that does not compile warns once. */
+    /** The programs of a source, started the first time it is met: see {@link ready}. */
     #programsOf(glsl: CustomGlsl, layout: readonly UniformEntry[]): Programs {
         const key = `${glsl.declarations}\n${glsl.code}`;
         let programs = this.#programs.get(key);
 
         if (!programs) {
-            try {
-                const instance = this.#variant(createShapeProgram(this.#gl, glsl), layout, true, false);
-                const mesh = this.#variant(createMeshProgram(this.#gl, glsl), layout, false, false);
-                programs = { failed: false, instance, mesh, glsl, layout, normals: {} };
+            let instance: ProgramBuild | null = null;
 
-                // its normal() asks for the G-buffer of the lighting from the next frame
-                if (paintHasNormal(glsl.code)) {
-                    notePaintNormal();
-                }
+            try {
+                const [shapeVertex, shapeFragment] = shapeSources(glsl);
+                instance = this.#compiler.start(shapeVertex, shapeFragment, glsl);
+                const [meshVertex, meshFragment] = meshSources(glsl);
+                const mesh = this.#compiler.start(meshVertex, meshFragment, glsl);
+                programs = {
+                    builds: { instance, mesh },
+                    failed: false,
+                    instance: null,
+                    mesh: null,
+                    glsl,
+                    layout,
+                    normals: {},
+                };
+                // without the parallel compile, the result is known now
+                this.#settle(programs);
             } catch (error) {
+                instance?.dispose();
                 this.#warn(error);
-                programs = FAILED;
+                programs = failedPrograms();
             }
 
             this.#programs.set(key, programs);
@@ -342,10 +405,41 @@ export class CustomShaders {
         return programs;
     }
 
+    /** Once the driver is done with both programs, finds their uniforms, or warns that the code does not compile. */
+    #settle(programs: Programs): void {
+        const builds = programs.builds;
+
+        if (!builds || builds.instance.compiling || builds.mesh.compiling) {
+            return;
+        }
+
+        programs.builds = null;
+        const glsl = programs.glsl as CustomGlsl;
+
+        try {
+            const instance = builds.instance.result() as WebGLProgram;
+            const mesh = builds.mesh.result() as WebGLProgram;
+            programs.instance = this.#variant(instance, programs.layout, true, false);
+            programs.mesh = this.#variant(mesh, programs.layout, false, false);
+
+            // its normal() asks for the G-buffer of the lighting from the next frame
+            if (paintHasNormal(glsl.code)) {
+                notePaintNormal();
+            }
+        } catch (error) {
+            builds.instance.dispose();
+            builds.mesh.dispose();
+            this.#warn(error);
+            programs.failed = true;
+            programs.instance = null;
+            programs.mesh = null;
+        }
+    }
+
     #warn(error: unknown): void {
         const message = error instanceof Error ? error.message : String(error);
         warnOnce(
-            `webgl-shader-${this.#programs.size}`,
+            `webgl-shader-${this.#failures++}`,
             `WebGL: a shader cannot be used, its fallback color is used.\n${message}`,
         );
     }

@@ -35,7 +35,7 @@ In global mode, the default sketch is built from the global hooks, with shorter 
 
 ## Lifecycle
 
-1. `setup(sketch)` runs once, before the first frame. If it returns a promise (an `async` setup loading assets), the loop waits for it. `sketch.ready` resolves once `setup` has finished.
+1. `setup(sketch)` runs once, before the first frame. If it returns a promise (an `async` setup loading assets), the loop waits for it. `sketch.ready` resolves once `setup` has finished. With WebGL, the shaders and the effects may still be compiling then, without blocking the page: `sketch.compiled` resolves once the first frame is drawn and nothing compiles any more (see [Compiling the shaders](./webgl#compiling-the-shaders)).
 2. Then each frame runs zero or more `update(dt)` steps, followed by one render: the background, then `draw` once per camera, then the HUD.
 
 ```js

@@ -12,6 +12,7 @@ import type { Vec2 } from "../core/geometry/vec2";
 import { Graphics } from "../render/graphics";
 import { type PaintValue, paintArgs } from "../render/paint";
 import type { Renderer, RendererFactory } from "../render/renderer";
+import { collectShaders } from "../render/shader";
 import { Camera, type CameraAnchor, type CameraOptions } from "./camera";
 import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from "./error-policy";
 import { Input, type InputOptions } from "./input";
@@ -160,6 +161,10 @@ export class Sketch {
     #frameSteps = 0;
     #drawTime = 0;
     #resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Those that wait for the next frame drawn: see {@link compiled}. */
+    readonly #frameWaiters: (() => void)[] = [];
+    /** A paused sketch waits for its programs to draw again: see `#redrawWhenCompiled`. */
+    #waitingCompiles = false;
 
     public constructor(options: SketchOptions = {}) {
         this.#options = options;
@@ -290,6 +295,20 @@ export class Sketch {
      */
     public get drawTime(): number {
         return this.#drawTime;
+    }
+
+    /**
+     * Resolves once the sketch is {@link ready}, has drawn its first frame, and its renderer has no shader program
+     * left compiling: the frames then show every shader paint and effect met so far as they should. With WebGL, the
+     * programs compile without blocking the page when the browser can (`KHR_parallel_shader_compile`), and the frames
+     * before go without what is not built yet (the guide of WebGL tells what each one shows); a loading screen can
+     * wait for it. Otherwise it resolves with the first frame. Read it when needed: it waits for what compiles at
+     * that moment. A sketch paused or stopped before its first frame does not wait for one.
+     */
+    public get compiled(): Promise<void> {
+        return this.ready
+            .then((): Promise<void> => this.#firstFrame())
+            .then((): Promise<void> | undefined => this.renderer.whenCompiled?.());
     }
 
     /** False when paused, stopped by an error, destroyed, or before `setup` has finished. */
@@ -524,6 +543,9 @@ export class Sketch {
         let result: void | Promise<void>;
         const screenTransform = this.#matrix.identity().scale(this.pixelRatio);
         this.graphics.setBaseTransform(screenTransform, false);
+        // the shader paints setup makes start compiling now, side by side, rather than at their first frame
+        const renderer = this.renderer;
+        const stopCollecting = renderer.precompile ? collectShaders(shader => renderer.precompile?.(shader)) : null;
 
         try {
             result = this.#options.setup?.(this);
@@ -531,6 +553,8 @@ export class Sketch {
             this.#fail(error, "setup");
             finish();
             return this.ready;
+        } finally {
+            stopCollecting?.();
         }
 
         const { simulation } = this;
@@ -687,6 +711,46 @@ export class Sketch {
 
         this.#cleanup.length = 0;
         this.#surface.destroy();
+        this.#resolveFrameWaiters();
+    }
+
+    /** The next frame drawn; at once when there was one, or when none is coming (paused, stopped, destroyed). */
+    #firstFrame(): Promise<void> {
+        if (this.#frameCount > 0 || !this.running) {
+            return Promise.resolve();
+        }
+
+        return new Promise((resolve: () => void): void => {
+            this.#frameWaiters.push(resolve);
+        });
+    }
+
+    /**
+     * A frame drawn while programs compile went without them: a running sketch draws them at its next frames, a paused
+     * one draws again once they are built, as after a lost context.
+     */
+    #redrawWhenCompiled(): void {
+        const renderer = this.renderer;
+
+        if (this.#waitingCompiles || this.running || !renderer.whenCompiled || (renderer.compiling ?? 0) === 0) {
+            return;
+        }
+
+        this.#waitingCompiles = true;
+
+        void renderer.whenCompiled().then((): void => {
+            this.#waitingCompiles = false;
+
+            if (!this.running) {
+                this.redraw();
+            }
+        });
+    }
+
+    #resolveFrameWaiters(): void {
+        for (const resolve of this.#frameWaiters.splice(0)) {
+            resolve();
+        }
     }
 
     // ── frame ────────────────────────────────────────────────────────────
@@ -795,6 +859,9 @@ export class Sketch {
             this.renderer.endFrame();
             this.#drawTime = performance.now() - start;
         }
+
+        this.#resolveFrameWaiters();
+        this.#redrawWhenCompiled();
 
         // the image is finished and still readable in this task, even from WebGL without `preserveDrawingBuffer`
         for (const { plugin } of this.#plugins) {

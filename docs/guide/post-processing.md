@@ -108,6 +108,7 @@ The chunks of GLSL of the [shader library](./shader-library) (`COLOR`, `FBM`…)
 
 - The image of the world has the size of the canvas: a full-screen pass costs a few texture reads per pixel. `bloom` works on half-size images, and `blur` on smaller ones for a large radius, which keeps them cheap.
 - Antialiasing of meshes (`webgl({ antialias })`) does not apply to the image of the world. The edges of the shapes and of the images are smooth anyway.
+- The effects of `webgl({ effects })` start compiling when the sketch is created, side by side, and an effect added by `addEffect()` when it is added. When the browser can compile without blocking the page (`KHR_parallel_shader_compile`), an effect is skipped until it is built: the first frames are drawn without it, and `await sketch.compiled` tells when every effect is on. Otherwise the first frame waits for the compiler. See [Compiling the shaders](./webgl#compiling-the-shaders).
 - A code that does not compile is reported once in the console, with the line of **your** code, and the effect is skipped: the picture is drawn without it.
 - Effects need a framebuffer: if the browser cannot make one, they are ignored with a warning.
 

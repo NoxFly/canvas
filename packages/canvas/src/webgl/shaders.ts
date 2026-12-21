@@ -802,13 +802,8 @@ export const MESH_ATTRIBUTES = [
     { location: 3, size: 4, type: "UNSIGNED_BYTE", normalized: true, offset: 24 },
 ] as const;
 
-function compile(
-    gl: WebGL2RenderingContext,
-    type: number,
-    source: string,
-    label: string,
-    custom: CustomGlsl | null,
-): WebGLShader {
+/** Makes a shader and starts compiling it: nothing waits for the driver here. */
+function startShader(gl: WebGL2RenderingContext, type: number, source: string, label: string): WebGLShader {
     const shader = gl.createShader(type);
 
     if (!shader) {
@@ -817,76 +812,307 @@ function compile(
 
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
-
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        const log = gl.getShaderInfoLog(shader) ?? "";
-        gl.deleteShader(shader);
-        throw new Error(describeCompileError(log, source, label, custom));
-    }
-
     return shader;
 }
 
+/**
+ * A program the driver compiles and links. Asking whether a shader compiled, or a program linked, waits for the
+ * driver: on Windows (ANGLE over D3D11) that wait blocks the GPU process of the browser, so the whole page, for as
+ * long as the compiler runs. With `KHR_parallel_shader_compile`, the result is only read once the driver says it is
+ * done (`COMPLETION_STATUS_KHR`, a query that does not wait); without it, it is read at once, which waits. @internal
+ */
+export class ProgramBuild {
+    public readonly program: WebGLProgram;
+    readonly #gl: WebGL2RenderingContext;
+    /** `COMPLETION_STATUS_KHR`, or `null` without the extension: the result is read at once. */
+    readonly #completion: number | null;
+    readonly #vertexSource: string;
+    readonly #fragmentSource: string;
+    readonly #custom: CustomGlsl | null;
+    /** The two shaders, until the result is read. */
+    #shaders: readonly [WebGLShader, WebGLShader] | null;
+    #compiling = true;
+    #error: Error | null = null;
+    #deleted = false;
+
+    /** Starts compiling and linking; throws only when the context cannot make the objects. */
+    public constructor(
+        gl: WebGL2RenderingContext,
+        vertexSource: string,
+        fragmentSource: string,
+        custom: CustomGlsl | null,
+        completion: number | null,
+    ) {
+        this.#gl = gl;
+        this.#completion = completion;
+        this.#vertexSource = vertexSource;
+        this.#fragmentSource = fragmentSource;
+        this.#custom = custom;
+        const vertex = startShader(gl, gl.VERTEX_SHADER, vertexSource, "vertex shader");
+        let fragment: WebGLShader;
+
+        try {
+            fragment = startShader(gl, gl.FRAGMENT_SHADER, fragmentSource, "fragment shader");
+        } catch (error) {
+            gl.deleteShader(vertex);
+            throw error;
+        }
+
+        const program = gl.createProgram();
+
+        if (!program) {
+            gl.deleteShader(vertex);
+            gl.deleteShader(fragment);
+            throw new Error("WebGL: cannot create the program");
+        }
+
+        gl.attachShader(program, vertex);
+        gl.attachShader(program, fragment);
+        gl.linkProgram(program);
+        this.program = program;
+        this.#shaders = [vertex, fragment];
+
+        if (completion === null) {
+            this.#finish();
+        }
+    }
+
+    /** Whether the driver is still at it: the program cannot be used yet. */
+    public get compiling(): boolean {
+        return this.#compiling;
+    }
+
+    /** Whether it did not build: {@link result} throws the message of the compiler. */
+    public get failed(): boolean {
+        return this.#error !== null;
+    }
+
+    /** Asks the driver, without waiting, whether it is done, and reads the result then. Returns {@link compiling}. */
+    public poll(): boolean {
+        if (this.#compiling && this.#completion !== null) {
+            const done = this.#gl.getProgramParameter(this.program, this.#completion) === true;
+
+            if (done) {
+                this.#finish();
+            }
+        }
+
+        return this.#compiling;
+    }
+
+    /** Waits for the driver, for a program needed right now: it blocks like a build without the extension. */
+    public finish(): void {
+        if (this.#compiling) {
+            this.#finish();
+        }
+    }
+
+    /** The program, or `null` while the driver compiles it. Throws the message of the compiler when it did not build. */
+    public result(): WebGLProgram | null {
+        if (this.#compiling) {
+            return null;
+        }
+
+        if (this.#error) {
+            throw this.#error;
+        }
+
+        return this.program;
+    }
+
+    /** Deletes the program, built or not: it is no longer waited for. */
+    public dispose(): void {
+        const gl = this.#gl;
+
+        if (this.#shaders) {
+            gl.deleteShader(this.#shaders[0]);
+            gl.deleteShader(this.#shaders[1]);
+            this.#shaders = null;
+        }
+
+        if (!this.#deleted) {
+            gl.deleteProgram(this.program);
+            this.#deleted = true;
+        }
+
+        this.#compiling = false;
+    }
+
+    /** Reads the result: once the driver is done it does not wait, otherwise it does. */
+    #finish(): void {
+        const gl = this.#gl;
+        const shaders = this.#shaders;
+        this.#compiling = false;
+
+        if (!shaders) {
+            return;
+        }
+
+        const [vertex, fragment] = shaders;
+        const error =
+            this.#compileError(vertex, this.#vertexSource, "vertex shader", null)
+            ?? this.#compileError(fragment, this.#fragmentSource, "fragment shader", this.#custom)
+            ?? this.#linkError();
+        gl.deleteShader(vertex);
+        gl.deleteShader(fragment);
+        this.#shaders = null;
+
+        if (error) {
+            this.#error = error;
+            gl.deleteProgram(this.program);
+            this.#deleted = true;
+        }
+    }
+
+    #compileError(shader: WebGLShader, source: string, label: string, custom: CustomGlsl | null): Error | null {
+        const gl = this.#gl;
+
+        if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            return null;
+        }
+
+        const log = gl.getShaderInfoLog(shader) ?? "";
+        return new Error(describeCompileError(log, source, label, custom));
+    }
+
+    #linkError(): Error | null {
+        const gl = this.#gl;
+
+        if (gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
+            return null;
+        }
+
+        const log = gl.getProgramInfoLog(this.program) ?? "";
+        return new Error(`shader program: ${log.trim()}`);
+    }
+}
+
+/** What `KHR_parallel_shader_compile` adds to WebGL: the one query that does not wait. */
+interface ParallelCompile {
+    readonly COMPLETION_STATUS_KHR: number;
+}
+
+/**
+ * Starts the programs of a context, and knows which ones the driver is still compiling: with
+ * `KHR_parallel_shader_compile` they compile side by side, away from the page, and {@link poll} (once a frame)
+ * reads the ones that are done. Without the extension every program is built at once, as before. @internal
+ */
+export class ProgramCompiler {
+    readonly #gl: WebGL2RenderingContext;
+    #completion: number | null = null;
+    readonly #compiling = new Set<ProgramBuild>();
+
+    public constructor(gl: WebGL2RenderingContext) {
+        this.#gl = gl;
+        this.#enable();
+    }
+
+    /** Whether the programs compile without blocking: the browser has `KHR_parallel_shader_compile`. */
+    public get parallel(): boolean {
+        return this.#completion !== null;
+    }
+
+    /** The programs the driver is still compiling. */
+    public get compiling(): number {
+        return this.#compiling.size;
+    }
+
+    /** Starts a program; throws only when the context cannot make the objects. */
+    public start(vertexSource: string, fragmentSource: string, custom: CustomGlsl | null): ProgramBuild {
+        const build = new ProgramBuild(this.#gl, vertexSource, fragmentSource, custom, this.#completion);
+
+        if (build.compiling) {
+            this.#compiling.add(build);
+        }
+
+        return build;
+    }
+
+    /** Reads, without waiting, which programs are done. Returns how many were. */
+    public poll(): number {
+        let done = 0;
+
+        for (const build of this.#compiling) {
+            if (!build.poll()) {
+                this.#compiling.delete(build);
+                done++;
+            }
+        }
+
+        return done;
+    }
+
+    /** Forgets the programs being compiled: they died with the context. */
+    public reset(): void {
+        this.#compiling.clear();
+    }
+
+    /** The context came back: its extensions must be asked for again, or their queries are refused. */
+    public restore(): void {
+        this.reset();
+        this.#enable();
+    }
+
+    #enable(): void {
+        const extension = this.#gl.getExtension("KHR_parallel_shader_compile") as Partial<ParallelCompile> | null;
+        const completion = extension?.COMPLETION_STATUS_KHR;
+        this.#completion = typeof completion === "number" ? completion : null;
+    }
+}
+
+/** Builds a program at once, waiting for the driver. Throws with the message of the compiler when it does not build. */
 export function createProgram(
     gl: WebGL2RenderingContext,
     vertexSource: string,
     fragmentSource: string,
     custom: CustomGlsl | null,
 ): WebGLProgram {
-    const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource, "vertex shader", null);
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource, "fragment shader", custom);
-    const program = gl.createProgram();
+    return new ProgramBuild(gl, vertexSource, fragmentSource, custom, null).result() as WebGLProgram;
+}
 
-    if (!program) {
-        throw new Error("WebGL: cannot create the program");
+/** The sources of the program that draws the instances; with `normals`, of its variant that writes the G-buffer. */
+export function shapeSources(custom: CustomGlsl | null = null, normals = false): readonly [string, string] {
+    const fragment = instanceFragment(custom);
+
+    if (normals) {
+        return [withNormals(VERTEX), withNormals(fragment)];
     }
 
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.linkProgram(program);
-    gl.deleteShader(vertex);
-    gl.deleteShader(fragment);
+    return [VERTEX, fragment];
+}
 
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        const log = gl.getProgramInfoLog(program) ?? "";
-        gl.deleteProgram(program);
-        throw new Error(`shader program: ${log.trim()}`);
+/** The sources of the program that draws the triangles of the mesh; with `normals`, of its variant for the G-buffer. */
+export function meshSources(custom: CustomGlsl | null = null, normals = false): readonly [string, string] {
+    const fragment = meshFragment(custom);
+
+    if (normals) {
+        return [withNormals(MESH_VERTEX), withNormals(fragment)];
     }
 
-    return program;
+    return [MESH_VERTEX, fragment];
 }
 
 /**
  * The program that draws the instances; with `normals`, its variant that also writes the normals of the G-buffer.
- * Throws with the compiler's message when it does not build.
+ * Built at once: throws with the compiler's message when it does not build.
  */
 export function createShapeProgram(
     gl: WebGL2RenderingContext,
     custom: CustomGlsl | null = null,
     normals = false,
 ): WebGLProgram {
-    const fragment = instanceFragment(custom);
-
-    if (normals) {
-        return createProgram(gl, withNormals(VERTEX), withNormals(fragment), custom);
-    }
-
-    return createProgram(gl, VERTEX, fragment, custom);
+    const [vertex, fragment] = shapeSources(custom, normals);
+    return createProgram(gl, vertex, fragment, custom);
 }
 
-/** The program that draws the triangles of the mesh; with `normals`, its variant for the G-buffer. */
+/** The program that draws the triangles of the mesh; with `normals`, its variant for the G-buffer. Built at once. */
 export function createMeshProgram(
     gl: WebGL2RenderingContext,
     custom: CustomGlsl | null = null,
     normals = false,
 ): WebGLProgram {
-    const fragment = meshFragment(custom);
-
-    if (normals) {
-        return createProgram(gl, withNormals(MESH_VERTEX), withNormals(fragment), custom);
-    }
-
-    return createProgram(gl, MESH_VERTEX, fragment, custom);
+    const [vertex, fragment] = meshSources(custom, normals);
+    return createProgram(gl, vertex, fragment, custom);
 }
 
 /** Where the uniforms of a program are: the size of the surface, and the paint slots. */

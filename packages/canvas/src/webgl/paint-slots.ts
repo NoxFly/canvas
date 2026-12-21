@@ -232,7 +232,7 @@ export class PaintSlots {
         const compiled = this.#shaders.get(shader);
 
         // a shape cannot have two shaders: the batch is drawn with one program
-        if (compiled.failed || (this.#wantedShader && this.#wantedShader !== compiled)) {
+        if (!this.#shaders.ready(compiled) || (this.#wantedShader && this.#wantedShader !== compiled)) {
             return false;
         }
 

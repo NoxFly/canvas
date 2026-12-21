@@ -74,7 +74,7 @@ export class PostProcess {
         this.#effects = [...effects];
     }
 
-    /** Adds an effect, after the others or before them. */
+    /** Adds an effect, after the others or before them; its programs start compiling now. */
     public add(effect: EffectSource, first = false): void {
         if (!this.#effects.includes(effect)) {
             if (first) {
@@ -82,6 +82,18 @@ export class PostProcess {
             } else {
                 this.#effects.push(effect);
             }
+
+            this.#precompile(effect);
+        }
+    }
+
+    /**
+     * Starts the programs of the effects now, side by side, instead of at the first frame: by then they may be
+     * built. Without the parallel compile, it does nothing: they are built at the first frame, as before.
+     */
+    public precompile(): void {
+        for (const effect of this.#effects) {
+            this.#precompile(effect);
         }
     }
 
@@ -93,7 +105,10 @@ export class PostProcess {
         }
     }
 
-    /** Whether there is anything to apply. Compiles the effects it meets the first time: one that does not build is skipped. */
+    /**
+     * Whether there is anything to apply. Starts the programs of the effects it meets the first time: one the driver
+     * still compiles is skipped this frame (the frame is drawn without it), one that does not build is skipped for good.
+     */
     public prepare(): boolean {
         const { width, height } = this.#gl.canvas;
         const context = { pixelRatio: this.#pixelRatio, yUp: false, width, height };
@@ -212,6 +227,15 @@ export class PostProcess {
     public dispose(): void {
         this.#disposeScene();
         this.reset();
+    }
+
+    #precompile(effect: EffectSource): void {
+        if (effect.scope === "object") {
+            return;
+        }
+
+        const { width, height } = this.#gl.canvas;
+        this.#passes.precompile(effect, { pixelRatio: pixelRatioOf(this.#gl.canvas), yUp: false, width, height });
     }
 
     #disposeScene(): void {

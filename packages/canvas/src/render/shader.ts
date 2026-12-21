@@ -38,7 +38,10 @@ export interface ShaderOptions<U extends Uniforms<U> = Record<string, UniformVal
     fragment: string;
     /** The uniforms of the shader, with their first value: `{ uSpeed: 2, uTint: [1, 0.5, 0], uNoise: image }`. */
     uniforms?: Readonly<U>;
-    /** The color used where the shader cannot run: with Canvas2D, or when its code does not compile. Default: transparent grey. */
+    /**
+     * The color used where the shader cannot run: with Canvas2D, while WebGL compiles it (a few frames, see the
+     * guide of the shaders), or when its code does not compile. Default: transparent grey.
+     */
     fallback?: Color | string;
     /** A name for warnings, galleries and saving. The paints of `@noxfly/canvas/shaders` are `"shaders/<entry>"`. Default `"shader"`. */
     name?: string;
@@ -47,6 +50,22 @@ export interface ShaderOptions<U extends Uniforms<U> = Record<string, UniformVal
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = /^(uTime|uResolution|uViewport|uPaint|uPattern|uTexture|uRamp|gl_)/;
 const INCLUDE_LINE = /^[ \t]*#[ \t]*include\b.*$/m;
+
+/** Told of each shader paint made, while a sketch runs its `setup`: see {@link collectShaders}. */
+let collector: ((shader: Shader) => void) | null = null;
+
+/**
+ * Hands `collect` every shader paint made until the returned function is called: a sketch hands those its `setup`
+ * makes to its renderer, which starts compiling them at once (`precompile`) instead of at their first frame. @internal
+ */
+export function collectShaders(collect: (shader: Shader) => void): () => void {
+    const previous = collector;
+    collector = collect;
+
+    return (): void => {
+        collector = previous;
+    };
+}
 
 /**
  * Throws on an `#include` the code still has: the files are included by `loadAssets()` of `@noxfly/canvas/assets`,
@@ -100,6 +119,7 @@ export class Shader<U extends Uniforms<U> = Record<string, UniformValue>> {
         this.uniforms = uniforms;
         this.fallback = options.fallback ?? "rgba(128, 128, 128, 0.5)";
         this.name = options.name ?? "shader";
+        collector?.(this as Shader);
     }
 }
 

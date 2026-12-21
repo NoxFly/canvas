@@ -41,6 +41,13 @@ async function render(scene, renderer, plugins = []) {
     sketch.pause();
     sketch.redraw();
 
+    // the programs a frame meets compile without blocking the page, and that frame goes without them: draw again
+    // once they are built, until a frame starts none (the relief of the lights starts once their effect is built)
+    for (let round = 0; round < 8 && (sketch.renderer.compiling ?? 0) > 0; round++) {
+        await sketch.renderer.whenCompiled();
+        sketch.redraw();
+    }
+
     // the read must happen in the same task as the drawing
     const copy = document.createElement("canvas");
     copy.width = canvas.width;
@@ -125,6 +132,8 @@ window.contextLoss = async () => {
     });
     await sketch.start();
     sketch.pause();
+    sketch.redraw();
+    await sketch.compiled;
     sketch.redraw();
 
     const gl = sketch.renderer.gl;

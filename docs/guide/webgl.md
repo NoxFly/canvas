@@ -76,6 +76,60 @@ Styles, transforms, the Y axis, `clipRect`, images, `loadPixels()` / `updatePixe
 - **`clipRect`** is a scissor: it clips to the bounding box of the clip, with nested clips intersected.
 - **Context loss**: when the browser takes the GPU context away, the sketch skips its frames, then redraws by itself once the context is back.
 
+## Compiling the shaders
+
+Each program of the GPU (the one of the shapes, the one of the triangles, the two of each [shader paint](./shaders), the passes of each [effect](./post-processing)) is compiled by the driver. Asking the driver whether a program is built waits for it, and on Windows (Chrome and Edge draw through ANGLE over Direct3D 11) that wait blocks the GPU process of the browser: the whole page freezes, scrolling and CSS animations included, for as long as the compiler runs. With a cold cache, that is close to a second for the programs of the renderer and its effects, and one to three seconds for a large shader paint (noise, several octaves).
+
+When the browser has `KHR_parallel_shader_compile` (Chrome, Edge and the other browsers built on Chromium), the renderer never waits: every program compiles side by side, away from the page, the renderer asks once a frame which ones are done (a question that does not wait), and uses each one from the frame after. Until then, the frames go without it:
+
+| Program                                                   | While it compiles                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| The shapes and the triangles (the renderer's own)         | Nothing is drawn; `background()` with a color still clears to it, `clear()` clears   |
+| A `shader()` paint                                        | Its shapes are drawn with its `fallback` color, as with Canvas2D                     |
+| The relief of a paint or of the shapes (`normal()`, [lights](./lighting)) | Drawn flat                                                           |
+| An effect of `webgl({ effects })` or `addEffect()`, a filter on an object | Skipped: the frame is drawn without it                               |
+| The copy that puts a group (`g.layer()`) down             | Waited for: it is small, and a group cannot be drawn without it                      |
+
+The programs start as early as they are known, so that they all compile at once:
+
+- those of the renderer and the effects of `webgl({ effects })`, when the sketch is created; an effect added by `addEffect()`, then;
+- a shader paint made while `setup` runs (before its first `await`), as it is made;
+- any other paint or filter, the first frame it is drawn, or before with `sketch.renderer.precompile(paint)` (a shader paint, a filter or an effect). A paint made at the top of a module, before the sketch, starts at its first frame.
+
+`await sketch.compiled` resolves once the sketch is [ready](./sketch#lifecycle), has drawn its first frame, and no program is compiling: the frames then show everything as it should be. A loading screen waits for it:
+
+```js
+import { createSketch, shader } from "@noxfly/canvas";
+import { bloom, webgl } from "@noxfly/canvas/webgl";
+
+let water = null;
+
+const sketch = createSketch({
+    renderer: webgl({ effects: [bloom()] }),
+
+    setup() {
+        // starts compiling now, side by side with the program of the shapes and with bloom()
+        water = shader({
+            fragment: `vec4 paint(vec2 uv, vec2 world) {
+                return vec4(0.1, 0.4 + 0.1 * sin(world.x * 0.05 + uTime), 0.8, 1.0);
+            }`,
+            fallback: "#1a66cc",
+        });
+    },
+
+    draw(g) {
+        g.fill(water).rect(-200, -100, 400, 200);
+    },
+});
+
+await sketch.compiled;
+document.querySelector("#loader").remove();
+```
+
+`sketch.ready` does not wait for the programs: it still resolves once `setup` has finished, and the sketch runs from then on, drawing what is built. `sketch.compiled` waits for what compiles when it is read: read it again after adding an effect. On the renderer, `whenCompiled()` resolves once no program is compiling (it asks the driver at each frame of the page, even while the sketch is paused), `compiling` counts them and `parallelCompile` tells whether the browser has the extension.
+
+Without the extension (some versions of Safari and Firefox), every program is built the first time it is drawn, and the page waits for it, as before; `sketch.compiled` then resolves with the first frame. A shader that does not compile is reported once the driver is done with it, with the same message (see [Errors](./shaders#errors)).
+
 ## Many shapes
 
 The [world](./world) hands its circles and rectangles to the renderer in runs, and the WebGL renderer writes them straight into its instance buffer: one instance of 68 bytes each, no path, no state change between two shapes painted with colors. A gradient, a pattern or a shadow sends the shape the usual way, which costs more. What it saves depends on the machine, so measure it: the *WebGL benchmark* example draws the same world with both renderers side by side and shows the time each one takes to issue a frame, from 1 000 to 100 000 shapes. On a laptop, Canvas2D needs about 150 ms of CPU per frame for 100 000 shapes and WebGL2 about 25 ms.

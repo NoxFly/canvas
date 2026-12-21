@@ -7,6 +7,7 @@
  */
 
 import type { FilterChain } from "../render/filter";
+import type { Shader } from "../render/shader";
 import { type BlendFunc, SOURCE_OVER } from "./blend";
 import type { PaintSource } from "./paint-slots";
 
@@ -28,6 +29,12 @@ export class DrawState {
     /** A gradient or a pattern, which the color above stands for (white): the shader evaluates it. */
     public fillPaint: PaintSource | null = null;
     public strokePaint: PaintSource | null = null;
+    /**
+     * The shader paints the fill and the stroke are, kept while they compile (drawn with their fallback color): once
+     * built, the colors and paints above are made again from them.
+     */
+    public fillShader: Shader | null = null;
+    public strokeShader: Shader | null = null;
     public lineWidth = 1;
     public lineCap: CanvasLineCap = "butt";
     public lineJoin: CanvasLineJoin = "miter";
@@ -64,6 +71,8 @@ export class DrawState {
         this.stroke = other.stroke;
         this.fillPaint = other.fillPaint;
         this.strokePaint = other.strokePaint;
+        this.fillShader = other.fillShader;
+        this.strokeShader = other.strokeShader;
         this.lineWidth = other.lineWidth;
         this.lineCap = other.lineCap;
         this.lineJoin = other.lineJoin;
