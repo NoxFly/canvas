@@ -12,6 +12,7 @@
  */
 
 import type { EasingName } from "../core/math/easing.helper";
+import { type BlendMode, compositeOf } from "../render/filter";
 import type { Graphics } from "../render/graphics";
 import type { FrameRef, SpriteSheet } from "../render/sprite";
 import { bakeColors, bakeCurve, type ColorTable, checkRange, type Table } from "./curves";
@@ -108,8 +109,8 @@ export interface TurbulenceForce {
 /** A closed list, so that a GPU backend can run each of them. */
 export type Force = AttractForce | VortexForce | TurbulenceForce;
 
-/** Names of `globalCompositeOperation`, with `"normal"` (`source-over`) and `"add"` (`lighter`). */
-export type ParticleBlend = GlobalCompositeOperation | "normal" | "add";
+/** Names of `globalCompositeOperation`, with `"normal"` (`source-over`) and `"add"` (`lighter`): a {@link BlendMode}. */
+export type ParticleBlend = BlendMode;
 
 /**
  * What a particle looks like: `spark` is a streak along its speed, its length `speed × stretch`; `sprite` a frame of
@@ -411,7 +412,7 @@ export function compile(config: EmitterConfig): Compiled {
         return burst;
     });
     const blend = config.blend ?? "normal";
-    const composite = BLEND_ALIASES[blend] ?? (blend as GlobalCompositeOperation);
+    const composite = compositeOf(blend);
     const softness = finite(config.softness, "softness", 0);
 
     return {
@@ -448,5 +449,3 @@ export function compile(config: EmitterConfig): Compiled {
         frameMode,
     };
 }
-
-const BLEND_ALIASES: Readonly<Record<string, GlobalCompositeOperation>> = { normal: "source-over", add: "lighter" };

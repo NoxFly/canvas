@@ -6,6 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { FilterChain } from "../render/filter";
 import { type BlendFunc, SOURCE_OVER } from "./blend";
 import type { PaintSource } from "./paint-slots";
 
@@ -36,6 +37,8 @@ export class DrawState {
     public alpha = 1;
     public blendMode: GlobalCompositeOperation = "source-over";
     public blend: BlendFunc = SOURCE_OVER;
+    /** The color filters, `null` without (or when they change nothing): a matrix in the shader of the batch. */
+    public filter: FilterChain | null = null;
     public clip: ClipBox | null = null;
     public smoothing = true;
     /** Pictures laid edge to edge (tiles): their edges are sharp, not smooth (two half-covered edges show as a seam). */
@@ -67,6 +70,7 @@ export class DrawState {
         this.alpha = other.alpha;
         this.blendMode = other.blendMode;
         this.blend = other.blend;
+        this.filter = other.filter;
         this.clip = other.clip;
         this.smoothing = other.smoothing;
         this.sharpEdges = other.sharpEdges;

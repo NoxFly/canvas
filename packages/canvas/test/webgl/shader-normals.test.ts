@@ -106,10 +106,9 @@ describe("normal() of a shader paint", () => {
         }
 
         const variants = fragments(on.fake).filter(source => source.includes("#define NOX_NORMALS"));
-        expect(variants.some(source => source.includes("outNormal = shapeNormal(color.a);"))).toBe(true);
-        expect(variants.some(source => source.includes("outNormal = meshNormal(false, vEdge.xy, outColor.a);"))).toBe(
-            true,
-        );
+        expect(variants.some(source => source.includes("surface = shapeNormal(color.a);"))).toBe(true);
+        expect(variants.some(source => source.includes("surface = meshNormal(false, vEdge.xy, color.a);"))).toBe(true);
+        expect(variants.every(source => source.includes("outNormal = surface;"))).toBe(true);
     });
 
     it("turns the G-buffer on from the next frame, in auto, under a light with a height", () => {
@@ -151,11 +150,12 @@ describe("normal() of a shader paint", () => {
         // the fill, then the stroke over it, as the colors; flat for a glyph of a distance field; none for a shadow
         expect(shapes).toContain("vec4 surface;");
         expect(shapes).toContain("surface = (vPaint & 1) != 0 ? paintNormal(0, color.a) : flatNormal(color.a);");
-        expect(shapes).toContain("surface = flatNormal(color.a);");
+        expect(shapes).toContain("surface = shapeNormal(color.a);");
         expect(shapes).toContain("surface = edge + surface * (1.0 - stroke.a);");
-        expect(shapes).toMatch(/outNormal = vNormal == \d+ \? vec4\(0\.0\) : surface;/);
+        expect(shapes).toMatch(/surface = vNormal == \d+ \? vec4\(0\.0\) : surface;/);
+        expect(shapes).toContain("outNormal = surface;");
         expect(shapes).toContain("gShapeLocal = p;");
-        expect(paths).toContain("paintNormal(vSlot - 1, outColor.a)");
+        expect(paths).toContain("paintNormal(vSlot - 1, color.a)");
 
         // the code of the normal is only there where the G-buffer is: under its #ifdef
         for (const source of own) {

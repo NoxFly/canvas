@@ -9,6 +9,7 @@
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { Color, Gradient, Path, Pattern, Shader } from "../index";
 import { type AnyCanvas, createCanvas, measureContext } from "../render/canvas-factory";
+import { type BlendMode, compositeOf, type FilterChain } from "../render/filter";
 import type { MeshData } from "../render/mesh";
 import { type Paint, warnOnce } from "../render/paint";
 import {
@@ -54,6 +55,8 @@ interface SvgState {
     alpha: number;
     blend: string | null;
     shadow: { color: Color; blur: number; x: number; y: number } | null;
+    /** The color filters, `null` without (or when they change nothing). */
+    filter: FilterChain | null;
     smoothing: boolean;
     fontSize: number;
     fontFamily: string;
@@ -235,6 +238,7 @@ export class SvgRenderer implements Renderer {
         alpha: 1,
         blend: null,
         shadow: null,
+        filter: null,
         smoothing: true,
         fontSize: 14,
         fontFamily: "sans-serif",
@@ -420,7 +424,9 @@ export class SvgRenderer implements Renderer {
         this.#state.alpha = alpha;
     }
 
-    public setBlendMode(mode: GlobalCompositeOperation): void {
+    public setBlendMode(blendMode: BlendMode): void {
+        const mode = compositeOf(blendMode);
+
         if (mode === "source-over") {
             this.#state.blend = null;
         } else if (mode === "lighter") {
@@ -431,6 +437,11 @@ export class SvgRenderer implements Renderer {
             warnOnce(`svg-composite-${mode}`, `SVG export: the composite operation "${mode}" is left out.`);
             this.#state.blend = null;
         }
+    }
+
+    public setFilter(chain: FilterChain | null): void {
+        chain?.refresh();
+        this.#state.filter = chain === null || chain.identity ? null : chain;
     }
 
     public setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void {
@@ -833,13 +844,13 @@ export class SvgRenderer implements Renderer {
         return attrs;
     }
 
-    /** The blend mode and the shadow of the state. */
+    /** The blend mode, the shadow and the color filters of the state. */
     #effects(): string {
-        const { blend, shadow } = this.#state;
+        const { blend, shadow, filter } = this.#state;
         let attrs = blend === null ? "" : ` style="mix-blend-mode:${blend}"`;
 
-        if (shadow !== null) {
-            attrs += ` filter="url(#${this.#shadow(shadow)})"`;
+        if (shadow !== null || filter !== null) {
+            attrs += ` filter="url(#${this.#filter(shadow, filter)})"`;
         }
 
         return attrs;
@@ -978,22 +989,36 @@ export class SvgRenderer implements Renderer {
      * A drop shadow. The canvas measures its blur and offsets in device pixels whatever the transform: they are taken
      * back into the space of the element.
      */
-    #shadow(shadow: NonNullable<SvgState["shadow"]>): string {
-        const [a, b, c, d] = this.#state.transform;
-        const det = a * d - b * c || 1;
-        const dx = (d * shadow.x - c * shadow.y) / det;
-        const dy = (a * shadow.y - b * shadow.x) / det;
-        const deviation = shadow.blur / 2 / Math.sqrt(Math.abs(det));
-        const color = shadow.color;
-        const key = `s${color.toCss()},${num(deviation)},${num(dx)},${num(dy)}`;
+    /** The id of the `<filter>` of a shadow, then of a color matrix over it and the shape. */
+    #filter(shadow: SvgState["shadow"], chain: FilterChain | null): string {
+        let key = "";
+        let drop = "";
+        let region = "";
+
+        if (shadow !== null) {
+            const [a, b, c, d] = this.#state.transform;
+            const det = a * d - b * c || 1;
+            const dx = (d * shadow.x - c * shadow.y) / det;
+            const dy = (a * shadow.y - b * shadow.x) / det;
+            const deviation = shadow.blur / 2 / Math.sqrt(Math.abs(det));
+            const color = shadow.color;
+            key = `s${color.toCss()},${num(deviation)},${num(dx)},${num(dy)}`;
+            const flood = `flood-color="${color.withAlpha(1).toHex()}" flood-opacity="${factor(color.a)}"`;
+            drop = `<feDropShadow dx="${num(dx)}" dy="${num(dy)}" stdDeviation="${num(deviation)}" ${flood}/>`;
+            region = ` x="-100%" y="-100%" width="300%" height="300%"`;
+        }
+
+        if (chain !== null) {
+            const values = Array.from(chain.matrix, factor).join(" ");
+            key += `m${values}`;
+            drop += `<feColorMatrix type="matrix" values="${values}"/>`;
+        }
+
         let id = this.#filters.get(key);
 
         if (id === undefined) {
             id = this.#id();
-            const flood = `flood-color="${color.withAlpha(1).toHex()}" flood-opacity="${factor(color.a)}"`;
-            const drop = `<feDropShadow dx="${num(dx)}" dy="${num(dy)}" stdDeviation="${num(deviation)}" ${flood}/>`;
-            const region = `x="-100%" y="-100%" width="300%" height="300%"`;
-            this.#defs.push(`<filter id="${id}" ${region} color-interpolation-filters="sRGB">${drop}</filter>`);
+            this.#defs.push(`<filter id="${id}"${region} color-interpolation-filters="sRGB">${drop}</filter>`);
             this.#filters.set(key, id);
         }
 

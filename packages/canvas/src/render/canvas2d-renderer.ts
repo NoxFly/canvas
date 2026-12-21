@@ -9,6 +9,7 @@
 import { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { AnyCanvas, Context2D } from "./canvas-factory";
+import { type BlendMode, compositeOf, type FilterChain } from "./filter";
 import { Gradient, Pattern } from "./gradient";
 import { MESH_SLOW_TRIANGLES, type MeshData, meshTriangles } from "./mesh";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "./paint";
@@ -31,8 +32,11 @@ import { TintCache } from "./tint";
 const TAU: number = Math.PI * 2;
 const CACHE_LIMIT = 512;
 
-/** Values kept by `save()` besides the context state: fill on, stroke on, font size, family, style, leading. */
-const STACK_STRIDE = 6;
+/**
+ * Values kept by `save()` besides the context state: fill on, stroke on, font size, family, style, leading, the
+ * filter and its version, and the paints of the fill, the stroke and the shadow as they were given (before the filter).
+ */
+const STACK_STRIDE = 11;
 
 /** Context properties that a backing store resize resets, restored right after it. */
 const KEPT_PROPS = [
@@ -86,6 +90,13 @@ function colorCss(color: Color | string): string {
     return typeof color === "string" ? cssOf(color) : color.toCss();
 }
 
+/** A native gradient or pattern, and the filter it was made through. */
+interface Native {
+    readonly chain: FilterChain | null;
+    readonly version: number;
+    readonly native: CanvasGradient | CanvasPattern;
+}
+
 /** A tint that changes nothing. */
 function isWhite(tint: Color): boolean {
     return tint.r === 1 && tint.g === 1 && tint.b === 1;
@@ -97,8 +108,7 @@ export class Canvas2dRenderer implements Renderer {
     public readonly canvas: AnyCanvas;
     public readonly context: Context2D;
     public onRestore: (() => void) | null = null;
-    readonly #gradients = new WeakMap<Gradient, CanvasGradient>();
-    readonly #patterns = new WeakMap<Pattern, CanvasPattern>();
+    readonly #natives = new WeakMap<Gradient | Pattern, Native>();
     readonly #tints = new TintCache();
     #fill = true;
     #stroke = true;
@@ -106,7 +116,20 @@ export class Canvas2dRenderer implements Renderer {
     #fontFamily = "sans-serif";
     #fontStyle = "normal";
     #leading: number | null = null;
-    #stack: (boolean | number | string | null)[] = [];
+    #stack: unknown[] = [];
+    /** The color filters of the state, `null` without (or when they change nothing), and the version it was set at. */
+    #filter: FilterChain | null = null;
+    #filterVersion = 0;
+    /** The paints as they were given: the styles of the context are made from them again when the filter changes. */
+    #fillPaint: Paint = "#ffffff";
+    #strokePaint: Paint = "#000000";
+    #shadowPaint: Color | string | null = null;
+    /** CSS of the color strings through the filter, made for `#filteredBy` at `#filteredAt`. */
+    readonly #filtered = new Map<string, string>();
+    #filteredBy: FilterChain | null = null;
+    #filteredAt = 0;
+    /** Whether `ctx.filter` works; `undefined`: not tried yet. */
+    #cssFilters: boolean | undefined;
 
     public constructor(canvas: AnyCanvas) {
         const context = canvas.getContext("2d") as Context2D | null;
@@ -157,6 +180,9 @@ export class Canvas2dRenderer implements Renderer {
 
     public background(paint: Paint): void {
         const ctx = this.context;
+        // the background is not filtered
+        const filter = this.#filter;
+        this.#filter = null;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
@@ -164,6 +190,7 @@ export class Canvas2dRenderer implements Renderer {
         ctx.fillStyle = this.#style(paint);
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         ctx.restore();
+        this.#filter = filter;
     }
 
     public destroy(): void {
@@ -178,6 +205,7 @@ export class Canvas2dRenderer implements Renderer {
 
     public save(): void {
         this.#stack.push(this.#fill, this.#stroke, this.#fontSize, this.#fontFamily, this.#fontStyle, this.#leading);
+        this.#stack.push(this.#filter, this.#filterVersion, this.#fillPaint, this.#strokePaint, this.#shadowPaint);
         this.context.save();
     }
 
@@ -187,6 +215,11 @@ export class Canvas2dRenderer implements Renderer {
         }
 
         const s = this.#stack;
+        this.#shadowPaint = s.pop() as Color | string | null;
+        this.#strokePaint = s.pop() as Paint;
+        this.#fillPaint = s.pop() as Paint;
+        this.#filterVersion = s.pop() as number;
+        this.#filter = s.pop() as FilterChain | null;
         this.#leading = s.pop() as number | null;
         this.#fontStyle = s.pop() as string;
         this.#fontFamily = s.pop() as string;
@@ -245,6 +278,7 @@ export class Canvas2dRenderer implements Renderer {
         }
 
         this.context.fillStyle = this.#style(paint);
+        this.#fillPaint = paint;
         this.#fill = true;
     }
 
@@ -255,6 +289,7 @@ export class Canvas2dRenderer implements Renderer {
         }
 
         this.context.strokeStyle = this.#style(paint);
+        this.#strokePaint = paint;
         this.#stroke = true;
     }
 
@@ -283,13 +318,35 @@ export class Canvas2dRenderer implements Renderer {
         this.context.globalAlpha = alpha;
     }
 
-    public setBlendMode(mode: GlobalCompositeOperation): void {
-        this.context.globalCompositeOperation = mode;
+    public setBlendMode(mode: BlendMode): void {
+        this.context.globalCompositeOperation = compositeOf(mode);
+    }
+
+    public setFilter(chain: FilterChain | null): void {
+        chain?.refresh();
+        const active = chain === null || chain.identity ? null : chain;
+        const version = active === null ? 0 : active.version;
+
+        if (active === this.#filter && version === this.#filterVersion) {
+            return;
+        }
+
+        this.#filter = active;
+        this.#filterVersion = version;
+        // the colors of the state are made again through the new filter
+        const ctx = this.context;
+        ctx.fillStyle = this.#style(this.#fillPaint);
+        ctx.strokeStyle = this.#style(this.#strokePaint);
+
+        if (this.#shadowPaint !== null) {
+            ctx.shadowColor = this.#colorCss(this.#shadowPaint);
+        }
     }
 
     public setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void {
         const ctx = this.context;
-        ctx.shadowColor = colorCss(color);
+        this.#shadowPaint = color;
+        ctx.shadowColor = this.#colorCss(color);
         ctx.shadowBlur = blur;
         ctx.shadowOffsetX = offsetX;
         ctx.shadowOffsetY = offsetY;
@@ -297,6 +354,7 @@ export class Canvas2dRenderer implements Renderer {
 
     public clearShadow(): void {
         const ctx = this.context;
+        this.#shadowPaint = null;
         ctx.shadowColor = "rgba(0, 0, 0, 0)";
         ctx.shadowBlur = 0;
         ctx.shadowOffsetX = 0;
@@ -630,6 +688,11 @@ export class Canvas2dRenderer implements Renderer {
         const ctx = this.context;
         const dx = upright ? 0 : x;
         const dy = upright ? 0 : y;
+        const tinted = tint !== undefined && !isWhite(tint);
+        const css = this.#cssFilter();
+        // without ctx.filter, the filter is applied to a copy of the picture
+        const copied = this.#filter !== null && css === "";
+        const filterBefore = css === "" ? "" : ctx.filter;
 
         if (upright) {
             ctx.save();
@@ -637,11 +700,15 @@ export class Canvas2dRenderer implements Renderer {
             ctx.scale(1, -1);
         }
 
-        if (tint && !isWhite(tint)) {
-            const copy = this.#tints.tinted(source, crop, tint) as CanvasImageSource;
+        if (css !== "") {
+            ctx.filter = css;
+        }
+
+        if (tinted || copied) {
+            const copy = this.#tints.colored(source, crop, tinted ? tint : undefined, copied ? this.#filter : null);
             const alpha = ctx.globalAlpha;
-            ctx.globalAlpha = alpha * tint.a;
-            ctx.drawImage(copy, dx, dy, width, height);
+            ctx.globalAlpha = tinted ? alpha * tint.a : alpha;
+            ctx.drawImage(copy as CanvasImageSource, dx, dy, width, height);
             ctx.globalAlpha = alpha;
         } else if (crop) {
             ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, dx, dy, width, height);
@@ -649,9 +716,33 @@ export class Canvas2dRenderer implements Renderer {
             ctx.drawImage(source, dx, dy, width, height);
         }
 
+        if (css !== "") {
+            ctx.filter = filterBefore;
+        }
+
         if (upright) {
             ctx.restore();
         }
+    }
+
+    /** The `ctx.filter` string of the filter of the state, for a picture; `""` without, or when it is not usable. */
+    #cssFilter(): string {
+        const chain = this.#filter;
+
+        if (chain === null || chain.css === "") {
+            return "";
+        }
+
+        if (this.#cssFilters === undefined) {
+            // Safari had no ctx.filter until recently: what it does not know, it does not keep
+            const ctx = this.context;
+            const before = ctx.filter;
+            ctx.filter = "grayscale(1)";
+            this.#cssFilters = ctx.filter === "grayscale(1)";
+            ctx.filter = before;
+        }
+
+        return this.#cssFilters ? chain.css : "";
     }
 
     public mesh(mesh: MeshData, image?: CanvasImageSource): void {
@@ -737,7 +828,8 @@ export class Canvas2dRenderer implements Renderer {
                 a += colors[vertex * 4 + 3] as number;
             }
 
-            ctx.fillStyle = `rgba(${Math.round(r / 3)}, ${Math.round(g / 3)}, ${Math.round(b / 3)}, ${a / 765})`;
+            const css = `rgba(${Math.round(r / 3)}, ${Math.round(g / 3)}, ${Math.round(b / 3)}, ${a / 765})`;
+            ctx.fillStyle = this.#filter === null ? css : this.#colorCss(css);
             ctx.beginPath();
             this.#triangleOf(mesh, t, true);
             ctx.fill();
@@ -759,6 +851,16 @@ export class Canvas2dRenderer implements Renderer {
         }
 
         const ctx = this.context;
+        const css = this.#cssFilter();
+        const filterBefore = css === "" ? "" : ctx.filter;
+        let picture = image;
+
+        if (css !== "") {
+            ctx.filter = css;
+        } else if (this.#filter !== null) {
+            picture = this.#tints.colored(image, undefined, undefined, this.#filter) as CanvasImageSource;
+        }
+
         const v = mesh.vertices;
         const uvs = mesh.uvs as ArrayLike<number>;
         const indices = mesh.indices;
@@ -804,8 +906,12 @@ export class Canvas2dRenderer implements Renderer {
             ctx.closePath();
             ctx.clip();
             ctx.transform(ma, mb, mc, md, x0 - ma * s0 - mc * t0, y0 - mb * s0 - md * t0);
-            ctx.drawImage(image, 0, 0);
+            ctx.drawImage(picture, 0, 0);
             ctx.restore();
+        }
+
+        if (css !== "") {
+            ctx.filter = filterBefore;
         }
     }
 
@@ -867,40 +973,81 @@ export class Canvas2dRenderer implements Renderer {
         return true;
     }
 
-    /** The canvas style of a paint: a gradient or pattern is created once, then reused. */
+    /** The CSS of a color, through the filter of the state. */
+    #colorCss(color: Color | string): string {
+        const chain = this.#filter;
+
+        if (chain === null) {
+            return colorCss(color);
+        }
+
+        if (color instanceof Color) {
+            return chain.apply(color).toCss();
+        }
+
+        if (this.#filteredBy !== chain || this.#filteredAt !== chain.version) {
+            this.#filtered.clear();
+            this.#filteredBy = chain;
+            this.#filteredAt = chain.version;
+        }
+
+        let css = this.#filtered.get(color);
+
+        if (css === undefined) {
+            const parsed = Color.tryParse(color);
+            css = parsed ? chain.apply(parsed).toCss() : cssOf(color);
+
+            if (this.#filtered.size >= CACHE_LIMIT) {
+                this.#filtered.clear();
+            }
+
+            this.#filtered.set(color, css);
+        }
+
+        return css;
+    }
+
+    /** The canvas style of a paint, through the filter of the state: a gradient or pattern is created once, then reused. */
     #style(paint: Paint): string | CanvasGradient | CanvasPattern {
-        if (paint instanceof Color) {
-            return paint.toCss();
+        if (paint instanceof Color || typeof paint === "string") {
+            return this.#colorCss(paint);
         }
 
-        if (typeof paint === "string") {
-            return cssOf(paint);
-        }
-
-        if (paint instanceof Gradient) {
-            return this.#gradient(paint);
-        }
-
-        if (paint instanceof Pattern) {
-            return this.#pattern(paint);
+        if (paint instanceof Gradient || paint instanceof Pattern) {
+            return this.#native(paint);
         }
 
         if (paint instanceof Shader) {
             // only the WebGL renderer runs a shader
-            return paint.fallback instanceof Color ? paint.fallback.toCss() : cssOf(paint.fallback);
+            return this.#colorCss(paint.fallback);
         }
 
         warnOnce("unknown-paint", `unusable paint ${String(paint)}: black is used instead.`);
         return FALLBACK_COLOR;
     }
 
-    #gradient(gradient: Gradient): CanvasGradient {
-        let native = this.#gradients.get(gradient);
+    /** The native style of a gradient or a pattern, made once for the filter of the state. */
+    #native(paint: Gradient | Pattern): CanvasGradient | CanvasPattern | string {
+        const chain = this.#filter;
+        const version = chain === null ? 0 : chain.version;
+        const kept = this.#natives.get(paint);
 
-        if (native) {
-            return native;
+        if (kept && kept.chain === chain && kept.version === version) {
+            return kept.native;
         }
 
+        const native = paint instanceof Gradient ? this.#gradient(paint) : this.#pattern(paint);
+
+        if (typeof native !== "string") {
+            this.#natives.set(paint, { chain, version, native });
+        }
+
+        return native;
+    }
+
+    /** A native gradient, its stops through the filter of the state. */
+    #gradient(gradient: Gradient): CanvasGradient {
+        let native: CanvasGradient;
         const c = gradient.coords as [number, number, number, number, number, number];
 
         if (gradient.type === "linear") {
@@ -912,29 +1059,25 @@ export class Canvas2dRenderer implements Renderer {
         }
 
         for (const [offset, color] of gradient.stops) {
-            native.addColorStop(offset, colorCss(color));
+            native.addColorStop(offset, this.#colorCss(color));
         }
 
-        this.#gradients.set(gradient, native);
         return native;
     }
 
+    /** A native pattern; through a filter, of a filtered copy of its picture (`ctx.filter` would filter the shape). */
     #pattern(pattern: Pattern): CanvasPattern | string {
-        let native = this.#patterns.get(pattern);
+        const chain = this.#filter;
+        const source = chain
+            ? (this.#tints.colored(pattern.source, undefined, undefined, chain) as CanvasImageSource)
+            : pattern.source;
+        const native = this.context.createPattern(source, pattern.repetition);
 
-        if (native) {
-            return native;
-        }
-
-        const created = this.context.createPattern(pattern.source, pattern.repetition);
-
-        if (!created) {
+        if (!native) {
             warnOnce("pattern-source", "a Pattern could not be created from its source: black is used instead.");
             return FALLBACK_COLOR;
         }
 
-        native = created;
-        this.#patterns.set(pattern, native);
         return native;
     }
 

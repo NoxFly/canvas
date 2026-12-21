@@ -340,6 +340,16 @@ const notions = [
         "Character controller",
         "Kinematic characters moved by controller.move(dx, dy) (@noxfly/canvas/character): one walks up stairs (step) and slopes of 20° and 40° and turns at a 60° one, steeper than maxSlope; one rides a platform that moves and tilts; one pushes a light crate away and hardly moves a heavy one. R to start again.",
     ],
+    [
+        "color-filters",
+        "Color filters",
+        "@noxfly/canvas/filters: filter() changes the colors of what is drawn next, until pop() or noFilter(). The same picture and two shapes through grayscale, sepia, saturate, hueRotate (turned by the time), invert, brightness, contrast and tint; the middle panel has none. No layer: a matrix applied as the colors are drawn.",
+    ],
+    [
+        "blend-modes",
+        "Blend modes",
+        'blendMode(): two circles over the same gradient, one mode per panel: normal, add, multiply, screen, darken, lighten and exclusion. "normal" and "add" are the short names of "source-over" and "lighter"; all of them are blended by the GPU on WebGL2 too.',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

@@ -139,6 +139,16 @@ export type { Animatable, AnimatorParams, AnimatorTransition, SpriteAnimatorOpti
 export { SpriteAnimator } from "./render/animator";
 export { canvas2d } from "./render/canvas2d-renderer";
 export { setDefaultRenderer } from "./render/default-renderer";
+export type {
+    BlendMode,
+    Canvas2dFilter,
+    FilterChain,
+    FilterContext,
+    FilterInput,
+    FilterMargin,
+    FilterPass,
+    FilterSource,
+} from "./render/filter";
 export type { ColorStop, GradientType, PatternRepetition } from "./render/gradient";
 export { Gradient, Pattern } from "./render/gradient";
 export type { SpriteOptions, TextDrawable } from "./render/graphics";

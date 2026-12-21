@@ -92,6 +92,7 @@ export default defineConfig([
             steering: "src/steering/index.ts",
             capture: "src/capture/index.ts",
             character: "src/character/index.ts",
+            filters: "src/filters/index.ts",
         },
         format: "esm",
         dts: true,
