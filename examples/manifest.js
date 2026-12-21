@@ -335,6 +335,11 @@ const notions = [
         "Text effects",
         "Effects by character, one line each, labelled by its tag: [wave], [shake], [rainbow], [fade] (letters that fade in as they are revealed) and an effect of your own (textEffect + [fx=name]); then a typewriter (reveal: 30) that starts again. block.update(dt) moves them.",
     ],
+    [
+        "character",
+        "Character controller",
+        "Kinematic characters moved by controller.move(dx, dy) (@noxfly/canvas/character): one walks up stairs (step) and slopes of 20° and 40° and turns at a 60° one, steeper than maxSlope; one rides a platform that moves and tilts; one pushes a light crate away and hardly moves a heavy one. R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -573,6 +578,11 @@ const complete = [
         "dialogue",
         "Dialogue",
         "A talk with a shopkeeper: a 9-slice box, a pixel font revealed as a typewriter with effects by character and the values of a template, choices with the keys or a gamepad (actionMap), names in billboards, signs and rising damage numbers as text in the World (spawnText), an MSDF title with an outline. Space, a click or South: next; arrows: choose.",
+    ],
+    [
+        "kinematic-platformer",
+        "Platformer 7: character controller",
+        "A level for a kinematic hero moved by a character controller: slopes up to 50° (a 60° one is a wall), stairs, one-way walkways (down drops through), platforms that run, rise and tilt and carry it, a light crate to push and a heavy one to jump over, coins, checkpoints, a flag. Keys by position, a gamepad or touchControls; R restarts.",
     ],
 ];
 

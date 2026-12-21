@@ -315,10 +315,9 @@ export class FakePhysics implements PhysicsEngine {
         }
 
         const contact: FakeContact = { a, b, normalX: 0, normalY: 0, depth: 0, x: 0, y: 0, sensor };
-        // apart but within TOUCH: the true normal; overlapping (no EPA): from center to center
-        const apart = !sensor && distance.distance > 0;
 
-        if (apart) {
+        // solids: the normal and the depth of the signed distance (GJK apart, EPA overlapping); sensors: approximate
+        if (!sensor) {
             contact.normalX = distance.normalX;
             contact.normalY = distance.normalY;
             contact.depth = -distance.distance;

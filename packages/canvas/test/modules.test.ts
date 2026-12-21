@@ -79,4 +79,13 @@ describe("chunks", () => {
         expect(loaded).not.toContain("world/gjk.ts");
         expect(loaded).not.toContain("world/collider-geometry.ts");
     });
+
+    it("loads no physics engine with the character controller", () => {
+        const loaded = [...loadedModules(join(srcDir, "character", "index.ts"))].map((path: string) =>
+            relative(srcDir, path).replace(/\\/g, "/"),
+        );
+        expect(loaded).toContain("world/collider-geometry.ts");
+        expect(loaded.filter((path: string) => path.startsWith("physics/"))).toEqual([]);
+        expect(loaded).not.toContain("world/physics-shared.ts");
+    });
 });
