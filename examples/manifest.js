@@ -375,6 +375,11 @@ const notions = [
         "Shader filters",
         "An effect of @noxfly/canvas/shaders is a filter too: filter(halftone()), filter(sobel()) and asFilter(gameBoy(), { canvas2d }) on one object (the house), the sky and the hill left as they are. GLSL: WebGL2 runs them in the layer of the house; Canvas2D needs the form asFilter gives.",
     ],
+    [
+        "world-worker",
+        "World in a worker",
+        'simulation: "./sim.js" steps the World in a worker (here its physics), the page draws a smoothed copy of it. The page talks to the worker by messages: sketch.simulation.send("spawn") here, sim.on("spawn") in sim.js. Click: 20 more balls.',
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -623,6 +628,11 @@ const complete = [
         "crowd",
         "Crowd",
         "2000 units sent to the point clicked by pathfinding.moveGroup(): one FlowField for all of them instead of 2000 searches, walked with followField(), separation() and avoidObstacles(). Drag to draw walls, the field follows at once. F: the field, H: its heat map.",
+    ],
+    [
+        "worker-bench",
+        "Worker benchmark",
+        "The physics of 1000 to 20000 balls stepped in a worker or on the page (?mode=main), to see when a worker pays off: the HUD shows the frames, the steps per second, the time of a step in the worker, the time of a frame on the page and the bytes copied. 1 to 5: number of balls, M: worker / page.",
     ],
 ];
 

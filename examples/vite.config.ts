@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type HtmlTagDescriptor, type IndexHtmlTransformContext, type Plugin } from "vite";
+import { noxflyWorkers } from "../packages/canvas/src/worker/vite";
 import { examples } from "./manifest.js";
 
 function src(file: string): string {
@@ -58,7 +59,7 @@ function rendererSwitch(): Plugin {
 // Examples run against the library sources: no build needed, hot reload included.
 export default defineConfig({
     base: "./",
-    plugins: [rendererSwitch()],
+    plugins: [rendererSwitch(), noxflyWorkers()],
     resolve: {
         alias: [
             { find: /^@noxfly\/canvas\/global$/, replacement: src("global.ts") },
@@ -82,9 +83,12 @@ export default defineConfig({
             { find: /^@noxfly\/canvas\/capture$/, replacement: src("capture/index.ts") },
             { find: /^@noxfly\/canvas\/character$/, replacement: src("character/index.ts") },
             { find: /^@noxfly\/canvas\/filters$/, replacement: src("filters/index.ts") },
+            { find: /^@noxfly\/canvas\/worker$/, replacement: src("worker/index.ts") },
         ],
     },
     build: {
         rollupOptions: { input: pages },
     },
+    // the simulations of the examples run in module workers, built with the same aliases
+    worker: { format: "es", plugins: () => [noxflyWorkers()] },
 });

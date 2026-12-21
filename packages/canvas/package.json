@@ -134,6 +134,14 @@
             "types": "./dist/filters.d.ts",
             "import": "./dist/filters.js"
         },
+        "./worker": {
+            "types": "./dist/worker.d.ts",
+            "import": "./dist/worker.js"
+        },
+        "./vite": {
+            "types": "./dist/vite.d.ts",
+            "import": "./dist/vite.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

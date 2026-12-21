@@ -210,6 +210,7 @@ export type {
 } from "./sketch/input";
 export { GamepadState, Input, PointerState } from "./sketch/input";
 export type { Plugin } from "./sketch/plugin";
+export type { Simulation, SimulationFile, SimulationOption, SimulationSettings } from "./sketch/simulation";
 export type { SketchOptions, SketchPhase, WorldOrigin } from "./sketch/sketch";
 export { createSketch, Sketch } from "./sketch/sketch";
 export type { SurfaceOptions, SurfaceResizeListener, SurfaceSize } from "./sketch/surface";

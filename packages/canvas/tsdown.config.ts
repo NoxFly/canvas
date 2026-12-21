@@ -43,12 +43,34 @@ function stripFileHeader(code: string): { code: string; map: null } | null {
     return { code: stripped, map: null };
 }
 
+const stripHeader = { name: "strip-file-header", transform: { order: "pre", handler: stripFileHeader } } as const;
+
 const common: UserConfig = {
     platform: "browser",
     target: "es2022",
     sourcemap: true,
     banner,
-    plugins: [{ name: "strip-file-header", transform: { order: "pre", handler: stripFileHeader } }],
+    plugins: [stripHeader],
+};
+
+/**
+ * The global build has no workers (`/worker` is ES modules only): the simulation loaded on demand by `createSketch`
+ * becomes an error there, instead of being inlined in every page.
+ */
+const NO_WORKERS = "\0no-workers";
+
+const noWorkers = {
+    name: "no-workers",
+    resolveId(id: string): string | null {
+        return /worker[\\/]remote-world$/.test(id) ? NO_WORKERS : null;
+    },
+    load(id: string): string | null {
+        if (id !== NO_WORKERS) {
+            return null;
+        }
+
+        return `export function startSimulation() { throw new Error("createSketch: the simulation option needs the ES modules of @noxfly/canvas, not the global build"); }`;
+    },
 };
 
 /**
@@ -62,6 +84,7 @@ function globalBuild(minify: boolean, webgl: boolean): UserConfig {
     return {
         ...common,
         entry,
+        plugins: [stripHeader, noWorkers],
         format: "iife",
         dts: false,
         clean: false,
@@ -93,6 +116,7 @@ export default defineConfig([
             capture: "src/capture/index.ts",
             character: "src/character/index.ts",
             filters: "src/filters/index.ts",
+            worker: "src/worker/index.ts",
         },
         format: "esm",
         dts: true,
@@ -102,6 +126,16 @@ export default defineConfig([
                 groups: [{ name: "collider-geometry", test: GEOMETRY_MODULES, includeDependenciesRecursively: false }],
             },
         },
+    },
+    // the Vite plugin: Node code, for the config file of a project
+    {
+        ...common,
+        entry: { vite: "src/worker/vite.ts" },
+        platform: "node",
+        format: "esm",
+        dts: true,
+        clean: false,
+        outExtensions: (): OutExtensionObject => ({ js: ".js", dts: ".d.ts" }),
     },
     globalBuild(false, false),
     globalBuild(true, false),

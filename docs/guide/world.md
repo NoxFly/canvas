@@ -350,4 +350,6 @@ With the [debug plugin](./plugins.md) in the same sketch, the overlay shows the 
 
 Several sketches can use the same world if they share a ticker: it steps once per step, and each sketch draws it through its own cameras.
 
+A heavy simulation can step in a worker while the page draws a copy of the world: see [Simulation in a worker](./workers.md).
+
 Examples: [World: entities and systems](https://noxfly.github.io/canvas/examples/#world), [Ecosystem](https://noxfly.github.io/canvas/examples/#ecosystem), [Tower defense](https://noxfly.github.io/canvas/examples/#tower-defense). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

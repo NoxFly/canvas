@@ -80,6 +80,15 @@ describe("chunks", () => {
         expect(loaded).not.toContain("world/collider-geometry.ts");
     });
 
+    it("loads nothing of the workers with the core: the simulation is imported on demand", () => {
+        const loaded = [...loadedModules(join(srcDir, "index.ts"))].map((path: string) =>
+            relative(srcDir, path).replace(/\\/g, "/"),
+        );
+        expect(loaded).toContain("sketch/simulation.ts");
+        expect(loaded.filter((path: string) => path.startsWith("worker/"))).toEqual([]);
+        expect(loaded.filter((path: string) => path.startsWith("save/"))).toEqual([]);
+    });
+
     it("loads no physics engine with the character controller", () => {
         const loaded = [...loadedModules(join(srcDir, "character", "index.ts"))].map((path: string) =>
             relative(srcDir, path).replace(/\\/g, "/"),

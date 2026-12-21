@@ -16,6 +16,7 @@ import { Camera, type CameraAnchor, type CameraOptions } from "./camera";
 import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from "./error-policy";
 import { Input, type InputOptions } from "./input";
 import type { Plugin } from "./plugin";
+import { Simulation, type SimulationOption } from "./simulation";
 import { Surface, type SurfaceSize } from "./surface";
 import { Ticker, type TickerClient } from "./ticker";
 
@@ -69,6 +70,13 @@ export interface SketchOptions {
     autoStart?: boolean;
     /** Default `'stop'`. */
     onError?: ErrorPolicy<SketchPhase>;
+    /**
+     * Runs the simulation of the World of `plugins` in a worker: the file that exports `simulation({ setup, update })`
+     * of `@noxfly/canvas/worker` (`"./sim.js"`, resolved against the page), a factory of its worker, or settings. The
+     * World of the page becomes a copy drawn one step behind; `sketch.simulation` sends and receives messages. The
+     * sketch starts once the simulation is ready.
+     */
+    simulation?: SimulationOption;
 
     /** Once, before the first frame; the loop waits for a returned promise (assets loading). */
     setup?(sketch: Sketch): void | Promise<void>;
@@ -122,6 +130,8 @@ export class Sketch {
     public readonly ticker: Ticker;
     /** Resolves once `setup` has finished (or failed): the sketch then runs. */
     public readonly ready: Promise<void>;
+    /** The simulation in a worker (option `simulation`), or `null`. */
+    public readonly simulation: Simulation | null;
 
     readonly #options: SketchOptions;
     readonly #surface: Surface;
@@ -210,6 +220,7 @@ export class Sketch {
             render: (alpha: number): void => this.#renderFrame(alpha),
         };
         this.ticker.add(this.#client);
+        this.simulation = options.simulation === undefined ? null : new Simulation();
 
         for (const plugin of options.plugins ?? []) {
             this.use(plugin);
@@ -517,6 +528,17 @@ export class Sketch {
             this.#fail(error, "setup");
             finish();
             return this.ready;
+        }
+
+        const { simulation } = this;
+        const option = this.#options.simulation;
+
+        if (simulation && option !== undefined) {
+            // loaded on demand: a sketch without a simulation never loads the code of the workers
+            const started = import("../worker/remote-world").then(module =>
+                module.startSimulation(this, option, simulation),
+            );
+            result = Promise.all([result, started]).then((): void => {});
         }
 
         if (result instanceof Promise) {

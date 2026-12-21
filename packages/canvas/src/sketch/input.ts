@@ -304,6 +304,15 @@ type LayoutNavigator = Navigator & { keyboard?: { getLayoutMap?: () => Promise<R
  * Events (`on('pointerdown', …)`) fire right away, with canvas and world coordinates.
  */
 export class Input {
+    /**
+     * The keys held, and those pressed and released since the last update step (codes and characters, as
+     * {@link isDown} reads them): read-only views, to copy them (a simulation in a worker reads them so).
+     */
+    public readonly keys: {
+        readonly down: ReadonlySet<string>;
+        readonly pressed: ReadonlySet<string>;
+        readonly released: ReadonlySet<string>;
+    };
     readonly #host: InputHost;
     readonly #options: Required<Omit<InputOptions, "onError">>;
     #onError: ((error: unknown) => void) | undefined;
@@ -336,6 +345,7 @@ export class Input {
             gamepadDeadzone: options.gamepadDeadzone ?? 0.15,
         };
         this.#primary = new PointerState(1, "mouse", host);
+        this.keys = { down: this.#down, pressed: this.#pressed, released: this.#released };
         void this.#loadLayout();
 
         const canvas = host.canvas;
