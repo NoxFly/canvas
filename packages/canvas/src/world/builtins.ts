@@ -195,6 +195,13 @@ export const Body = defineComponent(
          * by the engine.
          */
         dropThrough: "f32",
+        /** 0: the body never falls asleep (it keeps its island awake). Default 1. */
+        canSleep: "u8",
+        /**
+         * 1 while the body sleeps, out of the solver: written by the engine, read by the game. Set to 1 at creation, the
+         * body starts asleep (a pile built at rest); writing its position, velocity or forces wakes it, or `wake()`.
+         */
+        sleeping: "u8",
     },
     {
         type: BodyType.Dynamic,
@@ -204,6 +211,7 @@ export const Body = defineComponent(
         friction: 0.4,
         gravityScale: 1,
         impulseThreshold: Number.POSITIVE_INFINITY,
+        canSleep: 1,
     },
     { transient: ["forceX", "forceY", "torque"] },
 );
@@ -326,6 +334,10 @@ export interface BodyOptions {
      * `contactImpulse` listeners; the lower one of the two bodies counts. Default Infinity: never.
      */
     impulseThreshold?: number;
+    /** The body may fall asleep once at rest (with its island). Default true. */
+    canSleep?: boolean;
+    /** Starts asleep, until something awake touches it or the game moves it (a pile built at rest). Default false. */
+    sleeping?: boolean;
 }
 
 /**

@@ -10,11 +10,12 @@
 // The broadphase sorts the colliders into a uniform grid, so each ball is tested against its
 // neighbours only; the solver then pushes the contacts apart over a few substeps. All of it works
 // on typed arrays, without allocating per frame. The debug panel (F3) shows the frame times, the
-// entity count and the time of the physics step.
-// ↑ / ↓: number of balls · hold the mouse: stir · G: gravity on / off
+// entity count and the time of the physics step. The balls at rest fall asleep by islands, out of the solver: they
+// are drawn dim, and cost almost nothing until a ball awake (or the mouse) touches them.
+// ↑ / ↓: number of balls · hold the mouse: stir · G: gravity on / off · S: sleep on / off
 import { createSketch, debugPlugin, Rect, random } from "@noxfly/canvas";
 import { createPhysics } from "@noxfly/canvas/physics";
-import { createWorld, Shape, Transform, Velocity } from "@noxfly/canvas/world";
+import { Body, createWorld, Shape, Transform, Velocity } from "@noxfly/canvas/world";
 
 const COUNTS = [1000, 2000, 5000, 10000, 20000, 30000, 50000];
 const GRAVITY = -400;
@@ -29,6 +30,7 @@ const balls = world.query([Transform, Velocity, Shape]);
 
 let level = 3;
 let radius = 4;
+let sleep = true;
 
 function fill(sketch) {
     world.clear();
@@ -82,6 +84,11 @@ createSketch({
             physics.gravity.y = physics.gravity.y === 0 ? GRAVITY : 0;
         }
 
+        if (input.justPressed("s")) {
+            sleep = !sleep;
+            physics.configure({ sleep });
+        }
+
         // stir: push the balls away from the pointer, straight on the arrays
         if (input.pointer.down) {
             const { x: mx, y: my } = input.pointer.world;
@@ -97,10 +104,20 @@ createSketch({
 
                 if (d > 0 && d < reach) {
                     const push = (1 - d / reach) * 3000 * dt;
+                    // a velocity written wakes the ball, and its island with it
                     v.x[e] += (dx / d) * push;
                     v.y[e] += (dy / d) * push;
                 }
             }
+        }
+
+        // the sleeping balls dim
+        const sleeping = world.fields(Body).sleeping;
+        const alpha = world.fields(Shape).alpha;
+
+        for (let i = 0; i < balls.count; i++) {
+            const e = balls.entities[i];
+            alpha[e] = sleeping[e] === 1 ? 0.35 : 1;
         }
     },
 
@@ -109,9 +126,10 @@ createSketch({
         g.noStroke().fill("#e6edf3").textSize(15).textAlign("left", "top");
         const physicsTime = stats.time.toFixed(1);
         const cellSize = physics.lastCellSize.toFixed(1);
-        const status = `${balls.count} balls · physics ${physicsTime} ms · ${stats.contacts} contacts · grid ${cellSize}`;
+        const asleep = sleep ? `${stats.sleeping} asleep` : "sleep off";
+        const status = `${balls.count} balls · ${asleep} · physics ${physicsTime} ms · ${stats.contacts} contacts · grid ${cellSize}`;
         g.text(status, 12, 12);
         g.fill("#8b98a8").textSize(13);
-        g.text("↑ / ↓: number of balls · hold the mouse: stir · G: gravity · F3: debug panel", 12, 34);
+        g.text("↑ / ↓: number of balls · hold the mouse: stir · G: gravity · S: sleep · F3: debug panel", 12, 34);
     },
 });

@@ -15,10 +15,10 @@ import { measure } from "./measure";
 
 const DT = 1 / 60;
 
-/** 10 piles of 20 boxes on a floor: the solver on a stiff load. */
+/** 10 piles of 20 boxes on a floor: the solver on a stiff load (awake: `sleep.bench.ts` measures them asleep). */
 test("stack", async ({ bench }) => {
     const world = createWorld();
-    createPhysics(world, { gravity: { x: 0, y: -980 } });
+    createPhysics(world, { gravity: { x: 0, y: -980 }, sleep: false });
     world.spawn({ y: -10, shape: { type: "rect", width: 2000, height: 20 }, body: "static" });
 
     for (let pile = 0; pile < 10; pile++) {

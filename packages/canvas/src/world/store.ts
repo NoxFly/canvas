@@ -33,13 +33,13 @@ export class Store<S extends Schema = Schema> {
     public constructor(type: ComponentType<S>, capacity: number) {
         this.type = type;
         this.has = new Uint8Array(capacity);
-        const columns: Record<string, unknown> = {};
+        const entries: [string, unknown][] = [];
 
         for (const field of type.fields) {
             const kind = type.schema[field] as string;
 
             if (kind === "ref") {
-                columns[field] = [];
+                entries.push([field, []]);
                 this.#refs.push(field);
             } else {
                 const Ctor = ARRAYS[kind as NumericField];
@@ -48,12 +48,14 @@ export class Store<S extends Schema = Schema> {
                     throw new Error(`defineComponent: "${type.name}.${field}" has an unknown type "${kind}"`);
                 }
 
-                columns[field] = new Ctor(capacity);
+                entries.push([field, new Ctor(capacity)]);
                 this.#numeric.push(field);
             }
         }
 
-        this.columns = columns as Columns<S>;
+        // made at once: an object given its fields one by one by name (`columns[field] = …`) turns into a dictionary
+        // past about twenty of them in V8, and every read of a column of a large component slows down
+        this.columns = Object.fromEntries(entries) as Columns<S>;
     }
 
     public grow(capacity: number): void {

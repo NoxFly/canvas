@@ -26,6 +26,7 @@ test("hooks", async ({ bench }) => {
     const physics = createPhysics(world, {
         gravity: { x: 0, y: -980 },
         bounds: { x: -400, y: -300, width: 800, height: 600 },
+        sleep: false,
     });
     let calls = 0;
 

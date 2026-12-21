@@ -573,8 +573,8 @@ const debugOneWay = { normalX: 0, normalY: 1, margin: 0 };
 
 /**
  * The debug drawing of an engine, through the collider geometry and `forEachContact`: colliders (dynamic green,
- * static grey, kinematic blue, sensors yellow), bounding boxes, velocities and contacts (their normals thicker with
- * their impulse, with `debug.impulses`).
+ * static grey, kinematic blue, sensors yellow; sleeping bodies dimmed), bounding boxes, velocities and contacts (their
+ * normals thicker with their impulse, with `debug.impulses`).
  */
 export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEngine, colliders: Query): void {
     const { debug, world } = engine;
@@ -603,6 +603,11 @@ export function drawPhysicsDebug(g: Graphics, camera: Camera, engine: PhysicsEng
                 color = "#7bd389";
             } else if (b.type[body] === BodyType.Kinematic) {
                 color = "#4cc9f0";
+            }
+
+            // a sleeping body dimmed
+            if (debug.sleeping && b.sleeping[body] === 1) {
+                color += "59";
             }
 
             const angle = (t.rotation[body] as number) + debugFrame.rotation;

@@ -208,11 +208,11 @@ describe("contactImpulse and onImpulse", () => {
             shape: { type: "rect", width: 2000, height: 20 },
             body: { type: "static", restitution: 0, impulseThreshold: floorThreshold },
         });
-        // no bounce: it stays on the floor once landed
+        // no bounce: it stays on the floor once landed, awake (a sleeping pair passes nothing)
         world.spawn({
             y: 200,
             shape: { type: "rect", width: 30, height: 30 },
-            body: { restitution: 0, impulseThreshold: threshold },
+            body: { restitution: 0, impulseThreshold: threshold, canSleep: false },
         });
         let events = 0;
         let perStep = 0;

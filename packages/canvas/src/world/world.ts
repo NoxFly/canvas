@@ -798,6 +798,10 @@ export class World implements Plugin {
             values.lockRotation = settings.lockRotation ? 1 : 0;
         }
 
+        if (settings.canSleep !== undefined) {
+            values.canSleep = settings.canSleep ? 1 : 0;
+        }
+
         this.add(index, Body, values);
         // its own collider and those of its children without a body (compound)
         const colliders = bodyColliders(this, index, this.#parts);
@@ -816,14 +820,22 @@ export class World implements Plugin {
         }
 
         this.#updateMass(index, explicit);
+
+        // after the mass, which wakes the body: the engine sees the hint at its next step
+        if (settings.sleeping !== undefined) {
+            this.fields(Body).sleeping[index] = settings.sleeping ? 1 : 0;
+        }
+
         return this;
     }
 
     /**
      * Mass, inertia and center of mass of a body from its collider (`massProperties`); `mass` overrides the mass,
-     * the inertia and the density following it.
+     * the inertia and the density following it. Its shape changed: a sleeping body wakes, for the engine to see it.
      */
     #updateMass(index: number, mass?: number): void {
+        this.#physics?.wake(index);
+
         const b = this.fields(Body);
         const props = this.#mass;
         const colliders = bodyColliders(this, index, this.#parts);

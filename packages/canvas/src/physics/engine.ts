@@ -53,6 +53,7 @@ import type { Query } from "../world/query";
 import type { World } from "../world/world";
 import { collideChainCircle, collideChainPolygon, placeChainSegment, SEGMENT_SIZE } from "./chain-shape";
 import { CHAIN, ContactEdit, FILTER, MODIFY, MOVING, ONE_WAY } from "./contact-hooks";
+import { Islands, Rest, type RestState } from "./islands";
 import {
     boxPolygon,
     collideCircles,
@@ -116,25 +117,47 @@ export interface PhysicsOptions extends PhysicsEngineOptions {
     contactDamping?: number;
     /** Fastest speed at which overlapping bodies are pushed apart, units/s. Default 300. */
     pushSpeed?: number;
+    /**
+     * A body rests while its fastest point is slower than this, units/s (its velocity, its turn, and how far the
+     * solver moved it in the step). Default 5.
+     */
+    sleepSpeed?: number;
+    /** And while it turns slower than this, radians/s. Default 0.5. */
+    sleepAngularSpeed?: number;
+    /** An island falls asleep once all its bodies have rested this long, seconds. Default 0.5. */
+    sleepTime?: number;
 }
 
 /** The common statistics, plus those of the built-in solver. */
 export interface BuiltinPhysicsStats extends PhysicsStats {
     /** Pairs whose boxes overlap (broadphase). */
     candidates: number;
-    /** Groups of bodies solved together (0 until the bodies sleep by islands). */
+    /**
+     * Islands of the last step: groups of dynamic bodies joined by their contacts, which sleep and wake together,
+     * awake or asleep (0 with `sleep: false`).
+     */
     islands: number;
 }
 
 /** The settings of the built-in engine, by key of `toJSON()` / `configure()`. */
-const OWN_SETTINGS = ["substeps", "cellSize", "slop", "contactHertz", "contactDamping", "pushSpeed"] as const;
+const OWN_SETTINGS = [
+    "substeps",
+    "cellSize",
+    "slop",
+    "contactHertz",
+    "contactDamping",
+    "pushSpeed",
+    "sleepSpeed",
+    "sleepAngularSpeed",
+    "sleepTime",
+] as const;
 
 /** What the built-in engine supports, today. */
 const FEATURES: PhysicsFeatures = {
     rotation: true,
     shapes: ["circle", "box", "polygon", "capsule", "segment", "chain"],
     compound: true,
-    sleeping: false,
+    sleeping: true,
     ccd: false,
     joints: [],
     breakableJoints: false,
@@ -154,6 +177,8 @@ interface BuiltinState {
     silent: boolean;
     /** The walls of `bounds`: entities of the world, given back with it. */
     walls: WallsState;
+    /** How long each body has rested, where the sleeping ones lie (missing before the sleep: they settle again). */
+    rest?: RestState;
 }
 
 /** A collider over more grid cells than this is tested against every other one. */
@@ -162,6 +187,12 @@ const MAX_CELLS = 64;
 const BOUNCE_THRESHOLD = 30;
 /** Gap under which two colliders count as touching (events, contactsOf). */
 const TOUCH = 0.01;
+/** A body record of the step: awake; asleep, out of the solver; asleep, its contacts to be found (created asleep). */
+const AWAKE = 0;
+const ASLEEP = 1;
+const SETTLING = 2;
+/** How much the moves of the solver count against sleep, next to the true velocity (Box2D v3). */
+const POSITION_SLEEP_FACTOR = 0.5;
 
 // a collider's record: its shape placed in the world at the start of the step
 const GS = 14;
@@ -216,6 +247,9 @@ export class Physics implements PhysicsEngine {
     public contactHertz: number;
     public contactDamping: number;
     public pushSpeed: number;
+    public sleepSpeed: number;
+    public sleepAngularSpeed: number;
+    public sleepTime: number;
     public readonly debug: PhysicsDebug;
     public readonly stats: BuiltinPhysicsStats = {
         bodies: 0,
@@ -322,6 +356,24 @@ export class Physics implements PhysicsEngine {
     readonly #chainBefore = new Map<number, number>();
     readonly #chainImpulse = new Map<number, number>();
     readonly #chainTotal = new Map<number, number>();
+    /** The islands of the last step (by body record), and what the sleep keeps from step to step (by entity slot). */
+    readonly #islands = new Islands();
+    readonly #rest = new Rest();
+    /** Per body record: `AWAKE`, `ASLEEP` or `SETTLING`; the type the solver sees (static while asleep). */
+    #asleep = new Uint8Array(64);
+    #motion = new Uint8Array(64);
+    /** Per body record: woken this step (a partner gone), or kept awake (touched by a kinematic body that moves). */
+    #keep = new Uint8Array(64);
+    /** Per island root: it has a body awake (it wakes whole); the least rest of its bodies. */
+    #awake = new Uint8Array(64);
+    #lowest = new Float64Array(64);
+    /** Per body record: its farthest point from its center of mass; its center of mass at the start of the step. */
+    #size = new Float64Array(64);
+    #from = new Float64Array(64 * 2);
+    /** Colliders and bodies gone since the last step: their sleeping pairs end and wake their partners. */
+    readonly #removed = new Set<number>();
+    /** Body records asleep this step (`ASLEEP` or `SETTLING`). */
+    #sleepers = 0;
 
     public constructor(world: World, options: PhysicsOptions = {}) {
         this.world = world;
@@ -337,6 +389,9 @@ export class Physics implements PhysicsEngine {
         this.contactHertz = options.contactHertz ?? 60;
         this.contactDamping = options.contactDamping ?? 10;
         this.pushSpeed = options.pushSpeed ?? 300;
+        this.sleepSpeed = options.sleepSpeed ?? 5;
+        this.sleepAngularSpeed = options.sleepAngularSpeed ?? 0.5;
+        this.sleepTime = options.sleepTime ?? 0.5;
         this.debug = debugDefaults(options.debug);
 
         this.#t = world.fields(Transform);
@@ -352,10 +407,12 @@ export class Physics implements PhysicsEngine {
         this.#events = new CollisionDispatcher(world);
         this.#queries = new ColliderQueries(world, this.#all, true);
         this.#walls = new BoundsWalls(world);
+        const gone = { removed: (e: number): void => this.#gone(e) };
+        this.#undo.push(this.#all.observe(gone), this.#bodies.observe(gone));
         this.#undo.push(world.addSystem(dt => this.step(dt), { phase: "physics" }));
         this.#undo.push(
             world.addDebugOverlay({
-                info: () => [`physics: ${this.stats.contacts} contacts · ${this.stats.time.toFixed(2)} ms`],
+                info: (): string[] => this.#debugLines(),
                 draw: (g: Graphics, camera: Camera): void => drawPhysicsDebug(g, camera, this, this.#all),
             }),
         );
@@ -484,15 +541,49 @@ export class Physics implements PhysicsEngine {
         return this.#queries.closestPoint(x, y, options, out);
     }
 
-    /** Does nothing until the engine has sleeping (`features.sleeping`). */
-    public wake(_entity: Entity | number): void {}
+    /** Wakes the body of an entity (a collider, or a body) at once; its island wakes with it at the next step. */
+    public wake(entity: Entity | number): void {
+        const body = this.#bodyIndex(entity);
 
-    /** Does nothing until the engine has sleeping (`features.sleeping`). */
-    public sleep(_entity: Entity | number): void {}
+        if (body >= 0) {
+            this.#b.sleeping[body] = 0;
+            this.#rest.forget(body);
+        }
+    }
+
+    /**
+     * Puts the body of an entity to sleep at once, with the bodies of its island at the last step (none: the body
+     * alone, its contacts found at the next step). Nothing with `sleep: false`, or for a body that is not dynamic.
+     */
+    public sleep(entity: Entity | number): void {
+        const body = this.#bodyIndex(entity);
+
+        if (!this.#sleep || body < 0 || this.#b.type[body] !== BodyType.Dynamic) {
+            return;
+        }
+
+        const record = this.#recordAt(body);
+        const islands = this.#islands;
+
+        if (record < 0 || record >= islands.count) {
+            this.#putToSleep(body, false);
+            return;
+        }
+
+        const root = islands.find(record);
+
+        for (let r = 0; r < islands.count; r++) {
+            if (this.#type[r] === BodyType.Dynamic && islands.find(r) === root) {
+                this.#putToSleep(this.#body[r] as number, true);
+            }
+        }
+    }
 
     public reset(): void {
         this.#contacts.clear();
         this.#previous.clear();
+        this.#rest.clear();
+        this.#islands.count = 0;
         this.#silent = true;
     }
 
@@ -529,7 +620,12 @@ export class Physics implements PhysicsEngine {
     }
 
     public snapshot(): PhysicsSnapshot {
-        const data: BuiltinState = { contacts: this.#contacts.save(), silent: this.#silent, walls: this.#walls.save() };
+        const data: BuiltinState = {
+            contacts: this.#contacts.save(),
+            silent: this.#silent,
+            walls: this.#walls.save(),
+            rest: this.#rest.save(this.world.capacity),
+        };
         return { engine: this.kind, data };
     }
 
@@ -543,6 +639,23 @@ export class Physics implements PhysicsEngine {
         this.#contacts.load(data.contacts);
         this.#walls.load(data.walls);
         this.#silent = data.silent;
+        this.#islands.count = 0;
+
+        if (data.rest) {
+            this.#rest.load(data.rest);
+        } else {
+            this.#rest.clear();
+        }
+
+        // a snapshot made before the sleep: the bodies of the pairs from their colliders
+        if (!data.contacts.bodyA) {
+            const c = this.#contacts;
+
+            for (let k = 0; k < c.count; k++) {
+                c.bodyA[k] = this.#carrier(c.a[k] as number);
+                c.bodyB[k] = this.#carrier(c.b[k] as number);
+            }
+        }
     }
 
     /** Removes the physics from its world: its system, its debug overlay and its walls. */
@@ -564,6 +677,7 @@ export class Physics implements PhysicsEngine {
         this.#walls.update(this.bounds);
         this.#h = dt;
         this.#broadphase();
+        this.#joinIslands();
         this.#prepare();
         // soft step: per substep, gravity, warm start, the solve with the push, the motion, then
         // a relax pass without it
@@ -578,11 +692,11 @@ export class Physics implements PhysicsEngine {
         solve.push = this.pushSpeed;
 
         for (let i = 0; i < substeps; i++) {
-            accelerate(records, this.#type, this.#records, h);
+            accelerate(records, this.#motion, this.#records, h);
             warmStart(q, constraints, records);
             solve.bias = true;
             solveContacts(q, constraints, records, solve);
-            integrate(records, this.#type, this.#records, h);
+            integrate(records, this.#motion, this.#records, h);
             solve.bias = false;
             solveContacts(q, constraints, records, solve);
         }
@@ -592,6 +706,7 @@ export class Physics implements PhysicsEngine {
         this.#scatter();
         // a compound body without a collider of its own is a body, not a point
         integratePoints(this.world, this.#points, this.gravity, this.bounds, dt, this.#carries);
+        this.#fallAsleep(dt);
         this.#fireEvents();
         let touching = 0;
 
@@ -628,6 +743,7 @@ export class Physics implements PhysicsEngine {
         // the boxes grow by half the speculative distance on each side: pairs that close overlap
         this.#margin = Math.max(4 * this.slop, TOUCH);
         this.#records = 0;
+        this.#sleepers = 0;
         this.#extent = 0;
         let n2 = 0;
         let colliders = 0;
@@ -676,15 +792,18 @@ export class Physics implements PhysicsEngine {
         const maxX = this.#maxX;
         const maxY = this.#maxY;
         const types = this.#type;
+        const asleep = this.#asleep;
         const bodyOf = this.#bodyOf;
-        // the area of the moving colliders: every pair has one, the rest of a static one is no use
+        // the area of the moving colliders: every pair has one, the rest of a static or sleeping one is no use
         let dMinX = Infinity;
         let dMinY = Infinity;
         let dMaxX = -Infinity;
         let dMaxY = -Infinity;
 
         for (let k = 0; k < n2; k++) {
-            if (types[bodyOf[k] as number] !== BodyType.Static) {
+            const r = bodyOf[k] as number;
+
+            if (types[r] !== BodyType.Static && asleep[r] !== ASLEEP) {
                 dMinX = Math.min(dMinX, minX[k] as number);
                 dMinY = Math.min(dMinY, minY[k] as number);
                 dMaxX = Math.max(dMaxX, maxX[k] as number);
@@ -699,6 +818,7 @@ export class Physics implements PhysicsEngine {
         this.#contacts = swap;
         this.#contacts.clear();
         this.stats.candidates = 0;
+        this.#carryFrozen();
 
         if (n2 < 2 || dMinX > dMaxX) {
             return;
@@ -876,8 +996,8 @@ export class Physics implements PhysicsEngine {
 
     /**
      * The record of a body in this step, made the first time one of its colliders is met: its center of mass, its
-     * velocities, inverse masses, accelerations (gravity, forces, torque, cleared here) and damping, and its pose
-     * (`#pose`) for the shapes it carries. `round`: its only collider is a circle on its origin, no need to turn.
+     * pose (`#pose`) for the shapes it carries, whether it sleeps, and, awake, its velocities, inverse masses,
+     * accelerations and damping (`#motionOf`). `round`: its only collider is a circle on its origin, no need to turn.
      */
     #recordOf(e: number, round: boolean): number {
         if (this.#stampOf[e] === this.#stamp) {
@@ -885,16 +1005,12 @@ export class Physics implements PhysicsEngine {
         }
 
         const t = this.#t;
-        const v = this.#v;
         const b = this.#b;
         const s = this.#s;
-        const h = this.#h;
-        const sub = h / this.substeps;
         const r = this.#records++;
         this.#stampOf[e] = this.#stamp;
         this.#slotOf[e] = r;
         const type = b.type[e] as number;
-        const moving = type !== BodyType.Static;
         const lx = b.centerX[e] as number;
         const ly = b.centerY[e] as number;
         const turn = t.rotation[e] as number;
@@ -909,20 +1025,72 @@ export class Physics implements PhysicsEngine {
 
         const px = t.x[e] as number;
         const py = t.y[e] as number;
+        const o = r * STRIDE;
+        const centerX = px + lx * cos - ly * sin;
+        const centerY = py + lx * sin + ly * cos;
+        s[o + X] = centerX;
+        s[o + Y] = centerY;
+        s[o + QC] = 1;
+        s[o + QS] = 0;
+        s[o + TURN] = 0;
+        this.#from[r * 2] = centerX;
+        this.#from[r * 2 + 1] = centerY;
+        this.#size[r] = 0;
+        this.#keep[r] = 0;
+        this.#type[r] = type;
+        this.#body[r] = e;
+        const pose = this.#pose;
+        pose[r * 4] = px;
+        pose[r * 4 + 1] = py;
+        pose[r * 4 + 2] = cos;
+        pose[r * 4 + 3] = sin;
+        let asleep = AWAKE;
+
+        if (type === BodyType.Dynamic) {
+            asleep = this.#sleepOf(e);
+        } else if (b.sleeping[e] === 1) {
+            // only dynamic bodies sleep
+            b.sleeping[e] = 0;
+            this.#rest.forget(e);
+        }
+
+        this.#asleep[r] = asleep;
+
+        if (asleep !== AWAKE) {
+            this.#sleepers++;
+        }
+
+        if (asleep === AWAKE) {
+            this.#motionOf(r, e);
+        } else {
+            this.#still(r);
+        }
+
+        return r;
+    }
+
+    /**
+     * The motion of body record `r` (entity `e`): its velocities, inverse masses, accelerations over the step
+     * (gravity, forces, torque, cleared here) and damping, and whether it drops through the `OneWay` colliders.
+     */
+    #motionOf(r: number, e: number): void {
+        const v = this.#v;
+        const b = this.#b;
+        const s = this.#s;
+        const h = this.#h;
+        const sub = h / this.substeps;
+        const type = this.#type[r] as number;
+        const moving = type !== BodyType.Static;
         const locked = type === BodyType.Dynamic && b.lockRotation[e] === 1;
         const inv = b.invMass[e] as number;
         const invInertia = b.invInertia[e] as number;
         const o = r * STRIDE;
-        s[o + X] = px + lx * cos - ly * sin;
-        s[o + Y] = py + lx * sin + ly * cos;
+        this.#motion[r] = type;
         s[o + VX] = moving ? (v.x[e] as number) : 0;
         s[o + VY] = moving ? (v.y[e] as number) : 0;
         s[o + W] = moving && !locked ? (v.angular[e] as number) : 0;
         s[o + INV_MASS] = inv;
         s[o + INV_INERTIA] = invInertia;
-        s[o + QC] = 1;
-        s[o + QS] = 0;
-        s[o + TURN] = 0;
         let ax = 0;
         let ay = 0;
         let alpha = 0;
@@ -952,15 +1120,70 @@ export class Physics implements PhysicsEngine {
         if (drop > 0) {
             b.dropThrough[e] = Math.max(drop - h, 0);
         }
+    }
 
-        this.#type[r] = type;
-        this.#body[r] = e;
-        const pose = this.#pose;
-        pose[r * 4] = px;
-        pose[r * 4 + 1] = py;
-        pose[r * 4 + 2] = cos;
-        pose[r * 4 + 3] = sin;
-        return r;
+    /** A sleeping body record: still, out of the solver (as heavy as a static body) and of the motion. */
+    #still(r: number): void {
+        const s = this.#s;
+        const o = r * STRIDE;
+        this.#motion[r] = BodyType.Static;
+        s[o + VX] = 0;
+        s[o + VY] = 0;
+        s[o + W] = 0;
+        s[o + INV_MASS] = 0;
+        s[o + INV_INERTIA] = 0;
+        s[o + AX] = 0;
+        s[o + AY] = 0;
+        s[o + ALPHA] = 0;
+        s[o + DAMPING] = 1;
+        s[o + ANGULAR_DAMPING] = 1;
+        this.#dropping[r] = 0;
+    }
+
+    /**
+     * Whether dynamic body `e` sleeps this step: `ASLEEP` where the engine left it, `SETTLING` when created asleep
+     * (or after `reset()`: its contacts are found again before it counts as still), `AWAKE` otherwise. A write of the
+     * game wakes it: its position, velocity or forces, `dropThrough`, `canSleep` set to 0, `sleeping` set to 0.
+     */
+    #sleepOf(e: number): number {
+        const b = this.#b;
+        const rest = this.#rest;
+        const known = rest.known[e] === 1;
+
+        if (b.sleeping[e] !== 1) {
+            // woken by the game: it rests again from 0
+            if (known) {
+                rest.forget(e);
+            }
+
+            return AWAKE;
+        }
+
+        const v = this.#v;
+        let disturbed =
+            !this.#sleep
+            || b.canSleep[e] !== 1
+            || v.x[e] !== 0
+            || v.y[e] !== 0
+            || v.angular[e] !== 0
+            || b.forceX[e] !== 0
+            || b.forceY[e] !== 0
+            || b.torque[e] !== 0
+            || (b.dropThrough[e] as number) > 0;
+
+        if (!disturbed && known) {
+            const t = this.#t;
+            const pose = rest.pose;
+            disturbed = t.x[e] !== pose[e * 3] || t.y[e] !== pose[e * 3 + 1] || t.rotation[e] !== pose[e * 3 + 2];
+        }
+
+        if (disturbed) {
+            b.sleeping[e] = 0;
+            rest.forget(e);
+            return AWAKE;
+        }
+
+        return known ? ASLEEP : SETTLING;
     }
 
     /**
@@ -1075,6 +1298,9 @@ export class Physics implements PhysicsEngine {
         this.#bodyOf[k] = r;
         this.#extent += Math.max(hiX - loX, hiY - loY);
         this.#sweep(k, r, shapeX + loX, shapeY + loY, shapeX + hiX, shapeY + hiY, reach);
+        // the farthest point of the body (a circle turns its outline, not its place)
+        const far = kind === ColliderKind.Circle ? reach + radius : reach;
+        this.#size[r] = Math.max(this.#size[r] as number, far);
         return 1;
     }
 
@@ -1155,6 +1381,7 @@ export class Physics implements PhysicsEngine {
             const hiY = Math.max(y1, y2);
             this.#extent += Math.max(hiX - loX, hiY - loY);
             this.#sweep(k + i, r, loX, loY, hiX, hiY, Math.max(reach1, reach2));
+            this.#size[r] = Math.max(this.#size[r] as number, reach1, reach2);
         }
 
         return segments;
@@ -1217,8 +1444,8 @@ export class Physics implements PhysicsEngine {
         const ra = this.#bodyOf[i] as number;
         const rb = this.#bodyOf[j] as number;
 
-        // two parts of the same body never meet
-        if (ra === rb) {
+        // two parts of the same body never meet; a sleeping pair is the one of the last step (`#carryFrozen`)
+        if (ra === rb || this.#frozen(ra, rb)) {
             return;
         }
 
@@ -1341,6 +1568,8 @@ export class Physics implements PhysicsEngine {
         c.flags[k] = flags;
         c.ia[k] = ia;
         c.ib[k] = ib;
+        c.bodyA[k] = this.#body[ia] as number;
+        c.bodyB[k] = this.#body[ib] as number;
         c.nx[k] = nx;
         c.ny[k] = ny;
         c.sensor[k] = sensor;
@@ -1583,11 +1812,21 @@ export class Physics implements PhysicsEngine {
         for (let k = 0; k < c.count; k++) {
             const a = c.a[k] as number;
             const bb = c.b[k] as number;
-            const was = prev.find(a, bb, c.part[k] as number);
-            c.before[k] = was;
+            // a sleeping pair was copied from its contact of the last step
+            let was = c.before[k] as number;
+
+            if (c.frozen[k] !== 1) {
+                was = prev.find(a, bb, c.part[k] as number);
+                c.before[k] = was;
+            }
 
             if (was >= 0) {
                 prev.after[was] = k;
+            }
+
+            // a sleeping pair keeps what it had: its impulses warm start it when it wakes
+            if (this.#dormant(c, k)) {
+                continue;
             }
 
             for (let p = 0; p < (c.points[k] as number); p++) {
@@ -1722,7 +1961,8 @@ export class Physics implements PhysicsEngine {
         const v = this.#v;
         const b = this.#b;
         const bodies = this.#body;
-        const types = this.#type;
+        // a sleeping body is left where it lies
+        const types = this.#motion;
 
         for (let i = 0; i < this.#records; i++) {
             if (types[i] === BodyType.Static) {
@@ -1873,7 +2113,7 @@ export class Physics implements PhysicsEngine {
 
         // a chain and a body are one pair: the impulses of its segments summed, at the point of the strongest
         for (let k = 0; k < c.count; k++) {
-            if (!((c.flags[k] as number) & CHAIN)) {
+            if (!((c.flags[k] as number) & CHAIN) || this.#dormant(c, k)) {
                 continue;
             }
 
@@ -1902,8 +2142,8 @@ export class Physics implements PhysicsEngine {
                 total = sums.get(key) ?? total;
             }
 
-            // a sensor, or a contact that did not push
-            if (total <= 0) {
+            // a sensor, a contact that did not push, or a sleeping pair (it passed nothing this step)
+            if (total <= 0 || this.#dormant(c, k)) {
                 continue;
             }
 
@@ -1924,6 +2164,306 @@ export class Physics implements PhysicsEngine {
             data.approachSpeed = c.approach[k] as number;
             events.impulse(a, b, data, this.#carrier(a), this.#carrier(b));
         }
+    }
+
+    // ── sleep ────────────────────────────────────────────────────────────
+
+    /**
+     * Copies the sleeping pairs of the last step as they were (`Contacts.copy`): their bodies have not moved, nothing
+     * is tested again. A pair whose collider or body is gone ends, and wakes the sleeping bodies it held up.
+     */
+    #carryFrozen(): void {
+        const removed = this.#removed;
+
+        // nothing sleeps: no pair to keep, nobody to wake
+        if (this.#sleepers === 0) {
+            removed.clear();
+            return;
+        }
+
+        const prev = this.#previous;
+        const c = this.#contacts;
+        const gone = removed.size > 0;
+
+        for (let j = 0; j < prev.count; j++) {
+            const bodyA = prev.bodyA[j] as number;
+            const bodyB = prev.bodyB[j] as number;
+            const ra = this.#recordAt(bodyA);
+            const rb = this.#recordAt(bodyB);
+            let lost = ra < 0 || rb < 0;
+
+            if (gone && !lost) {
+                lost =
+                    removed.has(prev.a[j] as number)
+                    || removed.has(prev.b[j] as number)
+                    || removed.has(bodyA)
+                    || removed.has(bodyB);
+            }
+
+            if (lost) {
+                this.#rouse(ra, bodyA);
+                this.#rouse(rb, bodyB);
+            } else if (this.#frozen(ra, rb)) {
+                c.copy(prev, j, ra, rb);
+            }
+        }
+
+        removed.clear();
+    }
+
+    /** The lines of the debug panel: the contacts and the step; the sleep on a line of its own, when on. */
+    #debugLines(): string[] {
+        const { stats } = this;
+        const lines = [`physics: ${stats.contacts} contacts · ${stats.time.toFixed(2)} ms`];
+
+        if (this.#sleep) {
+            lines.push(`sleep: ${stats.sleeping} asleep · ${stats.islands} islands`);
+        }
+
+        return lines;
+    }
+
+    /** Wakes the island of body record `r` (body `e`) in this step; `e` itself when it has no record (it lost its collider). */
+    #rouse(r: number, e: number): void {
+        if (r >= 0) {
+            this.#keep[r] = 1;
+        } else if (this.world.isAlive(e) && this.world.has(e, Body)) {
+            this.#b.sleeping[e] = 0;
+            this.#rest.forget(e);
+        }
+    }
+
+    /**
+     * The islands of this step: a union-find over the contacts between dynamic bodies (sensors aside; the sleeping
+     * pairs too, so that a sleeping pile stays one island). An island with a body awake wakes whole: an awake body
+     * touches it, or the game woke one of its bodies. A dynamic body that touches a kinematic one moving stays awake.
+     */
+    #joinIslands(): void {
+        if (!this.#sleep) {
+            this.#islands.count = 0;
+            return;
+        }
+
+        const n = this.#records;
+        const islands = this.#islands;
+        const c = this.#contacts;
+        const types = this.#type;
+        const asleep = this.#asleep;
+        const keep = this.#keep;
+        islands.reset(n);
+
+        for (let k = 0; k < c.count; k++) {
+            if (c.sensor[k]) {
+                continue;
+            }
+
+            const ra = c.ia[k] as number;
+            const rb = c.ib[k] as number;
+            const dynamicA = types[ra] === BodyType.Dynamic;
+            const dynamicB = types[rb] === BodyType.Dynamic;
+
+            if (dynamicA && dynamicB) {
+                islands.union(ra, rb);
+            } else if (dynamicA && !this.#isStill(rb)) {
+                keep[ra] = 1;
+            } else if (dynamicB && !this.#isStill(ra)) {
+                keep[rb] = 1;
+            }
+        }
+
+        if (this.#sleepers === 0) {
+            return;
+        }
+
+        const awake = this.#awake;
+        awake.fill(0, 0, n);
+
+        for (let r = 0; r < n; r++) {
+            if (types[r] === BodyType.Dynamic && (asleep[r] === AWAKE || keep[r] === 1)) {
+                awake[islands.find(r)] = 1;
+            }
+        }
+
+        for (let r = 0; r < n; r++) {
+            if (asleep[r] !== AWAKE && awake[islands.find(r)] === 1) {
+                this.#wake(r);
+            }
+        }
+    }
+
+    /** Wakes body record `r` in this step: back in the solver, its motion read again, its rest from 0. */
+    #wake(r: number): void {
+        const e = this.#body[r] as number;
+        this.#asleep[r] = AWAKE;
+        this.#b.sleeping[e] = 0;
+        this.#rest.forget(e);
+        this.#motionOf(r, e);
+    }
+
+    /**
+     * The rest of the bodies after the solve. A body rests while its fastest point is slower than `sleepSpeed` (its
+     * velocity and its turn, or the moves of the solver when they are faster: a body pushed out of an overlap is not
+     * at rest; Box2D v3) and it turns slower than `sleepAngularSpeed`; an island falls asleep once all its bodies have
+     * rested `sleepTime`: still, out of the solver, its pairs kept as they are.
+     */
+    #fallAsleep(dt: number): void {
+        if (!this.#sleep) {
+            this.stats.sleeping = 0;
+            this.stats.islands = 0;
+            return;
+        }
+
+        const n = this.#records;
+        const islands = this.#islands;
+        const types = this.#type;
+        const asleep = this.#asleep;
+        const lowest = this.#lowest;
+        const s = this.#s;
+        const t = this.#t;
+        const b = this.#b;
+        const rest = this.#rest;
+        const timer = rest.timer;
+        const from = this.#from;
+        const size = this.#size;
+        let sleeping = 0;
+        let count = 0;
+        lowest.fill(Number.POSITIVE_INFINITY, 0, n);
+
+        for (let r = 0; r < n; r++) {
+            if (types[r] !== BodyType.Dynamic) {
+                continue;
+            }
+
+            const root = islands.find(r);
+            const e = this.#body[r] as number;
+
+            if (root === r) {
+                count++;
+            }
+
+            if (asleep[r] !== AWAKE) {
+                sleeping++;
+
+                // created asleep, and nothing woke it: it lies where it is, its contacts found
+                if (asleep[r] === SETTLING) {
+                    rest.remember(e, t.x[e] as number, t.y[e] as number, t.rotation[e] as number);
+                }
+
+                continue;
+            }
+
+            const o = r * STRIDE;
+            const vx = s[o + VX] as number;
+            const vy = s[o + VY] as number;
+            const w = Math.abs(s[o + W] as number);
+            const far = size[r] as number;
+            const speed = Math.sqrt(vx * vx + vy * vy) + far * w;
+            const dx = (s[o + X] as number) - (from[r * 2] as number);
+            const dy = (s[o + Y] as number) - (from[r * 2 + 1] as number);
+            const turned = Math.abs(Math.sin(s[o + TURN] as number));
+            const moved = Math.sqrt(dx * dx + dy * dy) + far * turned;
+            const sleepVelocity = Math.max(speed, (POSITION_SLEEP_FACTOR * moved) / dt);
+            const resting =
+                b.canSleep[e] === 1
+                && this.#keep[r] === 0
+                && sleepVelocity <= this.sleepSpeed
+                && w <= this.sleepAngularSpeed;
+            const rested = resting ? (timer[e] as number) + dt : 0;
+            timer[e] = rested;
+            lowest[root] = Math.min(lowest[root] as number, rested);
+        }
+
+        for (let r = 0; r < n; r++) {
+            const quiet = types[r] === BodyType.Dynamic && asleep[r] === AWAKE;
+
+            if (quiet && (lowest[islands.find(r)] as number) >= this.sleepTime) {
+                this.#putToSleep(this.#body[r] as number, true);
+                sleeping++;
+            }
+        }
+
+        this.stats.sleeping = sleeping;
+        this.stats.islands = count;
+    }
+
+    /**
+     * Puts body `e` to sleep, still where it lies. `known`: its contacts are those of the last step (kept as they
+     * are), else they are found at the next step first.
+     */
+    #putToSleep(e: number, known: boolean): void {
+        const t = this.#t;
+        const v = this.#v;
+        v.x[e] = 0;
+        v.y[e] = 0;
+        v.angular[e] = 0;
+        this.#b.sleeping[e] = 1;
+
+        if (known) {
+            this.#rest.remember(e, t.x[e] as number, t.y[e] as number, t.rotation[e] as number);
+        } else {
+            this.#rest.forget(e);
+        }
+    }
+
+    /** Whether body record `r` stays still in this step: asleep, static, or kinematic without a velocity. */
+    #isStill(r: number): boolean {
+        const type = this.#type[r];
+
+        if (this.#asleep[r] === ASLEEP || type === BodyType.Static) {
+            return true;
+        }
+
+        if (type !== BodyType.Kinematic) {
+            return false;
+        }
+
+        const s = this.#s;
+        const o = r * STRIDE;
+        return s[o + VX] === 0 && s[o + VY] === 0 && s[o + W] === 0;
+    }
+
+    /** A sleeping pair: neither body moves and one of them sleeps; its contact is the one of the last step. */
+    #frozen(ra: number, rb: number): boolean {
+        if (this.#asleep[ra] !== ASLEEP && this.#asleep[rb] !== ASLEEP) {
+            return false;
+        }
+
+        return this.#isStill(ra) && this.#isStill(rb);
+    }
+
+    /** Whether contact `k` of this step is a sleeping pair kept from the last one, whose bodies did not wake. */
+    #dormant(c: Contacts, k: number): boolean {
+        if (c.frozen[k] !== 1) {
+            return false;
+        }
+
+        return this.#asleep[c.ia[k] as number] !== AWAKE || this.#asleep[c.ib[k] as number] !== AWAKE;
+    }
+
+    /** The record of body `e` in this step (or the last one, between two steps), or -1. */
+    #recordAt(e: number): number {
+        if (e >= this.#stampOf.length || this.#stampOf[e] !== this.#stamp) {
+            return -1;
+        }
+
+        return this.#slotOf[e] as number;
+    }
+
+    /** The body of an entity: itself, or the ancestor that carries a compound part; -1 for none. */
+    #bodyIndex(entity: Entity | number): number {
+        const index = typeof entity === "number" ? entity : entity.index;
+
+        if (!this.world.isAlive(index)) {
+            return -1;
+        }
+
+        return colliderBody(this.world, index, this.#frame);
+    }
+
+    /** A collider or a body left (destroyed, or a component removed): its sleeping pairs end at the next step. */
+    #gone(e: number): void {
+        this.#removed.add(e);
+        this.#rest.forget(e);
     }
 
     /**
@@ -1972,14 +2512,23 @@ export class Physics implements PhysicsEngine {
         this.#body = grown(this.#body, size);
         this.#bodyOf = grown(this.#bodyOf, size);
         this.#dropping = grown(this.#dropping, size);
+        this.#asleep = grown(this.#asleep, size);
+        this.#motion = grown(this.#motion, size);
+        this.#keep = grown(this.#keep, size);
+        this.#awake = new Uint8Array(size);
+        this.#lowest = new Float64Array(size);
+        this.#size = grown(this.#size, size);
+        this.#from = grown(this.#from, size * 2);
         this.#pose = grown(this.#pose, size * 4);
         this.#s = grown(this.#s, size * STRIDE);
         this.#g = grown(this.#g, size * GS);
         this.#chain = grown(this.#chain, size * SEGMENT_SIZE);
     }
 
-    /** Room for the body record of every entity slot. */
+    /** Room for the body record (and the rest) of every entity slot. */
     #reserveSlots(capacity: number): void {
+        this.#rest.reserve(capacity);
+
         if (this.#slotOf.length >= capacity) {
             return;
         }
