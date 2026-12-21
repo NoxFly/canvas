@@ -172,6 +172,7 @@ looks[1].uniforms.uGlitch = 0.8; // typed
 
 - Sizes are in pixels of the canvas, as for the other effects: on a screen of high density, set them from `sketch.pixelRatio` to keep the same look.
 - The patterns (big pixels, dots, bands, grain, ripples) are tied to the pixels of the canvas, not to the image: they do not slide when the camera moves an object under them.
+- Those that work *anywhere* filter one object too: `g.push().filter(halftone()).image(poster, 0, 0).pop()` draws the poster into a layer and runs the effect there, on WebGL2 (Canvas2D draws it as it is, with one warning, unless [`asFilter()`](./filters#effects-as-filters) gives it a Canvas2D form). `sobel`, `heatHaze` and `motionBlur` say how far they reach out of the object.
 - `matrix`, `mode`, `samples`, the number of colors of `palette` and `color: "neon"` are fixed at creation: another value is another program. Two instances with the same of them share their program.
 - They keep the alpha of the picture. **Anywhere** means that they can filter a single object too: they have the shape of a `FilterSource`, the type of the filters of one object (`name` is `"shaders/sobel"`; `margin` says how far they reach out of the object: one CSS pixel for `sobel`, `strength` for `heatHaze`, `direction` for `motionBlur`). `fog` and `vhs` have `scope: "screen"`: they only make sense on the whole screen.
 - `motionBlur` follows a move when you give it one, each frame: the move of the camera in world units, times `camera.zoom` and `sketch.pixelRatio`, is its `uDirection`.

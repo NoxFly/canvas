@@ -60,7 +60,7 @@ The other way round, `cap.svg()` of [`@noxfly/canvas/capture`](./capture.md#svg)
 | Cameras, `clip`, shadows, `blendMode`                                                    | `clip-path`, `feDropShadow`, `mix-blend-mode`                       |
 | The shapes of a World                                                                     | one `<path>` for each style                                         |
 
-What an SVG cannot hold is skipped or approached, with one warning for each kind: a conic gradient is painted with its first color, a `Path2D` is skipped (draw a `Path`), a textured mesh too (a colored one is drawn), `loadPixels` and `updatePixels` are skipped, and the composite operations that have no CSS equivalent (`destination-out`, `xor`...) draw normally. A shader paints its `fallback` color, without warning. The text keeps its font name: a viewer without the font shows another one. An image of another origin, which cannot be read, is linked by its URL.
+What an SVG cannot hold is skipped or approached, with one warning for each kind: a conic gradient is painted with its first color, a `Path2D` is skipped (draw a `Path`), a textured mesh too (a colored one is drawn), `loadPixels` and `updatePixels` are skipped, the composite operations that have no CSS equivalent (`destination-out`, `xor`...) draw normally, the filters that read their neighbours (`blur`, `dropShadow`...) are left out and a `g.layer()` is drawn as its drawings. A shader paints its `fallback` color, without warning. The text keeps its font name: a viewer without the font shows another one. An image of another origin, which cannot be read, is linked by its URL.
 
 ## Examples
 

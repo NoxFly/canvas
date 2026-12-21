@@ -8,8 +8,22 @@
 
 import { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
-import type { AnyCanvas, Context2D } from "./canvas-factory";
-import { type BlendMode, compositeOf, type FilterChain } from "./filter";
+import { type AnyCanvas, type Context2D, create2d } from "./canvas-factory";
+import {
+    type BlendMode,
+    compositeOf,
+    type FilterChain,
+    type FilterContext,
+    type FilterMargin,
+    type FilterStage,
+    filterChain,
+    joinChains,
+    type LayerSpec,
+    layerBox,
+    type PixelBox,
+    pixelRatioOf,
+    type RenderStats,
+} from "./filter";
 import { Gradient, Pattern } from "./gradient";
 import { MESH_SLOW_TRIANGLES, type MeshData, meshTriangles } from "./mesh";
 import { FALLBACK_COLOR, type Paint, warnColor, warnOnce } from "./paint";
@@ -34,9 +48,16 @@ const CACHE_LIMIT = 512;
 
 /**
  * Values kept by `save()` besides the context state: fill on, stroke on, font size, family, style, leading, the
- * filter and its version, and the paints of the fill, the stroke and the shadow as they were given (before the filter).
+ * filter and its version, the paints of the fill, the stroke and the shadow as they were given (before the filter),
+ * and the chain that needs a layer.
  */
-const STACK_STRIDE = 11;
+const STACK_STRIDE = 12;
+
+/** A layer canvas unused for this many frames is let go. */
+const LAYER_FRAMES = 60;
+/** The sides of a layer are rounded up to this many pixels: a moving object keeps the same canvas. */
+const LAYER_STEP = 8;
+const NO_MARGIN: FilterMargin = { left: 0, right: 0, top: 0, bottom: 0 };
 
 /** Context properties that a backing store resize resets, restored right after it. */
 const KEPT_PROPS = [
@@ -97,6 +118,35 @@ interface Native {
     readonly native: CanvasGradient | CanvasPattern;
 }
 
+/** A canvas of the pool of the layers. */
+interface Pooled {
+    readonly canvas: AnyCanvas;
+    readonly context: Context2D;
+    busy: boolean;
+    /** The last frame it was used in. */
+    frame: number;
+}
+
+/** A layer being drawn into: its canvas, where it goes, and how. */
+interface Layer2d {
+    readonly pooled: Pooled;
+    /** Its top-left corner on the canvas, in device pixels, and its size. */
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    /** Nothing of it can show: it is drawn into, then dropped. */
+    readonly empty: boolean;
+    readonly chain: FilterChain | null;
+    readonly mode: GlobalCompositeOperation;
+    readonly alpha: number;
+    /** The depth of the state stack it was opened at: a `restore()` under it closes it. */
+    readonly depth: number;
+    /** Opened by a drawing under filters that read their neighbours, not by `beginLayer()`. */
+    readonly implicit: boolean;
+    readonly context: FilterContext;
+}
+
 /** A tint that changes nothing. */
 function isWhite(tint: Color): boolean {
     return tint.r === 1 && tint.g === 1 && tint.b === 1;
@@ -106,8 +156,17 @@ function isWhite(tint: Color): boolean {
 export class Canvas2dRenderer implements Renderer {
     public readonly kind: RendererKind = "2d";
     public readonly canvas: AnyCanvas;
-    public readonly context: Context2D;
     public onRestore: (() => void) | null = null;
+    /** The context drawn into: the canvas's, or the one of the layer open. */
+    #ctx: Context2D;
+    readonly #main: Context2D;
+    readonly #layers: Layer2d[] = [];
+    readonly #pool: Pooled[] = [];
+    /** Where the context drawn into is on the canvas: the top-left corner of the layer open, in device pixels. */
+    #offsetX = 0;
+    #offsetY = 0;
+    #frame = 0;
+    readonly #stats: RenderStats = { layers: 0, passes: 0, copies: 0 };
     readonly #natives = new WeakMap<Gradient | Pattern, Native>();
     readonly #tints = new TintCache();
     #fill = true;
@@ -120,6 +179,8 @@ export class Canvas2dRenderer implements Renderer {
     /** The color filters of the state, `null` without (or when they change nothing), and the version it was set at. */
     #filter: FilterChain | null = null;
     #filterVersion = 0;
+    /** The chain of the state when it needs a layer: what is drawn under it goes into one. */
+    #chain: FilterChain | null = null;
     /** The paints as they were given: the styles of the context are made from them again when the filter changes. */
     #fillPaint: Paint = "#ffffff";
     #strokePaint: Paint = "#000000";
@@ -139,19 +200,39 @@ export class Canvas2dRenderer implements Renderer {
         }
 
         this.canvas = canvas;
-        this.context = context;
+        this.#ctx = context;
+        this.#main = context;
         context.fillStyle = "#ffffff";
         context.strokeStyle = "#000000";
         context.lineWidth = 1;
         this.#applyFont();
     }
 
+    /** The size of what is drawn into: the canvas, or the layer open. */
+    get #width(): number {
+        return this.#layers.at(-1)?.width ?? this.canvas.width;
+    }
+
+    get #height(): number {
+        return this.#layers.at(-1)?.height ?? this.canvas.height;
+    }
+
     // ── surface ──────────────────────────────────────────────────────────
 
+    /** The context drawn into, with the current transform and styles: the canvas's, or the one of the layer open. */
+    public get context(): Context2D {
+        return this.#ctx;
+    }
+
+    /** Layers and passes since the start of the frame. */
+    public get stats(): RenderStats {
+        return this.#stats;
+    }
+
     public resize(pixelWidth: number, pixelHeight: number): void {
-        const ctx = this.context as unknown as Record<string, unknown>;
+        const ctx = this.#main as unknown as Record<string, unknown>;
         const kept = KEPT_PROPS.map(key => ctx[key]);
-        const dash = this.context.getLineDash();
+        const dash = this.#main.getLineDash();
 
         // resizing the backing store resets the whole context state
         this.canvas.width = pixelWidth;
@@ -161,25 +242,51 @@ export class Canvas2dRenderer implements Renderer {
             ctx[key] = kept[i];
         });
 
-        this.context.setLineDash(dash);
+        this.#main.setLineDash(dash);
     }
 
     public beginFrame(): boolean {
+        this.#frame++;
+        this.#stats.layers = 0;
+        this.#stats.passes = 0;
+        this.#stats.copies = 0;
         return true;
     }
 
-    public endFrame(): void {}
+    /** The scene is drawn: the layer of the filters of the state, if open, is put on the canvas. */
+    public endScene(): void {
+        this.#closeImplicit();
+    }
+
+    public endFrame(): void {
+        while (this.#layers.length > 0) {
+            this.#close();
+        }
+
+        // the canvases no layer used for a while are let go
+        const frame = this.#frame;
+
+        for (let i = this.#pool.length - 1; i >= 0; i--) {
+            const pooled = this.#pool[i] as Pooled;
+
+            if (frame - pooled.frame > LAYER_FRAMES) {
+                this.#pool.splice(i, 1);
+            }
+        }
+    }
 
     public clear(): void {
-        const ctx = this.context;
+        this.#closeImplicit();
+        const ctx = this.#ctx;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.clearRect(0, 0, this.#width, this.#height);
         ctx.restore();
     }
 
     public background(paint: Paint): void {
-        const ctx = this.context;
+        this.#closeImplicit();
+        const ctx = this.#ctx;
         // the background is not filtered
         const filter = this.#filter;
         this.#filter = null;
@@ -188,13 +295,15 @@ export class Canvas2dRenderer implements Renderer {
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = "source-over";
         ctx.fillStyle = this.#style(paint);
-        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.fillRect(0, 0, this.#width, this.#height);
         ctx.restore();
         this.#filter = filter;
     }
 
     public destroy(): void {
         this.#stack.length = 0;
+        this.#layers.length = 0;
+        this.#pool.length = 0;
     }
 
     // ── state stack ──────────────────────────────────────────────────────
@@ -206,7 +315,8 @@ export class Canvas2dRenderer implements Renderer {
     public save(): void {
         this.#stack.push(this.#fill, this.#stroke, this.#fontSize, this.#fontFamily, this.#fontStyle, this.#leading);
         this.#stack.push(this.#filter, this.#filterVersion, this.#fillPaint, this.#strokePaint, this.#shadowPaint);
-        this.context.save();
+        this.#stack.push(this.#chain);
+        this.#ctx.save();
     }
 
     public restore(): void {
@@ -214,7 +324,13 @@ export class Canvas2dRenderer implements Renderer {
             return;
         }
 
+        // a layer opened at this depth ends here: its context has no state to restore
+        while (this.#layers.length > 0 && this.depth <= (this.#layers.at(-1) as Layer2d).depth) {
+            this.#close();
+        }
+
         const s = this.#stack;
+        this.#chain = s.pop() as FilterChain | null;
         this.#shadowPaint = s.pop() as Color | string | null;
         this.#strokePaint = s.pop() as Paint;
         this.#fillPaint = s.pop() as Paint;
@@ -226,7 +342,7 @@ export class Canvas2dRenderer implements Renderer {
         this.#fontSize = s.pop() as number;
         this.#stroke = s.pop() as boolean;
         this.#fill = s.pop() as boolean;
-        this.context.restore();
+        this.#ctx.restore();
     }
 
     public restoreTo(depth: number): void {
@@ -235,35 +351,326 @@ export class Canvas2dRenderer implements Renderer {
         }
     }
 
+    // ── layers ───────────────────────────────────────────────────────────
+
+    public beginLayer(spec: LayerSpec): void {
+        this.#closeImplicit();
+        const ctx = this.#ctx;
+        // the state applies to the group as to any drawing: its filters after the group's, its opacity, its blend mode
+        const chain = joinChains(spec.filter, this.#chain ?? this.#filter);
+        chain?.refresh();
+        const mode = spec.blend === null ? ctx.globalCompositeOperation : compositeOf(spec.blend);
+        const alpha = spec.alpha * ctx.globalAlpha;
+        this.save();
+        this.#open(chain, mode, alpha, spec.bounds, false);
+        // inside: opacity 1, normal blend, no shadow nor filter
+        const inner = this.#ctx;
+        inner.globalAlpha = 1;
+        this.#filter = null;
+        this.#filterVersion = 0;
+        this.#chain = null;
+        this.clearShadow();
+        inner.fillStyle = this.#style(this.#fillPaint);
+        inner.strokeStyle = this.#style(this.#strokePaint);
+    }
+
+    public endLayer(): void {
+        this.#closeImplicit();
+        const top = this.#layers.at(-1);
+
+        if (top === undefined) {
+            return;
+        }
+
+        this.restoreTo(top.depth);
+        // the restore of the save of beginLayer closes the layer first
+        this.restore();
+    }
+
+    /** Opens a layer for what follows: a canvas of the pool, set as the context drawn into. */
+    #open(
+        chain: FilterChain | null,
+        mode: GlobalCompositeOperation,
+        alpha: number,
+        bounds: PixelBox | null,
+        implicit: boolean,
+    ): void {
+        const parent = this.#ctx;
+        const m = parent.getTransform();
+        const { width, height } = this.canvas;
+        const yUp = m.a * m.d - m.b * m.c < 0;
+        const context = { pixelRatio: pixelRatioOf(this.canvas), yUp, width, height };
+        const margin = chain === null ? NO_MARGIN : chain.margin(context);
+        const box = layerBox(bounds, margin, width, height);
+        const x = box === null ? 0 : box.x0;
+        const y = box === null ? 0 : box.y0;
+        const layerWidth = box === null ? 1 : Math.ceil((box.x1 - x) / LAYER_STEP) * LAYER_STEP;
+        const layerHeight = box === null ? 1 : Math.ceil((box.y1 - y) / LAYER_STEP) * LAYER_STEP;
+        const pooled = this.#acquire(layerWidth, layerHeight);
+        const inner = pooled.context;
+        const kept = parent as unknown as Record<string, unknown>;
+        const target = inner as unknown as Record<string, unknown>;
+        inner.setTransform(1, 0, 0, 1, 0, 0);
+        inner.globalAlpha = 1;
+        inner.globalCompositeOperation = "source-over";
+        inner.clearRect(0, 0, layerWidth, layerHeight);
+
+        for (const key of KEPT_PROPS) {
+            target[key] = kept[key];
+        }
+
+        inner.setLineDash(parent.getLineDash());
+        inner.globalCompositeOperation = "source-over";
+        inner.setTransform(m.a, m.b, m.c, m.d, m.e + this.#offsetX - x, m.f + this.#offsetY - y);
+        this.#layers.push({
+            pooled,
+            x,
+            y,
+            width: layerWidth,
+            height: layerHeight,
+            empty: box === null,
+            chain,
+            mode,
+            alpha,
+            depth: this.depth,
+            implicit,
+            context: { ...context, width: layerWidth, height: layerHeight },
+        });
+        this.#ctx = inner;
+        this.#offsetX = x;
+        this.#offsetY = y;
+        this.#stats.layers++;
+    }
+
+    /** Closes the last layer: back to the context under it, onto which the layer is drawn. */
+    #close(): void {
+        const layer = this.#layers.pop() as Layer2d;
+        const inner = this.#ctx;
+        const below = this.#layers.at(-1);
+        const parent = below === undefined ? this.#main : below.pooled.context;
+        this.#offsetX = below === undefined ? 0 : below.x;
+        this.#offsetY = below === undefined ? 0 : below.y;
+
+        if (layer.implicit) {
+            // the state changed inside it at the same depth: the context under it takes it back
+            const kept = inner as unknown as Record<string, unknown>;
+            const target = parent as unknown as Record<string, unknown>;
+
+            for (const key of KEPT_PROPS) {
+                if (key !== "globalCompositeOperation") {
+                    target[key] = kept[key];
+                }
+            }
+
+            const m = inner.getTransform();
+            parent.setLineDash(inner.getLineDash());
+            parent.setTransform(m.a, m.b, m.c, m.d, m.e + layer.x - this.#offsetX, m.f + layer.y - this.#offsetY);
+        }
+
+        this.#ctx = parent;
+
+        if (!layer.empty) {
+            this.#compose(layer);
+        }
+
+        layer.pooled.busy = false;
+    }
+
+    /** Closes the layer the filters of the state opened, if it is open. */
+    #closeImplicit(): void {
+        if (this.#layers.at(-1)?.implicit === true) {
+            this.#close();
+        }
+    }
+
+    /** Before a drawing: under filters that read their neighbours, the drawings that follow one another share a layer. */
+    #enter(): void {
+        const chain = this.#chain;
+        const top = this.#layers.at(-1);
+
+        if (top?.implicit === true) {
+            if (top.chain === chain) {
+                return;
+            }
+
+            this.#close();
+        }
+
+        if (chain !== null) {
+            this.#open(chain, this.#ctx.globalCompositeOperation, 1, null, true);
+        }
+    }
+
+    /** Draws a closed layer onto the context under it: its filters, its opacity and its blend mode. */
+    #compose(layer: Layer2d): void {
+        const ctx = this.#ctx;
+        const x = layer.x - this.#offsetX;
+        const y = layer.y - this.#offsetY;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = layer.alpha;
+        ctx.globalCompositeOperation = layer.mode;
+        ctx.shadowColor = "rgba(0, 0, 0, 0)";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+        const stages = this.#usable(layer.chain, !layer.implicit);
+        const css = stages.map((stage: FilterStage): string | undefined => {
+            const text = stage.source.canvas2d?.css?.(stage.source.uniforms, layer.context);
+            // "": the filter has no CSS form there
+            return text === "" ? undefined : text;
+        });
+        let image: AnyCanvas = layer.pooled.canvas;
+        const { width, height } = layer;
+
+        if (stages.length === 0 || (this.#cssSupported() && !css.includes(undefined))) {
+            // one drawing: ctx.filter does the whole chain
+            if (stages.length > 0) {
+                ctx.filter = css.join(" ");
+            }
+
+            ctx.drawImage(image, 0, 0, width, height, x, y, width, height);
+            this.#stats.passes++;
+            ctx.restore();
+            return;
+        }
+
+        const scratch: Pooled[] = [];
+
+        stages.forEach((stage: FilterStage, i: number): void => {
+            const last = i === stages.length - 1;
+            let target = ctx;
+            let at = { x, y };
+
+            if (!last) {
+                const pooled = this.#acquire(width, height);
+                scratch.push(pooled);
+                target = pooled.context;
+                at = { x: 0, y: 0 };
+                target.setTransform(1, 0, 0, 1, 0, 0);
+                target.globalAlpha = 1;
+                target.globalCompositeOperation = "source-over";
+                target.clearRect(0, 0, width, height);
+            }
+
+            this.#stage(target, stage, image, at.x, at.y, layer, css[i]);
+            image = target.canvas;
+            this.#stats.passes++;
+        });
+
+        for (const pooled of scratch) {
+            pooled.busy = false;
+        }
+
+        ctx.restore();
+    }
+
+    /** One stage of the filters of a layer: by \`ctx.filter\`, by the drawing of the filter, or a filtered copy. */
+    #stage(
+        target: Context2D,
+        stage: FilterStage,
+        image: AnyCanvas,
+        x: number,
+        y: number,
+        layer: Layer2d,
+        css: string | undefined,
+    ): void {
+        const { width, height } = layer;
+        const source = stage.source;
+        const draw = source.canvas2d?.draw;
+
+        if (css !== undefined && this.#cssSupported()) {
+            target.filter = css;
+            target.drawImage(image, 0, 0, width, height, x, y, width, height);
+            target.filter = "none";
+        } else if (draw) {
+            draw(target, image, x, y, width, height, source.uniforms, layer.context);
+        } else {
+            // a color filter without CSS: a filtered copy of the image so far
+            const chain = filterChain([source]);
+            chain?.refresh();
+            const copy = this.#tints.colored(image, undefined, undefined, chain);
+            target.drawImage(copy, 0, 0, width, height, x, y, width, height);
+        }
+    }
+
+    /** The stages of a chain that Canvas2D can do; the others are skipped, with a warning each. */
+    #usable(chain: FilterChain | null, group: boolean): FilterStage[] {
+        if (chain === null) {
+            return [];
+        }
+
+        return chain.layerStages(group).filter((stage: FilterStage): boolean => {
+            const usable = stage.matrix !== null || stage.source.canvas2d !== undefined;
+
+            if (!usable) {
+                const name = stage.source.name ?? "effect";
+                warnOnce(`canvas2d-filter-${name}`, `Canvas2D: "${name}" has no Canvas2D form: it is skipped.`);
+            }
+
+            return usable;
+        });
+    }
+
+    /** A canvas of the pool of exactly this size, made when none is free. */
+    #acquire(width: number, height: number): Pooled {
+        let pooled = this.#pool.find(
+            (p: Pooled): boolean => !p.busy && p.canvas.width === width && p.canvas.height === height,
+        );
+
+        if (!pooled) {
+            const made = create2d(width, height);
+            pooled = { canvas: made.canvas, context: made.context, busy: false, frame: 0 };
+            this.#pool.push(pooled);
+        }
+
+        pooled.busy = true;
+        pooled.frame = this.#frame;
+        return pooled;
+    }
+
+    /** Whether \`ctx.filter\` works: tried once (Safari had none until recently; what it does not know, it does not keep). */
+    #cssSupported(): boolean {
+        if (this.#cssFilters === undefined) {
+            const ctx = this.#main;
+            const before = ctx.filter;
+            ctx.filter = "grayscale(1)";
+            this.#cssFilters = ctx.filter === "grayscale(1)";
+            ctx.filter = before;
+        }
+
+        return this.#cssFilters;
+    }
+
     // ── transform ────────────────────────────────────────────────────────
 
     public setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
-        this.context.setTransform(a, b, c, d, e, f);
+        this.#ctx.setTransform(a, b, c, d, e - this.#offsetX, f - this.#offsetY);
     }
 
     public getTransform(): readonly [number, number, number, number, number, number] {
-        const m = this.context.getTransform();
-        return [m.a, m.b, m.c, m.d, m.e, m.f];
+        const m = this.#ctx.getTransform();
+        return [m.a, m.b, m.c, m.d, m.e + this.#offsetX, m.f + this.#offsetY];
     }
 
     public transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
-        this.context.transform(a, b, c, d, e, f);
+        this.#ctx.transform(a, b, c, d, e, f);
     }
 
     public translate(x: number, y: number): void {
-        this.context.translate(x, y);
+        this.#ctx.translate(x, y);
     }
 
     public rotate(angle: number): void {
-        this.context.rotate(angle);
+        this.#ctx.rotate(angle);
     }
 
     public scale(x: number, y: number): void {
-        this.context.scale(x, y);
+        this.#ctx.scale(x, y);
     }
 
     public clipRect(x: number, y: number, width: number, height: number): void {
-        const ctx = this.context;
+        const ctx = this.#ctx;
         ctx.beginPath();
         ctx.rect(x, y, width, height);
         ctx.clip();
@@ -277,7 +684,7 @@ export class Canvas2dRenderer implements Renderer {
             return;
         }
 
-        this.context.fillStyle = this.#style(paint);
+        this.#ctx.fillStyle = this.#style(paint);
         this.#fillPaint = paint;
         this.#fill = true;
     }
@@ -288,44 +695,62 @@ export class Canvas2dRenderer implements Renderer {
             return;
         }
 
-        this.context.strokeStyle = this.#style(paint);
+        this.#ctx.strokeStyle = this.#style(paint);
         this.#strokePaint = paint;
         this.#stroke = true;
     }
 
     public setLineWidth(width: number): void {
-        this.context.lineWidth = width;
+        this.#ctx.lineWidth = width;
     }
 
     public setLineCap(cap: CanvasLineCap): void {
-        this.context.lineCap = cap;
+        this.#ctx.lineCap = cap;
     }
 
     public setLineJoin(join: CanvasLineJoin): void {
-        this.context.lineJoin = join;
+        this.#ctx.lineJoin = join;
     }
 
     public setLineDash(segments: readonly number[], offset: number): void {
-        this.context.setLineDash(segments as number[]);
-        this.context.lineDashOffset = offset;
+        this.#ctx.setLineDash(segments as number[]);
+        this.#ctx.lineDashOffset = offset;
     }
 
     public get alpha(): number {
-        return this.context.globalAlpha;
+        return this.#ctx.globalAlpha;
     }
 
     public setAlpha(alpha: number): void {
-        this.context.globalAlpha = alpha;
+        this.#ctx.globalAlpha = alpha;
     }
 
     public setBlendMode(mode: BlendMode): void {
-        this.context.globalCompositeOperation = compositeOf(mode);
+        const operation = compositeOf(mode);
+        const top = this.#layers.at(-1);
+
+        if (top?.implicit === true) {
+            // the layer of the filters is drawn normally inside, and blended as a whole
+            if (operation === top.mode) {
+                return;
+            }
+
+            this.#close();
+        }
+
+        this.#ctx.globalCompositeOperation = operation;
     }
 
     public setFilter(chain: FilterChain | null): void {
         chain?.refresh();
         const active = chain === null || chain.identity ? null : chain;
         const version = active === null ? 0 : active.version;
+        const layered = chain?.layered ? chain : null;
+
+        if (layered !== this.#chain) {
+            this.#closeImplicit();
+            this.#chain = layered;
+        }
 
         if (active === this.#filter && version === this.#filterVersion) {
             return;
@@ -334,7 +759,7 @@ export class Canvas2dRenderer implements Renderer {
         this.#filter = active;
         this.#filterVersion = version;
         // the colors of the state are made again through the new filter
-        const ctx = this.context;
+        const ctx = this.#ctx;
         ctx.fillStyle = this.#style(this.#fillPaint);
         ctx.strokeStyle = this.#style(this.#strokePaint);
 
@@ -344,7 +769,7 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void {
-        const ctx = this.context;
+        const ctx = this.#ctx;
         this.#shadowPaint = color;
         ctx.shadowColor = this.#colorCss(color);
         ctx.shadowBlur = blur;
@@ -353,7 +778,7 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public clearShadow(): void {
-        const ctx = this.context;
+        const ctx = this.#ctx;
         this.#shadowPaint = null;
         ctx.shadowColor = "rgba(0, 0, 0, 0)";
         ctx.shadowBlur = 0;
@@ -362,7 +787,7 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public setSmoothing(enabled: boolean): void {
-        this.context.imageSmoothingEnabled = enabled;
+        this.#ctx.imageSmoothingEnabled = enabled;
     }
 
     public setFontSize(size: number): void {
@@ -381,10 +806,10 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public setTextAlign(horizontal: CanvasTextAlign, vertical?: CanvasTextBaseline): void {
-        this.context.textAlign = horizontal;
+        this.#ctx.textAlign = horizontal;
 
         if (vertical) {
-            this.context.textBaseline = vertical;
+            this.#ctx.textBaseline = vertical;
         }
     }
 
@@ -395,11 +820,13 @@ export class Canvas2dRenderer implements Renderer {
     // ── shapes ───────────────────────────────────────────────────────────
 
     public point(x: number, y: number): void {
+        this.#enter();
+
         if (!this.#stroke) {
             return;
         }
 
-        const ctx = this.context;
+        const ctx = this.#ctx;
         const fill = ctx.fillStyle;
         ctx.fillStyle = ctx.strokeStyle;
         ctx.beginPath();
@@ -409,11 +836,13 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public line(x1: number, y1: number, x2: number, y2: number): void {
+        this.#enter();
+
         if (!this.#stroke) {
             return;
         }
 
-        const ctx = this.context;
+        const ctx = this.#ctx;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
@@ -421,7 +850,8 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public rect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void {
-        const ctx = this.context;
+        this.#enter();
+        const ctx = this.#ctx;
         ctx.beginPath();
 
         if (radii === undefined) {
@@ -434,21 +864,24 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public circle(x: number, y: number, radius: number): void {
-        const ctx = this.context;
+        this.#enter();
+        const ctx = this.#ctx;
         ctx.beginPath();
         ctx.arc(x, y, radius, 0, TAU);
         this.#paint();
     }
 
     public ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number): void {
-        const ctx = this.context;
+        this.#enter();
+        const ctx = this.#ctx;
         ctx.beginPath();
         ctx.ellipse(x, y, radiusX, radiusY, rotation, 0, TAU);
         this.#paint();
     }
 
     public arc(x: number, y: number, radius: number, start: number, end: number, mode: ArcMode): void {
-        const ctx = this.context;
+        this.#enter();
+        const ctx = this.#ctx;
         ctx.beginPath();
 
         if (mode === "pie") {
@@ -465,7 +898,8 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public triangle(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): void {
-        const ctx = this.context;
+        this.#enter();
+        const ctx = this.#ctx;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
@@ -475,18 +909,23 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public polygon(points: Points): void {
+        this.#enter();
+
         if (this.#trace(points, true)) {
             this.#paint();
         }
     }
 
     public polyline(points: Points): void {
+        this.#enter();
+
         if (this.#trace(points, false) && this.#stroke) {
-            this.context.stroke();
+            this.#ctx.stroke();
         }
     }
 
     public path(path: string | Path | Path2D): void {
+        this.#enter();
         let p: Path2D;
 
         if (typeof path === "string") {
@@ -498,11 +937,11 @@ export class Canvas2dRenderer implements Renderer {
         }
 
         if (this.#fill) {
-            this.context.fill(p);
+            this.#ctx.fill(p);
         }
 
         if (this.#stroke) {
-            this.context.stroke(p);
+            this.#ctx.stroke(p);
         }
     }
 
@@ -511,7 +950,8 @@ export class Canvas2dRenderer implements Renderer {
      * go over all the fills.
      */
     public shapes(run: ShapeRun): void {
-        const ctx = this.context;
+        this.#enter();
+        const ctx = this.#ctx;
         const { entities, xs, ys, angles, baseAlpha, shapes: s } = run;
         let open = false;
         let fill: Paint | undefined;
@@ -627,12 +1067,16 @@ export class Canvas2dRenderer implements Renderer {
     // ── text, images, pixels ─────────────────────────────────────────────
 
     public text(value: string, x: number, y: number, upright: boolean): void {
+        this.#enter();
+
         if (this.#fill) {
             this.#lines(value, x, y, upright, true);
         }
     }
 
     public strokeText(value: string, x: number, y: number, upright: boolean): void {
+        this.#enter();
+
         if (this.#stroke) {
             this.#lines(value, x, y, upright, false);
         }
@@ -640,7 +1084,7 @@ export class Canvas2dRenderer implements Renderer {
 
     /** Fills or strokes each line of `value`, upright around (x, y) when asked. */
     #lines(value: string, x: number, y: number, upright: boolean, fill: boolean): void {
-        const ctx = this.context;
+        const ctx = this.#ctx;
 
         if (upright) {
             ctx.save();
@@ -672,7 +1116,7 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public measureText(value: string): TextMetrics {
-        return this.context.measureText(value);
+        return this.#ctx.measureText(value);
     }
 
     public image(
@@ -685,7 +1129,8 @@ export class Canvas2dRenderer implements Renderer {
         crop?: ImageCrop,
         tint?: Color,
     ): void {
-        const ctx = this.context;
+        this.#enter();
+        const ctx = this.#ctx;
         const dx = upright ? 0 : x;
         const dy = upright ? 0 : y;
         const tinted = tint !== undefined && !isWhite(tint);
@@ -733,19 +1178,11 @@ export class Canvas2dRenderer implements Renderer {
             return "";
         }
 
-        if (this.#cssFilters === undefined) {
-            // Safari had no ctx.filter until recently: what it does not know, it does not keep
-            const ctx = this.context;
-            const before = ctx.filter;
-            ctx.filter = "grayscale(1)";
-            this.#cssFilters = ctx.filter === "grayscale(1)";
-            ctx.filter = before;
-        }
-
-        return this.#cssFilters ? chain.css : "";
+        return this.#cssSupported() ? chain.css : "";
     }
 
     public mesh(mesh: MeshData, image?: CanvasImageSource): void {
+        this.#enter();
         const triangles = meshTriangles(mesh, image !== undefined);
 
         if (triangles === 0) {
@@ -764,7 +1201,7 @@ export class Canvas2dRenderer implements Renderer {
             return;
         }
 
-        const ctx = this.context;
+        const ctx = this.#ctx;
 
         if (mesh.colors) {
             this.#coloredMesh(mesh, triangles);
@@ -781,7 +1218,7 @@ export class Canvas2dRenderer implements Renderer {
 
     /** Adds the triangle `t` of the mesh to the path; `upright` turns it the same way as the others, so that they never cancel each other. */
     #triangleOf(mesh: MeshData, t: number, upright: boolean): void {
-        const ctx = this.context;
+        const ctx = this.#ctx;
         const v = mesh.vertices;
         const i = mesh.indices;
         let a = i ? (i[t * 3] as number) : t * 3;
@@ -809,7 +1246,7 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     #coloredMesh(mesh: MeshData, triangles: number): void {
-        const ctx = this.context;
+        const ctx = this.#ctx;
         const colors = mesh.colors as ArrayLike<number>;
         const indices = mesh.indices;
         const before = ctx.fillStyle;
@@ -850,7 +1287,7 @@ export class Canvas2dRenderer implements Renderer {
             warnOnce("canvas2d-mesh-colors", "Canvas2D: the colors of the vertices do not tint a textured mesh.");
         }
 
-        const ctx = this.context;
+        const ctx = this.#ctx;
         const css = this.#cssFilter();
         const filterBefore = css === "" ? "" : ctx.filter;
         let picture = image;
@@ -916,31 +1353,33 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     public loadPixels(): ImageData {
-        return this.context.getImageData(0, 0, this.canvas.width, this.canvas.height);
+        this.#closeImplicit();
+        return this.#main.getImageData(0, 0, this.canvas.width, this.canvas.height);
     }
 
     public updatePixels(pixels: ImageData, x: number, y: number): void {
-        this.context.putImageData(pixels, x, y);
+        this.#closeImplicit();
+        this.#ctx.putImageData(pixels, x - this.#offsetX, y - this.#offsetY);
     }
 
     public createImageData(width: number, height: number): ImageData {
-        return this.context.createImageData(width, height);
+        return this.#ctx.createImageData(width, height);
     }
 
     // ── internals ────────────────────────────────────────────────────────
 
     #paint(): void {
         if (this.#fill) {
-            this.context.fill();
+            this.#ctx.fill();
         }
 
         if (this.#stroke) {
-            this.context.stroke();
+            this.#ctx.stroke();
         }
     }
 
     #trace(points: Points, close: boolean): boolean {
-        const ctx = this.context;
+        const ctx = this.#ctx;
         const n = points.length;
         ctx.beginPath();
 
@@ -1051,11 +1490,11 @@ export class Canvas2dRenderer implements Renderer {
         const c = gradient.coords as [number, number, number, number, number, number];
 
         if (gradient.type === "linear") {
-            native = this.context.createLinearGradient(c[0], c[1], c[2], c[3]);
+            native = this.#ctx.createLinearGradient(c[0], c[1], c[2], c[3]);
         } else if (gradient.type === "radial") {
-            native = this.context.createRadialGradient(c[0], c[1], c[2], c[3], c[4], c[5]);
+            native = this.#ctx.createRadialGradient(c[0], c[1], c[2], c[3], c[4], c[5]);
         } else {
-            native = this.context.createConicGradient(c[0], c[1], c[2]);
+            native = this.#ctx.createConicGradient(c[0], c[1], c[2]);
         }
 
         for (const [offset, color] of gradient.stops) {
@@ -1071,7 +1510,7 @@ export class Canvas2dRenderer implements Renderer {
         const source = chain
             ? (this.#tints.colored(pattern.source, undefined, undefined, chain) as CanvasImageSource)
             : pattern.source;
-        const native = this.context.createPattern(source, pattern.repetition);
+        const native = this.#ctx.createPattern(source, pattern.repetition);
 
         if (!native) {
             warnOnce("pattern-source", "a Pattern could not be created from its source: black is used instead.");
@@ -1082,7 +1521,7 @@ export class Canvas2dRenderer implements Renderer {
     }
 
     #applyFont(): void {
-        this.context.font = `${this.#fontStyle} ${this.#fontSize}px ${this.#fontFamily}`;
+        this.#ctx.font = `${this.#fontStyle} ${this.#fontSize}px ${this.#fontFamily}`;
     }
 }
 

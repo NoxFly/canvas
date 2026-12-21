@@ -41,7 +41,8 @@ export const SOURCE_OVER: BlendFunc = both("ONE", "ONE_MINUS_SRC_ALPHA");
 /**
  * The composite operations that a blend function can do: they only change the pixels a shape covers,
  * like Canvas2D does. `source-in`, `destination-in`, `copy`… also clear what the shape does not
- * cover, and `overlay`, `hue`… read the backdrop in a way a blend function cannot: not supported.
+ * cover: not supported. `overlay`, `hue`… read the backdrop in a way a blend function cannot: the renderer draws them
+ * through a layer (see `blend-modes.ts`).
  * `multiply` and `exclusion` are exact on an opaque backdrop; `darken` and `lighten` (the smallest and the largest
  * of the two colors) for an opaque shape, and close on its smooth edge. For `darken`, the shader paints white where
  * the shape is transparent (`uColorBias`), which the smallest color then leaves out.

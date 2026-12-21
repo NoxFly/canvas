@@ -292,7 +292,7 @@ describe("effects as filters (FilterSource)", () => {
 });
 
 describe("WebglRenderer effects: uOrigin, uPixelRatio and shared programs", () => {
-    it("sends uOrigin (0, 0) and uPixelRatio to every pass", () => {
+    it("sends uOrigin (0, 0) to every pass and to the shapes, and uPixelRatio to every pass", () => {
         const { fake, renderer } = rendererWith({ effects: [bloom()] });
         renderer.beginFrame();
         renderer.circle(0, 0, 5);
@@ -303,7 +303,8 @@ describe("WebglRenderer effects: uOrigin, uPixelRatio and shared programs", () =
                 .filter(call => (call.args[0] as { name: string } | null)?.name === name)
                 .map(call => call.args.slice(1));
         const passes = fake.named("drawArrays").length;
-        expect(named("uniform2f", "uOrigin")).toEqual(Array.from({ length: passes }, () => [0, 0]));
+        // the passes, and the batch of the circle
+        expect(named("uniform2f", "uOrigin")).toEqual(Array.from({ length: passes + 1 }, () => [0, 0]));
         expect(named("uniform1f", "uPixelRatio")).toHaveLength(passes);
         const sources = fake.named("shaderSource").map(call => call.args[1] as string);
         expect(sources.some(source => source.includes("uniform vec2 uOrigin;"))).toBe(true);
@@ -332,8 +333,8 @@ describe("WebglRenderer effects and the units of the images", () => {
         const calls = fake.calls.map(call => call.name);
         const last = calls.lastIndexOf("drawArrays");
         const unbinds = fake.calls.slice(last).filter(call => call.name === "bindTexture" && call.args[1] === null);
-        // the image of the scene, the source of the pass, the normals of the scene
-        expect(unbinds).toHaveLength(3);
+        // the image of the scene, the source of the pass, the normals of the scene, the backdrop of a blend mode
+        expect(unbinds).toHaveLength(4);
     });
 
     it("makes the images on the scratch unit and leaves them unbound, whatever unit a batch left active", () => {

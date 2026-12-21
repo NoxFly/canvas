@@ -37,6 +37,8 @@ export class DrawState {
     public alpha = 1;
     public blendMode: GlobalCompositeOperation = "source-over";
     public blend: BlendFunc = SOURCE_OVER;
+    /** The code of an advanced blend mode (see `advancedMode`): drawn through a layer; 0 for none. */
+    public advanced = 0;
     /** The color filters, `null` without (or when they change nothing): a matrix in the shader of the batch. */
     public filter: FilterChain | null = null;
     public clip: ClipBox | null = null;
@@ -70,6 +72,7 @@ export class DrawState {
         this.alpha = other.alpha;
         this.blendMode = other.blendMode;
         this.blend = other.blend;
+        this.advanced = other.advanced;
         this.filter = other.filter;
         this.clip = other.clip;
         this.smoothing = other.smoothing;

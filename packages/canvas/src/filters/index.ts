@@ -7,8 +7,19 @@
  */
 
 /**
- * `@noxfly/canvas/filters`: filters of the colors of a drawing, for `g.filter()`, on Canvas2D and on WebGL2.
- * `g.push().filter(grayscale()).image(photo, 0, 0).pop()`.
+ * `@noxfly/canvas/filters`: filters of a drawing, of a group (`g.layer()`) or of the whole screen, on Canvas2D and on
+ * WebGL2. The color filters cost no layer: `g.push().filter(grayscale()).image(photo, 0, 0).pop()`. The others read
+ * their neighbours (`blur`, `dropShadow`, `glow`, `outline`, `pixelate`): what they filter is drawn into a layer.
  */
-export type { AmountUniforms, AngleUniforms, ColorFilter, MatrixUniforms, TintUniforms } from "./color";
+export type { AsFilterOptions } from "./as-filter";
+export { asFilter } from "./as-filter";
+export type { BlurUniforms } from "./blur";
+export { blur } from "./blur";
+export type { AmountUniforms, AngleUniforms, ColorFilter, Filter, MatrixUniforms, TintUniforms } from "./color";
 export { brightness, colorMatrix, contrast, grayscale, hueRotate, invert, saturate, sepia, tint } from "./color";
+export type { DropShadowOptions, DropShadowUniforms, GlowOptions, GlowUniforms } from "./drop-shadow";
+export { dropShadow, glow } from "./drop-shadow";
+export type { OutlineOptions, OutlineUniforms } from "./outline";
+export { outline } from "./outline";
+export type { PixelateUniforms } from "./pixelate";
+export { pixelate } from "./pixelate";

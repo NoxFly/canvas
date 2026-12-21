@@ -49,7 +49,8 @@ export interface EffectOptions<U extends Uniforms<U> = Record<string, UniformVal
 type UniformMap = Record<string, UniformValue>;
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const RESERVED = /^(uScene|uSource|uNormals|uHasNormals|uTexel|uTime|uResolution|uOrigin|uPixelRatio|gl_)/;
+const RESERVED =
+    /^(uScene|uSource|uNormals|uHasNormals|uTexel|uTime|uResolution|uOrigin|uPixelRatio|uColorMatrix|uColorOffset|uColorBias|uLayerAlpha|uBackdrop|uBackdropOrigin|uQuad|gl_)/;
 
 /**
  * A change made to the image of the world before it reaches the screen: blur, bloom, a color grade, a CRT
@@ -164,44 +165,3 @@ float luma(vec3 c) {
 }
 #endif
 `;
-
-/** A gaussian blur along one axis: 5 taps placed between pixels, the reach being `step` pixels of the image it reads. */
-function blurPass(direction: string, step: number, scale: number): EffectPass {
-    return {
-        scale,
-        fragment: `
-vec4 effect(vec2 uv) {
-    vec2 step = ${direction} * uTexel * ${step.toFixed(4)};
-    vec4 sum = texture(uScene, uv) * 0.2270270270;
-    sum += texture(uScene, uv + step * 1.3846153846) * 0.3162162162;
-    sum += texture(uScene, uv - step * 1.3846153846) * 0.3162162162;
-    sum += texture(uScene, uv + step * 3.2307692308) * 0.0702702703;
-    sum += texture(uScene, uv - step * 3.2307692308) * 0.0702702703;
-    return sum;
-}`,
-    };
-}
-
-/** A pass that only passes the image on, at `scale`: made smaller or larger, it is a bilinear resampling. @internal */
-export function copyPass(scale: number): EffectPass {
-    return { scale, fragment: "vec4 effect(vec2 uv) { return texture(uScene, uv); }" };
-}
-
-/**
- * The passes of a gaussian blur of about `radius` pixels of the canvas, for an image that is `from` times its size.
- * One pair of passes spreads the image by 1.64 of its own pixels at most without holes: a larger blur is made on a
- * smaller image (halved as many times as it takes), which is also cheaper. The result stays at that size. @internal
- */
-export function blurChain(radius: number, from: number): EffectPass[] {
-    const passes: EffectPass[] = [];
-    let scale = from;
-
-    while (radius * scale > 1.64 && scale > 1 / 32) {
-        scale /= 2;
-        passes.push(copyPass(scale));
-    }
-
-    const step = (radius * scale) / 1.64;
-    passes.push(blurPass("vec2(1.0, 0.0)", step, scale), blurPass("vec2(0.0, 1.0)", step, scale));
-    return passes;
-}

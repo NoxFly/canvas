@@ -22,7 +22,8 @@ import * as filtersModule from "./filters/index";
  *   `@noxfly/canvas/controls` (`actionMap`…), `@noxfly/canvas/physics` (`createPhysics`), `@noxfly/canvas/text`
  *   (`textBlock`, `textTemplate`…), `@noxfly/canvas/pathfinding` (`NavGrid`, `findPath`…), `@noxfly/canvas/steering`
  *   (`Crowd`, `seek`, `flock`…), `@noxfly/canvas/capture` (`capture`, `download`…), `@noxfly/canvas/character`
- *   (`createCharacter`, `Character`) and `@noxfly/canvas/filters` (`grayscale`, `hueRotate`…) included.
+ *   (`createCharacter`, `Character`) and `@noxfly/canvas/filters` (`grayscale`, `dropShadow`…; `blurFilter` and
+ *   `pixelateFilter` for `blur` and `pixelate`) included.
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
@@ -107,6 +108,9 @@ function withSketch(fn: (s: Sketch) => void): void {
 
 // ── library ──────────────────────────────────────────────────────────────
 
+/** The filters whose names the window or the effects of WebGL already have. */
+const FILTER_NAMES: Readonly<Record<string, string>> = { blur: "blurFilter", pixelate: "pixelateFilter" };
+
 for (const [name, value] of [
     ...Object.entries(lib),
     ...Object.entries(world),
@@ -122,7 +126,11 @@ for (const [name, value] of [
     ...Object.entries(steeringModule),
     ...Object.entries(captureModule),
     ...Object.entries(characterModule),
-    ...Object.entries(filtersModule),
+    // blur() of the window blurs the window, and the effects of WebGL have a pixelate(): renamed
+    ...Object.entries(filtersModule).map(([name, value]: [string, unknown]): [string, unknown] => [
+        FILTER_NAMES[name] ?? name,
+        value,
+    ]),
 ]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }

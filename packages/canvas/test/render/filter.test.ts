@@ -80,7 +80,7 @@ describe("FilterChain", () => {
         expect(new FilterChain([grayscale(), tint("#f00")]).css).toBe("");
     });
 
-    it("leaves out, with one warning each, a filter of the whole screen and a filter that is not of the colors", () => {
+    it("leaves out, with one warning each, a filter of the whole screen and a filter without passes nor Canvas2D form", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         const screen: FilterSource = { name: "test/vignette", enabled: true, scope: "screen", uniforms: {} };
         const blur: FilterSource = { name: "test/blur", enabled: true, uniforms: {} };
@@ -91,7 +91,7 @@ describe("FilterChain", () => {
         chain.refresh();
         expect(warn).toHaveBeenCalledTimes(2);
         expect(String(warn.mock.calls[0]?.[0])).toContain("whole screen");
-        expect(String(warn.mock.calls[1]?.[0])).toContain("not a color filter");
+        expect(String(warn.mock.calls[1]?.[0])).toContain("neither passes nor a Canvas2D form");
     });
 
     it("refuses a matrix whose colors read the alpha: it would need a layer", () => {
