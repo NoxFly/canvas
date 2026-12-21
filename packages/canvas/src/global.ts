@@ -11,6 +11,7 @@ import { captureOf, type SaveOptions } from "./capture/capture";
 import { withExtension } from "./capture/download";
 import * as captureModule from "./capture/index";
 import type { RecordOptions } from "./capture/recorder";
+import * as characterModule from "./character/index";
 import * as controlsModule from "./controls/index";
 /**
  * Global mode (p5-like), for a classic `<script>` (IIFE build) or `import '@noxfly/canvas/global'`.
@@ -19,7 +20,8 @@ import * as controlsModule from "./controls/index";
  *   `@noxfly/canvas/world` (`createWorld`, `Transform`…) `@noxfly/canvas/assets` (`loadAssets`…) `@noxfly/canvas/tilemap` (`Tilemap`…), `@noxfly/canvas/scene` (`createScene`…)
  *   `@noxfly/canvas/controls` (`actionMap`…), `@noxfly/canvas/physics` (`createPhysics`), `@noxfly/canvas/text`
  *   (`textBlock`, `textTemplate`…), `@noxfly/canvas/pathfinding` (`NavGrid`, `findPath`…), `@noxfly/canvas/steering`
- *   (`Crowd`, `seek`, `flock`…) and `@noxfly/canvas/capture` (`capture`, `download`…) included.
+ *   (`Crowd`, `seek`, `flock`…), `@noxfly/canvas/capture` (`capture`, `download`…) and `@noxfly/canvas/character`
+ *   (`createCharacter`, `Character`) included.
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
@@ -118,6 +120,7 @@ for (const [name, value] of [
     ...Object.entries(tweenModule),
     ...Object.entries(steeringModule),
     ...Object.entries(captureModule),
+    ...Object.entries(characterModule),
 ]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }

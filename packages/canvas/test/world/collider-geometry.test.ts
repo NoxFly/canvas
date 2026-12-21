@@ -90,7 +90,10 @@ describe("collider geometry", () => {
             },
             { x: 1, y: 0 },
         );
-        expect(shapeDistance(a, d, out)).toBe(0);
+        // overlapping: minus the depth, past the edge from (1, 1) to (0, -1) at 1 / √5 from the center
+        expect(shapeDistance(a, d, out)).toBeCloseTo(-(2 - 1 / Math.sqrt(5)), 9);
+        expect(out.normalX).toBeCloseTo(2 / Math.sqrt(5), 9);
+        expect(out.normalY).toBeCloseTo(-1 / Math.sqrt(5), 9);
     });
 
     it("casts a shape until it touches", () => {

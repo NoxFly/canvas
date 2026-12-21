@@ -91,6 +91,7 @@ export default defineConfig([
             tween: "src/tween/index.ts",
             steering: "src/steering/index.ts",
             capture: "src/capture/index.ts",
+            character: "src/character/index.ts",
         },
         format: "esm",
         dts: true,

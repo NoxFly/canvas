@@ -114,6 +114,8 @@ crate.applyImpulse(0, 400, { x: crate.x + 18, y: crate.y }); // up, on its right
 
 `entity.lockRotation` can be changed at any time (locking stops the spin). `angularDamping` slows the spin down, like `damping` the motion.
 
+For a hero that walks up slopes and stairs at the same speed, stays on the ground and rides moving platforms, a kinematic body moved by a [character controller](./character.md) is often the better choice: see [Dynamic or kinematic hero?](./character.md#dynamic-or-kinematic-hero).
+
 ## Colliders
 
 By default, the collider follows the shape: a `circle` gives a circle, a `rect` a box that turns with the entity, a `polygon` its convex hull (cut down to 8 vertices if it has more: the widest ones are kept). `collider` sets it explicitly, with these settings:

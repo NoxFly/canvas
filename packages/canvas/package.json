@@ -126,6 +126,10 @@
             "types": "./dist/capture.d.ts",
             "import": "./dist/capture.js"
         },
+        "./character": {
+            "types": "./dist/character.d.ts",
+            "import": "./dist/character.js"
+        },
         "./global": "./dist/canvas.iife.js",
         "./global.min": "./dist/canvas.iife.min.js",
         "./global.webgl": "./dist/canvas.webgl.iife.js",

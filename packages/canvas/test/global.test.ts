@@ -8,6 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as captureModule from "../src/capture/index";
+import * as character from "../src/character/index";
 import * as controls from "../src/controls/index";
 import type { Sketch } from "../src/index";
 import * as L from "../src/index";
@@ -125,6 +126,8 @@ describe("global mode", () => {
         expect(g.loadFont).toBe(text.loadFont);
         // Label, not Text: the DOM class stays
         expect(g.Text).toBe(window.Text);
+        expect(g.createCharacter).toBe(character.createCharacter);
+        expect(g.Character).toBe(character.Character);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {
