@@ -13,7 +13,7 @@ import { bloom, blur, chromaticAberration, colorGrading, crt, pixelate, vignette
 import { createTarget } from "../../src/webgl/post-process";
 import { SCRATCH_UNIT } from "../../src/webgl/shaders";
 import { WebglRenderer, type WebglRendererOptions } from "../../src/webgl/webgl-renderer";
-import { createFakeGl, type FakeGl, type GlCall } from "./fake-gl";
+import { createFakeGl, type FakeGl, type GlCall, withCompileFailure } from "./fake-gl";
 import "../helpers/env";
 
 const PASSTHROUGH = "vec4 effect(vec2 uv) { return texture(uScene, uv); }";
@@ -153,27 +153,8 @@ describe("WebglRenderer effects", () => {
 
     it("skips an effect that does not compile, with a warning, and draws the world as it is", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const sources = new WeakMap<object, string>();
         const fake = createFakeGl();
-        const gl = new Proxy(fake.gl, {
-            get(target: WebGL2RenderingContext, key: string | symbol): unknown {
-                if (key === "shaderSource") {
-                    return (object: object, source: string): void => {
-                        sources.set(object, source);
-                    };
-                }
-
-                if (key === "getShaderParameter") {
-                    return (object: object): boolean => !sources.get(object)?.includes("nope");
-                }
-
-                if (key === "getShaderInfoLog") {
-                    return (): string => "ERROR: 0:100: 'nope' : undeclared identifier";
-                }
-
-                return Reflect.get(target, key) as unknown;
-            },
-        });
+        const gl = withCompileFailure(fake.gl, "nope", "ERROR: 0:100: 'nope' : undeclared identifier");
         const bad = effect({ fragment: "vec4 effect(vec2 uv) { return nope; }" });
         const canvas = document.createElement("canvas");
         const renderer = new WebglRenderer(canvas, gl, { effects: [bad] });

@@ -103,3 +103,48 @@ export function createFakeGl(): FakeGl {
         named: (name: string): GlCall[] => calls.filter(call => call.name === name),
     };
 }
+
+/**
+ * `gl` whose shaders holding `word` do not compile, with `log` for message: the programs they are attached to do not
+ * link either, as with a driver.
+ */
+export function withCompileFailure(gl: WebGL2RenderingContext, word: string, log: string): WebGL2RenderingContext {
+    const sources = new WeakMap<object, string>();
+    const broken = new WeakSet<object>();
+    return new Proxy(gl, {
+        get(target: WebGL2RenderingContext, key: string | symbol): unknown {
+            const original = Reflect.get(target, key) as unknown;
+
+            if (key === "shaderSource") {
+                return (object: object, source: string): void => {
+                    (original as (...args: unknown[]) => void)(object, source);
+                    sources.set(object, source);
+                };
+            }
+
+            if (key === "attachShader") {
+                return (program: object, object: object): void => {
+                    (original as (...args: unknown[]) => void)(program, object);
+
+                    if (sources.get(object)?.includes(word)) {
+                        broken.add(program);
+                    }
+                };
+            }
+
+            if (key === "getShaderParameter") {
+                return (object: object): boolean => !sources.get(object)?.includes(word);
+            }
+
+            if (key === "getProgramParameter") {
+                return (program: object): boolean => !broken.has(program);
+            }
+
+            if (key === "getShaderInfoLog") {
+                return (): string => log;
+            }
+
+            return original;
+        },
+    });
+}

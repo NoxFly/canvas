@@ -21,20 +21,24 @@ import "../helpers/env";
 /** `COMPLETION_STATUS_KHR`: far from the numbers the fake gives the other constants. */
 const COMPLETION = 0x91b1;
 
-/** A fake context with `KHR_parallel_shader_compile`: the driver is done when `driver.done` says so. */
+/**
+ * A fake context with `KHR_parallel_shader_compile`: the driver is done when `driver.done` says so. With `fences`, it
+ * has fences too, signaled when `driver.caughtUp` says so.
+ */
 interface ParallelGl {
     fake: FakeGl;
     gl: WebGL2RenderingContext;
-    driver: { done: boolean };
+    driver: { done: boolean; caughtUp: boolean };
     /** The queries that wait for the driver: whether a shader compiled, whether a program linked. */
     statusQueries(): number;
 }
 
 /** `fail`: the shaders whose source holds it do not compile. */
-function parallelGl(fail: string | null = null): ParallelGl {
+function parallelGl(fail: string | null = null, fences = false): ParallelGl {
     const fake = createFakeGl();
-    const driver = { done: false };
+    const driver = { done: false, caughtUp: false };
     const sources = new WeakMap<object, string>();
+    const broken = new WeakSet<object>();
     const gl = new Proxy(fake.gl, {
         get(target: WebGL2RenderingContext, key: string | symbol): unknown {
             const original = Reflect.get(target, key) as unknown;
@@ -61,6 +65,30 @@ function parallelGl(fail: string | null = null): ParallelGl {
                 };
             }
 
+            if (key === "attachShader") {
+                return (program: object, object: object): void => {
+                    call(program, object);
+
+                    if (fail !== null && sources.get(object)?.includes(fail)) {
+                        broken.add(program);
+                    }
+                };
+            }
+
+            if (key === "fenceSync" && fences) {
+                return (...args: unknown[]): object => {
+                    call(...args);
+                    return { fence: true };
+                };
+            }
+
+            if (key === "getSyncParameter") {
+                return (...args: unknown[]): number => {
+                    call(...args);
+                    return driver.caughtUp ? fake.gl.SIGNALED : fake.gl.UNSIGNALED;
+                };
+            }
+
             if (key === "getShaderParameter") {
                 return (object: object, name: number): boolean => {
                     call(object, name);
@@ -75,7 +103,7 @@ function parallelGl(fail: string | null = null): ParallelGl {
             if (key === "getProgramParameter") {
                 return (object: object, name: number): boolean => {
                     call(object, name);
-                    return name === COMPLETION ? driver.done : true;
+                    return name === COMPLETION ? driver.done : !broken.has(object);
                 };
             }
 
@@ -170,6 +198,66 @@ describe("WebglRenderer with KHR_parallel_shader_compile", () => {
         renderer.circle(10, 20, 5);
         renderer.endFrame();
         expect(fake.named("drawArraysInstanced")).toHaveLength(1);
+    });
+
+    it("asks only whether a program linked, and the shaders only when it did not", () => {
+        const { fake, gl, driver } = parallelGl();
+        const renderer = new WebglRenderer(canvasOf(), gl);
+        driver.done = true;
+        renderer.beginFrame();
+        expect(renderer.compiling).toBe(0);
+        expect(fake.named("getShaderParameter")).toHaveLength(0);
+        expect(fake.named("getProgramParameter").filter(entry => entry.args[1] !== COMPLETION)).toHaveLength(2);
+    });
+
+    it("reads the programs that are done once the GPU process went through a fence", () => {
+        const { fake, gl, driver, statusQueries } = parallelGl(null, true);
+        const renderer = new WebglRenderer(canvasOf(), gl);
+        driver.done = true;
+        renderer.beginFrame();
+        renderer.endFrame();
+        // done, but the GPU process may still be busy: a fence is put, nothing is read
+        expect(fake.named("fenceSync")).toHaveLength(1);
+        expect(statusQueries()).toBe(0);
+        expect(renderer.compiling).toBe(2);
+
+        renderer.beginFrame();
+        renderer.endFrame();
+        expect(fake.named("getSyncParameter")).toHaveLength(1);
+        expect(statusQueries()).toBe(0);
+
+        driver.caughtUp = true;
+        renderer.beginFrame();
+        renderer.circle(10, 20, 5);
+        renderer.endFrame();
+        expect(fake.named("deleteSync")).toHaveLength(1);
+        expect(statusQueries()).toBeGreaterThan(0);
+        expect(renderer.compiling).toBe(0);
+        expect(fake.named("drawArraysInstanced")).toHaveLength(1);
+    });
+
+    it("reads a few programs a frame, the first ones started first", () => {
+        const { fake, gl, driver } = parallelGl();
+        const renderer = new WebglRenderer(canvasOf(), gl, { effects: [vignette()] });
+        const programs = fake.named("linkProgram").map(entry => entry.args[0]);
+        expect(programs.length).toBeGreaterThan(2);
+        driver.done = true;
+        // each read takes longer than the budget of a frame
+        let now = 0;
+        vi.spyOn(performance, "now").mockImplementation(() => (now += 5));
+        renderer.beginFrame();
+        renderer.endFrame();
+        const read = (): unknown[] =>
+            fake
+                .named("getProgramParameter")
+                .filter(entry => entry.args[1] !== COMPLETION)
+                .map(entry => entry.args[0]);
+        expect(read()).toEqual([programs[0]]);
+        expect(renderer.compiling).toBe(programs.length - 1);
+
+        renderer.beginFrame();
+        renderer.endFrame();
+        expect(read()).toEqual([programs[0], programs[1]]);
     });
 
     it("draws a shader paint with its fallback color while it compiles, then with its program", () => {
