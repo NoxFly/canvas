@@ -13,6 +13,7 @@ import {
     Behavior,
     Body,
     BodyType,
+    CCD_NAMES,
     Collider,
     type CollisionCallback,
     type EntityDraw,
@@ -577,6 +578,23 @@ export class Entity {
 
     public set impulseThreshold(value: number) {
         this.#body().impulseThreshold[this.index] = value;
+    }
+
+    /**
+     * What this body is kept from going through when it moves fast (continuous collision detection, `Body.ccd`):
+     * static bodies (`'static'`, default), every body (`'all'`: projectiles), or neither (`'off'`). `null` without `Body`.
+     */
+    public get ccd(): "off" | "static" | "all" | null {
+        if (!this.has(Body)) {
+            return null;
+        }
+
+        const value = this.world.fields(Body).ccd[this.index] as number;
+        return CCD_NAMES[value] ?? "static";
+    }
+
+    public set ccd(value: "off" | "static" | "all") {
+        this.#body().ccd[this.index] = Math.max(CCD_NAMES.indexOf(value), 0);
     }
 
     /**

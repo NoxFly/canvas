@@ -22,6 +22,7 @@ import {
     Body,
     type BodyOptions,
     BodyType,
+    CCD_NAMES,
     Collider,
     ColliderKind,
     type ColliderSpec,
@@ -883,6 +884,10 @@ export class World implements Plugin {
 
         if (settings.canSleep !== undefined) {
             values.canSleep = settings.canSleep ? 1 : 0;
+        }
+
+        if (settings.ccd !== undefined) {
+            values.ccd = Math.max(CCD_NAMES.indexOf(settings.ccd), 0);
         }
 
         this.add(index, Body, values);

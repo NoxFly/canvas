@@ -12,13 +12,15 @@ import { MAX_POINTS } from "./solver";
 
 /**
  * @internal What the colliders of a pair ask the built-in engine for, as bits of its shape records and of its
- * contacts: a one-way collider, the hooks of the game (`Collider.hooks`), a moving surface, a segment of a chain.
+ * contacts: a one-way collider, the hooks of the game (`Collider.hooks`), a moving surface, a segment of a chain;
+ * on a contact only, `DISABLED`: `preSolve` left it out of this step.
  */
 export const ONE_WAY = 1;
 export const FILTER = 2;
 export const MODIFY = 4;
 export const MOVING = 8;
 export const CHAIN = 16;
+export const DISABLED = 32;
 
 /**
  * @internal The {@link ContactModifier} given to `physics.hooks.preSolve`: one object, pointed at each contact in turn.

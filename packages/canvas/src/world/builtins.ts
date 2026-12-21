@@ -151,6 +151,21 @@ export const BodyType = {
 
 export type BodyType = (typeof BodyType)[keyof typeof BodyType];
 
+/** Values of `Body.ccd`: what a fast body is kept from going through (continuous collision detection). */
+export const Ccd = {
+    /** Nothing more than the speculative contacts. */
+    Off: 0,
+    /** Static bodies: walls, ground (default). */
+    Static: 1,
+    /** Every body, the dynamic ones at the end of their step: projectiles. */
+    All: 2,
+} as const;
+
+export type Ccd = (typeof Ccd)[keyof typeof Ccd];
+
+/** @internal The names of the `Ccd` values, by value (`BodyOptions.ccd`, `entity.ccd`). */
+export const CCD_NAMES = ["off", "static", "all"] as const;
+
 /**
  * A physical body (see `createPhysics` of `@noxfly/canvas/physics`): it also needs `Transform` and `Velocity`, and a
  * `Collider` to collide. The mass properties (`mass`, `inertia`, center) are computed by the world from the collider
@@ -202,6 +217,12 @@ export const Body = defineComponent(
          * body starts asleep (a pile built at rest); writing its position, velocity or forces wakes it, or `wake()`.
          */
         sleeping: "u8",
+        /**
+         * `Ccd`: a body that moves or turns by more than half its thinnest size in a step is swept from where it was to
+         * where it ends, and stopped at its time of impact: against static bodies (1, default), against every body (2:
+         * projectiles), or never (0).
+         */
+        ccd: "u8",
     },
     {
         type: BodyType.Dynamic,
@@ -212,6 +233,7 @@ export const Body = defineComponent(
         gravityScale: 1,
         impulseThreshold: Number.POSITIVE_INFINITY,
         canSleep: 1,
+        ccd: Ccd.Static,
     },
     { transient: ["forceX", "forceY", "torque"] },
 );
@@ -338,6 +360,11 @@ export interface BodyOptions {
     canSleep?: boolean;
     /** Starts asleep, until something awake touches it or the game moves it (a pile built at rest). Default false. */
     sleeping?: boolean;
+    /**
+     * Continuous collision detection of a fast body: kept from going through static bodies (`'static'`, default),
+     * through every body (`'all'`: projectiles), or neither (`'off'`).
+     */
+    ccd?: "off" | "static" | "all";
 }
 
 /**

@@ -52,7 +52,7 @@ What goes beyond this core is announced by `engine.features`, so that a game, an
 | `shapes` | `["circle", "box", "polygon", "capsule", "segment", "chain"]` | collider shapes handled; another one throws a clear error at the next step |
 | `compound` | `true` | colliders on children without a body (see [Compound bodies](./physics.md#compound-bodies)) |
 | `sleeping` | `true` | resting bodies fall asleep (`wake()`, `sleep()`) |
-| `ccd` | `false` | continuous collision detection (`Body.ccd`) |
+| `ccd` | `true` | continuous collision detection (`Body.ccd`, see [Continuous collision detection](./physics.md#continuous-collision-detection)) |
 | `joints`, `breakableJoints` | `["distance", "revolute", "prismatic", "weld", "mouse", "wheel"]`, `true` | [joints](./joints.md) handled (another one throws at the next step); `breakForce` and `jointBreak` |
 | `snapshots` | `true` | `snapshot()` / `restore()` give an exact state, for replays |
 | `determinism` | `"local"` | same inputs, same engine, same results |
