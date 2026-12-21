@@ -32,7 +32,7 @@ createSketch({
 | ----------------------- | ------- | ----------------------------------------------------------------------------------------- |
 | `fallback`              | `"2d"`  | Without WebGL2, `"2d"` warns and draws with Canvas2D, `"throw"` throws                    |
 | `antialias`             | `false` | Multisamples the edges of the meshes. The shapes and the images are smooth anyway         |
-| `preserveDrawingBuffer` | `false` | Keeps the image between frames, to read it with `canvas.toDataURL()`. Slower              |
+| `preserveDrawingBuffer` | `false` | Keeps the image between frames. Slower. Not needed to capture: [`capture()`](./capture) reads the image right after the frame |
 | `powerPreference`       | browser | `"high-performance"` or `"low-power"`, passed to the context                              |
 | `effects`               | `[]`    | [Effects](./post-processing) applied to the world: `[bloom(), vignette()]`                |
 | `effectsOnHud`          | `false` | Applies the effects to what `drawHud` draws too                                           |

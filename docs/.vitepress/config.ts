@@ -66,6 +66,7 @@ const SIDEBAR: { text: string; items: GuidePage[] }[] = [
             { text: "Particles", link: "/guide/particles" },
             { text: "Normal maps", link: "/guide/normal-maps" },
             { text: "Text", link: "/guide/text" },
+            { text: "Capture", link: "/guide/capture" },
         ],
     },
     {
@@ -171,6 +172,7 @@ export default defineConfig({
                 { find: /^@noxfly\/canvas\/pathfinding$/, replacement: librarySource("pathfinding/index.ts") },
                 { find: /^@noxfly\/canvas\/tween$/, replacement: librarySource("tween/index.ts") },
                 { find: /^@noxfly\/canvas\/steering$/, replacement: librarySource("steering/index.ts") },
+                { find: /^@noxfly\/canvas\/capture$/, replacement: librarySource("capture/index.ts") },
             ],
         },
     },

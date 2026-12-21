@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import {
     type Camera,
+    canvas2d,
     createSketch,
     createTicker,
     debugPlugin,
@@ -648,6 +649,7 @@ describe("plugins", () => {
             beforeDraw: log(`${name}.beforeDraw`),
             afterDraw: log(`${name}.afterDraw`),
             drawHud: log(`${name}.drawHud`),
+            afterFrame: log(`${name}.afterFrame`),
         });
         const sketch = make({
             plugins: [plugin("a"), plugin("b")],
@@ -675,6 +677,8 @@ describe("plugins", () => {
             "hud",
             "a.drawHud",
             "b.drawHud",
+            "a.afterFrame",
+            "b.afterFrame",
         ]);
     });
 
@@ -701,6 +705,69 @@ describe("plugins", () => {
         expect(alphas).toHaveLength(2);
         expect(alphas[1]).toBe(sketch.ticker.alpha);
         expect(zooms).toEqual([2, 2]);
+    });
+
+    it("runs afterFrame once the renderer has finished the frame, redraw() included, not after a skipped one", async () => {
+        const calls: string[] = [];
+        const sketch = make({
+            plugins: [
+                {
+                    name: "reader",
+                    afterFrame(s: Sketch): void {
+                        calls.push(`after ${s.frameCount}`);
+                    },
+                },
+            ],
+            draw(): void {
+                calls.push("draw");
+            },
+        });
+        await sketch.ready;
+        const endFrame = vi.spyOn(sketch.renderer, "endFrame").mockImplementation(() => {
+            calls.push("endFrame");
+        });
+        frame();
+        sketch.redraw();
+        expect(calls).toEqual(["draw", "endFrame", "after 1", "draw", "endFrame", "after 2"]);
+        endFrame.mockRestore();
+        vi.spyOn(sketch.renderer, "beginFrame").mockReturnValue(false);
+        calls.length = 0;
+        sketch.redraw();
+        expect(calls).toEqual([]);
+    });
+
+    it("renders the frame with another renderer at its pixel ratio, without counting it", async () => {
+        const seen: string[] = [];
+        const sketch = make({
+            plugins: [
+                {
+                    name: "p",
+                    afterDraw(g: Graphics): void {
+                        seen.push(`plugin ${g.pixelRatio}`);
+                    },
+                    afterFrame(): void {
+                        seen.push("afterFrame");
+                    },
+                },
+            ],
+            draw(g: Graphics, alpha: number): void {
+                seen.push(`draw ${g === sketch.graphics} ${alpha}`);
+            },
+            drawHud(g: Graphics): void {
+                seen.push(`hud ${g.width}x${g.height}`);
+            },
+        });
+        await sketch.ready;
+        frame();
+        seen.length = 0;
+        const canvas = document.createElement("canvas");
+        const other = canvas2d()(canvas);
+        const frames = sketch.frameCount;
+        sketch.renderTo(other, 3);
+        expect([canvas.width, canvas.height]).toEqual([600, 300]);
+        expect(seen).toEqual([`draw false ${sketch.ticker.alpha}`, "plugin 3", "hud 200x100"]);
+        expect(sketch.frameCount).toBe(frames);
+        expect(sketch.canvas.width).toBe(400);
     });
 
     it("installs, finds and removes a plugin", () => {

@@ -1,5 +1,5 @@
 ---
-description: "Importing SVG pictures with @noxfly/canvas/assets: importSvg and loadSvg read paths, shapes, groups and gradients, g.svg draws them and spawnSvg makes an entity of each shape."
+description: "Importing SVG pictures with @noxfly/canvas/assets: importSvg and loadSvg read paths, shapes, groups and gradients, g.svg draws them and spawnSvg makes an entity of each shape; capture exports a frame as SVG."
 ---
 
 # SVG
@@ -46,6 +46,21 @@ createSketch({
 ## Entities
 
 `spawnSvg(world, svg, { x, y, scale, layer })` makes an entity of each shape, in the order of the file. An entity is placed on the center of its shape and turns round it: a star drawn as one path turns round its own center by changing `rotation`. It returns `{ entities, byId }`, `byId` finding the shapes that have an `id` in the file. The shapes are drawn by the world, in order, with the layer given.
+
+## Export
+
+The other way round, `cap.svg()` of [`@noxfly/canvas/capture`](./capture.md#svg) writes the current frame of a sketch as an SVG document, drawn by the `SvgRenderer` (`renderer.kind === "svg"`) with the same `draw` as on screen:
+
+| Drawn                                                                                    | As                                                                  |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Shapes, paths (`Path`), lines, points, polygons, curves, arcs                            | `<path>`, `<rect>`, `<ellipse>`, with their dashes, caps and joins       |
+| Linear and radial gradients, patterns                                                     | `<linearGradient>`, `<radialGradient>`, `<pattern>`, in `<defs>`         |
+| Images, canvases, render textures, frames of a spritesheet, tint                          | embedded once (`data:` PNG), each draw a `<use>`; tint by a filter    |
+| Text                                                                                      | `<text>`, upright, with its font, alignment and baseline            |
+| Cameras, `clip`, shadows, `blendMode`                                                    | `clip-path`, `feDropShadow`, `mix-blend-mode`                       |
+| The shapes of a World                                                                     | one `<path>` for each style                                         |
+
+What an SVG cannot hold is skipped or approached, with one warning for each kind: a conic gradient is painted with its first color, a `Path2D` is skipped (draw a `Path`), a textured mesh too (a colored one is drawn), `loadPixels` and `updatePixels` are skipped, and the composite operations that have no CSS equivalent (`destination-out`, `xor`...) draw normally. A shader paints its `fallback` color, without warning. The text keeps its font name: a viewer without the font shows another one. An image of another origin, which cannot be read, is linked by its URL.
 
 ## Examples
 

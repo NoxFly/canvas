@@ -94,18 +94,20 @@ The hooks, and when they run:
 | `beforeFrame(alpha, sketch)` | Once per rendered frame, `redraw()` included, before the cameras are placed and anything is drawn. `alpha` is the share of the step elapsed, as `draw` gets it. |
 | `beforeDraw(g, camera, sketch)` / `afterDraw(g, camera, sketch)` | Around the sketch's `draw`, once per camera, in world space. |
 | `drawHud(g, sketch)` | After the sketch's `drawHud`, in screen space (CSS pixels, Y down). |
+| `afterFrame(sketch)` | Once per rendered frame, `redraw()` included, right after the renderer has finished it (effects and HUD included). The canvas can be read there, WebGL too. Not called when the frame was skipped. |
 | `resize(width, height, sketch)` | After the sketch's `resize`, before the repaint. |
 | `resizeEnd(width, height, sketch)` | After the sketch's `resizeEnd`, once the size has stopped changing. |
 | `dispose(sketch)` | When removed with `unuse()`, or when the sketch is destroyed. |
 | `debugInfo(sketch)` / `debugDraw(g, camera, sketch)` | Only for the debug plugin, see below. |
 
-For a frame with one step and two plugins `a` and `b`, the order is: `a.beforeUpdate`, `b.beforeUpdate`, `update`, `a.afterUpdate`, `b.afterUpdate`, `a.beforeFrame`, `b.beforeFrame`, then per camera `a.beforeDraw`, `b.beforeDraw`, `draw`, `a.afterDraw`, `b.afterDraw`, then `drawHud`, `a.drawHud`, `b.drawHud`.
+For a frame with one step and two plugins `a` and `b`, the order is: `a.beforeUpdate`, `b.beforeUpdate`, `update`, `a.afterUpdate`, `b.afterUpdate`, `a.beforeFrame`, `b.beforeFrame`, then per camera `a.beforeDraw`, `b.beforeDraw`, `draw`, `a.afterDraw`, `b.afterDraw`, then `drawHud`, `a.drawHud`, `b.drawHud`, and once the frame is finished `a.afterFrame`, `b.afterFrame`.
 
 Things to know:
 
 - Each drawing hook runs in its own `push()` / `pop()`: a plugin cannot leak styles or transforms into the sketch, even if it forgets a `pop()`.
 - The update hooks run at each step, even when the sketch has no `update`, and not while it is paused. The drawing hooks run with every render, `redraw()` included.
 - `beforeFrame` is the place to write a value **between two steps**, before the cameras compute their view: the [tween manager](./tweens.md#fixed-step-and-smoothing) writes there the values of its tweens at the exact time of the frame, and puts the step's values back in its `beforeUpdate`. A value written there is what `draw` sees, but not what the next `update` should build on.
+- `afterFrame` is the place to **read the finished image**: a WebGL canvas without `preserveDrawingBuffer` is still readable in the same task (`canvas.toBlob()`, `drawImage(canvas)`), and empty later. The [capture plugin](./capture.md) takes its pictures there.
 - A throw in a hook follows the sketch's [error policy](./sketch.md#errors), with the phase `"plugin"`.
 - `install` runs as soon as the plugin is added, possibly before `setup`: use it for listeners, and return the function that removes them.
 

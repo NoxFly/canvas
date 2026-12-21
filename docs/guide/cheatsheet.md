@@ -27,6 +27,7 @@ The whole library on one page: what to import, the skeleton of a sketch, and the
 | `@noxfly/canvas/pathfinding` | `NavGrid` (`fromRows`, `fromTilemap` + `syncWith`, costs, `clearance`, `lineOfSight`, `changedSince`), `findPath` and `PathSearch` (A\*, `step(budget)`, `smooth`, `radius`, `nearest`), `NavGraph`, `distanceField`, `drawNavGrid`, `drawPath`, `NavGridHelper`, `PathHelper` |
 | `@noxfly/canvas/tween` | `tweens()` (plugin: `to`, `from`, `fromTo`, `set`, `timeline()`, `killTweensOf`), `component(world, entity, Component)`; numbers, `"+=20"`, CSS colors, `Vec2` / `Color` in place, entities, the camera; timelines with `at`, labels, `parallel`, `call`, `wait`, `seek`, `reverse`, repeats |
 | `@noxfly/canvas/steering` | Behaviors as data (`seek`, `flee`, `arrive`, `pursue`, `evade`, `wander`, `followPath`, `avoidObstacles`, `separation`, `alignment`, `cohesion`, `flock`, `stayWithin`, `custom`), `Agent`, `Crowd` (neighbors by a `SpatialHash`), `computeSteering` (weighted or by priority), `drawSteering`, `SteeringHelper` |
+| `@noxfly/canvas/capture` | `capture()` (plugin: `png({ pixelRatio })`, `save("name.png" / .jpg / .webp / .svg)`, `svg()`, `record({ seconds })` → `Recorder`), `download(blob or text, name)`, `SvgRenderer`; global `saveCanvas()`, `saveSvg()` |
 
 ## Skeleton
 
@@ -93,6 +94,7 @@ Relief: `normalMap(image, normals)`, then a light with a height: `lights.add({ x
 | One-way platforms | `collider: { oneWay: true }` is solid toward +y only (a segment: on the left of `a` → `b`); `entity.dropThrough()` lets a body through for 0.25 s ("down" by position: `KeyS`, shown with `keyLabel`). A pair already solid stays solid: a body half inside a platform is never pushed up. See [Physics](./physics#one-way-platforms). |
 | Crate catches on a seam | Separate segments or boxes end to end catch a sliding body on their joints: make the ground one `{ type: "chain", points }` (solid on the **left** of the way its points run: list a floor from left to right, a loop clockwise). `spawnTileColliders` makes chains by default. See [Physics](./physics#chains). |
 | Contact hooks | `physics.hooks.filterPair` / `preSolve` are only called for colliders flagged in `collider: { hooks: ContactHooks.Filter \| ContactHooks.Modify }`; they are code, not saved: set them again after a load. `preSolve` gets one reused object. A belt is `collider: { tangentSpeed }` (clockwise when positive), carried by friction. See [Physics](./physics#filter-and-modify-contacts). |
+| Capture | `png()` and `save()` take the **next** frame, HUD included: hide what should not be in it before asking. WebGL needs no `preserveDrawingBuffer`: read the canvas in a plugin's `afterFrame`, not later. A video records the screen in real time, at the speed it runs. See [Capture](./capture). |
 
 ## For AI coding agents
 

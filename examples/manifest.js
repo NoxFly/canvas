@@ -315,6 +315,11 @@ const notions = [
         "Physics: chains",
         "The same floor twice: 8 separate segments, where a sliding crate catches on a joint and tumbles, and one chain collider, whose segments know their neighbours (ghost vertices), where it slides over the joints. R to start again.",
     ],
+    [
+        "capture",
+        "Capture",
+        "@noxfly/canvas/capture: capture() takes pictures of a generative drawing. P saves a PNG at twice the screen resolution (pixelRatio: 2), S an SVG of the same frame (cap.svg(), every ring a vector path), V a video of 5 seconds (cap.record()). The HUD hides itself in what is captured.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

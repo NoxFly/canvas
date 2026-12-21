@@ -91,6 +91,11 @@ export class Surface {
         return this.#pixelRatio;
     }
 
+    /** What the pixel ratio was set to: a number, or `'auto'` (follows `devicePixelRatio`). */
+    public get pixelRatioSetting(): number | "auto" {
+        return this.#pixelRatioOption;
+    }
+
     public get size(): SurfaceSize {
         return this.#size;
     }
