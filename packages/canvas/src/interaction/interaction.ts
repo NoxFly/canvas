@@ -223,9 +223,9 @@ export class Interaction implements Plugin {
     }
 
     #showCursor(): void {
-        const canvas = this.#sketch?.canvas;
+        const sketch = this.#sketch;
 
-        if (!canvas) {
+        if (!sketch) {
             return;
         }
 
@@ -242,7 +242,7 @@ export class Interaction implements Plugin {
             }
         }
 
-        canvas.style.cursor = cursor;
+        sketch.cursor = cursor;
     }
 
     readonly #onMove = (e: SketchPointerEvent): void => {
@@ -334,11 +334,11 @@ export class Interaction implements Plugin {
     /** @internal */
     public install(sketch: Sketch): () => void {
         this.#sketch = sketch;
-        this.#baseCursor = sketch.canvas.style.cursor;
+        this.#baseCursor = sketch.cursor;
         const input = sketch.input;
         const leave = (): void => this.#hoverOver(null, this.#pointing(this.#lastPointer(sketch)));
-        sketch.canvas.addEventListener("pointerleave", leave);
         const offs = [
+            input.on("pointerleave", leave),
             input.on("pointermove", this.#onMove),
             input.on("pointerdown", this.#onDown),
             input.on("pointerup", this.#onUp),
@@ -349,8 +349,6 @@ export class Interaction implements Plugin {
         ];
 
         return (): void => {
-            sketch.canvas.removeEventListener("pointerleave", leave);
-
             for (const off of offs) {
                 off();
             }
@@ -386,7 +384,7 @@ export class Interaction implements Plugin {
     /** Puts the cursor back. @internal */
     public dispose(): void {
         if (this.#sketch) {
-            this.#sketch.canvas.style.cursor = this.#baseCursor;
+            this.#sketch.cursor = this.#baseCursor;
         }
 
         this.#hover = [];

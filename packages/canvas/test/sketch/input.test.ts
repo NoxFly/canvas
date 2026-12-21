@@ -7,7 +7,14 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Camera, Input, type InputOptions, type SketchPinchEvent, type SketchPointerEvent } from "../../src/index";
+import {
+    Camera,
+    domPlatform,
+    Input,
+    type InputOptions,
+    type SketchPinchEvent,
+    type SketchPointerEvent,
+} from "../../src/index";
 
 let canvas: HTMLCanvasElement;
 let camera: Camera;
@@ -23,7 +30,7 @@ function cameraAt(x: number, y: number): Camera | null {
 }
 
 function make(options: InputOptions = {}): Input {
-    input = new Input({ canvas, camera, cameraAt }, options);
+    input = new Input({ platform: domPlatform({ canvas }), camera, cameraAt }, options);
     return input;
 }
 

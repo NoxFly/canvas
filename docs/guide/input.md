@@ -182,6 +182,7 @@ draw(g, alpha, camera, s) {
 | `dragStart`, `drag`, `dragEnd` | `dragstart`, `drag`, `dragend` | Once the pointer moved 4 CSS pixels from the press, then on each move, then on release |
 | `swipe` | `swipe` | A fast stroke, on release |
 | `wheel` | `wheel` | The wheel turns over the canvas |
+| — | `pointerleave` | The pointer leaves the canvas (`x`, `y`: where it left) |
 | `pinch` | `pinch` | Two fingers pressed, then each time one moves, then when one is lifted |
 | `keyDown`, `keyUp` | `keydown`, `keyup` | See above |
 

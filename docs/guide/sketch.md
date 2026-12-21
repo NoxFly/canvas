@@ -270,4 +270,20 @@ sketch.ticker.resume(); // goes on without a time jump
 
 A paused sketch (`sketch.pause()`) sits these frames out, as it sits out those of a running ticker. `seconds` is not capped by `maxFrameTime` nor held back by `frameRate`.
 
+## Platform
+
+Everything a sketch takes from the page goes through its **platform**: the canvas and its container, the size and the pixel ratio to follow, the pointer, wheel and key events, the focus and the visibility of the page, the gamepads, the keyboard layout, the pointer capture and the CSS cursor. Nothing else in the sketch reads `window`, `document` or `navigator`.
+
+By default it is `domPlatform({ container, canvas })`, the page, and nothing changes for you. `sketch.platform` is the one in use; `sketch.cursor` sets the CSS cursor through it.
+
+```js
+import { createSketch } from "@noxfly/canvas";
+
+const sketch = createSketch({ container: "#app" });
+
+sketch.cursor = "crosshair"; // the cursor over the canvas; "" for the default one
+```
+
+An advanced use: the `platform` option takes any object of the `Platform` interface, to drive a sketch without the page (tests, another host). It gives the sizes (`trackSize`, `pixelRatio`, `trackPixelRatio`), passes the events of the canvas with their point already in canvas CSS pixels (`listen`, `listenKeys`, `onBlur`, `onVisibility`), and answers `gamepads()` and `keyboardLayout()`. `container` and `canvas` are then unused, and the sketch destroys the platform with itself. A ticker pauses while the page is hidden through the platforms of the sketches it drives (`autoPause`).
+
 See the [API reference](https://noxfly.github.io/canvas/api/) for every option of `createSketch` and `createTicker`.

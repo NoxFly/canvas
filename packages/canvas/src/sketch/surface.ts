@@ -8,6 +8,7 @@
 
 import { defaultRenderer } from "../render/default-renderer";
 import type { Renderer, RendererFactory } from "../render/renderer";
+import { domPlatform, type Platform } from "./platform";
 
 /** `'fill'`: the canvas follows its container (the window for `document.body`); or a fixed size in CSS pixels. */
 export type SurfaceSize = "fill" | { width: number; height: number };
@@ -18,6 +19,8 @@ export interface SurfaceOptions {
     container?: HTMLElement;
     /** Existing canvas to draw on, instead of creating one. */
     canvas?: HTMLCanvasElement;
+    /** Where the canvas lives. Default `domPlatform({ container, canvas })`; `container` and `canvas` are then unused. */
+    platform?: Platform;
     /** Default `'fill'`. */
     size?: SurfaceSize;
     /** Device pixels per CSS pixel: `'auto'` follows `devicePixelRatio`, 1 is cheaper on mobile. Default `'auto'`. */
@@ -29,22 +32,19 @@ export interface SurfaceOptions {
 /** Called after the size or the pixel ratio changed (CSS pixels). */
 export type SurfaceResizeListener = (width: number, height: number, pixelRatio: number) => void;
 
-function devicePixelRatio(): number {
-    const ratio = typeof window !== "undefined" && window.devicePixelRatio;
-    return ratio || 1;
-}
-
 /**
  * A canvas, its renderer and its size: CSS size, device pixel ratio, backing store.
- * - `'fill'` observes the canvas (or the window for `document.body`) and resizes the backing store;
+ * - `'fill'` follows the canvas (or the window for `document.body`) and resizes the backing store;
  * - `pixelRatio: 'auto'` also follows DPR changes (zoom, window moved to another screen);
  * - the renderer keeps its state (styles, font…) through a resize.
+ *
+ * The page is reached through its {@link Platform} only.
  */
 export class Surface {
     public readonly canvas: HTMLCanvasElement;
     public readonly renderer: Renderer;
-    #container: HTMLElement;
-    readonly #ownsCanvas: boolean;
+    /** Where the canvas lives: it gives the sizes, the events and the cursor. */
+    public readonly platform: Platform;
     #size: SurfaceSize = "fill";
     #pixelRatioOption: number | "auto" = "auto";
     #width = 0;
@@ -57,21 +57,27 @@ export class Surface {
     #untrackRatio: (() => void) | null = null;
     #destroyed = false;
 
-    public constructor({ container, canvas, size = "fill", pixelRatio = "auto", renderer }: SurfaceOptions = {}) {
-        this.#ownsCanvas = !canvas;
-        this.canvas = canvas ?? document.createElement("canvas");
-        this.#container = container ?? this.canvas.parentElement ?? document.body;
+    public constructor({
+        container,
+        canvas,
+        platform,
+        size = "fill",
+        pixelRatio = "auto",
+        renderer,
+    }: SurfaceOptions = {}) {
+        this.platform = platform ?? domPlatform({ ...(container ? { container } : {}), ...(canvas ? { canvas } : {}) });
+        this.canvas = this.platform.canvas;
 
-        this.renderer = (renderer ?? defaultRenderer())(this.canvas);
-
-        this.canvas.style.display = "block";
-
-        if (this.#ownsCanvas) {
-            this.#container.append(this.canvas);
+        try {
+            this.renderer = (renderer ?? defaultRenderer())(this.canvas);
+        } catch (error) {
+            // no renderer, no surface: the canvas created for it does not stay in the page
+            this.platform.destroy();
+            throw error;
         }
 
         this.#pixelRatioOption = pixelRatio;
-        this.#pixelRatio = pixelRatio === "auto" ? devicePixelRatio() : pixelRatio;
+        this.#pixelRatio = pixelRatio === "auto" ? this.platform.pixelRatio() : pixelRatio;
         this.#trackRatio();
         this.setSize(size);
     }
@@ -102,22 +108,19 @@ export class Surface {
 
     /** Element the canvas is in. */
     public get container(): HTMLElement {
-        return this.#container;
+        return this.platform.container;
     }
 
     /**
-     * Moves the canvas into `container`; with the `'fill'` size, it then follows the size of its new
-     * container (the window for `document.body`).
+     * Moves the canvas into `container` (or the element a CSS selector matches); with the `'fill'` size, it then
+     * follows the size of its new container (the window for `document.body`).
      */
-    public setContainer(container: HTMLElement): this {
-        if (this.#destroyed || container === this.#container) {
-            return this;
+    public setContainer(container: HTMLElement | string): this {
+        // the way 'fill' is tracked depends on the container
+        if (!this.#destroyed && this.platform.setContainer(container)) {
+            this.setSize(this.#size);
         }
 
-        this.#container = container;
-        container.append(this.canvas);
-        // the way 'fill' is tracked depends on the container
-        this.setSize(this.#size);
         return this;
     }
 
@@ -135,38 +138,15 @@ export class Surface {
         this.#untrackSize = null;
         this.#size = size;
 
-        const style = this.canvas.style;
+        const stop = this.platform.trackSize(size, (width: number, height: number): void => {
+            this.#apply(width, height, this.#pixelRatio);
+        });
 
-        if (size !== "fill") {
-            style.width = `${size.width}px`;
-            style.height = `${size.height}px`;
-            this.#apply(size.width, size.height, this.#pixelRatio);
-        } else if (this.#container === document.body && this.#ownsCanvas) {
-            const onResize = (): void => {
-                style.width = `${window.innerWidth}px`;
-                style.height = `${window.innerHeight}px`;
-                this.#apply(window.innerWidth, window.innerHeight, this.#pixelRatio);
-            };
-
-            window.addEventListener("resize", onResize);
-            this.#untrackSize = (): void => window.removeEventListener("resize", onResize);
-            onResize();
+        // a resize listener may have changed the size again (or destroyed the surface) meanwhile: its tracking wins
+        if (this.#untrackSize === null && !this.#destroyed) {
+            this.#untrackSize = stop;
         } else {
-            if (this.#ownsCanvas) {
-                style.width = "100%";
-                style.height = "100%";
-            }
-
-            const measure = (): void =>
-                this.#apply(this.canvas.clientWidth, this.canvas.clientHeight, this.#pixelRatio);
-
-            if (typeof ResizeObserver !== "undefined") {
-                const observer = new ResizeObserver(measure);
-                observer.observe(this.canvas);
-                this.#untrackSize = (): void => observer.disconnect();
-            }
-
-            measure();
+            stop();
         }
 
         return this;
@@ -184,7 +164,7 @@ export class Surface {
 
         this.#pixelRatioOption = pixelRatio;
         this.#trackRatio();
-        const ratio = pixelRatio === "auto" ? devicePixelRatio() : pixelRatio;
+        const ratio = pixelRatio === "auto" ? this.platform.pixelRatio() : pixelRatio;
         this.#apply(this.#width, this.#height, ratio);
         return this;
     }
@@ -206,30 +186,19 @@ export class Surface {
         this.#untrackRatio?.();
         this.#listeners.clear();
         this.renderer.destroy();
-
-        if (this.#ownsCanvas) {
-            this.canvas.remove();
-        }
+        this.platform.destroy();
     }
 
-    /** Listens to the media query of the current DPR: it fires once when the ratio changes. */
+    /** Follows the device pixel ratio while the setting is `'auto'`. */
     #trackRatio(): void {
         this.#untrackRatio?.();
         this.#untrackRatio = null;
 
-        if (this.#pixelRatioOption !== "auto" || typeof matchMedia === "undefined") {
-            return;
+        if (this.#pixelRatioOption === "auto") {
+            this.#untrackRatio = this.platform.trackPixelRatio((ratio: number): void => {
+                this.#apply(this.#width, this.#height, ratio);
+            });
         }
-
-        const query = matchMedia(`(resolution: ${devicePixelRatio()}dppx)`);
-
-        const onChange = (): void => {
-            this.#trackRatio();
-            this.#apply(this.#width, this.#height, devicePixelRatio());
-        };
-
-        query.addEventListener("change", onChange, { once: true });
-        this.#untrackRatio = (): void => query.removeEventListener("change", onChange);
     }
 
     #apply(width: number, height: number, pixelRatio: number): void {

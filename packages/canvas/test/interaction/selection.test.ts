@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Camera, Input, type SketchPointerEvent } from "../../src/index";
+import { Camera, domPlatform, Input, type SketchPointerEvent } from "../../src/index";
 import { boundsOf, type SelectionMove, type SelectionOptions, selection } from "../../src/interaction/index";
 import { createHistory } from "../../src/save/index";
 import { createScene } from "../../src/scene/index";
@@ -69,7 +69,7 @@ beforeEach(() => {
     canvas.getBoundingClientRect = (): DOMRect => ({ left: 10, top: 20, width: 200, height: 100 }) as DOMRect;
     canvas.setPointerCapture = (): void => {};
     camera = new Camera().setScreen(200, 100, true, "center");
-    input = new Input({ canvas, camera, cameraAt: () => camera });
+    input = new Input({ platform: domPlatform({ canvas }), camera, cameraAt: () => camera });
 });
 
 afterEach(() => {

@@ -18,7 +18,7 @@ import {
     vector,
     WASD,
 } from "../../src/controls/index";
-import { Camera, Input } from "../../src/index";
+import { Camera, domPlatform, Input } from "../../src/index";
 import type { Sketch } from "../../src/sketch/sketch";
 
 interface FakePad {
@@ -81,7 +81,7 @@ beforeEach(() => {
     canvas.getBoundingClientRect = (): DOMRect => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
     canvas.setPointerCapture = (): void => {};
     const camera = new Camera().setScreen(200, 100, true, "center");
-    input = new Input({ canvas, camera, cameraAt: () => camera });
+    input = new Input({ platform: domPlatform({ canvas }), camera, cameraAt: () => camera });
     pads = [];
     yUp = true;
     vi.stubGlobal("navigator", { getGamepads: () => pads });

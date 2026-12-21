@@ -15,6 +15,7 @@ import type { Renderer, RendererFactory } from "../render/renderer";
 import { Camera, type CameraAnchor, type CameraOptions } from "./camera";
 import { applyErrorPolicy, type ErrorOutcome, type ErrorPolicy } from "./error-policy";
 import { Input, type InputOptions } from "./input";
+import { domPlatform, type Platform } from "./platform";
 import type { Plugin } from "./plugin";
 import { Simulation, type SimulationOption } from "./simulation";
 import { Surface, type SurfaceSize } from "./surface";
@@ -32,6 +33,11 @@ export interface SketchOptions {
     container?: HTMLElement | string;
     /** Existing canvas to draw on, instead of creating one. */
     canvas?: HTMLCanvasElement;
+    /**
+     * Where the sketch lives: its canvas, sizes, events, gamepads and cursor. Default `domPlatform({ container,
+     * canvas })`, the page; `container` and `canvas` are unused when it is given. The sketch destroys it.
+     */
+    platform?: Platform;
     /** `'fill'` (default) follows the container; or a fixed size in CSS pixels. */
     size?: SurfaceSize;
     /** Default `'auto'` (`devicePixelRatio`, followed when it changes). */
@@ -102,27 +108,14 @@ export interface SketchOptions {
     resizeEndDelay?: number;
 }
 
-/** The element itself, or the one a CSS selector matches (throws when none does). */
-function resolveContainer(container: HTMLElement | string, caller: string): HTMLElement {
-    if (typeof container !== "string") {
-        return container;
-    }
-
-    const element = document.querySelector<HTMLElement>(container);
-
-    if (!element) {
-        throw new Error(`${caller}: no element matches the container selector "${container}"`);
-    }
-
-    return element;
-}
-
 /**
  * A canvas with its own surface, drawing state, cameras and input: several sketches can live
  * on the same page, each with its own loop or sharing one (`ticker`). Created by {@link createSketch}.
  */
 export class Sketch {
     public readonly canvas: HTMLCanvasElement;
+    /** Where the sketch lives: the only way to the page (sizes, events, gamepads, cursor). */
+    public readonly platform: Platform;
     public readonly graphics: Graphics;
     /** What draws on the canvas: its `kind` is `'2d'` or `'webgl'`. */
     public readonly renderer: Renderer;
@@ -175,11 +168,12 @@ export class Sketch {
         this.#background = options.background ?? null;
         this.#onError = options.onError ?? "stop";
 
-        const container =
-            options.container === undefined ? undefined : resolveContainer(options.container, "createSketch");
+        const { container, canvas } = options;
+        this.platform =
+            options.platform
+            ?? domPlatform({ ...(container === undefined ? {} : { container }), ...(canvas ? { canvas } : {}) });
         this.#surface = new Surface({
-            ...(container ? { container } : {}),
-            ...(options.canvas ? { canvas: options.canvas } : {}),
+            platform: this.platform,
             size: options.size ?? "fill",
             pixelRatio: options.pixelRatio ?? "auto",
             ...(options.renderer ? { renderer: options.renderer } : {}),
@@ -220,6 +214,7 @@ export class Sketch {
             render: (alpha: number): void => this.#renderFrame(alpha),
         };
         this.ticker.add(this.#client);
+        this.#cleanup.push(this.platform.onVisibility((hidden: boolean): void => this.ticker.setHidden(hidden)));
         this.simulation = options.simulation === undefined ? null : new Simulation();
 
         for (const plugin of options.plugins ?? []) {
@@ -384,9 +379,17 @@ export class Sketch {
      * size, the canvas then follows the size of that element.
      */
     public setContainer(container: HTMLElement | string): this {
-        const element = resolveContainer(container, "Sketch.setContainer");
-        this.#surface.setContainer(element);
+        this.#surface.setContainer(container);
         return this;
+    }
+
+    /** CSS cursor over the canvas (`"pointer"`, `"grab"`…); `""` for the default one. */
+    public get cursor(): string {
+        return this.platform.cursor;
+    }
+
+    public set cursor(cursor: string) {
+        this.platform.cursor = cursor;
     }
 
     /** `'fill'` or a fixed size in CSS pixels. */

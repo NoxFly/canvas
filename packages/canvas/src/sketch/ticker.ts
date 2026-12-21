@@ -20,7 +20,10 @@ export interface TickerClient {
 
 /** Settings of {@link createTicker}. */
 export interface TickerOptions extends FrameLoopOptions {
-    /** Pauses while the page is hidden, then resumes without a time jump. Default `true`. */
+    /**
+     * Pauses while the page is hidden, then resumes without a time jump. Default `true`. The page is watched by the
+     * platform of the sketches the ticker drives.
+     */
     autoPause?: boolean;
     /** Starts the loop right away. Default `true`. */
     autoStart?: boolean;
@@ -48,11 +51,11 @@ export class Ticker {
     readonly #logged = new Set<string>();
     readonly #update: ((dt: number, ticker: Ticker) => void) | undefined;
     readonly #onError: ErrorPolicy<"update">;
+    readonly #autoPause: boolean;
     #running = false;
     #autoPaused = false;
     #destroyed = false;
     #raf = 0;
-    #cleanup: (() => void) | null = null;
 
     #time = 0;
     #stepCount = 0;
@@ -66,11 +69,7 @@ export class Ticker {
         this.#loop = new FrameLoop(loop);
         this.#update = update;
         this.#onError = onError;
-
-        if (autoPause && typeof document !== "undefined") {
-            document.addEventListener("visibilitychange", this.#onVisibility);
-            this.#cleanup = (): void => document.removeEventListener("visibilitychange", this.#onVisibility);
-        }
+        this.#autoPause = autoPause;
 
         if (autoStart) {
             this.resume();
@@ -199,7 +198,6 @@ export class Ticker {
 
         this.#stop();
         this.#destroyed = true;
-        this.#cleanup?.();
         this.#clients.length = 0;
     }
 
@@ -286,8 +284,16 @@ export class Ticker {
         }
     }
 
-    readonly #onVisibility = (): void => {
-        if (document.hidden) {
+    /**
+     * The page was hidden or shown again: with `autoPause`, the loop stops, then resumes without a time jump. Called
+     * by the sketches of the ticker, from their platform. @internal
+     */
+    public setHidden(hidden: boolean): void {
+        if (!this.#autoPause) {
+            return;
+        }
+
+        if (hidden) {
             if (this.#running) {
                 this.#stop();
                 this.#autoPaused = true;
@@ -296,7 +302,7 @@ export class Ticker {
             this.#autoPaused = false;
             this.resume();
         }
-    };
+    }
 }
 
 /**
