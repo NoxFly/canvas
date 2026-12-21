@@ -8,6 +8,7 @@
 
 import { Color } from "../core/color/color";
 import type { Paint } from "../render/paint";
+import { isBuiltInEffect, type TextEffectParams, type TextEffectRef } from "./effects";
 
 /**
  * A piece of text in one style: the data form of the markup, the one to save. `textBlock()` takes an array of them
@@ -29,6 +30,8 @@ export interface TextSegment {
     size?: number | string;
     /** A key of the `fonts` of the block, else a CSS family. */
     font?: string;
+    /** Effects by character, applied in this order: `[wave]`, `[fx=name a=1]`. */
+    effects?: readonly TextEffectRef[];
 }
 
 interface Tag {
@@ -36,18 +39,62 @@ interface Tag {
     readonly value: string;
     readonly close: boolean;
     readonly raw: string;
+    /** The settings of an effect: `[wave a=4]`, `[fx=pulse a=1]`. */
+    readonly params: TextEffectParams | null;
 }
 
 type Token = string | Tag;
 
-const TAG = /\[(\/?)([a-z]+)(?:=([^[\]]*))?\]/y;
+/** `[name]`, `[name=value]`, `[/name]`, or the settings of an effect after a space: `[wave a=4 f=2]`. */
+const TAG = /\[(\/?)([a-z]+)(?:=([^[\]]*)|[ \t]+([^[\]]*))?\]/y;
+const PARAM = /^([a-z]+)=(\S+)$/;
+const NUMBER = /^-?(?:\d+\.?\d*|\.\d+)$/;
 const SIZE = /^\d+(?:\.\d+)?%?$/;
-const NAMES: ReadonlySet<string> = new Set(["b", "i", "u", "s", "color", "size", "font"]);
+const NAMES: ReadonlySet<string> = new Set([
+    "b",
+    "i",
+    "u",
+    "s",
+    "color",
+    "size",
+    "font",
+    "wave",
+    "shake",
+    "rainbow",
+    "fade",
+    "fx",
+]);
 /** Tags that stand alone: no closing tag. */
 const ALONE = "icon";
 
+/** The settings `a=4 f=2` of an effect, or `null` when one is not `key=value`. */
+function paramsOf(source: string): TextEffectParams | null {
+    const params: Record<string, number | string> = {};
+
+    for (const word of source.trim().split(/\s+/)) {
+        if (word === "") {
+            continue;
+        }
+
+        const match = PARAM.exec(word);
+
+        if (!match) {
+            return null;
+        }
+
+        const value = match[2] as string;
+        params[match[1] as string] = NUMBER.test(value) ? Number.parseFloat(value) : value;
+    }
+
+    return params;
+}
+
 /** Whether `[name=value]` opens a known tag with a value it takes. */
 function isValid(name: string, value: string | undefined): boolean {
+    if (isBuiltInEffect(name)) {
+        return value === undefined;
+    }
+
     switch (name) {
         case "b":
         case "i":
@@ -61,6 +108,8 @@ function isValid(name: string, value: string | undefined): boolean {
         case "font":
         case "icon":
             return value !== undefined && value.trim() !== "";
+        case "fx":
+            return value !== undefined && /^[\w-]+$/.test(value.trim().split(/\s+/)[0] ?? "");
         default:
             return false;
     }
@@ -91,9 +140,26 @@ function tokenize(source: string): Token[] {
         const match = TAG.exec(source);
         const close = match?.[1] === "/";
         const name = match?.[2] ?? "";
-        const value = match?.[3];
-        const closes = close && value === undefined && NAMES.has(name);
-        const known = closes || (!close && isValid(name, value));
+        const settings = match?.[4];
+        let value = match?.[3];
+        let params: TextEffectParams | null = null;
+
+        // the settings of an effect: after its name, or after the name of `[fx=name]`
+        if (name === "fx" && value !== undefined) {
+            const words = value.trim();
+            const space = words.search(/\s/);
+            params = paramsOf(space < 0 ? "" : words.slice(space));
+            value = space < 0 ? words : words.slice(0, space);
+        } else if (settings !== undefined) {
+            params = isBuiltInEffect(name) ? paramsOf(settings) : null;
+        } else if (isBuiltInEffect(name)) {
+            params = {};
+        }
+
+        const closes = close && value === undefined && settings === undefined && NAMES.has(name);
+        const effect = isBuiltInEffect(name) || name === "fx";
+        const opens = effect ? params !== null : settings === undefined;
+        const known = closes || (!close && opens && isValid(name, value));
 
         if (!match || !known) {
             text += char;
@@ -106,7 +172,7 @@ function tokenize(source: string): Token[] {
             text = "";
         }
 
-        tokens.push({ name, value: value?.trim() ?? "", close, raw: match[0] });
+        tokens.push({ name, value: value?.trim() ?? "", close, raw: match[0], params });
         i += match[0].length;
     }
 
@@ -184,6 +250,7 @@ function sizeOf(open: readonly Tag[]): number | string | undefined {
 function segmentOf(text: string | null, open: readonly Tag[]): TextSegment {
     const segment: TextSegment = text === null ? {} : { text };
     const size = sizeOf(open);
+    const effects: TextEffectRef[] = [];
 
     for (const tag of open) {
         if (tag.name === "b") {
@@ -198,7 +265,15 @@ function segmentOf(text: string | null, open: readonly Tag[]): TextSegment {
             segment.color = tag.value;
         } else if (tag.name === "font") {
             segment.font = tag.value;
+        } else if (tag.params) {
+            const name = tag.name === "fx" ? tag.value : tag.name;
+            const params = tag.params;
+            effects.push(Object.keys(params).length > 0 ? { name, params } : { name });
         }
+    }
+
+    if (effects.length > 0) {
+        segment.effects = effects;
     }
 
     if (size !== undefined) {
@@ -210,8 +285,9 @@ function segmentOf(text: string | null, open: readonly Tag[]): TextSegment {
 
 /**
  * The segments of a marked-up string: `[b]`, `[i]`, `[u]`, `[s]`, `[color=#f80]`, `[size=24]` or `[size=150%]`,
- * `[font=name]`, closed by `[/name]`, nested; `[icon=coin]` stands alone. `[[` writes a `[`. A tag that is unknown, has a wrong value, or is not
- * closed in order stays text: `"[Space] to jump"` reads as it is written.
+ * `[font=name]`, the effects `[wave]`, `[shake]`, `[rainbow]`, `[fade]` and `[fx=name]` with their settings
+ * (`[wave a=4 f=2]`), closed by `[/name]`, nested; `[icon=coin]` stands alone. `[[` writes a `[`. A tag that is
+ * unknown, has a wrong value, or is not closed in order stays text: `"[Space] to jump"` reads as it is written.
  */
 export function parseMarkup(source: string): TextSegment[] {
     const tokens = tokenize(source);

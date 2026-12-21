@@ -1006,4 +1006,37 @@ export const scenes = [
             g.pop();
         },
     },
+    {
+        name: "text-effects",
+        async load() {
+            pixel.font ??= await loadFont("../fonts/nox-pixel.fnt");
+        },
+        draw(g) {
+            // the effects at one time of the block: the same picture at each drawing
+            const at = (block, seconds) => {
+                for (let step = 0; step < Math.round(seconds * 30); step++) {
+                    block.update(1 / 30);
+                }
+
+                return block;
+            };
+
+            g.noStroke().fill("#1f2633").rect(-190, -140, 380, 280);
+            g.fill("#ecf0f1");
+            const wave = textBlock("[wave a=6]Waving[/wave] [shake a=2]shaky[/shake]", { size: 24, font: "serif" });
+            g.text(at(wave, 0.3), -180, 130);
+            const rainbow = textBlock("[rainbow]Rainbow letters[/rainbow]", { size: 24, font: "serif" });
+            g.text(at(rainbow, 0.7), -180, 80);
+            const pixelWave = textBlock("[wave a=4][color=#ffd166]Pixel wave[/color][/wave]", {
+                font: pixel.font,
+                size: 16,
+            });
+            g.text(at(pixelWave, 0.2), -180, 30);
+            const half = textBlock("[fade d=1]Half revealed text[/fade]", { size: 20, font: "serif", reveal: 10 });
+            g.text(at(half, 1.2), -180, -20);
+            g.push().translate(0, -90).scale(1.5);
+            g.text(at(textBlock("[wave]Scaled[/wave]", { size: 16, font: "serif", align: "center" }), 0.4), 0, 0);
+            g.pop();
+        },
+    },
 ];

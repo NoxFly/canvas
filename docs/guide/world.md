@@ -268,6 +268,8 @@ world.addDrawSystem(g => {
 
 With `render: false`, nothing is drawn automatically: call `world.draw(g, alpha, camera)` where you want, for instance in the sketch's `draw`. Without a camera, nothing is culled, and the draw systems receive `camera` as `null`.
 
+Text in the World: `spawnText(world, block, { x, y })` of [`@noxfly/canvas/text`](./text.md#text-in-a-world) makes an entity whose `Label` draws a text block centered on it, with an invisible rectangle of its size (picking, culling).
+
 ## Hierarchy
 
 `spawn({ parent })` makes an entity the child of another. Its `x`, `y`, `rotation` and `scale` are then **relative to the parent**, and it follows it: the world computes its `Transform` (the world one) from the parent's at the end of each step, parents first, and right away when it is spawned or reparented. Interpolation works as usual, and the drawing, the culling and the systems keep reading `Transform`.

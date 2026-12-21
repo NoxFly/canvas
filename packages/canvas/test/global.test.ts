@@ -118,6 +118,13 @@ describe("global mode", () => {
         expect(g.seek).toBe(steering.seek);
         expect(g.capture).toBe(captureModule.capture);
         expect(g.download).toBe(captureModule.download);
+        expect(g.textEffect).toBe(text.textEffect);
+        expect(g.spawnText).toBe(text.spawnText);
+        expect(g.Label).toBe(text.Label);
+        expect(g.BitmapFont).toBe(text.BitmapFont);
+        expect(g.loadFont).toBe(text.loadFont);
+        // Label, not Text: the DOM class stays
+        expect(g.Text).toBe(window.Text);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {
