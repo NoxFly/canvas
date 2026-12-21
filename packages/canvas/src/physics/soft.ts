@@ -16,15 +16,16 @@
  * is slowed by it; what the body was moved by is written back to its transform and velocity after the step.
  */
 import { Rect } from "../core/geometry/rect";
+import type { Graphics } from "../render/graphics";
 import type { ImageSource } from "../render/image-source";
-import { Body, BodyType, Collider, Transform, Velocity } from "../world/builtins";
+import { Body, BodyType, Collider, Shape, Transform, Velocity } from "../world/builtins";
 import { chainSegment, chainSegmentCount, colliderOutline, createOutline } from "../world/collider-geometry";
 import { defineComponent, type Ref } from "../world/component";
 import type { Entity } from "../world/entity";
 import { type ColliderFrame, colliderBody } from "../world/mass";
 import type { PhysicsEngine, QueryFilter } from "../world/physics-engine";
 import type { Query } from "../world/query";
-import { registerAfterLoad } from "../world/registry";
+import { registerAfterLoad, registerRef } from "../world/registry";
 import type { World } from "../world/world";
 import { buildTethers, createTethers, type Tethers, tetherSignature } from "./soft-tethers";
 
@@ -83,10 +84,16 @@ export const Soft = defineComponent(
         mask: "u32",
         /** The links from this one on are bending links (`bendCompliance`); before, stretching links (`compliance`). */
         bendStart: "i32",
-        /** `x, y` of each point, in the world. */
+        /**
+         * `x, y` of each point, in the world. A step moves them into the array of `previous` and swaps the two: read
+         * it from the component, do not keep it.
+         */
         positions: "ref" as Ref<Float64Array>,
         velocities: "ref" as Ref<Float64Array>,
-        /** The positions at the start of the last step: drawing interpolates from them. Not saved. */
+        /**
+         * The positions at the start of the last step (the array `positions` was): drawing interpolates from them. Not
+         * saved.
+         */
         previous: "ref" as Ref<Float64Array>,
         /** 1 / mass of each point; 0: pinned where it is. */
         invMass: "ref" as Ref<Float64Array>,
@@ -289,25 +296,28 @@ class SoftSolver {
     #step(e: number, dt: number): void {
         const world = this.#world;
         const s = world.fields(Soft);
-        const pos = s.positions[e];
+        const last = s.positions[e];
         const vel = s.velocities[e];
         const invMass = s.invMass[e];
         const links = s.links[e];
         const rest = s.rest[e];
 
-        if (!pos || !vel || !invMass || !links || !rest) {
+        if (!last || !vel || !invMass || !links || !rest) {
             return;
         }
 
-        const length = pos.length;
-        let previous = s.previous[e];
+        const length = last.length;
+        // two arrays in turn: the positions of the last step become `previous`, the points move in the other one. A
+        // new array at each step is also what a simulation in a worker sends to the page again (it compares refs)
+        let pos = s.previous[e];
 
-        if (!previous || previous.length !== length) {
-            previous = new Float64Array(length);
-            s.previous[e] = previous;
+        if (!pos || pos.length !== length || pos === last) {
+            pos = new Float64Array(length);
         }
 
-        previous.set(pos);
+        pos.set(last);
+        s.previous[e] = last;
+        s.positions[e] = pos;
 
         if (this.#start.length < length) {
             this.#start = new Float64Array(length);
@@ -1349,3 +1359,158 @@ registerAfterLoad((world: World): void => {
         installSoft(world);
     }
 });
+
+/** The key under which the drawing of the soft bodies is named: a save writes `Shape.draw` by this name. */
+const DRAW_KEY = "physics/soft";
+
+/** What the drawing of a soft body keeps from frame to frame. */
+interface DrawCache {
+    vertices: Float64Array;
+    indices: Uint16Array | Uint32Array | null;
+    uvs: Float32Array | null;
+    border: Float64Array | null;
+}
+
+/** By the links of a soft body: they stay while its positions change array at each step. */
+const caches = new WeakMap<object, DrawCache>();
+
+function cacheOf(world: World, e: number, positions: Float64Array): DrawCache {
+    const s = world.fields(Soft);
+    const key = s.links[e] ?? positions;
+    let cache = caches.get(key);
+
+    if (cache && cache.vertices.length === positions.length) {
+        return cache;
+    }
+
+    cache = { vertices: new Float64Array(positions.length), indices: null, uvs: null, border: null };
+
+    if (s.kind[e] === SoftKind.Cloth) {
+        const columns = s.columns[e] as number;
+        const rows = s.rows[e] as number;
+        const cells = (columns - 1) * (rows - 1);
+        const indices = positions.length / 2 > 65535 ? new Uint32Array(cells * 6) : new Uint16Array(cells * 6);
+        const uvs = new Float32Array(positions.length);
+        let k = 0;
+
+        for (let row = 0; row < rows; row++) {
+            for (let column = 0; column < columns; column++) {
+                const i = row * columns + column;
+                uvs[i * 2] = column / (columns - 1);
+                uvs[i * 2 + 1] = row / (rows - 1);
+
+                if (row < rows - 1 && column < columns - 1) {
+                    indices[k++] = i;
+                    indices[k++] = i + 1;
+                    indices[k++] = i + columns;
+                    indices[k++] = i + 1;
+                    indices[k++] = i + columns + 1;
+                    indices[k++] = i + columns;
+                }
+            }
+        }
+
+        cache.indices = indices;
+        cache.uvs = uvs;
+        cache.border = new Float64Array((2 * (columns + rows) - 4) * 2);
+    }
+
+    caches.set(key, cache);
+    return cache;
+}
+
+/** The outline of a cloth, point after point around it (clockwise from the top left). */
+function writeBorder(vertices: Float64Array, columns: number, rows: number, out: Float64Array): void {
+    let k = 0;
+
+    const add = (i: number): void => {
+        out[k++] = vertices[i * 2] as number;
+        out[k++] = vertices[i * 2 + 1] as number;
+    };
+
+    for (let column = 0; column < columns; column++) {
+        add(column);
+    }
+
+    for (let row = 1; row < rows; row++) {
+        add(row * columns + columns - 1);
+    }
+
+    for (let column = columns - 2; column >= 0; column--) {
+        add((rows - 1) * columns + column);
+    }
+
+    for (let row = rows - 2; row > 0; row--) {
+        add(row * columns);
+    }
+}
+
+/**
+ * The `Shape.draw` of a soft body: its points, between the last two steps, in the space of the world (the transform
+ * the World drew the entity with undone). A rope: a line of the stroke; a cloth: a mesh of the fill or the picture.
+ */
+export function drawSoft(g: Graphics, entity: Entity, alpha: number): void {
+    const world = entity.world;
+    const e = entity.index;
+
+    if (!world.has(e, Soft)) {
+        return;
+    }
+
+    const s = world.fields(Soft);
+    const positions = s.positions[e];
+
+    if (!positions) {
+        return;
+    }
+
+    const previous = s.previous[e] ?? positions;
+    const cache = cacheOf(world, e, positions);
+    const vertices = cache.vertices;
+    const smooth = previous.length === positions.length;
+
+    for (let i = 0; i < positions.length; i++) {
+        const now = positions[i] as number;
+        const before = smooth ? (previous[i] as number) : now;
+        vertices[i] = before + (now - before) * alpha;
+    }
+
+    const t = world.fields(Transform);
+    const px = t.prevX[e] as number;
+    const py = t.prevY[e] as number;
+    const pr = t.prevRotation[e] as number;
+    const x = px + ((t.x[e] as number) - px) * alpha;
+    const y = py + ((t.y[e] as number) - py) * alpha;
+    const angle = pr + ((t.rotation[e] as number) - pr) * alpha;
+    g.rotate(-angle).translate(-x, -y);
+    const shape = world.fields(Shape);
+    const fill = shape.fill[e];
+    const stroke = shape.stroke[e];
+    const lineWidth = shape.lineWidth[e] as number;
+
+    if (s.kind[e] === SoftKind.Rope) {
+        if (stroke !== undefined) {
+            g.noFill().stroke(stroke).strokeWeight(lineWidth).lineCap("round").lineJoin("round").polyline(vertices);
+        }
+
+        return;
+    }
+
+    const image = s.image[e];
+    const indices = cache.indices as Uint16Array | Uint32Array;
+
+    if (image !== undefined) {
+        g.mesh({ vertices, indices, uvs: cache.uvs as Float32Array, image });
+    } else if (fill !== undefined) {
+        g.noStroke().fill(fill).mesh({ vertices, indices });
+    }
+
+    if (stroke !== undefined && cache.border) {
+        writeBorder(vertices, s.columns[e] as number, s.rows[e] as number, cache.border);
+        g.noFill().stroke(stroke).strokeWeight(lineWidth).lineJoin("round").polygon(cache.border);
+    }
+}
+
+// with the component: a page that only copies the soft bodies of a simulation in a worker (`components: [Soft]`)
+// knows how to draw them
+registerRef(DRAW_KEY, drawSoft);

@@ -217,7 +217,7 @@ How they meet the rest of the physics:
 - **Any engine**: they only use the interface of [Physics engines](./physics-engines.md) (`world.physics`, `entitiesIn`, the colliders' geometry): ropes and cloths work on any engine; a chain needs revolute joints.
 - **Not stretched at the start**: a rope shorter than the distance between its ends, or an anchor far from its point, is pulled together at once: a jolt that can throw a light body. Start them slack or taut.
 - **Saving**: the `Soft` component is saved with the world (points, settings, the bodies that hold them, renumbered); its system comes back with a load.
-- **Workers**: the page does not see the points move in a [simulation in a worker](./workers.md) (the arrays are written in place): keep ropes and cloths on the page.
+- **Workers**: in a [simulation in a worker](./workers.md), list `Soft` in the copied `components` of the page: its points are sent at every step (a new array each step, as the positions of the last one become `previous`), and the page draws them. Read `positions` from the component each time, do not keep the array.
 
 ## Engines
 

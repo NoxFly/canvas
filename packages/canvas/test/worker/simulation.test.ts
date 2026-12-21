@@ -9,7 +9,7 @@
 import { MessageChannel } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { blur, grayscale, outline } from "../../src/filters/index";
-import { createPhysics } from "../../src/physics/index";
+import { createPhysics, createRope, Soft } from "../../src/physics/index";
 import type { FilterSource } from "../../src/render/filter";
 import { restore, snapshot, type WorldSnapshot } from "../../src/save/snapshot";
 import { createSketch, type Sketch, type SketchOptions } from "../../src/sketch/sketch";
@@ -484,5 +484,41 @@ describe("simulation in a worker", () => {
         const names = (ghost.filter as FilterSource[]).map((filter: FilterSource): string | undefined => filter.name);
         expect(names).toEqual(["grayscale", "outline"]);
         expect(a.filter).toBe(copy);
+    });
+
+    it("shows the points of a rope moving on the page, as on the page", async () => {
+        const swinging: SimulationDefinition = {
+            setup(world: World): void {
+                createPhysics(world, { gravity: { x: 0, y: -900 } });
+                createRope(world, { from: { x: 0, y: 0 }, to: { x: 80, y: 0 }, segments: 8, pin: "from" });
+            },
+        };
+        const inWorker = createWorld({ capacity: 16 });
+        const remote = make(inWorker, { simulation: { file: fakeWorker(swinging), components: [Soft] } });
+        const onPage = createWorld({ capacity: 16 });
+        const local = make(onPage, {
+            simulation: {
+                file: "./never.js",
+                force: "main",
+                components: [Soft],
+                fallback: (): Promise<{ default: SimulationDefinition }> => Promise.resolve({ default: swinging }),
+            },
+        });
+        await Promise.all([started(remote), started(local)]);
+
+        for (let i = 0; i < 10; i++) {
+            await step(remote);
+            await step(local);
+        }
+
+        const rope = [...onPage.query([Soft])][0] as number;
+        const moved = Array.from(onPage.fields(Soft).positions[rope] as Float64Array);
+        const seen = Array.from(inWorker.fields(Soft).positions[rope] as Float64Array);
+        // the free end fell, and the copy of the page shows it
+        expect(moved[17]).toBeLessThan(-10);
+        expect(seen).toEqual(moved);
+        expect(Array.from(inWorker.fields(Soft).previous[rope] as Float64Array)).toEqual(
+            Array.from(onPage.fields(Soft).previous[rope] as Float64Array),
+        );
     });
 });

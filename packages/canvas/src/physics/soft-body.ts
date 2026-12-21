@@ -7,15 +7,13 @@
  */
 
 import type { Vec2Like } from "../core/geometry/vec-like";
-import type { Graphics } from "../render/graphics";
 import type { ImageSource } from "../render/image-source";
 import type { Paint } from "../render/paint";
-import { Shape, Transform } from "../world/builtins";
+import { Transform } from "../world/builtins";
 import type { Entity } from "../world/entity";
-import { registerRef } from "../world/registry";
 import type { World } from "../world/world";
 import { hangingPoints } from "./hanging";
-import { installSoft, Soft, type SoftAttachment, SoftKind } from "./soft";
+import { drawSoft, installSoft, Soft, type SoftAttachment, SoftKind } from "./soft";
 
 /**
  * Where a rope or a chain ends: a point of the world, a body (held at its position), or a point of a body (`anchor`
@@ -100,157 +98,6 @@ export interface ClothOptions extends SoftOptions {
     stroke?: Paint;
     lineWidth?: number;
 }
-
-/** The key under which the drawing of the soft bodies is named: a save writes `Shape.draw` by this name. */
-const DRAW_KEY = "physics/soft";
-
-/** What the drawing of a soft body keeps from frame to frame. */
-interface DrawCache {
-    vertices: Float64Array;
-    indices: Uint16Array | Uint32Array | null;
-    uvs: Float32Array | null;
-    border: Float64Array | null;
-}
-
-const caches = new WeakMap<Float64Array, DrawCache>();
-
-function cacheOf(world: World, e: number, positions: Float64Array): DrawCache {
-    let cache = caches.get(positions);
-
-    if (cache && cache.vertices.length === positions.length) {
-        return cache;
-    }
-
-    const s = world.fields(Soft);
-    cache = { vertices: new Float64Array(positions.length), indices: null, uvs: null, border: null };
-
-    if (s.kind[e] === SoftKind.Cloth) {
-        const columns = s.columns[e] as number;
-        const rows = s.rows[e] as number;
-        const cells = (columns - 1) * (rows - 1);
-        const indices = positions.length / 2 > 65535 ? new Uint32Array(cells * 6) : new Uint16Array(cells * 6);
-        const uvs = new Float32Array(positions.length);
-        let k = 0;
-
-        for (let row = 0; row < rows; row++) {
-            for (let column = 0; column < columns; column++) {
-                const i = row * columns + column;
-                uvs[i * 2] = column / (columns - 1);
-                uvs[i * 2 + 1] = row / (rows - 1);
-
-                if (row < rows - 1 && column < columns - 1) {
-                    indices[k++] = i;
-                    indices[k++] = i + 1;
-                    indices[k++] = i + columns;
-                    indices[k++] = i + 1;
-                    indices[k++] = i + columns + 1;
-                    indices[k++] = i + columns;
-                }
-            }
-        }
-
-        cache.indices = indices;
-        cache.uvs = uvs;
-        cache.border = new Float64Array((2 * (columns + rows) - 4) * 2);
-    }
-
-    caches.set(positions, cache);
-    return cache;
-}
-
-/** The outline of a cloth, point after point around it (clockwise from the top left). */
-function writeBorder(vertices: Float64Array, columns: number, rows: number, out: Float64Array): void {
-    let k = 0;
-
-    const add = (i: number): void => {
-        out[k++] = vertices[i * 2] as number;
-        out[k++] = vertices[i * 2 + 1] as number;
-    };
-
-    for (let column = 0; column < columns; column++) {
-        add(column);
-    }
-
-    for (let row = 1; row < rows; row++) {
-        add(row * columns + columns - 1);
-    }
-
-    for (let column = columns - 2; column >= 0; column--) {
-        add((rows - 1) * columns + column);
-    }
-
-    for (let row = rows - 2; row > 0; row--) {
-        add(row * columns);
-    }
-}
-
-/**
- * The `Shape.draw` of a soft body: its points, between the last two steps, in the space of the world (the transform
- * the World drew the entity with undone). A rope: a line of the stroke; a cloth: a mesh of the fill or the picture.
- */
-function drawSoft(g: Graphics, entity: Entity, alpha: number): void {
-    const world = entity.world;
-    const e = entity.index;
-
-    if (!world.has(e, Soft)) {
-        return;
-    }
-
-    const s = world.fields(Soft);
-    const positions = s.positions[e];
-
-    if (!positions) {
-        return;
-    }
-
-    const previous = s.previous[e] ?? positions;
-    const cache = cacheOf(world, e, positions);
-    const vertices = cache.vertices;
-    const smooth = previous.length === positions.length;
-
-    for (let i = 0; i < positions.length; i++) {
-        const now = positions[i] as number;
-        const before = smooth ? (previous[i] as number) : now;
-        vertices[i] = before + (now - before) * alpha;
-    }
-
-    const t = world.fields(Transform);
-    const px = t.prevX[e] as number;
-    const py = t.prevY[e] as number;
-    const pr = t.prevRotation[e] as number;
-    const x = px + ((t.x[e] as number) - px) * alpha;
-    const y = py + ((t.y[e] as number) - py) * alpha;
-    const angle = pr + ((t.rotation[e] as number) - pr) * alpha;
-    g.rotate(-angle).translate(-x, -y);
-    const shape = world.fields(Shape);
-    const fill = shape.fill[e];
-    const stroke = shape.stroke[e];
-    const lineWidth = shape.lineWidth[e] as number;
-
-    if (s.kind[e] === SoftKind.Rope) {
-        if (stroke !== undefined) {
-            g.noFill().stroke(stroke).strokeWeight(lineWidth).lineCap("round").lineJoin("round").polyline(vertices);
-        }
-
-        return;
-    }
-
-    const image = s.image[e];
-    const indices = cache.indices as Uint16Array | Uint32Array;
-
-    if (image !== undefined) {
-        g.mesh({ vertices, indices, uvs: cache.uvs as Float32Array, image });
-    } else if (fill !== undefined) {
-        g.noStroke().fill(fill).mesh({ vertices, indices });
-    }
-
-    if (stroke !== undefined && cache.border) {
-        writeBorder(vertices, s.columns[e] as number, s.rows[e] as number, cache.border);
-        g.noFill().stroke(stroke).strokeWeight(lineWidth).lineJoin("round").polygon(cache.border);
-    }
-}
-
-registerRef(DRAW_KEY, drawSoft);
 
 /** Whether an end is an entity (its facade), without importing the class. */
 function isEntity(end: unknown): end is Entity {
