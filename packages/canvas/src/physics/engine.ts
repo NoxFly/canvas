@@ -54,6 +54,7 @@ import type { World } from "../world/world";
 import { collideChainCircle, collideChainPolygon, placeChainSegment, SEGMENT_SIZE } from "./chain-shape";
 import { CHAIN, ContactEdit, FILTER, MODIFY, MOVING, ONE_WAY } from "./contact-hooks";
 import { Islands, Rest, type RestState } from "./islands";
+import { type JointPass, type JointRow, JointSolver, type JointsState, softness } from "./joints";
 import {
     boxPolygon,
     collideCircles,
@@ -126,6 +127,13 @@ export interface PhysicsOptions extends PhysicsEngineOptions {
     sleepAngularSpeed?: number;
     /** An island falls asleep once all its bodies have rested this long, seconds. Default 0.5. */
     sleepTime?: number;
+    /**
+     * Stiffness of the joints, as the frequency of the spring that pulls them back together when they drift, capped
+     * at half the substep rate. Higher is stiffer: a loaded chain stretches less. Default 60.
+     */
+    jointHertz?: number;
+    /** Damping ratio of that spring. Default 2. */
+    jointDamping?: number;
 }
 
 /** The common statistics, plus those of the built-in solver. */
@@ -133,7 +141,7 @@ export interface BuiltinPhysicsStats extends PhysicsStats {
     /** Pairs whose boxes overlap (broadphase). */
     candidates: number;
     /**
-     * Islands of the last step: groups of dynamic bodies joined by their contacts, which sleep and wake together,
+     * Islands of the last step: groups of dynamic bodies joined by their contacts and joints, which sleep and wake together,
      * awake or asleep (0 with `sleep: false`).
      */
     islands: number;
@@ -150,6 +158,8 @@ const OWN_SETTINGS = [
     "sleepSpeed",
     "sleepAngularSpeed",
     "sleepTime",
+    "jointHertz",
+    "jointDamping",
 ] as const;
 
 /** What the built-in engine supports, today. */
@@ -159,8 +169,8 @@ const FEATURES: PhysicsFeatures = {
     compound: true,
     sleeping: true,
     ccd: false,
-    joints: [],
-    breakableJoints: false,
+    joints: ["distance", "revolute", "prismatic", "weld", "mouse", "wheel"],
+    breakableJoints: true,
     snapshots: true,
     determinism: "local",
     sensorContacts: "exact",
@@ -179,6 +189,8 @@ interface BuiltinState {
     walls: WallsState;
     /** How long each body has rested, where the sleeping ones lie (missing before the sleep: they settle again). */
     rest?: RestState;
+    /** The impulses of the joints (missing before the joints: they start from 0). */
+    joints?: JointsState;
 }
 
 /** A collider over more grid cells than this is tested against every other one. */
@@ -231,8 +243,8 @@ function hash(cx: number, cy: number): number {
  * `lockRotation`). Each step, in the world's `physics` phase: a broadphase on a sorted uniform grid and the
  * narrowphase (manifolds of one or two points, boxes by SAT and clipping), with speculative contacts for the bodies
  * about to meet (nothing goes through a wall, however fast); then Box2D v3's soft step solver (sequential impulses on
- * soft contacts over substeps, angular terms included, warm started point by point, friction and a relax pass), and
- * the bounces. Collision events follow. Implements {@link PhysicsEngine}; created by {@link createPhysics}.
+ * soft contacts and joints over substeps, angular terms included, warm started point by point, friction and a relax
+ * pass), and the bounces. Collision events follow. Implements {@link PhysicsEngine}; created by {@link createPhysics}.
  */
 export class Physics implements PhysicsEngine {
     public readonly world: World;
@@ -250,6 +262,8 @@ export class Physics implements PhysicsEngine {
     public sleepSpeed: number;
     public sleepAngularSpeed: number;
     public sleepTime: number;
+    public jointHertz: number;
+    public jointDamping: number;
     public readonly debug: PhysicsDebug;
     public readonly stats: BuiltinPhysicsStats = {
         bodies: 0,
@@ -374,6 +388,11 @@ export class Physics implements PhysicsEngine {
     readonly #removed = new Set<number>();
     /** Body records asleep this step (`ASLEEP` or `SETTLING`). */
     #sleepers = 0;
+    /** The joints, and what a pass over them needs (the joint softness). */
+    readonly #joints: JointSolver;
+    readonly #jointPass: JointPass = { h: 1 / 240, bias: true, soft: new Float64Array(3) };
+    /** The record of the world (a static point at the origin) for the joints to it, this step; -1 before one needs it. */
+    #ground = -1;
 
     public constructor(world: World, options: PhysicsOptions = {}) {
         this.world = world;
@@ -392,6 +411,8 @@ export class Physics implements PhysicsEngine {
         this.sleepSpeed = options.sleepSpeed ?? 5;
         this.sleepAngularSpeed = options.sleepAngularSpeed ?? 0.5;
         this.sleepTime = options.sleepTime ?? 0.5;
+        this.jointHertz = options.jointHertz ?? 60;
+        this.jointDamping = options.jointDamping ?? 2;
         this.debug = debugDefaults(options.debug);
 
         this.#t = world.fields(Transform);
@@ -409,6 +430,10 @@ export class Physics implements PhysicsEngine {
         this.#walls = new BoundsWalls(world);
         const gone = { removed: (e: number): void => this.#gone(e) };
         this.#undo.push(this.#all.observe(gone), this.#bodies.observe(gone));
+        this.#joints = new JointSolver(world);
+        // a joint gone (destroyed, broken, or with one of its bodies) lets its bodies go: they wake
+        const unjoined = { removed: (e: number): void => this.#unjoin(e) };
+        this.#undo.push(this.#joints.query.observe(unjoined));
         this.#undo.push(world.addSystem(dt => this.step(dt), { phase: "physics" }));
         this.#undo.push(
             world.addDebugOverlay({
@@ -584,6 +609,7 @@ export class Physics implements PhysicsEngine {
         this.#previous.clear();
         this.#rest.clear();
         this.#islands.count = 0;
+        this.#joints.clear();
         this.#silent = true;
     }
 
@@ -625,6 +651,7 @@ export class Physics implements PhysicsEngine {
             silent: this.#silent,
             walls: this.#walls.save(),
             rest: this.#rest.save(this.world.capacity),
+            joints: this.#joints.save(),
         };
         return { engine: this.kind, data };
     }
@@ -640,6 +667,7 @@ export class Physics implements PhysicsEngine {
         this.#walls.load(data.walls);
         this.#silent = data.silent;
         this.#islands.count = 0;
+        this.#joints.load(data.joints);
 
         if (data.rest) {
             this.#rest.load(data.rest);
@@ -676,38 +704,66 @@ export class Physics implements PhysicsEngine {
         const start = performance.now();
         this.#walls.update(this.bounds);
         this.#h = dt;
+        const joints = this.#joints;
+        // a joint the game wrote wakes its bodies, before their records say whether they sleep
+        joints.collect(this.#wakeBody);
         this.#broadphase();
+        this.#jointRecords();
         this.#joinIslands();
         this.#prepare();
         // soft step: per substep, gravity, warm start, the solve with the push, the motion, then
-        // a relax pass without it
+        // a relax pass without it; the joints before the contacts in each pass
         const substeps = Math.max(1, Math.round(this.substeps));
         const h = dt / substeps;
         const q = this.#k;
         const records = this.#s;
         const constraints = this.#m;
         const solve = this.#solve;
+        const pass = this.#jointPass;
         this.#soften(h);
         solve.h = h;
         solve.push = this.pushSpeed;
+        pass.h = h;
+        softness(Math.min(this.jointHertz, 0.5 / h), this.jointDamping, h, pass.soft, 0);
+        joints.prepare(records, h);
+        const jointed = joints.count > 0;
 
         for (let i = 0; i < substeps; i++) {
             accelerate(records, this.#motion, this.#records, h);
+
+            if (jointed) {
+                joints.warmStart(records);
+            }
+
             warmStart(q, constraints, records);
             solve.bias = true;
+            pass.bias = true;
+
+            if (jointed) {
+                joints.solve(records, pass);
+            }
+
             solveContacts(q, constraints, records, solve);
             integrate(records, this.#motion, this.#records, h);
             solve.bias = false;
+            pass.bias = false;
+
+            if (jointed) {
+                joints.solve(records, pass);
+            }
+
             solveContacts(q, constraints, records, solve);
         }
 
         restitute(q, constraints, records, BOUNCE_THRESHOLD);
         storeImpulses(q, constraints, this.#contacts);
+        joints.finish(h);
         this.#scatter();
         // a compound body without a collider of its own is a body, not a point
         integratePoints(this.world, this.#points, this.gravity, this.bounds, dt, this.#carries);
         this.#fallAsleep(dt);
         this.#fireEvents();
+        this.#breakJoints();
         let touching = 0;
 
         for (let k = 0; k < this.#contacts.count; k++) {
@@ -1192,6 +1248,8 @@ export class Physics implements PhysicsEngine {
      * speculative contacts). A chain takes one record per segment, from `k` on; returns the records taken.
      */
     #addShape(k: number, e: number, r: number, frame: ColliderFrame): number {
+        // room for it: a chain before it may have taken more records than the colliders counted
+        this.#reserve(k + 1);
         const c = this.#c;
         const g = this.#g;
         const s = this.#s;
@@ -1445,7 +1503,7 @@ export class Physics implements PhysicsEngine {
         const rb = this.#bodyOf[j] as number;
 
         // two parts of the same body never meet; a sleeping pair is the one of the last step (`#carryFrozen`)
-        if (ra === rb || this.#frozen(ra, rb)) {
+        if (ra === rb || this.#frozen(ra, rb) || this.#joinedApart(ra, rb)) {
             return;
         }
 
@@ -2271,6 +2329,8 @@ export class Physics implements PhysicsEngine {
             }
         }
 
+        this.#joinJoined();
+
         if (this.#sleepers === 0) {
             return;
         }
@@ -2489,6 +2549,124 @@ export class Physics implements PhysicsEngine {
     #depth(set: Contacts, k: number): number {
         const depth = set.depth[k] as number;
         return depth < -TOUCH ? 0 : depth;
+    }
+
+    // ── joints ───────────────────────────────────────────────────────────
+
+    /** Wakes a body (a joint the game wrote). */
+    readonly #wakeBody = (e: number): void => this.wake(e);
+
+    /**
+     * The body records of the joints: a body without a collider (a point) gets one, so that the solver moves it; the
+     * joints to the world share a static record at the origin.
+     */
+    #jointRecords(): void {
+        const joints = this.#joints;
+        this.#ground = -1;
+
+        if (joints.count === 0) {
+            return;
+        }
+
+        this.#reserve(this.#records + 2 * joints.count + 1);
+
+        for (let n = 0; n < joints.count; n++) {
+            const row = joints.rows[n] as JointRow;
+            const rb = this.#recordOf(row.bodyB, false);
+            const ra = row.bodyA < 0 ? this.#groundRecord() : this.#recordOf(row.bodyA, false);
+            row.oa = ra * STRIDE;
+            row.ob = rb * STRIDE;
+        }
+    }
+
+    /** The record of the world, made the first time a joint needs it in this step: static, at the origin. */
+    #groundRecord(): number {
+        if (this.#ground >= 0) {
+            return this.#ground;
+        }
+
+        const r = this.#records++;
+        const o = r * STRIDE;
+        this.#s.fill(0, o, o + STRIDE);
+        this.#s[o + QC] = 1;
+        this.#s[o + DAMPING] = 1;
+        this.#s[o + ANGULAR_DAMPING] = 1;
+        this.#type[r] = BodyType.Static;
+        this.#motion[r] = BodyType.Static;
+        this.#asleep[r] = AWAKE;
+        this.#keep[r] = 0;
+        this.#size[r] = 0;
+        this.#dropping[r] = 0;
+        this.#body[r] = 0;
+        this.#ground = r;
+        return r;
+    }
+
+    /**
+     * The joints in the islands: two dynamic bodies joined sleep and wake together; a dynamic body joined to a
+     * kinematic one that moves stays awake.
+     */
+    #joinJoined(): void {
+        const joints = this.#joints;
+        const islands = this.#islands;
+        const types = this.#type;
+        const keep = this.#keep;
+
+        for (let n = 0; n < joints.count; n++) {
+            const row = joints.rows[n] as JointRow;
+            const ra = row.oa / STRIDE;
+            const rb = row.ob / STRIDE;
+            const dynamicA = types[ra] === BodyType.Dynamic;
+            const dynamicB = types[rb] === BodyType.Dynamic;
+
+            if (dynamicA && dynamicB) {
+                islands.union(ra, rb);
+            } else if (dynamicA && !this.#isStill(rb)) {
+                keep[ra] = 1;
+            } else if (dynamicB && !this.#isStill(ra)) {
+                keep[rb] = 1;
+            }
+        }
+    }
+
+    /** Whether the bodies of records `ra`, `rb` are joined without `collideConnected`: their colliders do not meet. */
+    #joinedApart(ra: number, rb: number): boolean {
+        const apart = this.#joints.apart;
+
+        if (apart.size === 0) {
+            return false;
+        }
+
+        const a = this.#body[ra] as number;
+        const b = this.#body[rb] as number;
+        const key = Math.min(a, b) * this.world.capacity + Math.max(a, b);
+        return apart.has(key);
+    }
+
+    /** The joints whose force passed their `breakForce`: `onBreak`, `jointBreak`, then destroyed. */
+    #breakJoints(): void {
+        const broken = this.#joints.broken;
+
+        for (let i = 0; i < broken.length; i++) {
+            this.#events.jointBreak(broken[i] as number);
+        }
+
+        broken.length = 0;
+    }
+
+    /** A joint left: its bodies wake (one may be gone with it). */
+    #unjoin(e: number): void {
+        const row = this.#joints.forget(e);
+
+        if (!row) {
+            return;
+        }
+
+        this.wake(row.bodyB);
+
+        if (row.bodyA >= 0) {
+            this.wake(row.bodyA);
+        }
     }
 
     /** Room for `n` shape records (and as many body records), the ones already made kept: a chain adds records. */

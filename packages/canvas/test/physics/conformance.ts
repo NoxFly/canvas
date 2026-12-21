@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Random } from "../../src/core/math/random.helper";
-import { Body, Collider, type Contact, Transform, Velocity } from "../../src/world/builtins";
+import { Body, Collider, type Contact, Joint, Transform, Velocity } from "../../src/world/builtins";
 import {
     colliderOutline,
     containsPoint,
@@ -511,5 +511,105 @@ export function conformance(name: string, create: EngineFactory): void {
             world.spawn({ body: "static", collider: { type: "chain", points } });
             expect(() => steps(world, 1)).toThrow(/features.shapes/);
         });
+
+        const joints = features.joints;
+
+        it.runIf(joints.includes("distance"))("holds a rod at its length, and a rope no longer than its max", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -400 } });
+            const rod = ball(world, 30, 0, 2);
+            const lamp = ball(world, -10, 0, 2);
+            world.spawn({ joint: { type: "distance", b: rod, anchorA: { x: 0, y: 0 } } });
+            world.spawn({ joint: { type: "distance", b: lamp, anchorA: { x: 0, y: 0 }, max: 30 } });
+            let longest = 0;
+
+            for (let i = 0; i < 120; i++) {
+                world.step(DT);
+                expect(Math.hypot(rod.x, rod.y)).toBeCloseTo(30, 0);
+                longest = Math.max(longest, Math.hypot(lamp.x, lamp.y));
+            }
+
+            // the rod swung down; the rope went taut
+            expect(rod.y).toBeLessThan(-20);
+            expect(longest).toBeGreaterThan(29);
+            expect(longest).toBeLessThan(30.5);
+        });
+
+        it.runIf(joints.includes("revolute"))("keeps the pin of a revolute joint together, within its limits", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -400 } });
+            const door = world.spawn({ x: 20, body: "dynamic", collider: { type: "box", width: 40, height: 4 } });
+            world.spawn({ joint: { type: "revolute", b: door, anchor: { x: 0, y: 0 }, limits: [-0.6, 0.6] } });
+            steps(world, 120);
+            const pinX = door.x - 20 * Math.cos(door.rotation);
+            const pinY = door.y - 20 * Math.sin(door.rotation);
+            expect(Math.hypot(pinX, pinY)).toBeLessThan(0.5);
+            expect(door.rotation).toBeGreaterThan(-0.65);
+            expect(door.rotation).toBeLessThan(-0.5);
+        });
+
+        it.runIf(joints.includes("prismatic"))("slides a prismatic joint along its axis only, without turning", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -400 } });
+            const bead = world.spawn({ body: "dynamic", collider: box10x10() });
+            world.spawn({ joint: { type: "prismatic", b: bead, anchor: { x: 0, y: 0 }, axis: { x: 1, y: -1 } } });
+            steps(world, 30);
+            // down the slope, on it
+            expect(bead.x).toBeGreaterThan(10);
+            expect(bead.x + bead.y).toBeCloseTo(0, 0);
+            expect(Math.abs(bead.rotation)).toBeLessThan(0.01);
+        });
+
+        it.runIf(joints.includes("weld"))("holds two welded bodies as one", () => {
+            const world = createWorld();
+            create(world, { gravity: { x: 0, y: -400 } });
+            box(world, 0, -5, 200, 10);
+            const a = world.spawn({ y: 5, body: "dynamic", collider: box10x10() });
+            const b = world.spawn({ x: 10, y: 5, body: "dynamic", collider: box10x10() });
+            world.spawn({ joint: { type: "weld", a, b, anchor: { x: 5, y: 5 } } });
+            a.applyImpulse(0, a.mass * 200, { x: -5, y: 5 });
+            steps(world, 90);
+            // tossed, turned and landed: still side by side, at the same angle
+            expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(10, 0);
+            expect(Math.abs(b.rotation - a.rotation)).toBeLessThan(0.02);
+        });
+
+        it.runIf(features.breakableJoints)("breaks a joint past its breakForce: jointBreak, then destroyed", () => {
+            const world = createWorld();
+            const engine = create(world, { gravity: { x: 0, y: -400 } });
+            const weight = ball(world, 0, -20, 4);
+            const joint = world.spawn({
+                joint: { type: "distance", b: weight, anchorA: { x: 0, y: 0 }, breakForce: weight.mass * 200 },
+            });
+            const broken: number[] = [];
+
+            engine.on("jointBreak", (e: Entity): void => {
+                broken.push(e.index);
+            });
+
+            steps(world, 5);
+            expect(broken).toEqual([joint.index]);
+            expect(joint.alive).toBe(false);
+            expect(world.query([Joint]).count).toBe(0);
+        });
+
+        it.runIf(!joints.includes("distance"))("refuses a joint at the step without it in features.joints", () => {
+            const world = createWorld();
+            create(world);
+            const weight = ball(world, 0, -20, 4);
+            world.spawn({ joint: { type: "distance", b: weight, anchorA: { x: 0, y: 0 } } });
+            expect(() => steps(world, 1)).toThrow(/features.joints/);
+        });
+
+        it.runIf(joints.includes("distance") && !features.breakableJoints)(
+            "refuses a breakForce at the step without features.breakableJoints",
+            () => {
+                const world = createWorld();
+                create(world);
+                const weight = ball(world, 0, -20, 4);
+                world.spawn({ joint: { type: "distance", b: weight, anchorA: { x: 0, y: 0 }, breakForce: 10 } });
+                expect(() => steps(world, 1)).toThrow(/breakableJoints/);
+            },
+        );
     });
 }

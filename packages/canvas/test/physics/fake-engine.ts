@@ -14,7 +14,7 @@
 import { Rect, type RectLike } from "../../src/core/geometry/rect";
 import type { Vec2Like } from "../../src/core/geometry/vec-like";
 import { Vec2 } from "../../src/core/geometry/vec2";
-import { Body, BodyType, Collider, Transform, Velocity } from "../../src/world/builtins";
+import { Body, BodyType, Collider, Joint, Transform, Velocity } from "../../src/world/builtins";
 import { colliderOutline, createOutline, type DistanceResult, shapeDistance } from "../../src/world/collider-geometry";
 import type { Entity } from "../../src/world/entity";
 import { Parent } from "../../src/world/hierarchy";
@@ -45,6 +45,7 @@ import {
     CollisionDispatcher,
     checkColliders,
     checkCompound,
+    checkJoints,
     checkLayers,
     commonSettings,
     createContactView,
@@ -102,6 +103,7 @@ export class FakePhysics implements PhysicsEngine {
     readonly #bodies: Query;
     readonly #colliders: Query;
     readonly #parts: Query;
+    readonly #joints: Query;
     readonly #events: CollisionDispatcher;
     readonly #queries: ColliderQueries;
     readonly #walls: BoundsWalls;
@@ -125,6 +127,7 @@ export class FakePhysics implements PhysicsEngine {
         this.#bodies = world.query([Transform, Velocity, Body]);
         this.#colliders = world.query([Transform, Velocity, Body, Collider]);
         this.#parts = world.query([Transform, Collider, Parent], { none: [Body] });
+        this.#joints = world.query([Joint]);
         this.#events = new CollisionDispatcher(world);
         this.#queries = new ColliderQueries(world, this.#colliders);
         this.#walls = new BoundsWalls(world);
@@ -140,6 +143,7 @@ export class FakePhysics implements PhysicsEngine {
         checkLayers(this.world, this.#colliders, this.features.layerBits, this.kind);
         checkCompound(this.world, this.#parts, this.kind);
         checkColliders(this.world, this.#colliders, this.features, this.kind);
+        checkJoints(this.world, this.#joints, this.features, this.kind);
         integratePoints(this.world, this.#bodies, this.gravity, this.bounds, dt);
         const previous = this.#contacts;
         this.#contacts = this.#detect();

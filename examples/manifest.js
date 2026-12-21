@@ -380,6 +380,11 @@ const notions = [
         "World in a worker",
         'simulation: "./sim.js" steps the World in a worker (here its physics), the page draws a smoothed copy of it. The page talks to the worker by messages: sketch.simulation.send("spawn") here, sim.on("spawn") in sim.js. Click: 20 more balls.',
     ],
+    [
+        "joints",
+        "Joints",
+        "world.spawn({ joint }) in four panels: a double pendulum on revolute joints and a rope (a distance joint with max); crates on springs of 1, 2 and 3 Hz; a lift and a shuttle on prismatic joints, their motors turned around every 3 s, stopped by their limits; a rigid and a soft beam of welded pieces, a ball falling on them. R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -633,6 +638,11 @@ const complete = [
         "worker-bench",
         "Worker benchmark",
         "The physics of 1000 to 20000 balls stepped in a worker or on the page (?mode=main), to see when a worker pays off: the HUD shows the frames, the steps per second, the time of a step in the worker, the time of a frame on the page and the bytes copied. 1 to 5: number of balls, M: worker / page.",
+    ],
+    [
+        "car",
+        "Car",
+        "A chassis on two wheel joints (a spring for the suspension, a motor that drives each wheel) over hills of one chain collider, across a bridge of planks pinned by revolute joints, crates on the way. Drag a crate, a plank or the car: a mouse joint pulls it. Keys by position to drive, R to start again, F3: the joints.",
     ],
 ];
 
