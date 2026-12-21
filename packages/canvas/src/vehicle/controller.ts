@@ -356,3 +356,41 @@ export function pickLook(options: WheelLook): WheelLook {
 
     return look;
 }
+
+/** Where a chassis fell asleep, to see the game move it. */
+export interface RestPose {
+    known: boolean;
+    x: number;
+    y: number;
+    rotation: number;
+}
+
+export function createRestPose(): RestPose {
+    return { known: false, x: 0, y: 0, rotation: 0 };
+}
+
+/**
+ * @internal Whether a sleeping chassis is left alone: no velocity nor force written by the game, not moved since it
+ * fell asleep. The engine wakes such a body at its next step, after the vehicle's system: the vehicle wakes it first,
+ * or it would skip its springs for that step and let the chassis fall.
+ */
+export function undisturbed(world: World, e: number, pose: RestPose): boolean {
+    const v = world.fields(Velocity);
+    const b = world.fields(Body);
+    const t = world.fields(Transform);
+    const x = t.x[e] as number;
+    const y = t.y[e] as number;
+    const rotation = t.rotation[e] as number;
+
+    if (!pose.known) {
+        pose.known = true;
+        pose.x = x;
+        pose.y = y;
+        pose.rotation = rotation;
+    }
+
+    const still = v.x[e] === 0 && v.y[e] === 0 && v.angular[e] === 0;
+    const free = b.forceX[e] === 0 && b.forceY[e] === 0 && b.torque[e] === 0;
+    const there = pose.x === x && pose.y === y && pose.rotation === rotation;
+    return still && free && there;
+}

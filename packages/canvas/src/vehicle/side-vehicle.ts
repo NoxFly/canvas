@@ -15,11 +15,13 @@ import { Vehicle, VehicleMode, Wheel } from "./components";
 import {
     type ChassisPlacement,
     chassisOf,
+    createRestPose,
     engineOf,
     existingController,
     loadedWheels,
     pickLook,
     spawnChassis,
+    undisturbed,
     VehicleController,
     type WheelLook,
 } from "./controller";
@@ -27,10 +29,13 @@ import { createStrut, prepareStrut, type Strut, solveStrut } from "./suspension"
 import {
     type BodyFrame,
     createFrame,
+    createPushed,
     createRow,
     type FrictionRow,
+    hold,
     prepareRow,
     readFrame,
+    release,
     rowVelocity,
     solveRow,
 } from "./tire";
@@ -82,10 +87,6 @@ const ITERATIONS = 8;
 const AXLE_DAMPING = 0.5;
 /** The least n · u of a ground: steeper than 84° across the strut, the push n / (n · u) would have no bound. */
 const MIN_FACING = 0.1;
-/** A vehicle at rest falls asleep after this long under these speeds (units/s, rad/s), like the bodies of the engine. */
-const SLEEP_TIME = 0.5;
-const SLEEP_SPEED = 2;
-const SLEEP_ANGULAR_SPEED = 0.05;
 const NAME = "createVehicle";
 
 /** What a wheel holds during a step. */
@@ -129,8 +130,8 @@ function sideModel(chassis: Entity, wheels: readonly Entity[]): (controller: Veh
     const steps = wheels.map(wheelStep);
     const own = createFrame();
     const filter: RaycastOptions = { exclude: chassis.index, oneWay: true };
-    // where the center of mass was at the last step, to learn how the engine moves a body under gravity
-    const last = { x: Number.NaN, y: Number.NaN, h: 0, share: 0, speed: Number.POSITIVE_INFINITY, rest: 0 };
+    const pushed = createPushed();
+    const pose = createRestPose();
 
     return (controller: VehicleController, h: number): void => {
         if (h <= 0) {
@@ -146,13 +147,15 @@ function sideModel(chassis: Entity, wheels: readonly Entity[]): (controller: Veh
         const throttle = vehicle.throttle[e] as number;
 
         if (b.sleeping[e] === 1) {
-            if (throttle === 0 && !groundMoves(world, wheels)) {
-                last.x = Number.NaN;
+            // asleep, it writes no force (one would wake it): it waits for the throttle, a ground that moves or the game
+            if (throttle === 0 && !groundMoves(world, wheels) && undisturbed(world, e, pose)) {
                 return;
             }
 
             physics.wake(e);
         }
+
+        pose.known = false;
 
         const t = world.fields(Transform);
         const v = world.fields(Velocity);
@@ -166,16 +169,13 @@ function sideModel(chassis: Entity, wheels: readonly Entity[]): (controller: Veh
         const chassisY = t.y[e] as number;
         filter.mask = world.has(e, Collider) ? (world.fields(Collider).mask[e] as number) : 0xffffffff;
         readFrame(world, e, own);
-        // the springs see the velocity the chassis will move at during the step: gravity included, taken in advance
+        // the springs see the velocity the chassis ends the step with: gravity included, taken in advance
         const scale = b.gravityScale[e] as number;
-        const share = 1 + integrationShare(last, own, v.x[e] as number, v.y[e] as number, physics, scale);
-        const fallX = physics.gravity.x * scale * h * share;
-        const fallY = physics.gravity.y * scale * h * share;
-        last.x = own.cx;
-        last.y = own.cy;
-        last.h = h;
+        const fallX = physics.gravity.x * scale * h;
+        const fallY = physics.gravity.y * scale * h;
         v.x[e] = (v.x[e] as number) + fallX;
         v.y[e] = (v.y[e] as number) + fallY;
+        hold(world, pushed, own);
         const carried = (b.mass[e] as number) / wheels.length;
         const brake = vehicle.brake[e] as number;
         const brakeMax = brake * (vehicle.brakeTorque[e] as number) * h;
@@ -212,6 +212,7 @@ function sideModel(chassis: Entity, wheels: readonly Entity[]): (controller: Veh
             // the ray stops at the tire, the circle at the hub
             s.length = w.cast[k] === 1 ? hit.fraction * rest : hit.distance - radius;
             readFrame(world, hit.body.index, s.ground);
+            hold(world, pushed, s.ground);
             const strut = s.strut;
             strut.hubX = attachX - ux * s.length;
             strut.hubY = attachY - uy * s.length;
@@ -256,91 +257,12 @@ function sideModel(chassis: Entity, wheels: readonly Entity[]): (controller: Veh
             v.angular[e] = (v.angular[e] as number) + control;
         }
 
+        // what the wheels did becomes forces, spread over the step by the engine with gravity
+        release(world, pushed, h);
         v.x[e] = (v.x[e] as number) - fallX;
         v.y[e] = (v.y[e] as number) - fallY;
         writeWheels(world, wheels, steps, own, h);
-        settle(physics, e, last, grounded === wheels.length && throttle === 0 && stillGround(world, wheels), h);
     };
-}
-
-/**
- * Puts a vehicle at rest to sleep: its chassis is held by impulses given before the step, so the engine never sees
- * its velocity at rest (with substeps, it ends a step with a part of g·h). At rest: the throttle released, every wheel
- * on a still ground, the center of mass moving under `SLEEP_SPEED` (measured over the steps) for `SLEEP_TIME`.
- */
-function settle(
-    physics: PhysicsEngine,
-    e: number,
-    last: { speed: number; rest: number },
-    still: boolean,
-    h: number,
-): void {
-    const spin = Math.abs(physics.world.fields(Velocity).angular[e] as number);
-
-    if (!still || !physics.features.sleeping || last.speed > SLEEP_SPEED || spin > SLEEP_ANGULAR_SPEED) {
-        last.rest = 0;
-        return;
-    }
-
-    last.rest += h;
-
-    if (last.rest >= SLEEP_TIME) {
-        last.rest = 0;
-        physics.sleep(e);
-    }
-}
-
-/** Whether every wheel stands on a body that does not move (static, or asleep). */
-function stillGround(world: World, wheels: readonly Entity[]): boolean {
-    const w = world.fields(Wheel);
-    const b = world.fields(Body);
-
-    for (const wheel of wheels) {
-        const g = w.ground[wheel.index] as number;
-
-        if (g >= 0 && world.isAlive(g) && world.has(g, Body) && b.type[g] !== BodyType.Static && b.sleeping[g] !== 1) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-/**
- * How an engine moves a body under gravity over a step, as a share s of g·h: the body moves at its velocity at the start
- * plus (1 + s)·g·h on average (0 for one integration per step, −3/8 for the four substeps of the built-in engine),
- * while its velocity ends at + g·h. Read from the last step (the move of the center of mass against the velocity it
- * ended with), kept within [−½, 0]: a contact of the chassis cannot make it more than that. Without it, the dampers
- * would see a body at rest as falling, and hold it too high.
- */
-function integrationShare(
-    last: { x: number; y: number; h: number; share: number; speed: number },
-    own: BodyFrame,
-    vx: number,
-    vy: number,
-    physics: PhysicsEngine,
-    scale: number,
-): number {
-    const gx = physics.gravity.x * scale;
-    const gy = physics.gravity.y * scale;
-    const gravity = Math.hypot(gx, gy);
-
-    if (!Number.isFinite(last.x) || last.h <= 0) {
-        last.speed = Number.POSITIVE_INFINITY;
-        return last.share;
-    }
-
-    const meanX = (own.cx - last.x) / last.h;
-    const meanY = (own.cy - last.y) / last.h;
-    last.speed = Math.hypot(meanX, meanY);
-
-    if (gravity === 0) {
-        return last.share;
-    }
-
-    const ahead = ((meanX - vx) * gx + (meanY - vy) * gy) / gravity;
-    last.share = Math.min(Math.max(ahead / (gravity * last.h), -0.5), 0);
-    return last.share;
 }
 
 /** The first hit of a wheel down from its attachment: a ray to the bottom of the tire, or the tire as a circle. */

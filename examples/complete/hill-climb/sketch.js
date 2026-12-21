@@ -179,7 +179,7 @@ function spawnTruck() {
             { x: -36, y: -10, radius: 18, suspension, drive: true, grip: 1.2 },
             { x: 38, y: -10, radius: 18, suspension, drive: true, grip: 1.2 },
         ],
-        motor: { maxSpeed: 18 },
+        motor: { maxSpeed: 14 },
     });
 }
 

@@ -167,3 +167,73 @@ export function solveRow(
     applyImpulse(world, b, row.x, row.y, -jx, -jy);
     return impulse;
 }
+
+/**
+ * The bodies a vehicle pushes during a step, with their velocities before it. The constraints are solved on the
+ * velocities, then what they changed is handed to the engine as forces (`Body.forceX`, `forceY`, `torque`) and the
+ * velocities are put back: the engine spreads a force over its substeps as it does gravity, so a vehicle held at rest
+ * ends its step at rest and falls asleep like any body (an impulse given at once, against a gravity spread over the
+ * substeps, would leave it a part of g·h at the end of each step, and it would never sleep). A force on a body asleep
+ * wakes it (the rule of the engine): a vehicle asleep writes none.
+ */
+export interface Pushed {
+    count: number;
+    readonly index: number[];
+    readonly vx: number[];
+    readonly vy: number[];
+    readonly angular: number[];
+}
+
+export function createPushed(): Pushed {
+    return { count: 0, index: [], vx: [], vy: [], angular: [] };
+}
+
+/** Keeps the velocity of a dynamic body before the vehicle pushes it (once per step). */
+export function hold(world: World, pushed: Pushed, frame: BodyFrame): void {
+    if (frame.invMass === 0 && frame.invInertia === 0) {
+        return;
+    }
+
+    for (let i = 0; i < pushed.count; i++) {
+        if (pushed.index[i] === frame.index) {
+            return;
+        }
+    }
+
+    const v = world.fields(Velocity);
+    const i = pushed.count++;
+    pushed.index[i] = frame.index;
+    pushed.vx[i] = v.x[frame.index] as number;
+    pushed.vy[i] = v.y[frame.index] as number;
+    pushed.angular[i] = v.angular[frame.index] as number;
+}
+
+/** Turns the change of velocity of each body held into a force over the step, and puts its velocity back. */
+export function release(world: World, pushed: Pushed, h: number): void {
+    const v = world.fields(Velocity);
+    const b = world.fields(Body);
+
+    for (let i = 0; i < pushed.count; i++) {
+        const e = pushed.index[i] as number;
+        const invMass = b.invMass[e] as number;
+        const invInertia = b.invInertia[e] as number;
+        const dvx = (v.x[e] as number) - (pushed.vx[i] as number);
+        const dvy = (v.y[e] as number) - (pushed.vy[i] as number);
+        const dw = (v.angular[e] as number) - (pushed.angular[i] as number);
+
+        if (invMass > 0) {
+            b.forceX[e] = (b.forceX[e] as number) + dvx / (invMass * h);
+            b.forceY[e] = (b.forceY[e] as number) + dvy / (invMass * h);
+        }
+
+        if (invInertia > 0) {
+            b.torque[e] = (b.torque[e] as number) + dw / (invInertia * h);
+        }
+
+        v.x[e] = pushed.vx[i] as number;
+        v.y[e] = pushed.vy[i] as number;
+        v.angular[e] = pushed.angular[i] as number;
+    }
+
+    pushed.count = 0;
+}

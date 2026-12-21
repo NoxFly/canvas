@@ -9,7 +9,7 @@ description: "Vehicles with @noxfly/canvas: createVehicle() for side views (whee
 - **seen from the side**, `createVehicle()`: a truck, a buggy, a bike in a hill-climb game. Its wheels are no bodies: each casts a ray (or a circle) to the ground from its strut, a soft spring holds the chassis up, the tire pushes it along within its grip, a motor and brakes turn the wheel;
 - **seen from above**, `createCar()`: a car in a racing game, in a world without gravity. Four tires hold it sideways within their grip, the front ones steer, the hand brake locks the rear ones and it drifts.
 
-Both are a dynamic body, the chassis, with the `Vehicle` component, and wheels that are child entities with the `Wheel` component (drawn, posed by the vehicle, without body nor collider). They only use the queries of the [physics engine](./physics-engines.md) (`raycast`, `shapeCast`) and the velocities of the bodies: they run on the built-in engine as on any engine that turns its bodies (`physics.features.rotation`).
+Both are a dynamic body, the chassis, with the `Vehicle` component, and wheels that are child entities with the `Wheel` component (drawn, posed by the vehicle, without body nor collider). They only use the queries of the [physics engine](./physics-engines.md) (`raycast`, `shapeCast`) and the forces of the bodies: they run on the built-in engine as on any engine that turns its bodies (`physics.features.rotation`).
 
 ```js
 import { createSketch } from "@noxfly/canvas";
@@ -99,7 +99,7 @@ Each step, for each wheel:
 3. **the tire**: a friction along the ground between the chassis and the turn of the wheel, bounded by `grip` × the push of the suspension. A torque beyond what the tire holds spins the wheel: `slip` rises, the chassis does not go faster;
 4. **the motor and the brakes**: on the turn of the wheel, bounded by their torques. The motor does not turn a wheel faster than `maxSpeed`; the brake stops it without going back.
 
-These are solved together a few times per step. A dynamic ground (a plank of a bridge, a raft) gets the opposite pushes: the wheels press it down and push it back. A vehicle at rest on still ground, without throttle, falls asleep with the bodies around it; a throttle wakes it.
+These are solved together a few times per step, then handed to the engine as forces on the chassis (`Body.forceX`, `forceY`, `torque`), which it spreads over the step as it does gravity: a vehicle held at rest ends its steps at rest. A dynamic ground (a plank of a bridge, a raft) gets the opposite forces: the wheels press it down and push it back. A vehicle at rest falls asleep like any body; asleep, it writes no force, and the throttle, a ground that moves or a velocity, a force or a move written by the game wakes it.
 
 ## Seen from above
 

@@ -12,11 +12,13 @@ import type { SpawnOptions, World } from "../world/world";
 import { Vehicle, VehicleMode, Wheel } from "./components";
 import {
     chassisOf,
+    createRestPose,
     engineOf,
     existingController,
     loadedWheels,
     pickLook,
     spawnChassis,
+    undisturbed,
     VehicleController,
     type WheelLook,
 } from "./controller";
@@ -24,10 +26,13 @@ import {
     applyImpulse,
     type BodyFrame,
     createFrame,
+    createPushed,
     createRow,
     type FrictionRow,
+    hold,
     prepareRow,
     readFrame,
+    release,
     rowVelocity,
     solveRow,
 } from "./tire";
@@ -111,6 +116,8 @@ function wheelStep(): WheelStep {
 function carModel(chassis: Entity, wheels: readonly Entity[]): (controller: VehicleController, dt: number) => void {
     const steps = wheels.map(wheelStep);
     const own = createFrame();
+    const pose = createRestPose();
+    const pushed = createPushed();
     const ground = createFrame();
 
     return (controller: VehicleController, h: number): void => {
@@ -136,15 +143,18 @@ function carModel(chassis: Entity, wheels: readonly Entity[]): (controller: Vehi
         steerWheels(world, wheels, delta);
 
         if (b.sleeping[e] === 1) {
-            if (throttle === 0) {
+            if (throttle === 0 && undisturbed(world, e, pose)) {
                 return;
             }
 
             physics.wake(e);
         }
 
+        pose.known = false;
+
         readFrame(world, e, own);
         readFrame(world, -1, ground);
+        hold(world, pushed, own);
         const mass = b.mass[e] as number;
         const count = wheels.length;
         const load = (mass * (vehicle.traction[e] as number)) / count;
@@ -205,6 +215,8 @@ function carModel(chassis: Entity, wheels: readonly Entity[]): (controller: Vehi
         }
 
         writeState(world, wheels, steps, own, ground);
+        // what the tires did becomes forces, spread over the step by the engine
+        release(world, pushed, h);
     };
 }
 
