@@ -132,6 +132,44 @@ describe("createSteering", () => {
         expect(Math.hypot(boid.x - 150, boid.y)).toBeLessThan(2.5);
     });
 
+    it("steers along a chain, segment by segment, over the bump it makes", () => {
+        const world = createWorld();
+        createSteering(world);
+        // a floor, empty side up (on the left of the way it runs), with a bump in the way of the agent
+        const points = [
+            { x: -200, y: -12 },
+            { x: -20, y: -12 },
+            { x: 0, y: 6 },
+            { x: 20, y: -12 },
+            { x: 200, y: -12 },
+        ];
+        world.spawn({ collider: { type: "chain", points }, body: "static" });
+        const boid = world.spawn({ x: -150, y: 0 }).add(Steering, {
+            maxSpeed: 80,
+            maxForce: 300,
+            radius: 6,
+            combine: "priority",
+            behaviors: [avoidObstacles(), arrive({ x: 150, y: 0 })],
+        });
+        let closest = Number.POSITIVE_INFINITY;
+        let lowest = Number.POSITIVE_INFINITY;
+
+        run(world, 600, () => {
+            // distance to the bump (its two slopes)
+            const t = Math.max(0, Math.min(1, (boid.x + 20) / 20));
+            const u = Math.max(0, Math.min(1, boid.x / 20));
+            const left = Math.hypot(boid.x - (-20 + 20 * t), boid.y - (-12 + 18 * t));
+            const right = Math.hypot(boid.x - 20 * u, boid.y - (6 - 18 * u));
+            closest = Math.min(closest, left, right);
+            lowest = Math.min(lowest, boid.y);
+        });
+
+        // over the bump, never through it, and never pushed away by a hull of the whole floor
+        expect(closest).toBeGreaterThan(6 * 0.75);
+        expect(lowest).toBeGreaterThan(-12);
+        expect(Math.hypot(boid.x - 150, boid.y)).toBeLessThan(2.5);
+    });
+
     it("follows the path of its PathAgent with followPath()", () => {
         const world = createWorld();
         world.spawn({ x: 0, y: 0, collider: { type: "box", width: 10, height: 120 }, body: "static" });

@@ -268,7 +268,7 @@ createPathfinding(world, { grid });                   // a grid of your own: Nav
 createPathfinding(world, { grid, sync: map });        // a grid from a tile map, read again at every step
 ```
 
-Without `grid`, it covers the static colliders, the agents and their targets, plus 2 cells: an agent or a target that goes out makes a larger grid. A collider blocks the cells its **exact shape** overlaps (circle, turned box, polygon, capsule, segment), through the shared geometry of `/world`; sensors, dynamic bodies and the layers outside `mask` do not. A body that changes its type (`entity.bodyType = "dynamic"`) is seen at the next `pathfinding.refresh()`.
+Without `grid`, it covers the static colliders, the agents and their targets, plus 2 cells: an agent or a target that goes out makes a larger grid. A collider blocks the cells its **exact shape** overlaps (circle, turned box, polygon, capsule, segment, chain segment by segment), through the shared geometry of `/world`; the inside of a closed `chain` is blocked when it holds matter (the outlines of `spawnTileColliders`: an area of solid tiles is blocked, a hole in it stays free); sensors, dynamic bodies and the layers outside `mask` do not. A body that changes its type (`entity.bodyType = "dynamic"`) is seen at the next `pathfinding.refresh()`.
 
 ### A grid from the World
 

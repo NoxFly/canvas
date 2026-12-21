@@ -9,11 +9,13 @@
 /**
  * @internal The static colliders of a World laid on the cells of a grid, by the shared geometry of `/world` only
  * (outlines, bounding boxes, closest points, distances): a new shape of collider is covered without a change here.
+ * A chain is laid segment by segment (never its convex hull); the inside of closed chains is found by their winding.
  */
 import { Rect } from "../core/geometry/rect";
 import { Body, BodyType, Collider, Transform } from "../world/builtins";
 import {
     type ConvexOutline,
+    chainSegmentCount,
     closestPointOnShape,
     colliderOutline,
     createOutline,
@@ -177,7 +179,245 @@ export function coverCells(
                 continue;
             }
 
+            if (shape.chain) {
+                if (chainTouches(grid, column, row, shape, padding)) {
+                    cover(column, row);
+                }
+
+                continue;
+            }
+
             if (shapeDistance(cellOutline(grid, column, row), shape, distance) <= padding) {
+                cover(column, row);
+            }
+        }
+    }
+}
+
+/** True when a segment of the chain comes within `padding` of the cell (shrunk a hair, as for the other shapes). */
+function chainTouches(grid: CellGrid, column: number, row: number, chain: ConvexOutline, padding: number): boolean {
+    const segments = chainSegmentCount(chain);
+    const points = chain.points;
+    grid.cellBounds(column, row, cellBox);
+    const insetX = cellBox.width * INSET;
+    const insetY = cellBox.height * INSET;
+    const left = cellBox.x + insetX;
+    const right = cellBox.x + cellBox.width - insetX;
+    const bottom = cellBox.y + insetY;
+    const top = cellBox.y + cellBox.height - insetY;
+
+    for (let i = 0; i < segments; i++) {
+        const j = i + 1 < chain.count ? i + 1 : 0;
+        const ax = points[i * 2] as number;
+        const ay = points[i * 2 + 1] as number;
+        const bx = points[j * 2] as number;
+        const by = points[j * 2 + 1] as number;
+        const apart =
+            Math.min(ax, bx) > right + padding
+            || Math.max(ax, bx) < left - padding
+            || Math.min(ay, by) > top + padding
+            || Math.max(ay, by) < bottom - padding;
+
+        if (apart) {
+            continue;
+        }
+
+        if (segmentRectDistance(ax, ay, bx, by, left, bottom, right, top) <= padding) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Distance from a segment to a rectangle (0 when they cross): exact, where GJK hesitates on a shared edge. */
+function segmentRectDistance(
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    left: number,
+    bottom: number,
+    right: number,
+    top: number,
+): number {
+    if (clipsRect(ax, ay, bx, by, left, bottom, right, top)) {
+        return 0;
+    }
+
+    // apart: the nearest pair is an end of the segment and the rectangle, or a corner and the segment
+    let best = Math.min(
+        pointRectDistance(ax, ay, left, bottom, right, top),
+        pointRectDistance(bx, by, left, bottom, right, top),
+    );
+    const corners = [left, bottom, right, bottom, right, top, left, top];
+
+    for (let k = 0; k < 8; k += 2) {
+        const px = corners[k] as number;
+        const py = corners[k + 1] as number;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const length = dx * dx + dy * dy;
+        const t = length > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length)) : 0;
+        const cx = ax + dx * t;
+        const cy = ay + dy * t;
+        best = Math.min(best, Math.hypot(px - cx, py - cy));
+    }
+
+    return best;
+}
+
+function pointRectDistance(x: number, y: number, left: number, bottom: number, right: number, top: number): number {
+    const dx = Math.max(left - x, 0, x - right);
+    const dy = Math.max(bottom - y, 0, y - top);
+    return Math.hypot(dx, dy);
+}
+
+/** Whether the segment crosses the rectangle (Liang and Barsky). */
+function clipsRect(
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    left: number,
+    bottom: number,
+    right: number,
+    top: number,
+): boolean {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const p = [-dx, dx, -dy, dy];
+    const q = [ax - left, right - ax, ay - bottom, top - ay];
+    let t0 = 0;
+    let t1 = 1;
+
+    for (let k = 0; k < 4; k++) {
+        const pk = p[k] as number;
+        const qk = q[k] as number;
+
+        if (pk === 0) {
+            if (qk < 0) {
+                return false;
+            }
+
+            continue;
+        }
+
+        const t = qk / pk;
+
+        if (pk < 0) {
+            t0 = Math.max(t0, t);
+        } else {
+            t1 = Math.min(t1, t);
+        }
+
+        if (t0 > t1) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Winding of a closed chain around a point, as the side of its solid matter: a chain is solid on its right (it runs
+ * with the empty side on its left), so a clockwise loop holds matter (+1) and an anticlockwise one a hole in it (-1).
+ * 0 outside the loop.
+ */
+function loopWinding(chain: ConvexOutline, x: number, y: number, clockwise: boolean): number {
+    const points = chain.points;
+    const count = chain.count;
+    let inside = false;
+
+    for (let i = 0, j = count - 1; i < count; j = i++) {
+        const xi = points[i * 2] as number;
+        const yi = points[i * 2 + 1] as number;
+        const xj = points[j * 2] as number;
+        const yj = points[j * 2 + 1] as number;
+
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+            inside = !inside;
+        }
+    }
+
+    if (!inside) {
+        return 0;
+    }
+
+    return clockwise ? 1 : -1;
+}
+
+/** Twice the signed area of an outline: negative when it runs clockwise (Y up). */
+function signedArea(outline: ConvexOutline): number {
+    const points = outline.points;
+    const count = outline.count;
+    let area = 0;
+
+    for (let i = 0, j = count - 1; i < count; j = i++) {
+        area += (points[j * 2] as number) * (points[i * 2 + 1] as number);
+        area -= (points[i * 2] as number) * (points[j * 2 + 1] as number);
+    }
+
+    return area;
+}
+
+/**
+ * Calls `cover(column, row)` for every cell of `range` that a static collider of the World blocks: the cells its
+ * shape overlaps (`coverCells`), and the cells inside closed chains, by the sum of their windings (the matter of
+ * an outline of tiles, less its holes). A cell may be given more than once.
+ */
+export function layColliders(
+    world: World,
+    mask: number,
+    grid: CellGrid,
+    padding: number,
+    range: Cells,
+    cover: (column: number, row: number) => void,
+): void {
+    const width = range.column1 - range.column0 + 1;
+    let winding: Int16Array | null = null;
+
+    forEachStaticCollider(world, mask, (e: number): void => {
+        coverCells(world, e, grid, padding, range, cover);
+        const shape = colliderOutline(world, e, outline);
+
+        if (shape.chain !== 2 || shape.count < 3) {
+            return;
+        }
+
+        const cells = grid.cellRange(outlineAabb(shape, box));
+
+        if (!cells) {
+            return;
+        }
+
+        winding ??= new Int16Array(width * (range.row1 - range.row0 + 1));
+        const clockwise = signedArea(shape) < 0;
+        const column0 = Math.max(cells.column0, range.column0);
+        const row0 = Math.max(cells.row0, range.row0);
+        const column1 = Math.min(cells.column1, range.column1);
+        const row1 = Math.min(cells.row1, range.row1);
+
+        for (let row = row0; row <= row1; row++) {
+            for (let column = column0; column <= column1; column++) {
+                grid.cellBounds(column, row, cellBox);
+                const x = cellBox.x + cellBox.width / 2;
+                const y = cellBox.y + cellBox.height / 2;
+                const at = (row - range.row0) * width + (column - range.column0);
+                winding[at] = (winding[at] as number) + loopWinding(shape, x, y, clockwise);
+            }
+        }
+    });
+
+    if (!winding) {
+        return;
+    }
+
+    const sums: Int16Array = winding;
+
+    for (let row = range.row0; row <= range.row1; row++) {
+        for (let column = range.column0; column <= range.column1; column++) {
+            if ((sums[(row - range.row0) * width + (column - range.column0)] as number) > 0) {
                 cover(column, row);
             }
         }

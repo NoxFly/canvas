@@ -132,6 +132,81 @@ describe("NavGrid.blockColliders", () => {
     });
 });
 
+describe("NavGrid.fromWorld and chains", () => {
+    /** A square loop of side 80 around (0, 0): clockwise (Y up) holds matter inside, anticlockwise a hole. */
+    function square(half: number, clockwise: boolean): { x: number; y: number }[] {
+        const points = [
+            { x: -half, y: -half },
+            { x: -half, y: half },
+            { x: half, y: half },
+            { x: half, y: -half },
+        ];
+        return clockwise ? points : points.reverse();
+    }
+
+    const bounds = new Rect(-100, -100, 200, 200);
+
+    it("lays an L-shaped chain segment by segment, never its convex hull", () => {
+        const world = createWorld();
+        const points = [
+            { x: -60, y: -55 },
+            { x: 55, y: -55 },
+            { x: 55, y: 60 },
+        ];
+        world.spawn({ collider: { type: "chain", points }, body: "static" });
+        const grid = NavGrid.fromWorld(world, { bounds, cellSize: 10 });
+
+        for (let t = 0.01; t < 1; t += 0.01) {
+            expect(grid.blocked(grid.columnAt(-60 + 115 * t), grid.rowAt(-55))).toBe(true);
+            expect(grid.blocked(grid.columnAt(55), grid.rowAt(-55 + 115 * t))).toBe(true);
+        }
+
+        // inside the hull, away from the two legs: free; a path goes into the corner of the L
+        expect(grid.blocked(grid.columnAt(0), grid.rowAt(0))).toBe(false);
+        expect(grid.blocked(grid.columnAt(40), grid.rowAt(-40))).toBe(false);
+        expect(blockedCells(grid).size).toBeLessThanOrEqual(2 * 13);
+    });
+
+    it("blocks the inside of a closed loop of matter, and leaves a hole in it free", () => {
+        const world = createWorld();
+        world.spawn({ collider: { type: "chain", points: square(40, true), loop: true }, body: "static" });
+        const solid = NavGrid.fromWorld(world, { bounds, cellSize: 10 });
+        expect(solid.blocked(solid.columnAt(0), solid.rowAt(0))).toBe(true);
+        expect(solid.blocked(solid.columnAt(35), solid.rowAt(-35))).toBe(true);
+        expect(solid.blocked(solid.columnAt(55), solid.rowAt(0))).toBe(false);
+        // the 8 × 8 cells inside: no more, no fewer
+        expect(blockedCells(solid).size).toBe(64);
+
+        // a ring: the outline of the matter and the outline of its hole, as tileContours makes them
+        world.spawn({ collider: { type: "chain", points: square(20, false), loop: true }, body: "static" });
+        const ring = NavGrid.fromWorld(world, { bounds, cellSize: 10 });
+        expect(ring.blocked(ring.columnAt(0), ring.rowAt(0))).toBe(false);
+        expect(ring.blocked(ring.columnAt(5), ring.rowAt(-5))).toBe(false);
+        expect(ring.blocked(ring.columnAt(30), ring.rowAt(30))).toBe(true);
+        expect(blockedCells(ring).size).toBe(64 - 16);
+
+        // a lone loop that runs the other way holds no matter: only its outline blocks
+        const lone = createWorld();
+        lone.spawn({ collider: { type: "chain", points: square(35, false), loop: true }, body: "static" });
+        const arena = NavGrid.fromWorld(lone, { bounds, cellSize: 10 });
+        expect(arena.blocked(arena.columnAt(0), arena.rowAt(0))).toBe(false);
+        expect(arena.blocked(arena.columnAt(35), arena.rowAt(0))).toBe(true);
+        expect(arena.blocked(arena.columnAt(25), arena.rowAt(0))).toBe(false);
+    });
+
+    it("reads the inside of a loop again when it moves", () => {
+        const world = createWorld();
+        const loop = world.spawn({ collider: { type: "chain", points: square(20, true), loop: true }, body: "static" });
+        const grid = NavGrid.fromWorld(world, { bounds, cellSize: 10 });
+        expect(grid.blocked(grid.columnAt(0), grid.rowAt(0))).toBe(true);
+        loop.x = 50;
+        grid.refreshColliders(new Rect(-30, -30, 110, 60));
+        expect(grid.blocked(grid.columnAt(0), grid.rowAt(0))).toBe(false);
+        expect(grid.blocked(grid.columnAt(50), grid.rowAt(0))).toBe(true);
+        expect(blockedCells(grid).size).toBe(16);
+    });
+});
+
 describe("NavGrid.fromWorld", () => {
     it("covers the static colliders, the agents and their targets, with a margin", () => {
         const world = createWorld();

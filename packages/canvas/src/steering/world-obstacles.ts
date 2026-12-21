@@ -9,12 +9,15 @@
 /**
  * @internal The colliders of a World as obstacles of `avoidObstacles`, by the shared geometry of `/world` only: the
  * outline of each one is read once per step, then every agent casts a ray against them grown by its radius (the
- * swept circle), and is pushed out of those it brushes.
+ * swept circle), and is pushed out of those it brushes. A chain is tried segment by segment, from both sides; an agent
+ * on the side of its matter (its right) is pushed back out.
  */
 import { Rect } from "../core/geometry/rect";
 import { Body, BodyType, Collider, Transform } from "../world/builtins";
 import {
     type ConvexOutline,
+    chainSegment,
+    chainSegmentCount,
     closestPointOnShape,
     colliderOutline,
     createOutline,
@@ -47,6 +50,7 @@ interface EntityAgent {
 const frame: ColliderFrame = { x: 0, y: 0, rotation: 0 };
 const projection: ShapeProjection = { x: 0, y: 0, distance: 0, inside: false };
 const ray: ShapeRayHit = { fraction: 0, x: 0, y: 0, normalX: 0, normalY: 0 };
+const segment = createOutline();
 const box = new Rect();
 const from = { x: 0, y: 0 };
 const to = { x: 0, y: 0 };
@@ -117,6 +121,12 @@ export class WorldObstacles implements ObstacleSource {
             }
 
             const outline = this.#outlines[i] as ConvexOutline;
+
+            if (outline.chain) {
+                this.#castChain(outline, feeler, hit, reach, around);
+                continue;
+            }
+
             closestPointOnShape(outline, feeler.x, feeler.y, projection);
 
             if (projection.inside || projection.distance < around) {
@@ -147,6 +157,66 @@ export class WorldObstacles implements ObstacleSource {
             const awayX = ray.x - ray.normalX * reach;
             const awayY = ray.y - ray.normalY * reach;
             record(hit, distance, ray.normalX, ray.normalY, awayX, awayY);
+        }
+    }
+
+    /**
+     * A chain: the nearest of its segments brushed (inside when the agent is on its right, the side of the matter),
+     * else the swept circle cast against each segment grown into a capsule.
+     */
+    #castChain(chain: ConvexOutline, feeler: Feeler, hit: ObstacleHit, reach: number, around: number): void {
+        const segments = chainSegmentCount(chain);
+        const points = chain.points;
+        let nearest = Number.POSITIVE_INFINITY;
+        let nearX = 0;
+        let nearY = 0;
+        let matter = false;
+
+        for (let i = 0; i < segments; i++) {
+            chainSegment(chain, i, segment);
+            closestPointOnShape(segment, feeler.x, feeler.y, projection);
+
+            if (projection.distance < nearest) {
+                const j = i + 1 < chain.count ? i + 1 : 0;
+                const ax = points[i * 2] as number;
+                const ay = points[i * 2 + 1] as number;
+                const bx = points[j * 2] as number;
+                const by = points[j * 2 + 1] as number;
+                nearest = projection.distance;
+                nearX = projection.x;
+                nearY = projection.y;
+                matter = (bx - ax) * (feeler.y - ay) - (by - ay) * (feeler.x - ax) < 0;
+            }
+        }
+
+        if (nearest < around) {
+            projection.x = nearX;
+            projection.y = nearY;
+            projection.distance = nearest;
+            projection.inside = matter;
+            this.#brush(feeler, hit, reach);
+            return;
+        }
+
+        if (feeler.length <= 0) {
+            return;
+        }
+
+        for (let i = 0; i < segments; i++) {
+            chainSegment(chain, i, segment);
+            segment.radius = reach;
+
+            if (!raycastShape(segment, from, to, ray, true)) {
+                continue;
+            }
+
+            const distance = ray.fraction * feeler.length;
+
+            if (distance < hit.distance) {
+                const awayX = ray.x - ray.normalX * reach;
+                const awayY = ray.y - ray.normalY * reach;
+                record(hit, distance, ray.normalX, ray.normalY, awayX, awayY);
+            }
         }
     }
 

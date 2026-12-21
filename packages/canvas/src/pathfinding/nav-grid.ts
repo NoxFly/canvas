@@ -16,7 +16,7 @@ import { clearanceField } from "./clearance";
 import { PathAgent } from "./path-agent";
 import type { HeuristicName, NeighborQuery, SearchSpace } from "./search-space";
 import { segmentBoxDistanceSq } from "./segment";
-import { type ColliderFilter, coverCells, forEachStaticCollider, staticBounds } from "./world-grid";
+import { type ColliderFilter, layColliders, staticBounds } from "./world-grid";
 
 /** Where `x`, `y` sits on the grid: its top-left corner, its center or its bottom-left corner (on the screen). */
 export type NavGridOrigin = "top-left" | "center" | "bottom-left";
@@ -413,9 +413,11 @@ export class NavGrid implements SearchSpace {
 
     /**
      * A grid over the static colliders of a World: a cell is blocked when a collider overlaps it (its exact shape:
-     * circle, turned box, polygon, capsule, segment), by the shared geometry of `/world`. Without `bounds`, it covers
-     * the static colliders, the `PathAgent`s and their targets, plus a margin. {@link NavGrid.refreshColliders} reads
-     * an area again when colliders come, move or go (`createPathfinding` does it by itself).
+     * circle, turned box, polygon, capsule, segment, chain segment by segment), by the shared geometry of `/world`;
+     * a closed chain blocks its inside when it holds matter (it runs clockwise: the outline of solid tiles). Without
+     * `bounds`, it covers the static colliders, the `PathAgent`s and their targets, plus a margin.
+     * {@link NavGrid.refreshColliders} reads an area again when colliders come, move or go (`createPathfinding` does
+     * it by itself).
      */
     public static fromWorld(world: World, options: NavGridWorldOptions = {}): NavGrid {
         const mask = options.mask ?? ALL_LAYERS;
@@ -614,20 +616,18 @@ export class NavGrid implements SearchSpace {
         const padding = Math.max(0, options.padding ?? 0);
         const range = { column0: Infinity, row0: Infinity, column1: -Infinity, row1: -Infinity };
 
-        forEachStaticCollider(world, mask, (e: number): void => {
-            coverCells(world, e, this, padding, null, (column: number, row: number): void => {
-                const index = row * this.columns + column;
+        layColliders(world, mask, this, padding, this.#all(), (column: number, row: number): void => {
+            const index = row * this.columns + column;
 
-                if (this.#costs[index] === Number.POSITIVE_INFINITY) {
-                    return;
-                }
+            if (this.#costs[index] === Number.POSITIVE_INFINITY) {
+                return;
+            }
 
-                this.#costs[index] = Number.POSITIVE_INFINITY;
-                range.column0 = Math.min(range.column0, column);
-                range.row0 = Math.min(range.row0, row);
-                range.column1 = Math.max(range.column1, column);
-                range.row1 = Math.max(range.row1, row);
-            });
+            this.#costs[index] = Number.POSITIVE_INFINITY;
+            range.column0 = Math.min(range.column0, column);
+            range.row0 = Math.min(range.row0, row);
+            range.column1 = Math.max(range.column1, column);
+            range.row1 = Math.max(range.row1, row);
         });
 
         if (range.column0 !== Infinity) {
@@ -665,10 +665,8 @@ export class NavGrid implements SearchSpace {
         const height = range.row1 - range.row0 + 1;
         const covered = new Uint8Array(width * height);
 
-        forEachStaticCollider(source.world, source.mask, (e: number): void => {
-            coverCells(source.world, e, this, source.padding, range, (column: number, row: number): void => {
-                covered[(row - range.row0) * width + (column - range.column0)] = 1;
-            });
+        layColliders(source.world, source.mask, this, source.padding, range, (column: number, row: number): void => {
+            covered[(row - range.row0) * width + (column - range.column0)] = 1;
         });
 
         let changed = false;
@@ -710,10 +708,8 @@ export class NavGrid implements SearchSpace {
 
     /** Lays every static collider on a fresh grid of a World. */
     #coverAll(world: World, mask: number, padding: number): void {
-        forEachStaticCollider(world, mask, (e: number): void => {
-            coverCells(world, e, this, padding, null, (column: number, row: number): void => {
-                this.#costs[row * this.columns + column] = Number.POSITIVE_INFINITY;
-            });
+        layColliders(world, mask, this, padding, this.#all(), (column: number, row: number): void => {
+            this.#costs[row * this.columns + column] = Number.POSITIVE_INFINITY;
         });
     }
 
