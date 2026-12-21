@@ -20,6 +20,7 @@ import {
     type RendererKind,
     ShapeKind,
     type ShapeRun,
+    turnsBackwards,
 } from "../render/renderer";
 import { sourceSize } from "../render/source-size";
 
@@ -1095,11 +1096,15 @@ export class SvgRenderer implements Renderer {
 
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
+        // one path for the shapes of a batch, filled by the nonzero rule: every one turns the way of the arcs
+        const backwards = turnsBackwards(points);
+        const last = points.length - 2;
         let d = "";
 
         for (let p = 0; p + 1 < points.length; p += 2) {
-            const px = points[p] as number;
-            const py = points[p + 1] as number;
+            const at = backwards ? last - p : p;
+            const px = points[at] as number;
+            const py = points[at + 1] as number;
             const wx = x + px * cos - py * sin;
             const wy = y + px * sin + py * cos;
             d += `${p === 0 ? "M" : "L"}${num(wx)} ${num(wy)}`;

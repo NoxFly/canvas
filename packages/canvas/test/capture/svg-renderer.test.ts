@@ -228,6 +228,22 @@ describe("SvgRenderer", () => {
         expect(paths[1]?.getAttribute("stroke")).toBe("#ffffff");
     });
 
+    it("turns the polygons of a path the way of its circles, so that their overlap is not a hole", () => {
+        const world = createWorld();
+        world.spawn({ shape: { type: "circle", radius: 2 }, fill: "#ff0000" });
+        const square = [
+            { x: -2, y: -2 },
+            { x: -2, y: 2 },
+            { x: 2, y: 2 },
+            { x: 2, y: -2 },
+        ];
+        world.spawn({ shape: { type: "polygon", points: square }, fill: "#ff0000" });
+        const { svg, g } = setup(true);
+        world.draw(g, 1);
+        const d = parse(svg).querySelector("path")?.getAttribute("d");
+        expect(d).toBe("M2 0A2 2 0 1 1 -2 0A2 2 0 1 1 2 0ZM2 -2L2 2L-2 2L-2 -2Z");
+    });
+
     it("draws a Path and an SVG path string, and leaves a native Path2D out", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const { svg, g } = setup();

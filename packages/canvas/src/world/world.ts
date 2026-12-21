@@ -9,6 +9,7 @@
 import type { Color } from "../core/color/color";
 import { Rect } from "../core/geometry/rect";
 import type { Vec2Like } from "../core/geometry/vec-like";
+import type { BlendMode, FilterInput } from "../render/filter";
 import type { Graphics } from "../render/graphics";
 import type { Paint } from "../render/paint";
 import { frameSize } from "../render/sprite";
@@ -40,6 +41,7 @@ import {
     Velocity,
 } from "./builtins";
 import type { Columns, ComponentType, Schema, Values } from "./component";
+import { Composite } from "./composite";
 import { Entity } from "./entity";
 import { Hierarchy, type InheritOptions, Parent, Scale } from "./hierarchy";
 import {
@@ -52,7 +54,7 @@ import {
 } from "./mass";
 import type { PhysicsEngine } from "./physics-engine";
 import { Query } from "./query";
-import { type HierarchyView, ShapeRenderer } from "./render";
+import { type CompositeView, type HierarchyView, ShapeRenderer } from "./render";
 import { Store } from "./store";
 
 /** When a system runs within a step, in this order. */
@@ -140,6 +142,24 @@ export interface SpawnOptions {
      * that does not collide (a particle).
      */
     collider?: ColliderSpec | boolean;
+    /**
+     * Filters of `@noxfly/canvas/filters` (a filter, or a list applied in order), for the entity and its children:
+     * a color filter costs no layer, one that reads its neighbours (`blur`, `outline`…) draws them into a layer.
+     * Adds `Composite`.
+     */
+    filter?: FilterInput | null;
+    /**
+     * How the entity is blended with what is under it (`"add"`, `"multiply"`, `"screen"`…); its children take it
+     * too, one by one, unless `isolate`. Adds `Composite`.
+     */
+    blend?: BlendMode;
+    /**
+     * Opacity of the entity with its children, as a whole (0–1): its parts do not show through each other. On an
+     * entity without children, the same as `alpha`. Adds `Composite`.
+     */
+    opacity?: number;
+    /** With children: they are put together first, then blended and filtered as one. Adds `Composite`. */
+    isolate?: boolean;
     /** When the collider starts touching another one (throws without a collider). */
     onCollisionStart?: CollisionCallback;
     /** When it stops touching it (throws without a collider). */
@@ -281,6 +301,7 @@ export class World implements Plugin {
     readonly #drawables: Query;
     readonly #sprites: Query;
     readonly #scaled: Query;
+    readonly #composites: Query;
     readonly #hierarchy: Hierarchy;
     readonly #renderer = new ShapeRenderer();
     readonly #bounds = new Rect();
@@ -311,6 +332,7 @@ export class World implements Plugin {
         this.#drawables = this.query([Transform, Shape]);
         this.#sprites = this.query([Sprite]);
         this.#scaled = this.query([Scale]);
+        this.#composites = this.query([Composite]);
         this.#hierarchy = new Hierarchy(this);
         this.addSystem(this.#runBehaviors, { phase: "update" });
         this.addSystem(this.#animate, { phase: "update" });
@@ -608,6 +630,15 @@ export class World implements Plugin {
 
         if (options.onUpdate) {
             this.add(index, Behavior, { update: options.onUpdate });
+        }
+
+        if (
+            options.filter
+            || options.blend !== undefined
+            || options.opacity !== undefined
+            || options.isolate !== undefined
+        ) {
+            this.#spawnComposite(index, options);
         }
 
         if (options.body || options.collider || listens) {
@@ -1548,6 +1579,7 @@ export class World implements Plugin {
                 index => this.entity(index),
                 this.#drawSprite,
                 this.#hierarchyView(),
+                this.#compositeView(),
             );
 
             for (const system of this.#drawSystems.slice()) {
@@ -1738,6 +1770,41 @@ export class World implements Plugin {
             hasScale: this.#store(Scale).has,
             hasShape: this.#store(Shape).has,
         };
+    }
+
+    /** The filters, blend modes and opacities of the entities, for the renderer; `null` when none has any. */
+    #compositeView(): CompositeView | null {
+        if (this.#composites.count === 0) {
+            return null;
+        }
+
+        return {
+            columns: this.fields(Composite),
+            has: this.#store(Composite).has,
+            hasChildren: (index: number): boolean => this.#hierarchy.childrenOf(index).length > 0,
+        };
+    }
+
+    #spawnComposite(index: number, options: SpawnOptions): void {
+        const values: Partial<Values<typeof Composite.schema>> = {};
+
+        if (options.filter) {
+            values.filter = options.filter;
+        }
+
+        if (options.blend !== undefined) {
+            values.blend = options.blend;
+        }
+
+        if (options.opacity !== undefined) {
+            values.opacity = Math.min(Math.max(options.opacity, 0), 1);
+        }
+
+        if (options.isolate !== undefined) {
+            values.isolate = options.isolate ? 1 : 0;
+        }
+
+        this.add(index, Composite, values);
     }
 
     /** Sets the kind and the culling radius of an entity with a sprite: the largest frame of its sheet. */

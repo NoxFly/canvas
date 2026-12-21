@@ -33,6 +33,23 @@ export const ShapeKind = {
 
 export type ShapeKind = (typeof ShapeKind)[keyof typeof ShapeKind];
 
+/**
+ * Whether the points (x, y pairs) of a polygon turn from +y towards +x (negative signed area): the other way from
+ * `arc()` and `rect()`, which turn from +x towards +y. The shapes of a batch share one path filled by
+ * the nonzero rule: a polygon turned the other way would cancel their winding where it overlaps them (a hole).
+ * @internal
+ */
+export function turnsBackwards(points: ArrayLike<number>): boolean {
+    const n = points.length;
+    let area = 0;
+
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+        area += (points[j] as number) * (points[i + 1] as number) - (points[i] as number) * (points[j + 1] as number);
+    }
+
+    return area < 0;
+}
+
 /** A rectangle of an image, in its own pixels from the top-left. */
 export interface ImageCrop {
     readonly x: number;

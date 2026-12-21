@@ -530,13 +530,16 @@ function applyCamera(camera: Camera, options: CameraOptions): void {
     }
 }
 
-const LOOKS = ["fill", "stroke", "lineWidth", "alpha", "visible"] as const;
+const LOOKS = ["fill", "stroke", "lineWidth", "alpha", "visible", "filter", "blend", "opacity"] as const;
 const RESETS: Readonly<Record<(typeof LOOKS)[number], unknown>> = {
     fill: null,
     stroke: null,
     lineWidth: 1,
     alpha: 1,
     visible: true,
+    filter: null,
+    blend: null,
+    opacity: 1,
 };
 
 /** The part of a spec at a path of skins (`"."`, `"arm/hand"`). */

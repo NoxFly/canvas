@@ -197,5 +197,17 @@ export class Actor extends Entity {
         if (entry.sprite) {
             this.world.setSprite(this.index, entry.sprite);
         }
+
+        if (entry.filter !== undefined) {
+            this.filter = entry.filter;
+        }
+
+        if (entry.blend !== undefined) {
+            this.blend = entry.blend;
+        }
+
+        if (entry.opacity !== undefined) {
+            this.opacity = entry.opacity;
+        }
     }
 }

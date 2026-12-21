@@ -38,6 +38,7 @@ import {
     type RendererKind,
     ShapeKind,
     type ShapeRun,
+    turnsBackwards,
 } from "./renderer";
 import { Shader } from "./shader";
 import { sourceSize } from "./source-size";
@@ -1042,10 +1043,15 @@ export class Canvas2dRenderer implements Renderer {
                 if (points && points.length >= 4) {
                     const c = Math.cos(angle);
                     const sn = Math.sin(angle);
+                    // the shapes of a batch share one path filled by the nonzero rule: each one turns the way arcs
+                    // and rectangles do, or where it overlaps them the winding cancels out and a hole shows
+                    const backwards = turnsBackwards(points);
+                    const last = points.length - 2;
 
                     for (let p = 0; p < points.length; p += 2) {
-                        const px = points[p] as number;
-                        const py = points[p + 1] as number;
+                        const at = backwards ? last - p : p;
+                        const px = points[at] as number;
+                        const py = points[at + 1] as number;
                         const wx = x + px * c - py * sn;
                         const wy = y + px * sn + py * c;
 
