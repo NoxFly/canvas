@@ -8,6 +8,7 @@
 
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { Vec2 } from "../core/geometry/vec2";
+import type { VectorField } from "../pathfinding/flow-field";
 import type { SteeringBehavior } from "./behaviors";
 import { magnitude } from "./magnitude";
 import type { ObstacleSource } from "./obstacles";
@@ -68,6 +69,11 @@ export interface SteeringContext {
     neighbors?: NeighborSource | null;
     /** The path a `followPath` without a path of its own follows (in a World: the path of the `PathAgent`). */
     path?: readonly Vec2Like[] | null;
+    /**
+     * The field a `followField` without a field of its own follows, and a `followPath` without a path (in a World:
+     * the field of the group sent by `moveGroup`).
+     */
+    field?: VectorField | null;
     /** More obstacles for `avoidObstacles` (in a World: its colliders). */
     obstacles?: ObstacleSource | null;
     /**

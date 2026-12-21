@@ -1,5 +1,5 @@
 ---
-description: "Pathfinding with @noxfly/canvas: grids of costs (NavGrid), A* spread over frames, smoothing, agents of a size, tile maps kept in step, waypoint graphs, Dijkstra maps and agents of a World."
+description: "Pathfinding with @noxfly/canvas: grids of costs (NavGrid), A* spread over frames, smoothing, agents of a size, tile maps kept in step, waypoint graphs, Dijkstra maps, flow fields for crowds and agents of a World."
 ---
 
 # Pathfinding
@@ -219,6 +219,43 @@ exits.nearest(x, y); // 0 or 1: which door
 
 Walk down the costs to reach the nearest target, up them to flee, or read them as a map of influence. The field does not follow the grid: compare `exits.version` with `grid.version`.
 
+## Flow fields
+
+A crowd that goes to the same place does not need a path each: `flowField(grid, targets)` computes once, for every cell of a `NavGrid`, the way to the nearest target. A thousand agents read it instead of searching a thousand paths.
+
+```js
+import { FlowField, flowField } from "@noxfly/canvas/pathfinding";
+
+const flow = flowField(grid, [exitA, exitB]); // computed at once
+const dir = { x: 0, y: 0 };
+
+for (const unit of units) {
+    flow.sample(unit.x, unit.y, dir);  // a unit direction; (0, 0) at a target and out of reach
+    unit.x += dir.x * speed * dt;
+    unit.y += dir.y * speed * dt;
+}
+
+flow.distance(x, y); // the cost to the nearest target (Infinity: out of reach)
+```
+
+The cost of every cell grows from all the targets at once as a front (the fast marching method), so it measures the way as straight as the walls allow, not in steps of eight directions: agents head for the target, or for the corner they must round, instead of filing along the lines of the grid. The direction of a cell is the slope of these costs, downhill. `sample` blends the four nearest cells, so agents turn smoothly; it never leads into a wall nor across its corner, and from inside a wall (an agent pushed into it) it gives the shortest way out.
+
+A large field can be spread over frames: `update({ budget })` works at most `budget` cells per call, and the last finished field is the one read meanwhile. A grid that changed (`grid.version`) or new targets (`setTargets`) start it again at the next `update`.
+
+```js
+const flow = new FlowField(grid, [goal], { radius: 6, maxCost: 900 });
+
+function update() {
+    flow.update({ budget: 4000 }); // nothing to do while it is current
+}
+
+flow.ready;    // a field has been finished: sample and distance read it
+flow.current;  // finished and up to date with the grid and the targets
+flow.setTargets([newGoal]);
+```
+
+`flow.costs` and `flow.directions` are the arrays of the field (one cost and two numbers per cell), `flow.farthest` the highest cost in reach (a heat map). A `FlowField` is a `VectorField`: anything with `sample(x, y, out)`, which `followField` of [Steering](./steering.md) follows.
+
 ## Your own space
 
 `findPath`, `PathSearch` and `distanceField` take any object that implements `SearchSpace`: a hexagonal grid, a map of portals. Its nodes are numbered from 0 to `nodeCount - 1`; it says which node a point is in (`nodeAt`), where a node is (`position`), whether it can be entered (`passable`), and writes the neighbours of a node and the cost of each step in typed arrays (`neighbors`). See the [API reference](https://noxfly.github.io/canvas/api/).
@@ -253,6 +290,16 @@ pathfinding.stop(hero);
 | `repath` | Seconds between two searches even when nothing changes; `0` (default): never |
 | `status`, `path`, `index` | Set by the system: `PathAgentStatus`, the path being walked, the point it goes to |
 
+To send a group to one point, `moveGroup` shares one flow field instead of a path each:
+
+```js
+pathfinding.moveGroup(units, { x: 300, y: -40 }); // each gets a PathAgent if it has none
+pathfinding.status(units[0]); // "pending" while the field is computed, then "moving", "arrived"
+pathfinding.fieldOf(units[0]); // the FlowField it follows
+```
+
+The field is kept by the cell of the goal: another group sent there reads it at once, and the last `fieldCache` fields no one follows any more stay for later (default 4). It is computed within the `budget` of the step, before the searches, and again when the grid changes. An entity walks the field at `PathAgent.speed`, or by `followField()` or `followPath()` of a [`Steering`](./steering.md#in-a-world); it is `"arrived"` within the room the group takes round the point, so that the first ones do not hold the last ones back. `moveTo` or `stop` takes it out of the group. On a space that is not a `NavGrid`, `moveGroup` sends each entity on a path of its own.
+
 The searches go through a `PathQueue`: at most `budget` cells developed per step (default 2000), shared by the agents in turn, so that a hundred agents that ask at once do not freeze a frame. An agent searches again when its target moves to another cell, when the grid changes **on its way** (a collider that comes across the rest of its path, not one far away), when it was unreachable and the grid changed, or every `repath` seconds. A paused World searches nothing.
 
 ```js
@@ -263,6 +310,7 @@ createPathfinding(world, {
     budget: 2000,         // cells developed per step
     diagonal: true,
     algorithm: "jps",     // Jump Point Search where the grid allows it (every free cell at the same cost)
+    fieldCache: 4,        // flow fields of moveGroup kept for goals no one walks to any more
 });
 createPathfinding(world, { grid });                   // a grid of your own: NavGrid.fromWorld, fromRows, a NavGraph…
 createPathfinding(world, { grid, sync: map });        // a grid from a tile map, read again at every step
@@ -298,14 +346,16 @@ const path = await request.done; // the same path, as a promise
 ## Seeing it
 
 ```js
-import { drawNavGrid, drawPath, NavGridHelper, PathHelper } from "@noxfly/canvas/pathfinding";
+import { drawFlowField, drawNavGrid, drawPath, FlowFieldHelper, NavGridHelper, PathHelper } from "@noxfly/canvas/pathfinding";
 
 drawNavGrid(g, grid, { costs: true, lines: "#ffffff14" }); // walls, dearer cells shaded, lines
 drawPath(g, path, { color: "#ffd166", width: 2 });          // the line and its points
+drawFlowField(g, flow, { heat: true, spacing: 16 });       // an arrow every 16 pixels, the costs as a heat map, the targets
 
 scene.helpers.add(new NavGridHelper(grid));
 scene.helpers.add(new PathHelper(search)); // or new PathHelper(path), new PathHelper(() => hero.path)
 scene.helpers.add(new PathHelper(pathfinding)); // the paths of all the agents of createPathfinding
+scene.helpers.add(new FlowFieldHelper(() => pathfinding.fieldOf(units[0]))); // or new FlowFieldHelper(flow)
 ```
 
 The lines keep their width on the screen, whatever the zoom; only the cells in view are drawn. The helpers fit `scene.helpers.add()` of a [scene](./scene.md); without one, call their `draw(g)` in `draw()`. Everything goes through `Graphics`: the same in Canvas2D and WebGL2.
@@ -315,8 +365,9 @@ The lines keep their width on the screen, whatever the zoom; only the cells in v
 - A search develops each cell once: a 256 × 256 grid with 30 % of walls, from one corner to the other, takes a few milliseconds. Spread long searches with `PathSearch.step(budget)`.
 - `findPath` does not smooth by default: the path from cell to cell is exact and predictable. Smooth for agents that move freely.
 - The start may be in a blocked cell (an agent pushed into a wall): the path leaves it. The goal must be free, or use `nearest`.
-- To move along a path, or as a flock, see [Steering](./steering.md) (`followPath(path)`, `avoidObstacles({ grid })`). Flow fields for crowds are planned next.
-- In a World, F3 shows the grid and the paths of `createPathfinding` (`debug: { grid, paths }`).
+- To move along a path, or as a flock, see [Steering](./steering.md) (`followPath(path)`, `followField(flow)`, `avoidObstacles({ grid })`).
+- A flow field of 128 × 128 cells with 30 % of walls takes about 2 ms; it costs the same for one agent or ten thousand. For a few agents with their own goals, paths are cheaper.
+- In a World, F3 shows the grid, the paths and the flow fields of `createPathfinding` (`debug: { grid, paths, fields }`).
 
 ## Examples
 
@@ -324,3 +375,5 @@ The lines keep their width on the screen, whatever the zoom; only the cells in v
 - [Maze](https://noxfly.github.io/canvas/examples/#maze): a maze carved into a `NavGrid`, then solved by a `PathSearch` a few nodes per update; J compares A\* and Jump Point Search.
 - [Agents](https://noxfly.github.io/canvas/examples/#agents): `createPathfinding(world)`, three entities round a wall, no map written.
 - [Village](https://noxfly.github.io/canvas/examples/#village): villagers between houses, the well, the market and the pond; click to put or take away a fence, the paths change at once.
+- [Flow field (navigation)](https://noxfly.github.io/canvas/examples/#flow-field-navigation): the arrows and the heat map of a `flowField` toward two targets in turn, dots that read it.
+- [Crowd](https://noxfly.github.io/canvas/examples/#crowd): 2000 units sent to the clicked point by `moveGroup`, walls drawn by a drag; F the field, H the heat map.

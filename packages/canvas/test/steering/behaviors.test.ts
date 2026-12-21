@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Vec2 } from "../../src/core/geometry/vec2";
 import { randomSeed } from "../../src/core/math/random.helper";
+import { flowField } from "../../src/pathfinding/flow-field";
 import { NavGrid } from "../../src/pathfinding/nav-grid";
 import {
     Agent,
@@ -22,6 +23,7 @@ import {
     type FollowPathBehavior,
     flee,
     flock,
+    followField,
     followPath,
     pursue,
     type SteeringAgent,
@@ -418,6 +420,52 @@ describe("followPath and stayWithin", () => {
         }
 
         expect(farthest).toBeLessThan(100);
+    });
+
+    it("followField moves along any field at full speed, stops where it gives nothing, slows near a goal", () => {
+        const east = {
+            sample: (_x: number, _y: number, out: { x: number; y: number }) => Object.assign(out, { x: 2, y: 0 }),
+        };
+        const walker = new Agent({ maxSpeed: 80, maxForce: 1e6, behaviors: [followField(east)] });
+        walker.update(DT);
+        expect(walker.velocity.x).toBeCloseTo(80, 6);
+        expect(walker.velocity.y).toBeCloseTo(0, 6);
+
+        const still = {
+            sample: (_x: number, _y: number, out: { x: number; y: number }) => Object.assign(out, { x: 0, y: 0 }),
+        };
+        const braking = new Agent({ vx: 50, maxSpeed: 80, maxForce: 100, behaviors: [followField(still)] });
+        braking.update(DT);
+        expect(braking.velocity.x).toBeLessThan(50);
+        expect(forceOf(new Agent({ maxSpeed: 80 }), followField()).isZero).toBe(true);
+
+        // a flow field: toward its goal, slower within slowRadius of it, at rest on it
+        const grid = NavGrid.fromRows(["........"], { cellSize: 10 });
+        const flow = flowField(grid, [grid.cellToWorld(0, 0)]);
+        const far = new Agent({ x: 35, maxSpeed: 80, maxForce: 1e6, behaviors: [followField(flow)] });
+        far.update(DT);
+        expect(far.velocity.x).toBeCloseTo(-80, 6);
+        const slow = new Agent({
+            x: -15,
+            maxSpeed: 80,
+            maxForce: 1e6,
+            behaviors: [followField(flow, { slowRadius: 40 })],
+        });
+        slow.update(DT);
+        expect(slow.velocity.x).toBeCloseTo(-40, 6);
+        const agent = new Agent({
+            x: 35,
+            maxSpeed: 60,
+            maxForce: 300,
+            behaviors: [followField(flow, { slowRadius: 30 })],
+        });
+
+        for (let i = 0; i < 600; i++) {
+            agent.update(DT);
+        }
+
+        expect(flow.distance(agent.position.x, agent.position.y)).toBe(0);
+        expect(agent.velocity.magnitude).toBeLessThan(1);
     });
 });
 

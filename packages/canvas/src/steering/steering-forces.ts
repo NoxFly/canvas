@@ -9,6 +9,7 @@
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { Vec2 } from "../core/geometry/vec2";
 import { random } from "../core/math/random.helper";
+import type { VectorField } from "../pathfinding/flow-field";
 import type {
     AvoidObstaclesBehavior,
     FlockBehavior,
@@ -221,8 +222,25 @@ export function behaviorForce(
             return out;
         case "wander":
             return wanderForce(agent, behavior, dt, out);
-        case "followPath":
-            return followPathForce(agent, behavior, behavior.path ?? context.path ?? null, context, out);
+        case "followPath": {
+            const path = behavior.path ?? context.path ?? null;
+
+            if (!path && context.field) {
+                // an entity sent with its group: the way is a field, not a path
+                return followFieldForce(agent, context.field, 0, dt, out);
+            }
+
+            return followPathForce(agent, behavior, path, context, out);
+        }
+        case "followField": {
+            const field = behavior.field ?? context.field ?? null;
+
+            if (field) {
+                followFieldForce(agent, field, behavior.slowRadius ?? 0, dt, out);
+            }
+
+            return out;
+        }
         case "avoidObstacles":
             return avoidForce(agent, behavior, context, out);
         case "separation":
@@ -414,6 +432,36 @@ function followPathForce(
     }
 
     return steerAlong(agent, x - from.x, y - from.y, agent.maxSpeed, dt, out);
+}
+
+/** A field that also knows how far its goal is, as a `FlowField` does. */
+interface FieldWithDistance extends VectorField {
+    distance(x: number, y: number): number;
+}
+
+/**
+ * Moves along the field at full speed, slower within `slowRadius` of its goal when the field knows its distance;
+ * where it gives (0, 0) (a goal, out of reach), brakes to a stop.
+ */
+function followFieldForce(agent: SteeringAgent, field: VectorField, slowRadius: number, dt: number, out: Vec2): Vec2 {
+    const position = agent.position;
+    field.sample(position.x, position.y, point);
+    let speed = agent.maxSpeed;
+
+    if (slowRadius > 0 && typeof (field as FieldWithDistance).distance === "function") {
+        const distance = (field as FieldWithDistance).distance(position.x, position.y);
+        const slowed = (agent.maxSpeed * distance) / slowRadius;
+        speed = Math.min(speed, slowed);
+    }
+
+    const size = magnitude(point.x, point.y);
+
+    if (size < 1e-9) {
+        return steerToward(agent, 0, 0, dt, out);
+    }
+
+    const scale = speed / size;
+    return steerToward(agent, point.x * scale, point.y * scale, dt, out);
 }
 
 function avoidForce(agent: SteeringAgent, behavior: AvoidObstaclesBehavior, context: SteeringContext, out: Vec2): Vec2 {
