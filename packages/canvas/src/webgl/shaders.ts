@@ -819,7 +819,8 @@ function startShader(gl: WebGL2RenderingContext, type: number, source: string, l
  * A program the driver compiles and links. Asking whether a shader compiled, or a program linked, waits for the
  * driver: on Windows (ANGLE over D3D11) that wait blocks the GPU process of the browser, so the whole page, for as
  * long as the compiler runs. With `KHR_parallel_shader_compile`, the result is only read once the driver says it is
- * done (`COMPLETION_STATUS_KHR`, a query that does not wait); without it, it is read at once, which waits. @internal
+ * done (`COMPLETION_STATUS_KHR`, a query that does not wait, {@link ready}), by the {@link ProgramCompiler} when the
+ * GPU process caught up; without it, it is read at once, which waits. @internal
  */
 export class ProgramBuild {
     public readonly program: WebGLProgram;
@@ -832,6 +833,8 @@ export class ProgramBuild {
     /** The two shaders, until the result is read. */
     #shaders: readonly [WebGLShader, WebGLShader] | null;
     #compiling = true;
+    /** The driver said it is done: reading the result no longer waits for the compiler. */
+    #done = false;
     #error: Error | null = null;
     #deleted = false;
 
@@ -887,17 +890,16 @@ export class ProgramBuild {
         return this.#error !== null;
     }
 
-    /** Asks the driver, without waiting, whether it is done, and reads the result then. Returns {@link compiling}. */
-    public poll(): boolean {
-        if (this.#compiling && this.#completion !== null) {
-            const done = this.#gl.getProgramParameter(this.program, this.#completion) === true;
-
-            if (done) {
-                this.#finish();
-            }
+    /**
+     * Asks the driver, without waiting, whether it is done; once it said so it is not asked again. The result is not
+     * read here: {@link finish} reads it, which no longer compiles but still waits for the GPU process of the browser.
+     */
+    public ready(): boolean {
+        if (this.#compiling && !this.#done && this.#completion !== null) {
+            this.#done = this.#gl.getProgramParameter(this.program, this.#completion) === true;
         }
 
-        return this.#compiling;
+        return this.#done || !this.#compiling;
     }
 
     /** Waits for the driver, for a program needed right now: it blocks like a build without the extension. */
@@ -938,7 +940,7 @@ export class ProgramBuild {
         this.#compiling = false;
     }
 
-    /** Reads the result: once the driver is done it does not wait, otherwise it does. */
+    /** Reads the result: it waits for the driver while it compiles, and for the GPU process of the browser always. */
     #finish(): void {
         const gl = this.#gl;
         const shaders = this.#shaders;
@@ -949,10 +951,17 @@ export class ProgramBuild {
         }
 
         const [vertex, fragment] = shaders;
-        const error =
-            this.#compileError(vertex, this.#vertexSource, "vertex shader", null)
-            ?? this.#compileError(fragment, this.#fragmentSource, "fragment shader", this.#custom)
-            ?? this.#linkError();
+        // every query waits for the GPU process: one when the program linked, the shaders are asked only when not
+        const linked = gl.getProgramParameter(this.program, gl.LINK_STATUS) === true;
+        let error: Error | null = null;
+
+        if (!linked) {
+            error =
+                this.#compileError(vertex, this.#vertexSource, "vertex shader", null)
+                ?? this.#compileError(fragment, this.#fragmentSource, "fragment shader", this.#custom)
+                ?? this.#linkError();
+        }
+
         gl.deleteShader(vertex);
         gl.deleteShader(fragment);
         this.#shaders = null;
@@ -975,14 +984,8 @@ export class ProgramBuild {
         return new Error(describeCompileError(log, source, label, custom));
     }
 
-    #linkError(): Error | null {
-        const gl = this.#gl;
-
-        if (gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
-            return null;
-        }
-
-        const log = gl.getProgramInfoLog(this.program) ?? "";
+    #linkError(): Error {
+        const log = this.#gl.getProgramInfoLog(this.program) ?? "";
         return new Error(`shader program: ${log.trim()}`);
     }
 }
@@ -992,15 +995,26 @@ interface ParallelCompile {
     readonly COMPLETION_STATUS_KHR: number;
 }
 
+/** How long {@link ProgramCompiler.poll} may spend reading the programs that are done, in a frame (ms). */
+const READ_BUDGET = 4;
+
 /**
  * Starts the programs of a context, and knows which ones the driver is still compiling: with
  * `KHR_parallel_shader_compile` they compile side by side, away from the page, and {@link poll} (once a frame)
- * reads the ones that are done. Without the extension every program is built at once, as before. @internal
+ * reads the ones that are done. Without the extension every program is built at once, as before.
+ *
+ * Reading a program that is done does not compile anything, but it still waits for the GPU process of the browser,
+ * which also rasterizes the page and starts the other programs: hundreds of milliseconds when it is busy (a cold
+ * start). So the results are read once a fence put after the programs went through, that is when the GPU process
+ * caught up, and a few at a time: the frame stops reading after {@link READ_BUDGET}, the rest waits for the next
+ * fence. @internal
  */
 export class ProgramCompiler {
     readonly #gl: WebGL2RenderingContext;
     #completion: number | null = null;
     readonly #compiling = new Set<ProgramBuild>();
+    /** The fence the results wait for; `null` when none is waited for. */
+    #fence: WebGLSync | null = null;
 
     public constructor(gl: WebGL2RenderingContext) {
         this.#gl = gl;
@@ -1028,14 +1042,37 @@ export class ProgramCompiler {
         return build;
     }
 
-    /** Reads, without waiting, which programs are done. Returns how many were. */
+    /**
+     * Asks the driver, without waiting, which programs are done, and reads them once the GPU process caught up, for
+     * {@link READ_BUDGET} at most (one at least), in the order they were started. Returns how many were read.
+     */
     public poll(): number {
+        let ready = false;
+
+        for (const build of this.#compiling) {
+            if (build.ready()) {
+                ready = true;
+            }
+        }
+
+        if (!ready || !this.#caughtUp()) {
+            return 0;
+        }
+
+        const start = performance.now();
         let done = 0;
 
         for (const build of this.#compiling) {
-            if (!build.poll()) {
-                this.#compiling.delete(build);
-                done++;
+            if (!build.ready()) {
+                continue;
+            }
+
+            build.finish();
+            this.#compiling.delete(build);
+            done++;
+
+            if (performance.now() - start >= READ_BUDGET) {
+                break;
             }
         }
 
@@ -1045,12 +1082,35 @@ export class ProgramCompiler {
     /** Forgets the programs being compiled: they died with the context. */
     public reset(): void {
         this.#compiling.clear();
+        this.#fence = null;
     }
 
     /** The context came back: its extensions must be asked for again, or their queries are refused. */
     public restore(): void {
         this.reset();
         this.#enable();
+    }
+
+    /**
+     * Whether the GPU process went through what was sent before the fence, asked without waiting (the status of a
+     * fence is updated between the tasks of the page). The first call puts the fence; a context without fences
+     * reads at once.
+     */
+    #caughtUp(): boolean {
+        const gl = this.#gl;
+
+        if (this.#fence === null) {
+            this.#fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
+            return this.#fence === null;
+        }
+
+        if (gl.getSyncParameter(this.#fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
+            return false;
+        }
+
+        gl.deleteSync(this.#fence);
+        this.#fence = null;
+        return true;
     }
 
     #enable(): void {
