@@ -42,8 +42,10 @@ Built in, always available:
 
 | Name | Type | Value |
 |---|---|---|
-| `uTime` | `float` | seconds since the renderer was created, read once per frame |
+| `uTime` | `float` | the simulated time of the sketch, in seconds, read once per frame (see below) |
 | `uResolution` | `vec2` | the canvas, in device pixels |
+
+`uTime` follows the sketch, not the wall clock: it is the time of what the frame shows (between the last two steps, as the World interpolates), so a shader stops with `sketch.pause()` and while the page is hidden, and an [exact capture](./capture.md#exact-recordings) steps it with the frames. A renderer used without a sketch, or after `sketch.renderer.setClock(null)`, counts the real seconds since it was created; `setClock(() => seconds)` gives it any clock. The effects of `webgl({ effects })` read the same time.
 
 ## Uniforms
 

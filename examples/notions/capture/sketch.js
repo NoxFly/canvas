@@ -8,7 +8,7 @@
 
 // Capture: capture() is the plugin that takes pictures of the sketch. P saves a PNG twice as fine as the screen,
 // S an SVG of the same frame (every ring stays a vector path), V a video of 5 seconds. The keys are read as
-// characters: the same on any keyboard. The HUD hides itself in what is captured.
+// characters: the same on any keyboard. The HUD hides itself in what is captured (cap.capturing).
 import { createSketch, SimplexNoise } from "@noxfly/canvas";
 import { capture, download } from "@noxfly/canvas/capture";
 
@@ -18,7 +18,6 @@ const RINGS = 28;
 const POINTS = 160;
 /** One array of points per ring, filled again at each frame. */
 const rings = Array.from({ length: RINGS }, () => new Float32Array(POINTS * 2));
-let clean = false;
 let message = "";
 
 /** A ring of radius `radius`, pushed in and out by the noise around it. */
@@ -34,16 +33,12 @@ function shape(ring, radius, depth, time) {
 }
 
 async function savePng() {
-    clean = true;
     await cap.save("capture.png", { pixelRatio: 2 });
-    clean = false;
     message = "saved capture.png";
 }
 
 function saveSvg() {
-    clean = true;
     const svg = cap.svg();
-    clean = false;
     download(svg, "capture.svg");
     message = `saved capture.svg (${Math.round(svg.length / 1024)} kB)`;
 }
@@ -88,7 +83,8 @@ createSketch({
     },
 
     drawHud(g, s) {
-        if (clean || cap.recording) {
+        // a picture, the SVG and every frame of a video
+        if (cap.capturing) {
             return;
         }
 

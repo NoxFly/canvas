@@ -76,7 +76,7 @@ const wobble = effect({
 - `uv` goes from 0 to 1 across the filtered image, `(0, 0)` at its lower-left corner: the screen, for an effect of `webgl({ effects })`.
 - `uScene` is the image so far, `texture(uScene, uv)` reads it. Its colors are **multiplied by their alpha**: divide by `a` to get the color itself, multiply again before returning.
 - `uTexel` is the size of one pixel of `uScene`, in uv: `uv + vec2(2.0, 0.0) * uTexel` is two pixels to the right.
-- `uTime` is in seconds, `uResolution` is the filtered image in device pixels (the canvas on the whole screen), `uPixelRatio` the device pixels per CSS pixel.
+- `uTime` is in seconds, the simulated time of the sketch (it stops with `pause()`, see [Shaders](./shaders.md)), `uResolution` is the filtered image in device pixels (the canvas on the whole screen), `uPixelRatio` the device pixels per CSS pixel.
 - `uOrigin` is the lower-left corner of the filtered image in the canvas, in device pixels: `(0, 0)` on the whole screen. A pattern aligned on the screen (big pixels, a halftone, scanlines) is computed on `uOrigin + uv * uResolution`, never on `uv` alone: it then stays the same when the effect filters a single object.
 - `uniforms` are declared for you, with the types and limits of the ones of a shader (numbers, booleans, arrays of 2 to 4 numbers, up to 2 images).
 

@@ -7,7 +7,7 @@
  */
 
 import { applyErrorPolicy, type ErrorPolicy } from "./error-policy";
-import { FrameLoop, type FrameLoopOptions } from "./frame-loop";
+import { FrameLoop, type FrameLoopOptions, type FrameTick } from "./frame-loop";
 
 /** What a ticker drives (a sketch): runtime contract. */
 export interface TickerClient {
@@ -175,6 +175,23 @@ export class Ticker {
         return this;
     }
 
+    /**
+     * Runs one frame of `seconds` of simulated time at once, whatever the real clock, running or paused: the steps it
+     * holds, then a render of every sketch (at the `alpha` left over). For frames rendered offline: pause, then
+     * `advance(1 / 30)` per frame. Every sketch of the ticker moves; a paused sketch sits it out.
+     */
+    public advance(seconds: number): this {
+        if (!(seconds >= 0 && Number.isFinite(seconds))) {
+            throw new RangeError(`Ticker.advance: seconds must be 0 or more, got ${seconds}`);
+        }
+
+        if (!this.#destroyed) {
+            this.#run(this.#loop.advanceBy(seconds));
+        }
+
+        return this;
+    }
+
     public destroy(): void {
         if (this.#destroyed) {
             return;
@@ -195,10 +212,13 @@ export class Ticker {
         this.#raf = requestAnimationFrame(this.#frame);
         const tick = this.#loop.advance(now);
 
-        if (!tick) {
-            return;
+        if (tick && this.#run(tick)) {
+            this.#countFps(now);
         }
+    };
 
+    /** The steps and the render of a frame; false when an error stopped it. */
+    #run(tick: FrameTick): boolean {
         this.#deltaTime = tick.frameTime;
 
         const active = this.#active;
@@ -224,7 +244,7 @@ export class Ticker {
                     }
 
                     if (outcome !== "continue") {
-                        return;
+                        return false;
                     }
                 }
             }
@@ -246,8 +266,8 @@ export class Ticker {
         }
 
         this.#frameCount++;
-        this.#countFps(now);
-    };
+        return true;
+    }
 
     #countFps(now: number): void {
         if (Number.isNaN(this.#fpsStart)) {

@@ -153,6 +153,17 @@ export class FrameLoop {
         const elapsed = (now - this.#last) / 1000;
         const frameTime = Math.min(Math.max(elapsed, 0), this.#maxFrameTime);
         this.#last = now;
+        return this.advanceBy(frameTime);
+    }
+
+    /**
+     * Advances by `frameTime` seconds of simulated time, without a timestamp, a cap or `maxFrameTime`: a frame
+     * rendered offline (`ticker.advance`). The next `advance(now)` goes on from its own previous timestamp.
+     * The returned object is reused.
+     */
+    public advanceBy(frameTime: number): FrameTick {
+        const tick = this.#tick;
+        const step = this.#fixedStep;
         tick.frameTime = frameTime;
 
         if (step === null) {

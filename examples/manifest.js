@@ -559,6 +559,11 @@ const complete = [
         "Village",
         "A village seen from above: villagers find their way between houses, the well, the market and the pond (createPathfinding over NavGrid.fromWorld, roads cheaper than grass) and walk it with Steering (followPath, separation, avoidObstacles). Click: put or take away a fence, the paths change at once. G, P, V.",
     ],
+    [
+        "generative-loop",
+        "Generative loop",
+        "Ridge lines lifted by a noise read on a circle: a piece that loops perfectly every 4 seconds, recorded frame by frame by @noxfly/canvas/capture (exact: the sketch leaves the real clock). G saves a GIF, Z a zip of PNG frames, V a video, N another seed; the progress bar stays out of the files (cap.capturing).",
+    ],
 ];
 
 /** @type {Example[]} */

@@ -182,6 +182,8 @@ export class Sketch {
             this.redraw();
         };
         this.graphics.setViewport(this.#surface.width, this.#surface.height, this.#surface.pixelRatio);
+        // the shaders follow the simulated time: they stop with the sketch, and an offline capture steps them
+        this.renderer.setClock?.(this.#clock);
 
         this.#cameras = [this.#screen(new Camera(options.camera))];
         this.input = new Input(this, {
@@ -663,6 +665,13 @@ export class Sketch {
     }
 
     // ── frame ────────────────────────────────────────────────────────────
+
+    /** The time of what a frame shows: one step behind, between the last two steps, as the World interpolates. */
+    readonly #clock = (): number => {
+        const step = this.ticker.fixedStep ?? 0;
+        const behind = (1 - this.ticker.alpha) * step;
+        return Math.max(0, this.ticker.time - behind);
+    };
 
     #beginFrame(): boolean {
         if (!this.#active || !this.#setupDone || this.#error !== null) {

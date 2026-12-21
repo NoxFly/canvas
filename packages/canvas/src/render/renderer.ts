@@ -291,4 +291,10 @@ export interface Renderer {
      * `save()` and `restore()`. Without it, the pictures keep the edges the renderer gives them.
      */
     setSharpEdges?(sharp: boolean): void;
+    /**
+     * Where the time of the frame comes from, in seconds: `uTime` of the shaders and of the effects, read once at
+     * `beginFrame`. A sketch gives its simulated time (it stops with `pause()`, and an offline capture steps it);
+     * `null` gives back the real time since the renderer was made.
+     */
+    setClock?(clock: (() => number) | null): void;
 }
