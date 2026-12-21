@@ -6,6 +6,14 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
 import { readFileSync } from "node:fs";
 import { defineConfig, type OutExtensionObject, type UserConfig } from "tsdown";
 
@@ -77,7 +85,8 @@ const noWorkers = {
  * IIFE build for a classic `<script>` (dist/canvas.iife[.min].js): every export becomes a global (global
  * mode). `webgl` builds canvas.webgl.iife[.min].js, whose default sketch draws with WebGL2.
  * No source map: the four bundles are for a `<script>` tag and their maps weighed three quarters of the
- * package; the ES modules keep theirs.
+ * package. The ES modules keep theirs, without `sourcesContent` (`sourcemapExcludeSources`): the positions
+ * stay exact for a stack trace, and the TypeScript is not shipped a second time.
  */
 function globalBuild(minify: boolean, webgl: boolean): UserConfig {
     const extension = minify ? ".min.js" : ".js";
@@ -125,6 +134,7 @@ export default defineConfig([
         format: "esm",
         dts: true,
         outputOptions: {
+            sourcemapExcludeSources: true,
             // the collider geometry (GJK, rays) stays out of the World chunk: a World alone never loads it
             codeSplitting: {
                 groups: [{ name: "collider-geometry", test: GEOMETRY_MODULES, includeDependenciesRecursively: false }],
@@ -139,6 +149,7 @@ export default defineConfig([
         format: "esm",
         dts: true,
         clean: false,
+        outputOptions: { sourcemapExcludeSources: true },
         outExtensions: (): OutExtensionObject => ({ js: ".js", dts: ".d.ts" }),
     },
     globalBuild(false, false),
