@@ -6,7 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-import type { Color } from "../core/color/color";
+import { Color } from "../core/color/color";
 import { Rect } from "../core/geometry/rect";
 import type { Graphics, TextDrawable } from "../render/graphics";
 import { type Paint, type PaintValue, paintArgs, paintOf, warnOnce } from "../render/paint";
@@ -14,6 +14,7 @@ import type { Renderer } from "../render/renderer";
 import { type FrameRef, SpriteSheet } from "../render/sprite";
 import { BitmapFont } from "./bitmap-font";
 import { type BitmapLook, boldAdvance, drawBitmapRun, drawIcons, type IconLook, type Snap, snapper } from "./draw";
+import { effectNamed, type TextEffect, type TextEffectParams, type TextEffectRef, TextGlyph } from "./effects";
 import {
     graphemes,
     type Layout,
@@ -26,7 +27,7 @@ import {
 } from "./layout";
 import { parseMarkup, type TextSegment } from "./markup";
 import { fontGeneration, fontHeights, measureWidth } from "./measure";
-import { fillParts, type TemplatePart, type TemplateValues, type TextTemplate } from "./template";
+import { fillParts, type TemplatePart, type TemplateValues, TextTemplate } from "./template";
 
 /** A font for each variant (CSS families or bitmap fonts); a missing one is drawn from `regular`, made bold or slanted. */
 export interface FontVariants {
@@ -45,8 +46,20 @@ export interface IconRef {
     frame: FrameRef;
 }
 
-/** What a text block is made from: a marked-up string, segments, or a template filled with `values`. */
-export type TextContent = string | readonly TextSegment[] | TextTemplate;
+/** What a text block is made from: a marked-up string, segments, a template filled with `values`, or its JSON. */
+export type TextContent = string | readonly TextSegment[] | TextTemplate | TextBlockData;
+
+/**
+ * A text block as plain data (`block.toJSON()`): its segments, or the source of its template, and its options; the
+ * fonts by name (the key in `fonts`, else the name of a bitmap font), what is not data left out. Read back by
+ * `textBlock(data, { fonts, icons })`: the options given there are added to the ones of the data.
+ */
+export interface TextBlockData {
+    segments?: TextSegment[];
+    /** The source of its template. */
+    template?: string;
+    options: TextBlockOptions;
+}
 
 /** The values of a template, or a function read each time the block is drawn. */
 export type TextValues = TemplateValues | (() => TemplateValues);
@@ -107,6 +120,13 @@ export interface TextBlockOptions {
     locale?: string;
     /** The sprites of `[icon=name]`: the frames of a sheet by name, or a frame of a sheet for each name. */
     icons?: SpriteSheet | Readonly<Record<string, IconRef>>;
+    /**
+     * A typewriter: characters shown per second, by `block.update(dt)`, from none (`skip()` shows them all,
+     * `restart()` starts again). Default: all of them, at once.
+     */
+    reveal?: number | null;
+    /** Called for each character the reveal shows (a sound per letter); not by `skip()`. */
+    onReveal?: ((char: string, index: number) => void) | null;
 }
 
 /** The shadow of a text block. */
@@ -135,6 +155,26 @@ interface BlockStyle extends LayoutStyle {
     readonly bitmap: BitmapLook | null;
     /** A sprite for each character of the run. */
     readonly icon: IconLook | null;
+    /** Its effects by character, and the text that tells them apart from the effects of another style. */
+    readonly effects: readonly TextEffectRef[] | null;
+    readonly effectsKey: string;
+}
+
+/** A run of the layout, with its characters counted from the start of the block. */
+interface IndexedRun {
+    /** The index of its first character, and the one after its last. */
+    readonly start: number;
+    readonly end: number;
+    /** Of a run with effects: where each character starts from the left of the run, and how wide it is. */
+    readonly lefts: Float64Array | null;
+    readonly widths: Float64Array | null;
+}
+
+/** The characters of a layout, in the order they are read. */
+interface LayoutIndex {
+    readonly layout: Layout;
+    readonly chars: readonly string[];
+    readonly runs: readonly IndexedRun[];
 }
 
 /** The font of a variant: a CSS family and the words that make it bold or italic, or a bitmap font. */
@@ -146,6 +186,8 @@ interface Variant {
     readonly bold: boolean;
     readonly italic: boolean;
 }
+
+const NO_PARAMS: TextEffectParams = {};
 
 /** What `[icon]` writes in the text: one character per sprite. */
 const OBJECT = "\ufffc";
@@ -306,6 +348,115 @@ function finite(value: number | null | undefined): number {
 }
 
 /**
+ * One character moved by its effects: `left` and `width` its place on the line, from (x, baseline); it turns and
+ * grows around its middle, half its ascent above the baseline. `outline`: the width of the outline of this pass.
+ */
+function drawGlyph(
+    renderer: Renderer,
+    style: BlockStyle,
+    glyph: TextGlyph,
+    x: number,
+    baseline: number,
+    width: number,
+    outline: number | null,
+): void {
+    if (glyph.alpha <= 0 || glyph.scale === 0 || (outline !== null && style.icon)) {
+        return;
+    }
+
+    const half = width / 2;
+    const lift = style.ascent / 2;
+    renderer.save();
+    renderer.translate(x + half + glyph.x, baseline - lift + glyph.y);
+
+    if (glyph.rotation !== 0) {
+        renderer.rotate(glyph.rotation);
+    }
+
+    if (glyph.scale !== 1) {
+        renderer.scale(glyph.scale, glyph.scale);
+    }
+
+    if (glyph.alpha < 1) {
+        renderer.setAlpha(renderer.alpha * glyph.alpha);
+    }
+
+    if (outline === null && glyph.color !== null && glyph.color !== style.color) {
+        renderer.setFill(glyph.color);
+    }
+
+    // whole pixels when the glyph is neither turned nor slanted: a pixel font waves by whole pixels
+    const snap = snapper(renderer);
+    const left = snap.x(-half);
+    const line = snap.y(lift);
+
+    if (style.icon) {
+        drawIcons(renderer, style.icon, 1, left, line, 0, snap);
+    } else if (style.bitmap) {
+        drawBitmapRun(renderer, style.bitmap, glyph.char, left, line, 0, outline, snap);
+    } else if (outline === null) {
+        renderer.text(glyph.char, left, line, false);
+    } else {
+        renderer.strokeText(glyph.char, left, line, false);
+    }
+
+    renderer.restore();
+}
+
+/** Whether `value` is an object of no class: written key by key. */
+function isPlainObject(value: object): boolean {
+    const proto = Object.getPrototypeOf(value) as unknown;
+    return proto === Object.prototype || proto === null;
+}
+
+/**
+ * An option as plain JSON: a bitmap font by its key in `fonts` (else its name), a color in CSS, what is not data
+ * (a sprite sheet, a gradient, a function) left out with a warning.
+ */
+function plainOf(value: unknown, key: string, fonts: TextBlockOptions["fonts"]): unknown {
+    if (value === null || typeof value === "string" || typeof value === "boolean") {
+        return value;
+    }
+
+    if (typeof value === "number") {
+        return Number.isFinite(value) ? value : null;
+    }
+
+    if (value instanceof BitmapFont) {
+        const named = fonts ? Object.keys(fonts).find((name: string): boolean => fonts[name] === value) : undefined;
+        return named ?? value.name;
+    }
+
+    if (value instanceof Color) {
+        return value.toString();
+    }
+
+    if (Array.isArray(value)) {
+        return value.map((item: unknown): unknown => plainOf(item, key, fonts) ?? null);
+    }
+
+    if (typeof value === "object" && isPlainObject(value)) {
+        const out: Record<string, unknown> = {};
+
+        for (const [name, item] of Object.entries(value)) {
+            const written = plainOf(item, key, fonts);
+
+            if (written !== undefined) {
+                out[name] = written;
+            }
+        }
+
+        return out;
+    }
+
+    warnOnce(
+        `text-json-${key}`,
+        `text: toJSON() leaves out the option "${key}" (not plain data): give it again to textBlock(data, options).`,
+    );
+    return undefined;
+}
+
+/**
  * A block of text that lays itself out: lines wrapped to a width, aligned, cut with an ellipsis, styled by segment
  * with a light markup (`[b]`, `[color=#f80]`…), on a background with padding. Draw it with `g.text(block, x, y)`, in
  * the world, a billboard or the HUD: (x, y) is its anchor. The layout is made once, and again only when the text,
@@ -322,6 +473,17 @@ export class TextBlock implements TextDrawable {
     #tokens: Token[] | null = null;
     #layout: Layout | null = null;
     #generation = -1;
+    /** Seconds counted by `update(dt)` since the start. */
+    #time = 0;
+    /** Characters shown by the reveal, with the part of the next one; `Infinity`: all of them. */
+    #revealed = Infinity;
+    /** When each character was shown, by its index: 0 when not written. */
+    #shownAt: number[] = [];
+    /** A style has effects: its characters are drawn one by one. */
+    #animated = false;
+    #index: LayoutIndex | null = null;
+    /** The characters moved by effects at the last drawing, in the order they are drawn. */
+    #glyphs: TextGlyph[] = [];
 
     /** Measures with the CSS font of a style, or its bitmap font or icon (their key starts with U+0000). */
     readonly #measure = (text: string, font: string): number => {
@@ -342,9 +504,24 @@ export class TextBlock implements TextDrawable {
     };
 
     public constructor(content: TextContent, options: TextBlockOptions = {}) {
-        this.#options = { ...options };
-        this.#values = options.values ?? null;
-        this.#setContent(content);
+        let given = content;
+        let settings = options;
+
+        // the JSON of a block: its options, then the ones given (the fonts and the icons, which it holds by name)
+        if (typeof content === "object" && !Array.isArray(content) && !(content instanceof TextTemplate)) {
+            const data = content as TextBlockData;
+            const fonts = { ...data.options.fonts, ...options.fonts };
+            settings = { ...data.options, ...options, fonts };
+            given =
+                data.template === undefined
+                    ? (data.segments ?? [])
+                    : new TextTemplate(data.template, settings.markup ?? true);
+        }
+
+        this.#options = { ...settings };
+        this.#values = settings.values ?? null;
+        this.#revealed = (settings.reveal ?? 0) > 0 ? 0 : Infinity;
+        this.#setContent(given as string | readonly TextSegment[] | TextTemplate);
     }
 
     /** The marked-up string, the source of the template, or the text of the segments. */
@@ -414,6 +591,17 @@ export class TextBlock implements TextDrawable {
             this.#values = options.values ?? null;
         }
 
+        // a reveal that starts runs from no character; another speed goes on from where it is
+        if (changed.includes("reveal")) {
+            const speed = options.reveal ?? 0;
+
+            if (speed <= 0) {
+                this.#revealed = Infinity;
+            } else if (!Number.isFinite(this.#revealed)) {
+                this.#revealed = 0;
+            }
+        }
+
         if (changed.includes("markup") && this.#source !== null && this.#template === null) {
             this.#parts = partsOf(this.#source, this.#options.markup ?? true);
         }
@@ -443,10 +631,110 @@ export class TextBlock implements TextDrawable {
         return new Rect(x + box.left, top, box.width, box.height);
     }
 
+    /** Seconds counted by `update(dt)`: the time of its effects. */
+    public get time(): number {
+        return this.#time;
+    }
+
+    /** Its characters as laid out (graphemes: an emoji is one; the ellipsis of a cut text counts). */
+    public get glyphCount(): number {
+        return this.#indexOf(this.#refresh()).chars.length;
+    }
+
+    /** The characters shown: they grow with the reveal; a tween can move them too. */
+    public get visibleCount(): number {
+        const revealed = this.#revealed;
+
+        if (!Number.isFinite(revealed)) {
+            return this.glyphCount;
+        }
+
+        return Math.min(this.glyphCount, Math.floor(revealed));
+    }
+
+    public set visibleCount(count: number) {
+        const before = this.visibleCount;
+        this.#revealed = Math.max(0, count);
+        this.#shown(before, this.visibleCount, false);
+    }
+
+    /** The reveal has characters left to show. */
+    public get revealing(): boolean {
+        return (
+            (this.#options.reveal ?? 0) > 0 && Number.isFinite(this.#revealed) && this.visibleCount < this.glyphCount
+        );
+    }
+
+    /** Moves the time of its effects and its reveal on by `dt` seconds: call it in `update(dt)`. */
+    public update(dt: number): this {
+        this.#time += dt;
+        const speed = this.#options.reveal ?? 0;
+
+        if (speed > 0 && Number.isFinite(this.#revealed)) {
+            const total = this.glyphCount;
+
+            if (this.#revealed < total) {
+                const before = Math.floor(this.#revealed);
+                this.#revealed = Math.min(total, this.#revealed + dt * speed);
+                this.#shown(before, Math.floor(this.#revealed), true);
+            }
+        }
+
+        return this;
+    }
+
+    /** Shows the characters the reveal has not shown yet, at once (without `onReveal`). */
+    public skip(): this {
+        const before = this.visibleCount;
+        this.#revealed = Infinity;
+        this.#shown(before, this.glyphCount, false);
+        return this;
+    }
+
+    /** Starts again: the time of the effects from 0, and the reveal from no character. */
+    public restart(): this {
+        this.#time = 0;
+        this.#shownAt.length = 0;
+        this.#revealed = (this.#options.reveal ?? 0) > 0 ? 0 : Infinity;
+        return this;
+    }
+
+    /**
+     * The block as plain data, for `JSON.stringify`: its segments (or the source of its template) and its options,
+     * the fonts by name. `textBlock(data, { fonts, icons })` reads it back.
+     */
+    public toJSON(): TextBlockData {
+        const data = this.#data();
+        const fonts = this.#options.fonts;
+        const options: Record<string, unknown> = {};
+
+        for (const [key, value] of Object.entries(data.options)) {
+            const written = plainOf(value, key, fonts);
+
+            if (written !== undefined) {
+                options[key] = written;
+            }
+        }
+
+        return { ...data, options: options as TextBlockOptions };
+    }
+
+    /** Its content and its options as they are, objects included: what the codec of a save writes. @internal */
+    public data(): TextBlockData {
+        return this.#data();
+    }
+
     /** Draws it with its anchor on (x, y): `g.text(block, x, y)` calls it. */
     public draw(g: Graphics, x: number, y: number): void {
         const layout = this.#refresh();
         const box = this.#box(layout);
+        const index = this.#animated || Number.isFinite(this.#revealed) ? this.#indexOf(layout) : null;
+        const visible = index ? this.visibleCount : Infinity;
+
+        if (index && this.#animated) {
+            this.#moveGlyphs(index, visible);
+        }
+
         const renderer = g.renderer;
         const options = this.#options;
         renderer.save();
@@ -480,7 +768,7 @@ export class TextBlock implements TextDrawable {
             renderer.setFill(outline.color);
             renderer.setLineWidth(outline.width * 2);
             renderer.setLineJoin("round");
-            this.#drawRuns(renderer, layout, box, snap, outline.width);
+            this.#drawRuns(renderer, layout, box, snap, outline.width, index, visible);
             renderer.restore();
         }
 
@@ -494,7 +782,7 @@ export class TextBlock implements TextDrawable {
             }
         }
 
-        this.#drawRuns(renderer, layout, box, snap, null);
+        this.#drawRuns(renderer, layout, box, snap, null, index, visible);
 
         if (shadow) {
             renderer.restore();
@@ -510,8 +798,19 @@ export class TextBlock implements TextDrawable {
         }
     }
 
-    /** The runs of the lines: filled, or outlined `outline` pixels wide. */
-    #drawRuns(renderer: Renderer, layout: Layout, box: Box, snap: Snap, outline: number | null): void {
+    /**
+     * The runs of the lines: filled, or outlined `outline` pixels wide. With an `index`, the characters past
+     * `visible` are left out and the runs with effects are drawn character by character.
+     */
+    #drawRuns(
+        renderer: Renderer,
+        layout: Layout,
+        box: Box,
+        snap: Snap,
+        outline: number | null,
+        index: LayoutIndex | null,
+        visible: number,
+    ): void {
         const options = this.#options;
         const spacing = options.letterSpacing ?? 0;
         let current = -1;
@@ -519,17 +818,38 @@ export class TextBlock implements TextDrawable {
         let weight = "";
         let family = "";
         let size = -1;
+        let k = -1;
+        let moved = 0;
 
         for (const line of layout.lines) {
             const baseline = snap.y(box.textY + line.baseline);
 
             for (const run of line.runs) {
+                k++;
                 const style = this.#styles[run.style] as BlockStyle;
                 const x = snap.x(box.textX + run.x);
+                const indexed = index ? (index.runs[k] as IndexedRun) : null;
+                let text = run.text;
+                let width = run.width;
+                let shown = Infinity;
 
-                if (style.icon) {
+                if (indexed) {
+                    // the reveal goes in reading order: nothing is shown after the first run it has not reached
+                    if (indexed.start >= visible) {
+                        return;
+                    }
+
+                    shown = Math.min(indexed.end, visible) - indexed.start;
+
+                    if (indexed.start + shown < indexed.end && !indexed.lefts) {
+                        text = (index as LayoutIndex).chars.slice(indexed.start, indexed.start + shown).join("");
+                        width = style.underline || style.strike ? this.#measure(text, style.font) + spacing * shown : 0;
+                    }
+                }
+
+                if (style.icon && !indexed?.lefts) {
                     if (outline === null) {
-                        const count = [...run.text].length;
+                        const count = Math.min(shown, [...run.text].length);
                         drawIcons(renderer, style.icon, count, x, baseline, spacing, snap);
                     }
 
@@ -555,38 +875,41 @@ export class TextBlock implements TextDrawable {
                     }
                 }
 
-                if (outline !== null) {
-                    if (style.bitmap) {
-                        drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, outline, snap);
-                    } else {
-                        drawCss(renderer, run.text, style.font, x, baseline, spacing, true, snap);
-                    }
-
-                    continue;
-                }
-
-                const colored = style.color !== null;
+                const colored = outline === null && style.color !== null;
 
                 if (colored) {
                     renderer.save();
                     renderer.setFill(style.color);
                 }
 
-                if (style.bitmap) {
-                    drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, null, snap);
+                if (indexed?.lefts) {
+                    const lefts = indexed.lefts;
+                    const widths = indexed.widths as Float64Array;
+
+                    for (let j = 0; j < shown; j++) {
+                        const glyph = this.#glyphs[moved++] as TextGlyph;
+                        const left = x + (lefts[j] as number);
+                        drawGlyph(renderer, style, glyph, left, baseline, widths[j] as number, outline);
+                    }
+
+                    width = shown < indexed.end - indexed.start ? (lefts[shown] as number) : width;
+                } else if (style.bitmap) {
+                    drawBitmapRun(renderer, style.bitmap, text, x, baseline, spacing, outline, snap);
                 } else {
-                    drawCss(renderer, run.text, style.font, x, baseline, spacing, false, snap);
+                    drawCss(renderer, text, style.font, x, baseline, spacing, outline !== null, snap);
                 }
 
-                const thickness = Math.max(1, style.size / 14);
+                if (outline === null && !style.icon) {
+                    const thickness = Math.max(1, style.size / 14);
 
-                if (style.underline) {
-                    renderer.rect(x, baseline + style.size * 0.1, run.width, thickness);
-                }
+                    if (style.underline) {
+                        renderer.rect(x, baseline + style.size * 0.1, width, thickness);
+                    }
 
-                if (style.strike) {
-                    const middle = baseline - style.ascent * 0.32 - thickness / 2;
-                    renderer.rect(x, middle, run.width, thickness);
+                    if (style.strike) {
+                        const middle = baseline - style.ascent * 0.32 - thickness / 2;
+                        renderer.rect(x, middle, width, thickness);
+                    }
                 }
 
                 if (colored) {
@@ -596,7 +919,141 @@ export class TextBlock implements TextDrawable {
         }
     }
 
-    #setContent(content: TextContent): void {
+    /** The characters of the runs with effects, as their effects move them now. */
+    #moveGlyphs(index: LayoutIndex, visible: number): void {
+        const glyphs = this.#glyphs;
+        const time = this.#time;
+        const shownAt = this.#shownAt;
+        let count = 0;
+        let k = 0;
+
+        for (const line of index.layout.lines) {
+            for (const run of line.runs) {
+                const indexed = index.runs[k++] as IndexedRun;
+                const style = this.#styles[run.style] as BlockStyle;
+
+                if (!indexed.lefts || !style.effects) {
+                    continue;
+                }
+
+                const effects: TextEffect[] = [];
+                const params: TextEffectParams[] = [];
+
+                for (const ref of style.effects) {
+                    const effect = effectNamed(ref.name);
+
+                    if (effect) {
+                        effects.push(effect);
+                        params.push(ref.params ?? NO_PARAMS);
+                    }
+                }
+
+                const end = Math.min(indexed.end, visible);
+
+                for (let i = indexed.start; i < end; i++) {
+                    const glyph = glyphs[count] ?? new TextGlyph();
+
+                    if (count === glyphs.length) {
+                        glyphs.push(glyph);
+                    }
+
+                    count++;
+                    glyph.index = i;
+                    glyph.char = index.chars[i] as string;
+                    glyph.size = style.size;
+                    glyph.age = time - (shownAt[i] ?? 0);
+                    glyph.x = 0;
+                    glyph.y = 0;
+                    glyph.scale = 1;
+                    glyph.rotation = 0;
+                    glyph.alpha = 1;
+                    glyph.color = style.color;
+
+                    for (let e = 0; e < effects.length; e++) {
+                        (effects[e] as TextEffect)(glyph, time, params[e] ?? NO_PARAMS);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Marks the characters from `from` to `to` as shown now; `notify`: tells `onReveal`. */
+    #shown(from: number, to: number, notify: boolean): void {
+        if (to <= from) {
+            return;
+        }
+
+        const chars = this.#indexOf(this.#refresh()).chars;
+        const onReveal = notify ? (this.#options.onReveal ?? null) : null;
+
+        for (let i = from; i < to; i++) {
+            this.#shownAt[i] = this.#time;
+            onReveal?.(chars[i] as string, i);
+        }
+    }
+
+    /** The characters of a layout in reading order, and where each run of effects puts its own: made once per layout. */
+    #indexOf(layout: Layout): LayoutIndex {
+        if (this.#index?.layout === layout) {
+            return this.#index;
+        }
+
+        const chars: string[] = [];
+        const runs: IndexedRun[] = [];
+        const spacing = this.#options.letterSpacing ?? 0;
+
+        for (const line of layout.lines) {
+            for (const run of line.runs) {
+                const start = chars.length;
+                const style = this.#styles[run.style] as BlockStyle;
+                const characters = graphemes(run.text);
+                let lefts: Float64Array | null = null;
+                let widths: Float64Array | null = null;
+
+                if (style.effects) {
+                    // the characters of a run are measured one by one: the kerning inside it is left out
+                    lefts = new Float64Array(characters.length + 1);
+                    widths = new Float64Array(characters.length);
+                    let pen = 0;
+
+                    characters.forEach((character: string, at: number): void => {
+                        const advance = this.#measure(character, style.font);
+                        (lefts as Float64Array)[at] = pen;
+                        (widths as Float64Array)[at] = advance;
+                        pen += advance + spacing;
+                    });
+
+                    lefts[characters.length] = pen;
+                }
+
+                chars.push(...characters);
+                runs.push({ start, end: chars.length, lefts, widths });
+            }
+        }
+
+        this.#index = { layout, chars, runs };
+        return this.#index;
+    }
+
+    /** Its content and options as they are. */
+    #data(): TextBlockData {
+        const options: TextBlockOptions = { ...this.#options };
+        const values = this.#values;
+
+        if (values !== null && typeof values !== "function") {
+            options.values = values;
+        } else {
+            delete options.values;
+        }
+
+        if (this.#template) {
+            return { template: this.#template.source, options };
+        }
+
+        return { segments: this.#parts.map((part: TemplatePart): TextSegment => part.segment), options };
+    }
+
+    #setContent(content: string | readonly TextSegment[] | TextTemplate): void {
         const markup = this.#options.markup ?? true;
 
         if (typeof content === "string") {
@@ -615,6 +1072,12 @@ export class TextBlock implements TextDrawable {
 
         this.#written = [];
         this.#tokens = null;
+
+        // a new text is revealed from its start
+        if ((this.#options.reveal ?? 0) > 0) {
+            this.#revealed = 0;
+            this.#shownAt.length = 0;
+        }
     }
 
     /** The layout, made again for what changed since the last one. */
@@ -690,6 +1153,7 @@ export class TextBlock implements TextDrawable {
             }
         }
 
+        this.#animated = this.#styles.some((style: BlockStyle): boolean => style.effects !== null);
         return tokenize(runs, this.#styles, this.#measure, options.letterSpacing ?? 0);
     }
 
@@ -698,10 +1162,9 @@ export class TextBlock implements TextDrawable {
         const options = this.#options;
         const bold = segment.bold ?? false;
         const italic = segment.italic ?? false;
-        const choice =
-            segment.font === undefined
-                ? (options.font ?? "sans-serif")
-                : (options.fonts?.[segment.font] ?? segment.font);
+        const named = segment.font ?? options.font ?? "sans-serif";
+        // a name of `fonts` (also the `font` of the block, as its JSON writes it), else a CSS family
+        const choice = typeof named === "string" ? (options.fonts?.[named] ?? named) : named;
         const variant = variantOf(choice, bold, italic);
         const { family, weight, bitmap } = variant;
         let size = base;
@@ -716,6 +1179,8 @@ export class TextBlock implements TextDrawable {
         const underline = segment.underline ?? false;
         const strike = segment.strike ?? false;
         const frame = icon ? icon.sheet.frame(icon.frame) : null;
+        const effects = segment.effects && segment.effects.length > 0 ? segment.effects : null;
+        const effectsKey = effects ? JSON.stringify(effects) : "";
         const index = this.#styles.findIndex(
             (style: BlockStyle): boolean =>
                 style.family === family
@@ -725,7 +1190,8 @@ export class TextBlock implements TextDrawable {
                 && style.underline === underline
                 && style.strike === strike
                 && (style.bitmap?.font ?? null) === bitmap
-                && (style.icon?.frame ?? null) === frame,
+                && (style.icon?.frame ?? null) === frame
+                && style.effectsKey === effectsKey,
         );
 
         if (index >= 0) {
@@ -772,6 +1238,8 @@ export class TextBlock implements TextDrawable {
             strike,
             bitmap: look,
             icon: iconLook,
+            effects,
+            effectsKey,
         });
         return this.#styles.length - 1;
     }

@@ -330,6 +330,11 @@ const notions = [
         "Agents",
         "createPathfinding(world): three entities with a PathAgent go back and forth round a wall, with no map written: the grid is made from the static colliders of the World and kept up to date.",
     ],
+    [
+        "text-effects",
+        "Text effects",
+        "Effects by character, one line each, labelled by its tag: [wave], [shake], [rainbow], [fade] (letters that fade in as they are revealed) and an effect of your own (textEffect + [fx=name]); then a typewriter (reveal: 30) that starts again. block.update(dt) moves them.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -563,6 +568,11 @@ const complete = [
         "generative-loop",
         "Generative loop",
         "Ridge lines lifted by a noise read on a circle: a piece that loops perfectly every 4 seconds, recorded frame by frame by @noxfly/canvas/capture (exact: the sketch leaves the real clock). G saves a GIF, Z a zip of PNG frames, V a video, N another seed; the progress bar stays out of the files (cap.capturing).",
+    ],
+    [
+        "dialogue",
+        "Dialogue",
+        "A talk with a shopkeeper: a 9-slice box, a pixel font revealed as a typewriter with effects by character and the values of a template, choices with the keys or a gamepad (actionMap), names in billboards, signs and rising damage numbers as text in the World (spawnText), an MSDF title with an outline. Space, a click or South: next; arrows: choose.",
     ],
 ];
 

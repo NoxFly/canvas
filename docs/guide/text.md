@@ -1,5 +1,5 @@
 ---
-description: "Blocks of text that lay themselves out with @noxfly/canvas/text: wrapping, alignments, ellipsis, background and padding, a light markup, templates whose values are filled when they are shown, bitmap fonts, SDF and MSDF fonts sharp at any zoom with an outline and a shadow, and icons in the lines."
+description: "Blocks of text that lay themselves out with @noxfly/canvas/text: wrapping, alignments, ellipsis, background and padding, a light markup, templates whose values are filled when they are shown, bitmap fonts, SDF and MSDF fonts sharp at any zoom with an outline and a shadow, icons in the lines, effects by character, a typewriter, and text in a World."
 ---
 
 # Text
@@ -31,7 +31,7 @@ createSketch({
 });
 ```
 
-The same call draws a block in the world, a [billboard](./scene.md) or the HUD. The fill, the opacity, the blend mode and the shadow of `g` apply, as for a string. In global mode, `textBlock()` and `textTemplate()` are globals and `text(block, x, y)` draws.
+The same call draws a block in the world, a [billboard](./scene.md) or the HUD. The fill, the opacity, the blend mode and the shadow of `g` apply, as for a string. In global mode, every export of `/text` is a global (`textBlock()`, `textTemplate()`, `loadFont()`, `textEffect()`, `spawnText()`, `Label`…) and `text(block, x, y)` draws.
 
 ## Layout
 
@@ -202,4 +202,108 @@ A font of the page that is not loaded yet is measured with the fallback font: it
 
 `g.strokeText(value, x, y)` draws the outline of a string with the stroke paint and the stroke weight, in Canvas2D and WebGL; draw it before the filled text. A block draws its own with `outline: { color, width }`.
 
-Examples: [Text layout](https://noxfly.github.io/canvas/examples/#text-layout), [Bitmap font](https://noxfly.github.io/canvas/examples/#bitmap-font), [SDF text](https://noxfly.github.io/canvas/examples/#sdf-text), [Text](https://noxfly.github.io/canvas/examples/#text). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+## Effects by character
+
+A tag moves the characters of its segment, at each drawing: `[wave]` (up and down, one after the other), `[shake]` (jumps around), `[rainbow]` (the hues run along), `[fade]` (each character appears over a moment once it is shown). Their settings follow the name: `[wave a=6 f=1]`. An effect of your own is named by `textEffect()` and written `[fx=name …]`.
+
+```js
+import { textBlock, textEffect } from "@noxfly/canvas/text";
+
+textEffect("pulse", (glyph, time, params) => {
+    glyph.scale = 1 + (params.a ?? 0.2) * Math.sin(time * 6 + glyph.index);
+});
+
+const line = textBlock("[wave]Hello[/wave], traveller. [shake]Beware![/shake] [fx=pulse a=0.3]Pulse[/fx]", { size: 20 });
+
+createSketch({
+    update(dt) {
+        line.update(dt); // the time of the effects
+    },
+    draw(g) {
+        g.fill("#fff").text(line, 0, 0);
+    },
+});
+```
+
+| Tag | Settings (default) |
+| --- | --- |
+| `[wave]` | `a` pixels (0.2 × size), `f` times per second (1.5), `p` radians from one character to the next (0.5) |
+| `[shake]` | `a` pixels (0.06 × size, 1 at least), `r` jumps per second (15) |
+| `[rainbow]` | `s` turns of the wheel per second (0.5), `p` of a turn from one character to the next (1/12); 12 hues |
+| `[fade]` | `d` seconds to appear (0.4) |
+| `[fx=name]` | the settings are given to the effect: `params` |
+
+- An effect gets each character of its segments as a `TextGlyph` and changes it: `x`, `y` (pixels from its place, Y down the screen as the lines go), `scale`, `rotation` (radians, clockwise), `alpha` (times the alpha of `g`), `color` (`null`: the color of its segment). It reads `index` (its place in the block), `char`, `size` and `age` (seconds since it was shown), and the time of the block. Effects nest: `[wave][rainbow]…[/rainbow][/wave]`.
+- The time is the block's own: `block.update(dt)` counts it, in `update(dt)`. It stops when the sketch pauses, and two drawings at the same time give the same picture (`[shake]` is not random).
+- In segments: `{ text: "Hello", effects: [{ name: "wave", params: { a: 4 } }] }`. In a [template](#templates-and-values), the effects around a slot move the value written in it, as its color does.
+- Only the segments with an effect are drawn character by character; the rest keeps one drawing per run. The characters of a segment with an effect are measured one by one: the kerning inside it is left out.
+- With a bitmap font in Canvas2D, each color is a tinted copy of the page of the font (16 kept): `[rainbow]` has 12 hues for this reason.
+
+## Typewriter
+
+`reveal: 30` shows the characters one by one, 30 per second, as `block.update(dt)` moves the time on.
+
+```js
+const line = textBlock("The door creaks open. Something [shake]moves[/shake] in the dark.", {
+    width: 300,
+    reveal: 30,
+    onReveal: (char) => char !== " " && blip.play(),
+});
+
+createSketch({
+    update(dt, s) {
+        line.update(dt);
+
+        if (s.input.justPressed("Space")) {
+            if (line.revealing) {
+                line.skip(); // the rest at once
+            } else {
+                line.text = "Next line…"; // a new text is revealed from its start
+            }
+        }
+    },
+    drawHud(g) {
+        g.fill("#fff").text(line, 24, 400);
+    },
+});
+```
+
+| Member | Role |
+| --- | --- |
+| `reveal` (option) | Characters per second; absent: all at once |
+| `onReveal(char, index)` (option) | Called for each character the reveal shows (not by `skip()`) |
+| `block.update(dt)` | Moves the time of the effects and the reveal on |
+| `block.visibleCount` | The characters shown (graphemes: an emoji is one); write it to show some (a tween can move it, even without `reveal`) |
+| `block.glyphCount` | Its characters, as laid out |
+| `block.revealing` | The reveal has characters left to show |
+| `block.skip()` | Shows the rest at once |
+| `block.restart()` | The time from 0, the reveal from the start |
+| `block.time` | Seconds counted by `update(dt)` |
+
+The layout is the one of the whole text: the lines do not move while it is revealed. `[fade]` shows each character over a moment once the reveal reaches it.
+
+## Text in a World
+
+`spawnText(world, block, options)` makes an entity with a `Label` component: the block is drawn centered on it, white unless it has a `color`. The entity has an invisible rectangle as large as the block, kept to its size when the block changes: `pick()`, [`interaction`](./interaction.md) and `boundsOf()` find it, and the label is left out when it is off the screen. The first `spawnText()` adds a system to the World that calls `update(dt)` of the blocks: their effects and their reveal stop with `world.paused`.
+
+```js
+import { Label, spawnText, textBlock } from "@noxfly/canvas/text";
+
+const sign = spawnText(world, textBlock("Shop", { font: pixel, size: 16 }), { x: 120, y: 40, layer: 2 });
+sign.get(Label).block.text = "Closed";
+
+// a number of damage that rises and fades
+const hit = spawnText(world, textBlock("[shake]42[/shake]", { size: 24, color: "#f55" }), { x, y });
+hit.onUpdate((e, dt) => {
+    e.y += 40 * dt;
+    e.alpha -= dt;
+});
+```
+
+`spawnText` takes the options of `world.spawn()` (`parent`, `layer`, `rotation`, `scale`, `onUpdate`…), but not the shape and the drawing. Above an actor, in screen space whatever the zoom, a [billboard](./scene.md#billboards) draws a block: `scene.billboard(hero, { draw: (g) => g.text(tag, 0, 0) })`.
+
+### Saving
+
+A block is plain data: `block.toJSON()` gives its segments (or the source of its template) and its options, the fonts by name (a key of `fonts`, else the name of a bitmap font), and `textBlock(data, { fonts, icons })` reads it back. A `Label` is saved by [`saveWorld()`](./save.md): its block with its fonts and icons as assets (`{ assets }`) or named values (`registerRef`), and a loaded World gets the system of its labels. The state of a reveal is not saved.
+
+Examples: [Text layout](https://noxfly.github.io/canvas/examples/#text-layout), [Bitmap font](https://noxfly.github.io/canvas/examples/#bitmap-font), [SDF text](https://noxfly.github.io/canvas/examples/#sdf-text), [Text effects](https://noxfly.github.io/canvas/examples/#text-effects), [Dialogue](https://noxfly.github.io/canvas/examples/#dialogue), [Text](https://noxfly.github.io/canvas/examples/#text). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

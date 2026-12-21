@@ -196,6 +196,12 @@ scene.billboard(hero, {
 - It is an entity, child of the target (`scene.billboard()` returns it): it is destroyed with the target, and hidden while the target is (`entity.visible = false`). `billboard.get(Billboard).visible = 0` hides only the billboard.
 - It has no shape: the world does not draw it. The scene draws them in one pass after the world, **after the lights** (a name stays readable in the dark), for each camera, clipped to its viewport.
 - The pass runs in the `drawHud` hook of the scene: they are over what the sketch draws in `drawCameraHud`, under what it draws in `drawHud`.
+- A [text block](./text.md) makes a name plate in one line: with `verticalAlign: "bottom"` and `align: "center"`, its anchor is the middle of its bottom, the origin of the billboard. Call its `update(dt)` for its effects.
+
+```js
+const tag = textBlock("[wave a=2]Hero[/wave]", { size: 13, align: "center", verticalAlign: "bottom", background: "#0008", padding: [3, 6] });
+scene.billboard(hero, { anchor: { x: 0, y: 44 }, offset: { x: 0, y: -6 }, draw: (g) => g.fill("#fff").text(tag, 0, 0) });
+```
 
 ## Saved scenes
 
