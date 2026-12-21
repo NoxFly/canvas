@@ -905,6 +905,8 @@ export interface Locations {
     colorMatrix: WebGLUniformLocation | null;
     colorOffset: WebGLUniformLocation | null;
     colorBias: WebGLUniformLocation | null;
+    /** Where the framebuffer drawn into is on the canvas: see {@link COLOR_FILTER}. */
+    origin: WebGLUniformLocation | null;
 }
 
 /** Finds the uniforms of `program`, and points its samplers of paints at their units. The program must be in use. */
@@ -926,5 +928,6 @@ export function locate(gl: WebGL2RenderingContext, program: WebGLProgram): Locat
         colorMatrix: gl.getUniformLocation(program, "uColorMatrix"),
         colorOffset: gl.getUniformLocation(program, "uColorOffset"),
         colorBias: gl.getUniformLocation(program, "uColorBias"),
+        origin: gl.getUniformLocation(program, "uOrigin"),
     };
 }

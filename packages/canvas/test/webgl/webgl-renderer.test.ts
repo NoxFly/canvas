@@ -136,8 +136,8 @@ describe("WebglRenderer batching", () => {
 
     it("warns once, and goes on with normal blending, for a mode it cannot do", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        renderer.setBlendMode("overlay");
-        renderer.setBlendMode("overlay");
+        renderer.setBlendMode("copy");
+        renderer.setBlendMode("copy");
         renderer.circle(0, 0, 1);
         renderer.endFrame();
         expect(warn).toHaveBeenCalledTimes(1);
@@ -1105,7 +1105,10 @@ describe("WebglRenderer surface", () => {
         expect(fake.named("viewport").at(-1)?.args).toEqual([0, 0, 400, 300]);
         renderer.circle(0, 0, 1);
         renderer.endFrame();
-        expect(fake.named("uniform2f").at(-1)?.args.slice(1)).toEqual([400, 300]);
+        const viewport = fake
+            .named("uniform2f")
+            .filter((call: { args: unknown[] }): boolean => (call.args[0] as { name: string }).name === "uViewport");
+        expect(viewport.at(-1)?.args.slice(1)).toEqual([400, 300]);
     });
 
     it("clears without the clip", () => {

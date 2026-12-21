@@ -56,6 +56,12 @@ glow.enabled = false; // off from the next frame
 
 `enabled` turns an effect on and off between frames. When none is enabled, the world is drawn straight on the canvas, at no cost.
 
+## Filters as effects, effects as filters
+
+The filters of [`@noxfly/canvas/filters`](./filters) are effects too: `webgl({ effects: [grayscale(), blur(2)] })` grays and blurs the whole screen (a color filter adds no pass: it is applied in the last pass of the effect before it). Those of an object only (`dropShadow`, `glow`, `outline`) are skipped with a warning.
+
+The other way, an effect filters one object: `g.filter(sobel())` draws what follows into a layer and runs the effect on it, see [Effects as filters](./filters#effects-as-filters). An effect of the whole screen only (`vignette`, `crt`, `chromaticAberration`, `fog`, `vhs`) is skipped there with a warning.
+
 ## An effect of your own
 
 `effect()` takes GLSL ES 3.00 code that defines `vec4 effect(vec2 uv)`, with the same writing as a [shader](./shaders):
@@ -94,7 +100,7 @@ const soft = effect({
 });
 ```
 
-`color(uniforms, out)`, for an effect that only reads its own pixel, writes its 4 × 5 color matrix and returns `true`: `colorGrading()` has one. The names `uScene`, `uSource`, `uTexel`, `uTime`, `uResolution`, `uOrigin` and `uPixelRatio` cannot be the names of uniforms. Two effects with the same code share their programs.
+`color(uniforms, out)`, for an effect that only reads its own pixel, writes its 4 × 5 color matrix and returns `true`: `colorGrading()` has one. The names `uScene`, `uSource`, `uTexel`, `uTime`, `uResolution`, `uOrigin`, `uPixelRatio` and those the passes use to put a layer down (`uColorMatrix`, `uColorOffset`, `uColorBias`, `uLayerAlpha`, `uBackdrop`, `uBackdropOrigin`, `uQuad`) cannot be the names of uniforms. Two effects with the same code share their programs.
 
 The chunks of GLSL of the [shader library](./shader-library) (`COLOR`, `FBM`…) work in an effect too.
 

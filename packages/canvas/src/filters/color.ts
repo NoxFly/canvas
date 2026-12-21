@@ -14,10 +14,13 @@ import { Color } from "../core/color/color";
 import type { FilterSource } from "../render/filter";
 import type { UniformValue } from "../render/shader";
 
-/** A filter of `@noxfly/canvas/filters`, with its uniforms typed: `filter.uniforms.uAmount = 0.5`. */
-export interface ColorFilter<U extends Record<string, UniformValue>> extends FilterSource {
+/** A filter of `@noxfly/canvas/filters`, with its uniforms typed: `filter.uniforms.uRadius = 2`. */
+export interface Filter<U extends Record<string, UniformValue>> extends FilterSource {
     readonly uniforms: U;
 }
+
+/** A color filter of `@noxfly/canvas/filters`: it only reads its own pixel, and costs no layer. */
+export interface ColorFilter<U extends Record<string, UniformValue>> extends Filter<U> {}
 
 /** The uniforms of most color filters: how strong it is. */
 export interface AmountUniforms {

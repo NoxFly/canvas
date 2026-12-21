@@ -442,6 +442,13 @@ export class SvgRenderer implements Renderer {
     public setFilter(chain: FilterChain | null): void {
         chain?.refresh();
         this.#state.filter = chain === null || chain.identity ? null : chain;
+
+        if (chain?.layered === true) {
+            warnOnce(
+                "svg-filter-layer",
+                "SVG export: the filters that read their neighbours (blur, shadow…) are left out.",
+            );
+        }
     }
 
     public setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void {

@@ -8,11 +8,32 @@
 
 // Blend modes: blendMode() says how what is drawn next mixes with what is under it, until pop(). Each panel draws
 // the same two circles over the same gradient, in one mode. "normal" and "add" are the short names of "source-over"
-// and "lighter". These modes cost nothing more on WebGL2 either: the GPU blends them as it draws.
+// and "lighter". The first seven cost nothing more on WebGL2: the GPU blends them as it draws. The ten others read
+// the colors of the backdrop (overlay to luminosity): on WebGL2, what is drawn in them goes into a layer, put down
+// through a copy of what is under it (one layer for the drawings that follow one another in the same mode).
 import "@noxfly/canvas/global";
 
-const MODES = ["normal", "add", "multiply", "screen", "darken", "lighten", "exclusion"];
-const COLUMNS = 4;
+const MODES = [
+    "normal",
+    "add",
+    "multiply",
+    "screen",
+    "darken",
+    "lighten",
+    "exclusion",
+    "overlay",
+    "hard-light",
+    "soft-light",
+    "color-dodge",
+    "color-burn",
+    "difference",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+];
+const COLUMNS = 6;
+const ROWS = 3;
 
 let backdrop = null;
 
@@ -27,23 +48,23 @@ window.setup = () => {
 };
 
 window.draw = () => {
-    const cellWidth = Math.min(width / COLUMNS, 240);
-    const cellHeight = Math.min(height / 2, 200);
+    const cellWidth = Math.min(width / COLUMNS, 200);
+    const cellHeight = Math.min(height / ROWS, 170);
 
     MODES.forEach((mode, i) => {
         const row = Math.floor(i / COLUMNS);
-        // the second row is shorter: centered under the first one
+        // the last row is shorter: centered under the others
         const count = Math.min(COLUMNS, MODES.length - row * COLUMNS);
         const x = (i % COLUMNS) * cellWidth - ((count - 1) * cellWidth) / 2;
-        const y = (0.5 - row) * cellHeight;
+        const y = ((ROWS - 1) / 2 - row) * cellHeight;
         push().translate(x, y).noStroke();
-        fill(backdrop).rect(-80, -50, 160, 100, 8);
+        fill(backdrop).rect(-75, -45, 150, 90, 8);
         blendMode(mode);
-        fill("#ff4fa0").circle(-20, 6, 34);
-        fill("#3ec1d3").circle(20, -6, 34);
+        fill("#ff4fa0").circle(-18, 6, 30);
+        fill("#3ec1d3").circle(18, -6, 30);
         pop();
 
-        noStroke().fill("#8b93a1").textFont("monospace").textSize(13).textAlign("center", "middle");
-        text(`blendMode("${mode}")`, x, y - 68);
+        noStroke().fill("#8b93a1").textFont("monospace").textSize(12).textAlign("center", "middle");
+        text(`blendMode("${mode}")`, x, y - 60);
     });
 };

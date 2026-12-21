@@ -9,7 +9,7 @@
 import type { Color } from "../core/color/color";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import type { AnyCanvas } from "./canvas-factory";
-import type { BlendMode, FilterChain } from "./filter";
+import type { BlendMode, FilterChain, LayerSpec, RenderStats } from "./filter";
 import type { MeshData } from "./mesh";
 import type { Paint } from "./paint";
 import type { Path } from "./path";
@@ -217,8 +217,11 @@ export interface Renderer {
     /** A name of `globalCompositeOperation`, or one of its aliases `"normal"` and `"add"`. */
     setBlendMode(mode: BlendMode): void;
     /**
-     * The color filters of the next drawings, kept by `save()` and `restore()`; `null`: none. It reads the uniforms
-     * of the chain again (`chain.refresh()`). The background and `updatePixels` are not filtered.
+     * The filters of the next drawings, kept by `save()` and `restore()`; `null`: none. It reads the uniforms of the
+     * chain again (`chain.refresh()`). The background and `updatePixels` are not filtered. A chain with filters that
+     * read their neighbours (a blur) draws the drawings that follow one another under it into one layer (when the
+     * renderer has `beginLayer`), closed when the filters change, at the `restore()` under the depth it was opened
+     * at, at `clear()`, `background()`, `loadPixels()` and at the end of the scene.
      */
     setFilter(chain: FilterChain | null): void;
     /** Blur and offsets in device pixels, Y down, whatever the transform. */
@@ -284,6 +287,18 @@ export interface Renderer {
     createImageData(width: number, height: number): ImageData;
 
     // ── optional members: a renderer without them gets the shapes one by one ─────
+
+    /**
+     * Opens a layer: what is drawn until the matching `endLayer()` is drawn apart, then filtered, blended and made
+     * transparent as a whole onto what is under it (a group). It saves the state; inside, the opacity is 1, the blend
+     * mode normal, with no shadow nor filter; the transform, the clip and the styles are kept. Without it, a group is
+     * drawn as its drawings, with its opacity on each one.
+     */
+    beginLayer?(spec: LayerSpec): void;
+    /** Closes the last layer opened by `beginLayer()`: the state goes back to where it was before it. */
+    endLayer?(): void;
+    /** Layers and passes since the start of the frame. */
+    readonly stats?: RenderStats;
 
     /** A run of particles, in one go: see {@link ParticleRun}. */
     particles?(run: ParticleRun): void;

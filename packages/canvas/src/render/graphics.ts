@@ -11,7 +11,15 @@ import { Mat3 } from "../core/geometry/mat3";
 import { Rect } from "../core/geometry/rect";
 import type { Context2D } from "./canvas-factory";
 import { Canvas2dRenderer } from "./canvas2d-renderer";
-import { type BlendMode, type FilterInput, filterChain } from "./filter";
+import {
+    type BlendMode,
+    type FilterChain,
+    type FilterInput,
+    filterChain,
+    type LayerBounds,
+    type LayerOptions,
+    type PixelBox,
+} from "./filter";
 import { type ColorStop, Gradient, Pattern, type PatternRepetition } from "./gradient";
 import { type ImageSource, imageOf } from "./image-source";
 import type { MeshData } from "./mesh";
@@ -245,6 +253,86 @@ export class Graphics {
     public noFilter(): this {
         this.renderer.setFilter(null);
         return this;
+    }
+
+    /**
+     * Draws what `draw` draws as a group: apart, then onto what is under it as a whole. `filter`, `blend` and `alpha`
+     * apply to the group, not to each drawing: two overlapping shapes of a group at 50 % do not show through each
+     * other, a blur blurs them together. Inside, the opacity is 1, the blend mode normal, with no shadow nor filter;
+     * the transform, the clip and the styles are kept, and the state is back as it was after. The alpha, the blend
+     * mode and the filters of the state apply to the group too, after its own. `bounds`, a rectangle of the current
+     * space that holds what is drawn, keeps the layer small. Layers nest.
+     *
+     * ```js
+     * g.layer({ alpha: 0.5, filter: dropShadow() }, () => {
+     *     g.fill("#4fc3f7").rect(-60, -40, 120, 80, 12);
+     *     g.fill("#0b3d5c").circle(0, 0, 24);
+     * });
+     * ```
+     */
+    public layer(options: LayerOptions, draw: () => void): this {
+        const renderer = this.renderer;
+        const filters = options.filter;
+        const alpha = Math.min(Math.max(options.alpha ?? 1, 0), 1);
+        let chain: FilterChain | null = null;
+
+        if (Array.isArray(filters)) {
+            chain = filterChain(filters as readonly FilterInput[]);
+        } else if (filters) {
+            chain = filterChain([filters as FilterInput]);
+        }
+
+        if (!renderer.beginLayer || !renderer.endLayer) {
+            // a renderer without layers draws the group as its drawings
+            const depth = renderer.depth;
+            renderer.save();
+            renderer.setAlpha(renderer.alpha * alpha);
+
+            if (options.blend) {
+                renderer.setBlendMode(options.blend);
+            }
+
+            try {
+                draw();
+            } finally {
+                renderer.restoreTo(depth);
+            }
+
+            return this;
+        }
+
+        const bounds = options.bounds ? this.#pixelBox(options.bounds) : null;
+        renderer.beginLayer({ filter: chain, blend: options.blend ?? null, alpha, bounds });
+
+        try {
+            draw();
+        } finally {
+            renderer.endLayer();
+        }
+
+        return this;
+    }
+
+    /** The box in device pixels of a rectangle of the current space. */
+    #pixelBox(rect: LayerBounds): PixelBox {
+        const [a, b, c, d, e, f] = this.renderer.getTransform();
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+
+        for (let corner = 0; corner < 4; corner++) {
+            const x = rect.x + (corner & 1 ? rect.width : 0);
+            const y = rect.y + (corner & 2 ? rect.height : 0);
+            const px = a * x + c * y + e;
+            const py = b * x + d * y + f;
+            x0 = Math.min(x0, px);
+            y0 = Math.min(y0, py);
+            x1 = Math.max(x1, px);
+            y1 = Math.max(y1, py);
+        }
+
+        return { x0, y0, x1, y1 };
     }
 
     /**

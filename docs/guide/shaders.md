@@ -123,7 +123,7 @@ g.fill(ridges).rect(-200, -100, 400, 200);
 
 ## Ready-made paints and chunks
 
-The [shader library](./shader-library) (`@noxfly/canvas/shaders`) has ready-made paints (patterns such as `stripes()` or `noiseField()`, materials such as `fire()`, `water()` or `planet()`), chunks of GLSL (noise, SDF, palettes) to join to your code with `glsl(FBM, code)`, and the way to write a shader in a `.frag` file of its own, with `#include <fbm>`.
+The [shader library](./shader-library) (`@noxfly/canvas/shaders`) has ready-made paints (patterns such as `stripes()` or `noiseField()`, materials such as `fire()`, `water()` or `planet()`), chunks of GLSL (noise, SDF, palettes) to join to your code with `glsl(FBM, code)`, and the way to write a shader in a `.frag` file of its own, with `#include <fbm>`. Its effects (`sobel()`, `halftone()`, `gameBoy()`…) change the whole picture in `webgl({ effects })`, or one object: `g.filter(halftone())` runs the effect on what follows, in a layer (see [Effects as filters](./filters#effects-as-filters)).
 
 ## With the world
 

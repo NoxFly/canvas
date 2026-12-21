@@ -348,7 +348,7 @@ const notions = [
     [
         "blend-modes",
         "Blend modes",
-        'blendMode(): two circles over the same gradient, one mode per panel: normal, add, multiply, screen, darken, lighten and exclusion. "normal" and "add" are the short names of "source-over" and "lighter"; all of them are blended by the GPU on WebGL2 too.',
+        'blendMode(): two circles over the same gradient, one mode per panel: normal, add, multiply, screen, darken, lighten, exclusion, then the ten modes that read the backdrop (overlay to luminosity). "normal" and "add" are the short names of "source-over" and "lighter"; the first seven are blended by the GPU on WebGL2, the ten others go through a layer and a copy of the backdrop.',
     ],
     [
         "flow-field-navigation",
@@ -359,6 +359,21 @@ const notions = [
         "physics-sleep",
         "Physics: sleep",
         "Five heaps at rest fall asleep, each its own island (stats.islands): out of the solver, the sleeping bodies fade. A heavy ball every 3 s wakes the heap it hits and only that one, which falls asleep again; a click wakes an island (entity.wake()). R to start again.",
+    ],
+    [
+        "filters",
+        "Filters",
+        "Filters that read their neighbours (@noxfly/canvas/filters): blurFilter, dropShadow, glow (that breathes), outline and pixelateFilter on the same badge, one per panel. What they filter goes into a layer first: the picture, the circle and the ribbon of a panel get one shadow, one outline.",
+    ],
+    [
+        "layers",
+        "Layers",
+        "layer(options, draw): a group drawn apart, then put down as a whole. Top row, each drawing on its own (alpha, multiply, shadow); bottom row, the same drawings as a group: they do not show through each other at 50 %, multiply together, cast one shadow. bounds keeps the layer small.",
+    ],
+    [
+        "shader-filters",
+        "Shader filters",
+        "An effect of @noxfly/canvas/shaders is a filter too: filter(halftone()), filter(sobel()) and asFilter(gameBoy(), { canvas2d }) on one object (the house), the sky and the hill left as they are. GLSL: WebGL2 runs them in the layer of the house; Canvas2D needs the form asFilter gives.",
     ],
 ];
 

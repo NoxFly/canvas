@@ -10,7 +10,21 @@
 // images are compared (see visual-test.mjs). Add a scene when the WebGL2 renderer learns a shape.
 import { loadImage, SpriteAnimation, SpriteSheet, shader } from "@noxfly/canvas";
 import { importSvg } from "@noxfly/canvas/assets";
-import { brightness, contrast, grayscale, hueRotate, invert, saturate, sepia, tint } from "@noxfly/canvas/filters";
+import {
+    blur as blurFilter,
+    brightness,
+    contrast,
+    dropShadow,
+    glow,
+    grayscale,
+    hueRotate,
+    invert,
+    outline,
+    pixelate as pixelateFilter,
+    saturate,
+    sepia,
+    tint,
+} from "@noxfly/canvas/filters";
 import { emitter } from "@noxfly/canvas/particles";
 import { drawFlowField, drawNavGrid, drawPath, findPath, flowField, NavGrid } from "@noxfly/canvas/pathfinding";
 import { createScene } from "@noxfly/canvas/scene";
@@ -1112,6 +1126,90 @@ export const scenes = [
             const flow = flowField(grid, [grid.cellToWorld(0, 6), grid.cellToWorld(11, 0)]);
             drawNavGrid(g, grid, { lines: null });
             drawFlowField(g, flow, { heat: true, spacing: 1 });
+        },
+    },
+    {
+        name: "filters",
+        draw(g) {
+            const filters = [
+                blurFilter(3),
+                dropShadow({ x: 6, y: -6, blur: 6, color: "#000b" }),
+                glow({ color: "#ffd166", radius: 6, strength: 1.5 }),
+                outline({ width: 3, color: "#ffffff" }),
+                pixelateFilter(6),
+                [grayscale(), blurFilter(2)],
+            ];
+
+            filters.forEach((neighbours, i) => {
+                g.push().translate(((i % 3) - 1) * 125, (0.5 - Math.floor(i / 3)) * 130);
+                g.filter(neighbours);
+                g.image(gallery[i % gallery.length], -50, -25, 50, 50);
+                g.noStroke().fill("#e63946").circle(25, 12, 18);
+                g.fill("#118ab2").rect(-10, -35, 50, 16, 4);
+                g.pop();
+            });
+        },
+    },
+    {
+        name: "layers",
+        draw(g) {
+            const badge = () => {
+                g.noStroke().fill("#ff4fa0").circle(-14, 4, 22);
+                g.fill("#3ec1d3").circle(14, -4, 22);
+            };
+
+            const groups = [
+                { alpha: 0.5 },
+                { blend: "multiply" },
+                { filter: dropShadow({ x: 5, y: -5, blur: 6, color: "#000c" }) },
+                { filter: [grayscale(), outline({ width: 2, color: "#ffd166" })], alpha: 0.8 },
+                { blend: "screen", bounds: { x: -40, y: -30, width: 80, height: 60 } },
+                { filter: blurFilter(2), bounds: { x: -40, y: -30, width: 80, height: 60 } },
+            ];
+            const backdrop = g.linearGradient(-50, 0, 50, 0, [
+                [0, "#1d2440"],
+                [0.5, "#e76f51"],
+                [1, "#f4f1de"],
+            ]);
+
+            groups.forEach((options, i) => {
+                g.push().translate(((i % 3) - 1) * 125, (0.5 - Math.floor(i / 3)) * 130);
+                g.noStroke().fill(backdrop).rect(-50, -40, 100, 80);
+                g.layer(options, badge);
+                g.pop();
+            });
+        },
+    },
+    {
+        name: "advanced-blend-modes",
+        draw(g) {
+            const modes = [
+                "overlay",
+                "hard-light",
+                "soft-light",
+                "color-dodge",
+                "color-burn",
+                "difference",
+                "hue",
+                "saturation",
+                "color",
+                "luminosity",
+            ];
+            const backdrop = g.linearGradient(-35, 0, 35, 0, [
+                [0, "#1d2440"],
+                [0.5, "#e76f51"],
+                [1, "#f4f1de"],
+            ]);
+
+            modes.forEach((mode, i) => {
+                g.push().translate(((i % 5) - 2) * 76, (0.5 - Math.floor(i / 5)) * 120);
+                g.noStroke().fill(backdrop).rect(-35, -40, 70, 80);
+                g.blendMode(mode);
+                // apart: the shapes of a mode in a row share a layer on WebGL2, where they cover each other first
+                g.fill("#ff4fa0").circle(-14, 16, 13);
+                g.fill("#3ec1d3").circle(14, -16, 13);
+                g.pop();
+            });
         },
     },
 ];

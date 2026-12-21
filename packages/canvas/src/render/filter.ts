@@ -125,6 +125,70 @@ export function compositeOf(mode: BlendMode): GlobalCompositeOperation {
 /** What `g.filter()` takes: filters, and lists of filters, applied in order. */
 export type FilterInput = FilterSource | readonly FilterSource[];
 
+/** A rectangle in the units of the space it is given in: `x`, `y` its lowest corner, as `g.rect()` takes it. */
+export interface LayerBounds {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/** What `g.layer()` takes besides what it draws. */
+export interface LayerOptions {
+    /** Filters of the group, applied in order to what it draws as a whole, before those of the state. */
+    filter?: FilterInput | readonly FilterInput[] | null;
+    /** How the group mixes with what is under it. Default: the blend mode of the state. */
+    blend?: BlendMode;
+    /** Opacity of the group as a whole, times the one of the state. Default 1. */
+    alpha?: number;
+    /**
+     * A rectangle of the current space that holds what the group draws: its layer is no larger (plus what its
+     * filters reach out). Without it, the layer is the whole canvas with Canvas2D, and the rectangle that holds what
+     * was drawn with WebGL2.
+     */
+    bounds?: LayerBounds;
+}
+
+/** A rectangle in device pixels, from the top-left of the canvas: `x0 y0` included, `x1 y1` excluded. @internal */
+export interface PixelBox {
+    readonly x0: number;
+    readonly y0: number;
+    readonly x1: number;
+    readonly y1: number;
+}
+
+/** What a renderer is given to open a layer (`beginLayer`): see {@link LayerOptions}. @internal */
+export interface LayerSpec {
+    /** The filters of the group; those of the state are added after them by the renderer. */
+    readonly filter: FilterChain | null;
+    /** `null`: the blend mode of the state. */
+    readonly blend: BlendMode | null;
+    /** Opacity of the group, times the one of the state. */
+    readonly alpha: number;
+    /** What the group draws is inside, in device pixels; `null`: not known. */
+    readonly bounds: PixelBox | null;
+}
+
+/** How many layers and passes a renderer made since the start of its frame (`renderer.stats`). */
+export interface RenderStats {
+    /** Layers opened: groups, filters that read their neighbours, advanced blend modes on WebGL2. */
+    layers: number;
+    /** Passes of the filters and of the effects (the composition of a layer included); `drawImage` in Canvas2D. */
+    passes: number;
+    /** Copies of rectangles of pixels (the backdrop of an advanced blend mode on WebGL2). */
+    copies: number;
+}
+
+/**
+ * A step of a chain from its first filter that needs a layer on: a filter that reads its neighbours, or a color
+ * filter after one (its matrix of the moment). @internal
+ */
+export interface FilterStage {
+    readonly source: FilterSource;
+    /** 4 × 5, row by row, as `color()` writes it; `null` for a filter that reads its neighbours. */
+    readonly matrix: Float32Array | null;
+}
+
 const IDENTITY: readonly number[] = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
 
 /** The color filters do not depend on where they are applied. */
@@ -135,8 +199,8 @@ function isColorOnly(m: Float32Array): boolean {
     return m[3] === 0 && m[8] === 0 && m[13] === 0 && m[15] === 0 && m[16] === 0 && m[17] === 0 && m[19] === 0;
 }
 
-/** `after` applied to the result of `before`, into `out` (4 × 5 matrices, row by row; `out` is neither of them). */
-function compose(after: Float32Array, before: Float32Array, out: Float32Array): void {
+/** `after` applied to the result of `before`, into `out` (4 × 5 matrices, row by row; `out` is neither of them). @internal */
+export function composeMatrices(after: Float32Array, before: Float32Array, out: Float32Array): void {
     for (let i = 0; i < 20; i++) {
         const row = i - (i % 5);
         const column = i % 5;
@@ -172,24 +236,43 @@ export function transformColor(
     }
 }
 
+/** The margin of a filter on each side, whatever it gave: a number for all of them, or each side. */
+function sidesOf(margin: number | FilterMargin): FilterMargin {
+    if (typeof margin === "number") {
+        return { left: margin, right: margin, top: margin, bottom: margin };
+    }
+
+    return margin;
+}
+
 /**
- * Filters as a renderer reads them: the color matrix they make together, and the `ctx.filter` string of Canvas2D.
- * Made once by list of filters ({@link filterChain}); each renderer that is given it reads the uniforms again. @internal
+ * Filters as a renderer reads them: the color filters before the first one that needs a layer (`matrix`, the
+ * `ctx.filter` string of Canvas2D), then what needs a layer (`stages`). Made once by list of filters
+ * ({@link filterChain}); each renderer that is given it reads the uniforms again. @internal
  */
 export class FilterChain {
     /** The filters, in order; those of the whole screen only are left out. */
     public readonly entries: readonly FilterSource[];
-    /** Their color matrix, composed: 4 × 5, row by row, colors not multiplied by their alpha. */
+    /**
+     * The color matrix of the color filters before the first stage, composed: 4 × 5, row by row, colors not
+     * multiplied by their alpha. The shapes are drawn through it, inside the layer when there is one.
+     */
     public readonly matrix: Float32Array = new Float32Array(IDENTITY);
     /** Counts the changes of `matrix`: what a renderer made from it is good until it changes. */
     public version = 0;
-    /** The matrix changes nothing: drawn as without filter. */
+    /** The matrix changes nothing: the shapes are drawn as without filter. */
     public identity = true;
-    /** The `ctx.filter` string, or `""` when a filter has none (Canvas2D then filters a copy of an image). */
+    /** The `ctx.filter` string of the matrix, or `""` when a filter has none (Canvas2D then filters a copy of an image). */
     public css = "";
+    /** What needs a layer, in order: empty when nothing does (a chain of color filters). */
+    public readonly stages: FilterStage[] = [];
     readonly #next = new Float32Array(20);
     readonly #entry = new Float32Array(20);
     readonly #product = new Float32Array(20);
+    /** The matrices of the color stages, one per entry, kept from one refresh to the next. */
+    readonly #matrices: Float32Array[] = [];
+    /** The color filters before the first stage as one stage: a group (`g.layer()`) applies them to its layer. */
+    readonly #head: FilterStage;
 
     public constructor(entries: readonly FilterSource[]) {
         this.entries = entries.filter((entry: FilterSource): boolean => {
@@ -205,7 +288,35 @@ export class FilterChain {
 
             return !screen;
         });
+        const head: FilterSource = {
+            name: "color",
+            enabled: true,
+            uniforms: {},
+            color: (_uniforms: Readonly<Record<string, UniformValue>>, out: Float32Array): boolean => {
+                out.set(this.matrix);
+                return true;
+            },
+            canvas2d: { css: (): string => this.css },
+        };
+        this.#head = { source: head, matrix: this.matrix };
         this.refresh();
+    }
+
+    /**
+     * What is applied to a layer when it is put down: the stages, after the color filters before them for a group
+     * (its drawings are not drawn through them, unlike those of a layer the filters of the state open).
+     */
+    public layerStages(group: boolean): readonly FilterStage[] {
+        if (!group || this.identity) {
+            return this.stages;
+        }
+
+        return [this.#head, ...this.stages];
+    }
+
+    /** Whether something of the chain needs a layer: a filter that reads its neighbours. */
+    public get layered(): boolean {
+        return this.stages.length > 0;
     }
 
     /** Reads the uniforms of the filters again; `version` changes when the matrix does. */
@@ -213,28 +324,42 @@ export class FilterChain {
         const next = this.#next;
         const one = this.#entry;
         const css: (string | undefined)[] = [];
+        const stages = this.stages;
         next.set(IDENTITY);
+        stages.length = 0;
 
-        for (const entry of this.entries) {
-            one.set(IDENTITY);
-
+        this.entries.forEach((entry: FilterSource, index: number): void => {
             if (!entry.enabled) {
-                continue;
+                return;
             }
 
-            if (entry.color?.(entry.uniforms, one) !== true || !isColorOnly(one)) {
+            one.set(IDENTITY);
+            const written = entry.color?.(entry.uniforms, one) === true;
+            const color = written && isColorOnly(one);
+
+            if (color && stages.length === 0) {
+                composeMatrices(one, next, this.#product);
+                next.set(this.#product);
+                css.push(entry.canvas2d?.css?.(entry.uniforms, COLOR_CONTEXT));
+                return;
+            }
+
+            if (color) {
+                const matrix = this.#matrices[index] ?? new Float32Array(20);
+                this.#matrices[index] = matrix;
+                matrix.set(one);
+                stages.push({ source: entry, matrix });
+                return;
+            }
+
+            if (entry.passes === undefined && entry.canvas2d === undefined) {
                 const name = entry.name ?? "effect";
-                warnOnce(
-                    `filter-layer-${name}`,
-                    `filters: "${name}" is not a color filter, it is skipped (no layers yet).`,
-                );
-                continue;
+                warnOnce(`filter-empty-${name}`, `filters: "${name}" has neither passes nor a Canvas2D form: skipped.`);
+                return;
             }
 
-            compose(one, next, this.#product);
-            next.set(this.#product);
-            css.push(entry.canvas2d?.css?.(entry.uniforms, COLOR_CONTEXT));
-        }
+            stages.push({ source: entry, matrix: null });
+        });
 
         if (next.some((value: number, i: number): boolean => value !== this.matrix[i])) {
             this.matrix.set(next);
@@ -252,6 +377,29 @@ export class FilterChain {
         const out = [0, 0, 0, 0];
         transformColor(this.matrix, color.r, color.g, color.b, color.a, out);
         return new Color(out[0], out[1], out[2], out[3]);
+    }
+
+    /** How far the stages reach out of what is drawn, in device pixels on the screen (Y down), added up. */
+    public margin(context: FilterContext): FilterMargin {
+        let left = 0;
+        let right = 0;
+        let top = 0;
+        let bottom = 0;
+
+        for (const { source } of this.stages) {
+            const reach = source.margin?.(source.uniforms, context);
+
+            if (reach !== undefined) {
+                const sides = sidesOf(reach);
+                left += sides.left;
+                right += sides.right;
+                top += sides.top;
+                bottom += sides.bottom;
+            }
+        }
+
+        const ratio = context.pixelRatio;
+        return { left: left * ratio, right: right * ratio, top: top * ratio, bottom: bottom * ratio };
     }
 }
 
@@ -283,4 +431,51 @@ export function filterChain(filters: readonly FilterInput[]): FilterChain | null
     const chain = new FilterChain(entries);
     chains.set(key, { sources: entries, chain });
     return chain;
+}
+
+/** The filters of `first`, then those of `then`: a layer filtered by its own, then by those of the state. @internal */
+export function joinChains(first: FilterChain | null, then: FilterChain | null): FilterChain | null {
+    if (first === null || then === null) {
+        return first ?? then;
+    }
+
+    return filterChain([first.entries, then.entries]);
+}
+
+/** Device pixels per CSS pixel of a canvas: 1 when its size on the page is not known (off the page). @internal */
+export function pixelRatioOf(canvas: { readonly width: number }): number {
+    const css = "clientWidth" in canvas ? (canvas.clientWidth as number) : 0;
+    return css > 0 ? canvas.width / css : 1;
+}
+
+/**
+ * The rectangle of a layer, in device pixels: what is drawn (`bounds`, or the whole canvas), as far as it can show
+ * through the filters (what a filter moves right shows from further left: the canvas grown by the margin of the other
+ * side), grown by that margin for what they spread. `null` when nothing of it can show. @internal
+ */
+export function layerBox(
+    bounds: PixelBox | null,
+    margin: FilterMargin,
+    width: number,
+    height: number,
+): PixelBox | null {
+    const left = -margin.right;
+    const top = -margin.bottom;
+    const right = width + margin.left;
+    const bottom = height + margin.top;
+    const x0 = Math.max(bounds?.x0 ?? left, left);
+    const y0 = Math.max(bounds?.y0 ?? top, top);
+    const x1 = Math.min(bounds?.x1 ?? right, right);
+    const y1 = Math.min(bounds?.y1 ?? bottom, bottom);
+
+    if (x1 <= x0 || y1 <= y0) {
+        return null;
+    }
+
+    return {
+        x0: Math.floor(Math.max(x0 - margin.left, left)),
+        y0: Math.floor(Math.max(y0 - margin.top, top)),
+        x1: Math.ceil(Math.min(x1 + margin.right, right)),
+        y1: Math.ceil(Math.min(y1 + margin.bottom, bottom)),
+    };
 }

@@ -12,7 +12,8 @@
  * Canvas2D equivalent and its color matrix when it has them.
  */
 import type { FilterContext } from "../render/filter";
-import { blurChain, COLOR_HELPERS, copyPass, Effect, type EffectPass } from "./effect";
+import { blurChain } from "./blur-passes";
+import { COLOR_HELPERS, Effect, type EffectPass } from "./effect";
 
 /** Margin of a blur of `radius` pixels of the canvas: three standard deviations, in CSS pixels. */
 function blurMargin(radius: number): (uniforms: unknown, context: FilterContext) => number {
@@ -27,13 +28,11 @@ export interface BlurOptions {
 /** A gaussian blur of the whole image. */
 export function blur(options: BlurOptions = {}): Effect {
     const radius = Math.max(0, options.radius ?? 4);
-    const passes = blurChain(radius, 1);
-    const last = passes.at(-1) as EffectPass;
-    // back to the size of the canvas
-    const all = last.scale === 1 ? passes : [...passes, copyPass(1)];
+    // the last pass gives its result at the size of the canvas
+    const passes = blurChain(radius, 1, radius.toFixed(4), 1);
 
     return new Effect(
-        all,
+        passes,
         {},
         {},
         {

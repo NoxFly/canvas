@@ -160,6 +160,12 @@ export function debugPlugin({
                     `draw   ${plugin.drawTime.toFixed(2)} ms`,
                     `${sketch.width.toFixed(0)}×${sketch.height.toFixed(0)} @${sketch.pixelRatio} · ${sketch.cameras.length} cam`,
                 ];
+                const drawn = sketch.renderer.stats;
+
+                // the layers of the filters and of the groups, and their passes, so far this frame
+                if (drawn) {
+                    lines.push(`${drawn.layers} layers · ${drawn.passes} passes · ${drawn.copies} copies`);
+                }
 
                 for (const other of sketch.plugins) {
                     if (other !== plugin && other.debugInfo) {

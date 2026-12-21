@@ -10,7 +10,20 @@ import { Color } from "../core/color/color";
 import { flattenPath } from "../core/geometry/svg-path";
 import type { Vec2Like } from "../core/geometry/vec-like";
 import { type AnyCanvas, measureContext } from "../render/canvas-factory";
-import { type BlendMode, compositeOf, type FilterChain } from "../render/filter";
+import {
+    type BlendMode,
+    compositeOf,
+    type FilterChain,
+    type FilterContext,
+    type FilterMargin,
+    type FilterSource,
+    joinChains,
+    type LayerSpec,
+    layerBox,
+    type PixelBox,
+    pixelRatioOf,
+    type RenderStats,
+} from "../render/filter";
 import { Gradient, Pattern } from "../render/gradient";
 import { type MeshData, meshTriangles } from "../render/mesh";
 import { type NormalMapFormat, normalMapOf } from "../render/normal-map";
@@ -30,9 +43,9 @@ import {
 } from "../render/renderer";
 import { Shader } from "../render/shader";
 import { type BlendFactor, type BlendFunc, blendFuncOf, REPLACE, SOURCE_OVER } from "./blend";
+import { advancedMode } from "./blend-modes";
 import { CustomShaders, type Variant } from "./custom-shader";
 import { type ClipBox, DrawState } from "./draw-state";
-import type { Effect } from "./effect";
 import {
     arcPoints,
     arcSweep,
@@ -66,9 +79,10 @@ import {
     TEXTURE_UNITS,
     UNIT_SHIFT,
 } from "./instance-batch";
-import { MeshBatch, VERTEX_BYTES } from "./mesh-batch";
+import { MeshBatch, VERTEX_BYTES, VERTEX_WORDS } from "./mesh-batch";
 import { FILL_SLOT, NOTHING, PaintSlots, type PaintSource, STROKE_SLOT } from "./paint-slots";
-import { PostProcess } from "./post-process";
+import { type Finish, Passes, type Target } from "./passes";
+import { type EffectSource, PostProcess } from "./post-process";
 import { RampAtlas } from "./ramps";
 import {
     ATTRIBUTES,
@@ -120,10 +134,42 @@ interface ProgramPair {
     readonly mesh: ProgramVariant;
 }
 
+/** The sizes of the layers are rounded up to this, so that the pool keeps few of them. */
+const LAYER_STEP = 16;
+const NO_MARGIN: FilterMargin = { left: 0, right: 0, top: 0, bottom: 0 };
+
+/** A layer being drawn into: a group (`g.layer()`), the filters of the state, an advanced blend mode. */
+interface GlLayer {
+    /** `null`: nothing of it can show, what is drawn into it is dropped. */
+    readonly target: Target | null;
+    /** Its top-left corner on the canvas, in device pixels; its size is the one of the target. */
+    readonly left: number;
+    readonly top: number;
+    readonly chain: FilterChain | null;
+    readonly blend: BlendFunc;
+    readonly advanced: number;
+    readonly alpha: number;
+    /** The clip it is put down with: the one of the state when it was opened. */
+    readonly clip: ClipBox | null;
+    /** The depth of the state stack it was opened at: a `restore()` under it closes it. */
+    readonly depth: number;
+    /** Opened by a drawing (filters of the state, advanced blend mode), not by `beginLayer()`. */
+    readonly implicit: boolean;
+    readonly margin: FilterMargin;
+    readonly context: FilterContext;
+    /** What was drawn into it, on the canvas (device pixels, from the top-left); `null`: not tracked, its bounds were given. */
+    readonly used: { x0: number; y0: number; x1: number; y1: number } | null;
+}
+
+/** `value` rounded up to a multiple of `step`, at least `step`. */
+function roundUp(value: number, step: number): number {
+    return Math.max(step, Math.ceil(value / step) * step);
+}
+
 /** What the renderer is made with. */
 export interface WebglRendererOptions {
-    /** Effects applied to the image of the world, in order. */
-    effects?: readonly Effect[];
+    /** Effects applied to the image of the world, in order: effects, and filters of the whole screen. */
+    effects?: readonly FilterSource[];
     /** Applies them to what the HUD draws too. Default `false`. */
     effectsOnHud?: boolean;
 }
@@ -340,13 +386,25 @@ export class WebglRenderer implements Renderer {
     #glClip: ClipBox | null | undefined;
     #frame = 0;
     #lost = false;
+    readonly #stats: RenderStats = { layers: 0, passes: 0, copies: 0 };
+    /** The passes of the filters and of the effects, and the pool of their images. */
+    readonly #passes: Passes;
+    readonly #layers: GlLayer[] = [];
+    /** Where the framebuffer drawn into is on the canvas: the lower-left corner of the layer open (GL), in device pixels. */
+    #originX = 0;
+    #originY = 0;
+    /** Whether the image of the world has the normals of the G-buffer this frame: the layers do not. */
+    #sceneNormals = false;
+    /** A drawing that ignores the filters and the blend mode of the state (background, pixels): it opens no layer. */
+    #raw = false;
 
     public constructor(canvas: AnyCanvas, gl: WebGL2RenderingContext, options: WebglRendererOptions = {}) {
         this.canvas = canvas;
         this.#gl = gl;
         this.#textures = new TextureCache(gl);
         const effects = options.effects ?? [];
-        this.#post = new PostProcess(gl, this.#textures, effects);
+        this.#passes = new Passes(gl, this.#textures, this.#stats);
+        this.#post = new PostProcess(gl, this.#passes, effects);
         this.#effectsOnHud = options.effectsOnHud === true;
         this.#texts = new TextAtlas(gl, SCRATCH_UNIT);
         this.#ramps = new RampAtlas(gl, SCRATCH_UNIT);
@@ -362,14 +420,22 @@ export class WebglRenderer implements Renderer {
         return this.#gl;
     }
 
+    /** Layers and passes since the start of the frame. */
+    public get stats(): RenderStats {
+        return this.#stats;
+    }
+
     // ── surface ──────────────────────────────────────────────────────────
 
     public resize(pixelWidth: number, pixelHeight: number): void {
+        this.#closeLayers();
         this.#flush();
         this.canvas.width = pixelWidth;
         this.canvas.height = pixelHeight;
         this.#gl.viewport(0, 0, pixelWidth, pixelHeight);
         this.#post.resize();
+        // the layers have the size of the canvas
+        this.#passes.clearPool();
     }
 
     public setClock(clock: (() => number) | null): void {
@@ -380,6 +446,12 @@ export class WebglRenderer implements Renderer {
         this.#frame++;
         this.#time = this.#clock === null ? (performance.now() - this.#epoch) / 1000 : this.#clock();
         this.#sceneBound = false;
+        this.#stats.layers = 0;
+        this.#stats.passes = 0;
+        this.#stats.copies = 0;
+        this.#layers.length = 0;
+        this.#originX = 0;
+        this.#originY = 0;
 
         if (!this.#lost && this.#post.prepare()) {
             // the world is drawn into an image, which the effects turn into the one on the canvas
@@ -387,29 +459,35 @@ export class WebglRenderer implements Renderer {
         }
 
         this.#normalsOn = this.#sceneBound && this.#post.normals;
+        this.#sceneNormals = this.#normalsOn;
         this.#glNormals = undefined;
         return !this.#lost;
     }
 
     /** Adds an effect to the ones applied to the world: after them, or before them with `first`. */
-    public addEffect(effect: Effect, first = false): void {
+    public addEffect(effect: EffectSource, first = false): void {
         this.#post.add(effect, first);
     }
 
-    public removeEffect(effect: Effect): void {
+    public removeEffect(effect: EffectSource): void {
         this.#post.remove(effect);
     }
 
     /** The world is drawn: the effects are applied now, and what follows (the HUD) is drawn over their result. */
     public endScene(): void {
+        this.#closeLayers();
+
         if (!this.#effectsOnHud) {
             this.#applyEffects();
         }
     }
 
     public endFrame(): void {
+        this.#closeLayers();
         this.#flush();
         this.#applyEffects();
+        // the images of the layers and of the passes no frame used for a while are let go
+        this.#passes.age(this.#frame);
     }
 
     /** Draws the image of the world on the canvas through the effects, once per frame. */
@@ -421,6 +499,7 @@ export class WebglRenderer implements Renderer {
         this.#flush();
         this.#sceneBound = false;
         this.#normalsOn = false;
+        this.#sceneNormals = false;
 
         if (!this.#lost) {
             this.#post.run(this.canvas.width, this.canvas.height, this.#time, this.#frame);
@@ -433,6 +512,7 @@ export class WebglRenderer implements Renderer {
     }
 
     public clear(): void {
+        this.#closeImplicit();
         this.#flush();
         const gl = this.#gl;
         // a clear is not clipped, and it clears the normals too
@@ -455,7 +535,10 @@ export class WebglRenderer implements Renderer {
         // a gradient is placed in the space of the surface, whatever the transform
         const source = this.#sourceOf(paint);
         // whatever the filters too
+        this.#closeImplicit();
+        this.#raw = true;
         const mask = this.#startBatch(false, source, null, SOURCE_OVER, this.#state.clip, IDENTITY, null);
+        this.#raw = false;
 
         if (mask !== NOTHING) {
             const paints = mask & FILL_SLOT ? FILL_PAINT : 0;
@@ -469,6 +552,7 @@ export class WebglRenderer implements Renderer {
         this.canvas.removeEventListener("webglcontextrestored", this.#onRestored);
         this.#batch.clear();
         this.#mesh.clear();
+        this.#layers.length = 0;
         this.#release();
         // browsers allow few contexts per page: give this one back
         gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -495,6 +579,11 @@ export class WebglRenderer implements Renderer {
     public restore(): void {
         if (this.#depth === 0) {
             return;
+        }
+
+        // a layer opened at this depth ends here
+        while (this.#layers.length > 0 && this.#depth <= (this.#layers.at(-1) as GlLayer).depth) {
+            this.#closeLayer();
         }
 
         this.#depth--;
@@ -614,19 +703,475 @@ export class WebglRenderer implements Renderer {
 
     public setBlendMode(blendMode: BlendMode): void {
         const mode = compositeOf(blendMode);
-        const blend = blendFuncOf(mode);
-
-        if (!blend) {
-            unsupported(`the "${mode}" blend mode (normal blending is used)`);
-        }
-
-        this.#state.blendMode = mode;
-        this.#state.blend = blend ?? SOURCE_OVER;
+        const state = this.#state;
+        state.blendMode = mode;
+        state.blend = blendFuncOf(mode) ?? SOURCE_OVER;
+        state.advanced = this.#advancedOf(mode);
     }
 
     public setFilter(chain: FilterChain | null): void {
         chain?.refresh();
-        this.#state.filter = chain === null || chain.identity ? null : chain;
+        this.#state.filter = chain === null || (chain.identity && !chain.layered) ? null : chain;
+    }
+
+    // ── layers ───────────────────────────────────────────────────────────
+
+    public beginLayer(spec: LayerSpec): void {
+        this.#closeImplicit();
+        const state = this.#state;
+        // the state applies to the group as to any drawing: its filters after the group's, its opacity, its blend mode
+        const chain = joinChains(spec.filter, state.filter);
+        chain?.refresh();
+        const mode = spec.blend === null ? state.blendMode : compositeOf(spec.blend);
+        const blend = blendFuncOf(mode) ?? SOURCE_OVER;
+        const advanced = spec.blend === null ? state.advanced : this.#advancedOf(mode);
+        const alpha = spec.alpha * state.alpha;
+        const clip = state.clip;
+        this.save();
+        this.#openLayer(chain, blend, advanced, alpha, spec.bounds, false, clip);
+        // inside: opacity 1, normal blend, no shadow nor filter
+        state.alpha = 1;
+        state.blendMode = "source-over";
+        state.blend = SOURCE_OVER;
+        state.advanced = 0;
+        state.filter = null;
+        this.clearShadow();
+    }
+
+    public endLayer(): void {
+        this.#closeImplicit();
+        const top = this.#layers.at(-1);
+
+        if (top === undefined) {
+            return;
+        }
+
+        this.restoreTo(top.depth);
+        // the restore of the save of beginLayer closes the layer first
+        this.restore();
+    }
+
+    /** The code of an advanced blend mode, 0 for one the blending of the GPU does; warns for one neither does. */
+    #advancedOf(mode: GlobalCompositeOperation): number {
+        if (blendFuncOf(mode) !== null) {
+            return 0;
+        }
+
+        const advanced = advancedMode(mode);
+
+        if (advanced === 0) {
+            unsupported(`the "${mode}" blend mode (normal blending is used)`);
+        }
+
+        return advanced;
+    }
+
+    /** Opens a layer for what follows: an image of the pool, drawn into from now on. */
+    #openLayer(
+        chain: FilterChain | null,
+        blend: BlendFunc,
+        advanced: number,
+        alpha: number,
+        bounds: PixelBox | null,
+        implicit: boolean,
+        clip: ClipBox | null,
+    ): void {
+        this.#flush();
+        const { width, height } = this.canvas;
+        const m = this.#state.matrix;
+        const yUp = (m[0] as number) * (m[3] as number) - (m[1] as number) * (m[2] as number) < 0;
+        const context: FilterContext = { pixelRatio: pixelRatioOf(this.canvas), yUp, width, height };
+        const margin = chain === null ? NO_MARGIN : chain.margin(context);
+        const box = this.#lost ? null : layerBox(bounds, margin, width, height);
+        const layerWidth = box === null ? 0 : roundUp(box.x1 - box.x0, LAYER_STEP);
+        const layerHeight = box === null ? 0 : roundUp(box.y1 - box.y0, LAYER_STEP);
+        const target = box === null ? null : this.#passes.acquire(layerWidth, layerHeight, this.#frame, true);
+        const tracked = bounds === null ? { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity } : null;
+        this.#layers.push({
+            target,
+            left: box?.x0 ?? 0,
+            top: box?.y0 ?? 0,
+            chain,
+            blend,
+            advanced,
+            alpha,
+            clip,
+            depth: this.#depth,
+            implicit,
+            margin,
+            context: { ...context, width: layerWidth, height: layerHeight },
+            used: tracked,
+        });
+        this.#stats.layers++;
+        this.#bindDraw();
+
+        if (target !== null) {
+            const gl = this.#gl;
+            gl.disable(gl.SCISSOR_TEST);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clearStencil(0);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        }
+    }
+
+    /** Closes the last layer: back to what is under it, onto which the layer is put down through its filters. */
+    #closeLayer(): void {
+        this.#flush();
+        const layer = this.#layers.pop() as GlLayer;
+        this.#bindDraw();
+        const target = layer.target;
+
+        if (target === null) {
+            return;
+        }
+
+        if (!this.#lost) {
+            this.#compose(layer, target);
+        }
+
+        this.#passes.release(target);
+    }
+
+    /** Closes the layer the drawings of the state opened, if it is open. */
+    #closeImplicit(): void {
+        if (this.#layers.at(-1)?.implicit === true) {
+            this.#closeLayer();
+        }
+    }
+
+    /** Closes every layer: the scene is drawn. */
+    #closeLayers(): void {
+        while (this.#layers.length > 0) {
+            this.#closeLayer();
+        }
+    }
+
+    /**
+     * Before a drawing: under filters that read their neighbours, or in an advanced blend mode, the drawings that
+     * follow one another with the same ones (and the same clip) share a layer.
+     */
+    #enter(): void {
+        const state = this.#state;
+        const chain = state.filter?.layered ? state.filter : null;
+        const top = this.#layers.at(-1);
+
+        if (top?.implicit === true) {
+            const same =
+                top.chain === chain
+                && top.advanced === state.advanced
+                && top.blend === state.blend
+                && top.clip === state.clip;
+
+            if (same) {
+                return;
+            }
+
+            this.#closeLayer();
+        }
+
+        if (chain !== null || state.advanced > 0) {
+            this.#openLayer(chain, state.blend, state.advanced, 1, null, true, state.clip);
+        }
+    }
+
+    /** The blend mode the drawings are sent with: the normal one in a layer the state opened, which has its own. */
+    #drawBlend(): BlendFunc {
+        return this.#layers.at(-1)?.implicit === true ? SOURCE_OVER : this.#state.blend;
+    }
+
+    /** Whether what is drawn now is dropped: into a layer of which nothing can show. */
+    #discarding(): boolean {
+        const top = this.#layers.at(-1);
+        return top !== undefined && top.target === null;
+    }
+
+    /** Binds what is drawn into: the last layer, the image of the world for the effects, or the canvas. */
+    #bindDraw(): void {
+        const gl = this.#gl;
+        const { width, height } = this.canvas;
+        const top = this.#layers.at(-1);
+        let x = 0;
+        let y = 0;
+
+        if (top?.target) {
+            x = top.left;
+            y = height - top.top - top.target.height;
+        }
+
+        if (!this.#lost) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, this.#boundFramebuffer());
+            // the canvas is where it is in the layer: the drawings need not know they are in one
+            gl.viewport(-x, -y, width, height);
+        }
+
+        this.#originX = x;
+        this.#originY = y;
+        this.#normalsOn = top === undefined && this.#sceneNormals;
+        this.#glNormals = undefined;
+        this.#glClip = undefined;
+    }
+
+    /** The framebuffer drawn into now. */
+    #boundFramebuffer(): WebGLFramebuffer | null {
+        const top = this.#layers.at(-1);
+
+        if (top?.target) {
+            return top.target.framebuffer;
+        }
+
+        return this.#sceneBound ? this.#post.framebuffer : null;
+    }
+
+    /** Puts a closed layer down on what is bound: its filters, its opacity, its blend mode, its clip. */
+    #compose(layer: GlLayer, target: Target): void {
+        const gl = this.#gl;
+        const { width, height } = this.canvas;
+        let region: PixelBox = {
+            x0: layer.left,
+            y0: layer.top,
+            x1: layer.left + target.width,
+            y1: layer.top + target.height,
+        };
+
+        if (layer.used !== null) {
+            const used = layer.used;
+            const { left, right, top, bottom } = layer.margin;
+            // what was drawn, grown by what the filters spread, inside the layer
+            region = {
+                x0: Math.max(region.x0, Math.floor(used.x0 - left)),
+                y0: Math.max(region.y0, Math.floor(used.y0 - top)),
+                x1: Math.min(region.x1, Math.ceil(used.x1 + right)),
+                y1: Math.min(region.y1, Math.ceil(used.y1 + bottom)),
+            };
+
+            if (region.x1 <= region.x0 || region.y1 <= region.y0) {
+                return;
+            }
+        }
+
+        const cropped = this.#cropLayer(layer, target, region);
+        const image = cropped ?? target;
+        const top = cropped === null ? layer.top : region.y0;
+        const x = cropped === null ? layer.left : region.x0;
+        const y = height - top - image.height;
+        const quad: [number, number, number, number] = [
+            (x / width) * 2 - 1,
+            (y / height) * 2 - 1,
+            ((x + image.width) / width) * 2 - 1,
+            ((y + image.height) / height) * 2 - 1,
+        ];
+        const clip = layer.clip;
+        const ox = this.#originX;
+        const oy = this.#originY;
+        const scissor: [number, number, number, number] | null =
+            clip === null ? null : [clip.x0 - ox, height - clip.y1 - oy, clip.x1 - clip.x0, clip.y1 - clip.y0];
+        const backdrop = layer.advanced > 0 ? this.#copyBackdrop(x - ox, y - oy, image.width, image.height) : null;
+        const advanced = backdrop === null ? 0 : layer.advanced;
+        const blend = advanced > 0 ? SOURCE_OVER : layer.blend;
+        const normals = this.#normalsOn && blend === SOURCE_OVER && advanced === 0;
+        this.#applyNormals(normals);
+        const finish: Finish = {
+            framebuffer: this.#boundFramebuffer(),
+            viewport: [-ox, -oy, width, height],
+            quad,
+            blend,
+            alpha: layer.alpha,
+            scissor,
+            advanced,
+            backdrop: backdrop === null ? null : { texture: backdrop.target.texture, x: backdrop.x, y: backdrop.y },
+            normals,
+        };
+        this.#passes.run({
+            stages: layer.chain?.layerStages(!layer.implicit) ?? [],
+            input: image,
+            context: { ...layer.context, width: image.width, height: image.height },
+            origin: [x, y],
+            time: this.#time,
+            frame: this.#frame,
+            normals: null,
+            finish,
+        });
+        this.#passes.release(cropped);
+        this.#passes.release(backdrop?.target ?? null);
+        // the passes changed what the context was set to
+        this.#bindDraw();
+        gl.enable(gl.BLEND);
+        this.#glBlend = undefined;
+        this.#glEquation = undefined;
+    }
+
+    /**
+     * A copy of the part of a layer that was drawn into (`region`, on the canvas), when it is not the whole layer:
+     * the filters then run on that part only. `null`: the layer itself.
+     */
+    #cropLayer(layer: GlLayer, target: Target, region: PixelBox): Target | null {
+        const same =
+            region.x0 === layer.left
+            && region.y0 === layer.top
+            && region.x1 === layer.left + target.width
+            && region.y1 === layer.top + target.height;
+
+        if (same) {
+            return null;
+        }
+
+        const regionWidth = region.x1 - region.x0;
+        const regionHeight = region.y1 - region.y0;
+        const copyWidth = roundUp(regionWidth, LAYER_STEP);
+        const copyHeight = roundUp(regionHeight, LAYER_STEP);
+        const copy = this.#passes.acquire(copyWidth, copyHeight, this.#frame);
+
+        if (copy === null) {
+            return null;
+        }
+
+        const gl = this.#gl;
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, copy.framebuffer);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        // the region in the layer, rows counted from its bottom; its top-left corner goes to the one of the copy
+        const fromX = region.x0 - layer.left;
+        const fromY = layer.top + target.height - region.y1;
+        const toY = copy.height - regionHeight;
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.framebuffer);
+        gl.blitFramebuffer(
+            fromX,
+            fromY,
+            fromX + regionWidth,
+            fromY + regionHeight,
+            0,
+            toY,
+            regionWidth,
+            toY + regionHeight,
+            gl.COLOR_BUFFER_BIT,
+            gl.NEAREST,
+        );
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        this.#stats.copies++;
+        this.#bindDraw();
+        return copy;
+    }
+
+    /**
+     * A copy of what is under a layer put down in an advanced blend mode, in the framebuffer bound (`x y`: the
+     * lower-left corner of the layer in it), and where it starts in that framebuffer. `null` when it cannot be made.
+     */
+    #copyBackdrop(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+    ): { target: Target; x: number; y: number } | null {
+        const gl = this.#gl;
+        const framebuffer = this.#boundFramebuffer();
+        const top = this.#layers.at(-1)?.target ?? null;
+        const boundWidth = top === null ? this.canvas.width : top.width;
+        const boundHeight = top === null ? this.canvas.height : top.height;
+        // a multisampled canvas is copied whole, where it is: GL resolves its samples only onto the same rectangle
+        const whole = framebuffer === null && gl.getContextAttributes()?.antialias === true;
+        const x0 = whole ? 0 : Math.max(0, x);
+        const y0 = whole ? 0 : Math.max(0, y);
+        const x1 = whole ? boundWidth : Math.min(boundWidth, x + width);
+        const y1 = whole ? boundHeight : Math.min(boundHeight, y + height);
+
+        if (x1 <= x0 || y1 <= y0) {
+            return null;
+        }
+
+        const copyWidth = whole ? x1 : roundUp(x1 - x0, LAYER_STEP);
+        const copyHeight = whole ? y1 : roundUp(y1 - y0, LAYER_STEP);
+        const copy = this.#passes.acquire(copyWidth, copyHeight, this.#frame);
+
+        if (copy === null) {
+            return null;
+        }
+
+        const toX = whole ? x0 : 0;
+        const toY = whole ? y0 : 0;
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, copy.framebuffer);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+        gl.blitFramebuffer(x0, y0, x1, y1, toX, toY, toX + x1 - x0, toY + y1 - y0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        this.#stats.copies++;
+        this.#bindDraw();
+        return { target: copy, x: whole ? 0 : x0, y: whole ? 0 : y0 };
+    }
+
+    /** Adds what a batch covers to what the layer it is drawn into was drawn on, when that is tracked. */
+    #track(x0: number, y0: number, x1: number, y1: number): void {
+        const used = this.#layers.at(-1)?.used;
+
+        if (!used) {
+            return;
+        }
+
+        const clip = this.#batchClip;
+        used.x0 = Math.min(used.x0, Math.max(x0, clip?.x0 ?? x0));
+        used.y0 = Math.min(used.y0, Math.max(y0, clip?.y0 ?? y0));
+        used.x1 = Math.max(used.x1, Math.min(x1, clip?.x1 ?? x1));
+        used.y1 = Math.max(used.y1, Math.min(y1, clip?.y1 ?? y1));
+    }
+
+    /** What the instances of a batch cover on the canvas: their quads, as the vertex shader grows them. */
+    #trackInstances(batch: InstanceBatch): void {
+        if (!this.#layers.at(-1)?.used) {
+            return;
+        }
+
+        const f = batch.data;
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+
+        for (let o = 0; o < f.length; o += INSTANCE_FLOATS) {
+            const a = f[o] as number;
+            const b = f[o + 1] as number;
+            const c = f[o + 2] as number;
+            const d = f[o + 3] as number;
+            // the room for the stroke, the smooth edge and the blur of a shadow (see the vertex shader)
+            const reach = (f[o + 12] as number) * 0.5;
+            const soft = 2 + (f[o + 16] as number) * 1.5;
+            const halfWidth = (f[o + 6] as number) + reach + soft / Math.max(Math.hypot(a, b), 1e-6);
+            const halfHeight = (f[o + 7] as number) + reach + soft / Math.max(Math.hypot(c, d), 1e-6);
+            const spanX = Math.abs(a) * halfWidth + Math.abs(c) * halfHeight;
+            const spanY = Math.abs(b) * halfWidth + Math.abs(d) * halfHeight;
+            const e = f[o + 4] as number;
+            const g = f[o + 5] as number;
+            x0 = Math.min(x0, e - spanX);
+            y0 = Math.min(y0, g - spanY);
+            x1 = Math.max(x1, e + spanX);
+            y1 = Math.max(y1, g + spanY);
+        }
+
+        this.#track(x0, y0, x1, y1);
+    }
+
+    /** What the triangles of a batch cover on the canvas. */
+    #trackMesh(batch: MeshBatch): void {
+        if (!this.#layers.at(-1)?.used) {
+            return;
+        }
+
+        const f = batch.vertexData;
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+
+        for (let o = 0; o < f.length; o += VERTEX_WORDS) {
+            const x = f[o] as number;
+            const y = f[o + 1] as number;
+            x0 = Math.min(x0, x);
+            y0 = Math.min(y0, y);
+            x1 = Math.max(x1, x);
+            y1 = Math.max(y1, y);
+        }
+
+        // a pixel around, for the smooth edges
+        this.#track(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
     }
 
     public setShadow(color: Color | string, blur: number, offsetX: number, offsetY: number): void {
@@ -1531,11 +2076,13 @@ export class WebglRenderer implements Renderer {
     }
 
     public loadPixels(): ImageData {
+        this.#closeImplicit();
         this.#flush();
         const gl = this.#gl;
         const { width, height } = this.canvas;
         const raw = new Uint8Array(width * height * 4);
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+        // in a group, its layer where it is on the canvas: what is outside it stays transparent
+        gl.readPixels(-this.#originX, -this.#originY, width, height, gl.RGBA, gl.UNSIGNED_BYTE, raw);
         const pixels = new ImageData(width, height);
         const out = pixels.data;
 
@@ -1560,6 +2107,7 @@ export class WebglRenderer implements Renderer {
     }
 
     public updatePixels(pixels: ImageData, x: number, y: number): void {
+        this.#closeImplicit();
         this.#flush();
         const texture = this.#textures.fromPixels(pixels);
 
@@ -1581,7 +2129,9 @@ export class WebglRenderer implements Renderer {
         const halfHeight = pixels.height / 2;
         const matrix = this.#scratch;
         matrix.set([1, 0, 0, 1, x + halfWidth, y + halfHeight]);
+        this.#raw = true;
         this.#startBatch(false, null, null, REPLACE, null, this.#state.matrix, null);
+        this.#raw = false;
         const unit = this.#unitOf(entry);
         this.#batch.add(InstanceKind.Image, unit, 0, matrix, halfWidth, halfHeight, 0, 0, 1, 1, 0, WHITE, 0);
         this.#flush();
@@ -1773,6 +2323,7 @@ export class WebglRenderer implements Renderer {
         const gl = this.#gl;
         this.#shaders.dispose();
         this.#post.dispose();
+        this.#passes.dispose();
         gl.deleteProgram(this.#program);
         gl.deleteProgram(this.#meshProgram);
         gl.deleteBuffer(this.#buffer);
@@ -1867,6 +2418,10 @@ export class WebglRenderer implements Renderer {
         this.#ramps.reset();
         this.#shaders.reset();
         this.#post.reset();
+        this.#passes.reset();
+        this.#layers.length = 0;
+        this.#originX = 0;
+        this.#originY = 0;
         this.#normalVariants = null;
         this.#setup();
         this.#lost = false;
@@ -1893,7 +2448,7 @@ export class WebglRenderer implements Renderer {
     #flushInstances(): void {
         const batch = this.#batch;
 
-        if (this.#lost) {
+        if (this.#lost || this.#discarding()) {
             batch.clear();
             this.#resetUnits();
             return;
@@ -1935,6 +2490,7 @@ export class WebglRenderer implements Renderer {
             );
         }
 
+        this.#trackInstances(batch);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
         gl.bufferData(gl.ARRAY_BUFFER, batch.data, gl.STREAM_DRAW);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
@@ -1943,7 +2499,7 @@ export class WebglRenderer implements Renderer {
     }
 
     #flushMesh(): void {
-        if (this.#lost) {
+        if (this.#lost || this.#discarding()) {
             this.#mesh.clear();
             return;
         }
@@ -1999,6 +2555,7 @@ export class WebglRenderer implements Renderer {
             );
         }
 
+        this.#trackMesh(batch);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.#meshBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, batch.vertexData, gl.STREAM_DRAW);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, batch.indexData, gl.STREAM_DRAW);
@@ -2020,6 +2577,7 @@ export class WebglRenderer implements Renderer {
         }
 
         gl.uniform4f(locations.colorBias, bias, bias, bias, on ? 1 : 0);
+        gl.uniform2f(locations.origin, this.#originX, this.#originY);
     }
 
     /** Makes `filter` the one of the batch: its matrix (4 × 5, row by row) as `uColorMatrix` and `uColorOffset`. */
@@ -2247,9 +2805,10 @@ export class WebglRenderer implements Renderer {
      * stencil counts how many times each pixel is wound round, then one rectangle paints where it is not zero.
      */
     #fillStencil(rings: number[][], color: number, paint: PaintSource | null, fringe: number): void {
+        this.#enter();
         this.#flush();
 
-        if (this.#lost) {
+        if (this.#lost || this.#discarding()) {
             return;
         }
 
@@ -2284,9 +2843,10 @@ export class WebglRenderer implements Renderer {
 
         this.#applyClip(state.clip);
         // drawn now, not as a batch: the blend mode and the filters of the state are the ones of its draws
-        this.#batchBlend = state.blend;
+        const blend = this.#drawBlend();
+        this.#batchBlend = blend;
         this.#batchClip = state.clip;
-        this.#useFilter(state.filter);
+        this.#useFilter(state.filter?.identity === true ? null : state.filter);
         gl.enable(gl.STENCIL_TEST);
         gl.colorMask(false, false, false, false);
         gl.stencilFunc(gl.ALWAYS, 0, 0xff);
@@ -2306,7 +2866,7 @@ export class WebglRenderer implements Renderer {
         gl.colorMask(true, true, true, true);
         gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
         gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
-        this.#applyBlend(state.blend);
+        this.#applyBlend(blend);
 
         if (slot >= 0) {
             this.#drawMesh(mesh);
@@ -2485,8 +3045,10 @@ export class WebglRenderer implements Renderer {
             gl.disable(gl.SCISSOR_TEST);
         } else {
             gl.enable(gl.SCISSOR_TEST);
-            // GL counts the rows from the bottom
-            gl.scissor(clip.x0, this.canvas.height - clip.y1, clip.x1 - clip.x0, clip.y1 - clip.y0);
+            // GL counts the rows from the bottom, in the framebuffer drawn into (a layer is somewhere on the canvas)
+            const x = clip.x0 - this.#originX;
+            const y = this.canvas.height - clip.y1 - this.#originY;
+            gl.scissor(x, y, clip.x1 - clip.x0, clip.y1 - clip.y0);
         }
 
         this.#glClip = clip;
@@ -2497,11 +3059,24 @@ export class WebglRenderer implements Renderer {
      * the same ones with other values), the other kind of batch, or full.
      */
     #begin(
-        blend: BlendFunc,
+        stateBlend: BlendFunc,
         clip: ClipBox | null,
         mesh = false,
-        filter: FilterChain | null = this.#state.filter,
+        stateFilter: FilterChain | null = this.#state.filter,
     ): void {
+        let blend = stateBlend;
+
+        if (!this.#raw) {
+            this.#enter();
+
+            // in a layer the state opened, its blend mode is the one of the layer
+            if (this.#layers.at(-1)?.implicit === true) {
+                blend = SOURCE_OVER;
+            }
+        }
+
+        // the filters that only read neighbours leave the colors of the drawings as they are
+        const filter = stateFilter?.identity ? null : stateFilter;
         const waiting = this.#batch.count + this.#mesh.indexCount;
         const otherKind = mesh ? this.#batch.count > 0 : this.#mesh.indexCount > 0;
         const full = mesh ? this.#mesh.full : this.#batch.full;

@@ -8,8 +8,8 @@
 
 import type { AnyCanvas } from "../render/canvas-factory";
 import { Canvas2dRenderer } from "../render/canvas2d-renderer";
+import type { FilterSource } from "../render/filter";
 import type { Renderer, RendererFactory } from "../render/renderer";
-import type { Effect } from "./effect";
 import { WebglRenderer } from "./webgl-renderer";
 
 export type { NormalMapEntry, NormalMapFormat, NormalMapOptions, NormalMapTarget } from "../render/normal-map";
@@ -72,9 +72,11 @@ export interface WebglOptions {
     powerPreference?: WebGLPowerPreference;
     /**
      * Effects applied to the image of the world before it reaches the canvas, in order: `[bloom(), vignette()]`.
-     * The HUD (`drawHud`) is drawn over the result, sharp. Without WebGL2 they are ignored.
+     * The HUD (`drawHud`) is drawn over the result, sharp. Without WebGL2 they are ignored. The filters of
+     * `@noxfly/canvas/filters` and the effects of `@noxfly/canvas/shaders` are effects too (except those of an
+     * object only: `dropShadow`, `outline`, `glow`).
      */
-    effects?: readonly Effect[];
+    effects?: readonly FilterSource[];
     /** Applies the effects to what the HUD draws too. Default `false`. */
     effectsOnHud?: boolean;
 }
