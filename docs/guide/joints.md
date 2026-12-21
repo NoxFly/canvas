@@ -117,6 +117,8 @@ const drive = world.spawn({
 drive.set(Joint, { motorSpeed: -14 }); // forward
 ```
 
+For a vehicle the player drives, the ray vehicles of [`@noxfly/canvas/vehicle`](./vehicles.md) are often simpler: wheels that are no bodies, a grip and a suspension in the units of a driver. See [Wheel joints or a ray vehicle?](./vehicles.md#wheel-joints-or-a-ray-vehicle).
+
 ## The Joint component
 
 The spec is stored in the `Joint` component, in each body's space; the engine reads it at every step, and a write of the game (through `set`, or raw in the columns) wakes the bodies:

@@ -17,6 +17,7 @@ import * as pathfinding from "../src/pathfinding/index";
 import * as steering from "../src/steering/index";
 import * as text from "../src/text/index";
 import * as tween from "../src/tween/index";
+import * as vehicle from "../src/vehicle/index";
 import { ctxLog, record } from "./helpers/env";
 
 const g = globalThis as unknown as Record<string, unknown> & {
@@ -128,6 +129,9 @@ describe("global mode", () => {
         expect(g.Text).toBe(window.Text);
         expect(g.createCharacter).toBe(character.createCharacter);
         expect(g.Character).toBe(character.Character);
+        expect(g.createVehicle).toBe(vehicle.createVehicle);
+        expect(g.createCar).toBe(vehicle.createCar);
+        expect(g.Wheel).toBe(vehicle.Wheel);
     });
 
     it("creates a default sketch from the page hooks, sized by createCanvas", () => {

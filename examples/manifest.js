@@ -390,6 +390,11 @@ const notions = [
         "Entity filters",
         'spawn({ blend, filter, opacity }) and the accessors of an entity: three lights blended with "add" (white where they overlap, no layer), a star with outline() (a layer that holds the star only), the human of the examples at opacity 0.5 as a whole (its arms do not show the torso through them).',
     ],
+    [
+        "vehicle",
+        "Vehicles",
+        "@noxfly/canvas/vehicle, its two models driving alone: seen from the side, createVehicle() holds a truck on wheels that cast rays to the ground (springs and rays drawn), over bumps, a step and a dip; seen from above, createCar() turns in circles and drifts on its hand brake every 4 s, the sliding wheels leave marks. R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -653,6 +658,16 @@ const complete = [
         "night-garden",
         "Night garden",
         "Filters and blend modes of entities and actors: trees far away blurred in one layer (one filter object), a knight with a drop shadow, a ghost in screen at a breathing opacity (one layer), fireflies in add (no layer), stained glass in multiply, an outline on the actor under the pointer and a brightness flash on a click (interaction). The layers and passes of the frame are shown.",
+    ],
+    [
+        "hill-climb",
+        "Hill climb",
+        "A 4×4 made by createVehicle(), its wheels on ray-cast springs, over seeded hills of chain pieces that grow steeper, across two bridges of dynamic planks that give under it. The gas burns fuel: pick up the cans and the coins; in the air the pedals lean the truck; on its roof the game ends. Keys by position, a gamepad or two touch pedals; R restarts.",
+    ],
+    [
+        "top-down-racer",
+        "Top-down racer",
+        "A car seen from above made by createCar(), on a track of chain walls with six checkpoints (sensors) and a lap timer. The tires hold within their grip, the hand brake drifts and leaves tire marks, cones fly away. Keys by position, a gamepad, or a touch stick and buttons; R restarts.",
     ],
 ];
 

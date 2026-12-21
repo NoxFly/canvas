@@ -93,7 +93,7 @@ interface FakeContact {
 export class FakePhysics implements PhysicsEngine {
     public readonly world: World;
     public readonly kind = "fake";
-    public readonly features: PhysicsFeatures = FEATURES;
+    public readonly features: PhysicsFeatures;
     public readonly gravity: Vec2;
     public bounds: Rect | null;
     public readonly debug: PhysicsDebug;
@@ -116,8 +116,9 @@ export class FakePhysics implements PhysicsEngine {
     #silent = false;
     #contacts = new Map<string, FakeContact>();
 
-    public constructor(world: World, options: PhysicsEngineOptions = {}) {
+    public constructor(world: World, options: PhysicsEngineOptions = {}, features: Partial<PhysicsFeatures> = {}) {
         this.world = world;
+        this.features = { ...FEATURES, ...features };
         this.#undo.push(world.attachPhysics(this));
         this.gravity = new Vec2(options.gravity?.x ?? 0, options.gravity?.y ?? 0);
         const area: RectLike | null = options.bounds ?? null;
@@ -356,6 +357,14 @@ export class FakePhysics implements PhysicsEngine {
     }
 }
 
-export function createFakePhysics(world: World, options: PhysicsEngineOptions = {}): FakePhysics {
-    return new FakePhysics(world, options);
+/**
+ * `features` announces more than the fake engine has, for code that only reads them: its integration turns the bodies
+ * by their angular velocity, enough for the vehicles (`rotation: true`), which write the velocities themselves.
+ */
+export function createFakePhysics(
+    world: World,
+    options: PhysicsEngineOptions = {},
+    features: Partial<PhysicsFeatures> = {},
+): FakePhysics {
+    return new FakePhysics(world, options, features);
 }

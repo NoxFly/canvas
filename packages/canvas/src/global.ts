@@ -22,8 +22,8 @@ import * as filtersModule from "./filters/index";
  *   `@noxfly/canvas/controls` (`actionMap`…), `@noxfly/canvas/physics` (`createPhysics`), `@noxfly/canvas/text`
  *   (`textBlock`, `textTemplate`…), `@noxfly/canvas/pathfinding` (`NavGrid`, `findPath`…), `@noxfly/canvas/steering`
  *   (`Crowd`, `seek`, `flock`…), `@noxfly/canvas/capture` (`capture`, `download`…), `@noxfly/canvas/character`
- *   (`createCharacter`, `Character`) and `@noxfly/canvas/filters` (`grayscale`, `dropShadow`…; `blurFilter` and
- *   `pixelateFilter` for `blur` and `pixelate`) included.
+ *   (`createCharacter`, `Character`), `@noxfly/canvas/filters` (`grayscale`, `dropShadow`…; `blurFilter` and
+ *   `pixelateFilter` for `blur` and `pixelate`) and `@noxfly/canvas/vehicle` (`createVehicle`, `createCar`…) included.
  * - When the page defines `setup`, `update` or `draw` as globals, a default sketch is created once
  *   the document is parsed: it fills the window, and `createCanvas()` in `setup` resizes it.
  * - The drawing methods of its `Graphics` are globals (`fill`, `circle`, `push`…), and so are live
@@ -53,6 +53,7 @@ import * as steeringModule from "./steering/index";
 import * as text from "./text/index";
 import * as tilemap from "./tilemap/index";
 import * as tweenModule from "./tween/index";
+import * as vehicleModule from "./vehicle/index";
 import * as world from "./world/index";
 
 /** Settings of the default sketch that `createCanvas` can change. */
@@ -131,6 +132,7 @@ for (const [name, value] of [
         FILTER_NAMES[name] ?? name,
         value,
     ]),
+    ...Object.entries(vehicleModule),
 ]) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
 }

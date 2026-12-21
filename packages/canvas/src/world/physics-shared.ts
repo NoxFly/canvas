@@ -191,7 +191,7 @@ export function spawnBoundsWalls(world: World, rect: Rect): Entity[] {
 }
 
 /**
- * Bodies without a collider are points: gravity, forces and damping, then the motion; the dynamic ones are kept
+ * Bodies without a collider are points: gravity, forces, torque and damping, then the motion; the dynamic ones are kept
  * inside the bounds (the walls stop the others). `skip`: bodies the engine moves itself (a compound body whose
  * colliders are all on its children).
  */
@@ -236,6 +236,10 @@ export function integratePoints(
 
             v.x[e] = vx;
             v.y[e] = vy;
+            // a point has no inertia (0): only a body given one turns by its torque
+            const angular = (v.angular[e] as number) + (b.torque[e] as number) * (b.invInertia[e] as number) * dt;
+            const angularDamping = b.angularDamping[e] as number;
+            v.angular[e] = angularDamping > 0 ? angular / (1 + dt * angularDamping) : angular;
             b.forceX[e] = 0;
             b.forceY[e] = 0;
             b.torque[e] = 0;
