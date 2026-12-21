@@ -10,10 +10,13 @@
 
 import { Color } from "../core/color/color";
 import { type AnyCanvas, type Context2D, createCanvas } from "../render/canvas-factory";
-import type { GlyphRun, ImageCrop, Renderer } from "../render/renderer";
+import { versionOf } from "../render/image-source";
+import { warnOnce } from "../render/paint";
+import type { GlyphField, GlyphRun, ImageCrop, Renderer } from "../render/renderer";
 import { sourceSize } from "../render/source-size";
 import type { SpriteFrame } from "../render/sprite";
 import type { BitmapFont, BitmapGlyph, GlyphVisitor } from "./bitmap-font";
+import { drawFields, pageId } from "./field";
 
 /** Rounds a position to whole device pixels, on each axis. */
 export interface Snap {
@@ -69,8 +72,6 @@ const TINTED_PAGES = 16;
 const WHITE = new Color(1, 1, 1);
 
 const tinted = new Map<string, AnyCanvas>();
-const pageIds = new WeakMap<object, number>();
-let nextPageId = 1;
 
 /** A page of a font multiplied by a color, made once (fonts do not change their pages) and kept. */
 function tintedPage(page: CanvasImageSource, color: Color): CanvasImageSource {
@@ -82,14 +83,8 @@ function tintedPage(page: CanvasImageSource, color: Color): CanvasImageSource {
         return page;
     }
 
-    let id = pageIds.get(page);
-
-    if (id === undefined) {
-        id = nextPageId++;
-        pageIds.set(page, id);
-    }
-
-    const key = `${id}|${r},${g},${b}`;
+    // a page made at run time changes: its version is in the key
+    const key = `${pageId(page)}.${versionOf(page) ?? 0}|${r},${g},${b}`;
     const kept = tinted.get(key);
 
     if (kept) {
@@ -150,6 +145,33 @@ function drawImages(renderer: Renderer, run: GlyphRun): void {
     renderer.setAlpha(alpha);
 }
 
+/** Texels a made bold moves the edges of a glyph of a field: about the stems of a bold. */
+function boldDilation(font: BitmapFont): number {
+    return font.size / 32;
+}
+
+/** Texels of the pages each glyph of a made bold moves the pen further: its second drawing, or its wider field. */
+export function boldAdvance(font: BitmapFont): number {
+    return font.field ? 2 * boldDilation(font) : 1;
+}
+
+/** The outline of a bitmap font: its glyphs drawn around them, `width` pixels away in eight directions. */
+function ringOf(width: number): number[] {
+    const ring: number[] = [];
+
+    for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+            if (dx !== 0 || dy !== 0) {
+                ring.push(dx * width, dy * width);
+            }
+        }
+    }
+
+    return ring;
+}
+
+const IN_PLACE: readonly number[] = [0, 0];
+
 /** The glyphs of the runs drawn, gathered: grown as needed, never shrunk. */
 class GlyphBuffer implements GlyphRun, GlyphVisitor {
     public count = 0;
@@ -158,6 +180,7 @@ class GlyphBuffer implements GlyphRun, GlyphVisitor {
     public boxes = new Float64Array(256);
     public crops = new Float32Array(256);
     public color: Color | null = null;
+    public field: GlyphField | null = null;
     /** Where the glyphs go: pen origin, baseline, scale, offsets of the copies (bold, outline). */
     public originX = 0;
     public baseline = 0;
@@ -239,10 +262,39 @@ class GlyphBuffer implements GlyphRun, GlyphVisitor {
 const buffer = new GlyphBuffer();
 
 /**
- * Draws `text` in a bitmap font from (x, baseline), in the fill of the renderer (or `color`), once for each offset
- * of `copies` (pairs of x, y: an outline is the glyphs drawn around in its color). The characters without glyphs
- * are drawn with the fallback font, by `text()` (or `strokeText()` for an `outline`). `spacing`: pixels after each
- * character.
+ * The field of the glyphs of `look`, their edge moved out by a made bold and by `outline` pixels; `null` for
+ * pictures. An edge cannot move past the range of the field: it stops before, with a warning.
+ */
+function fieldOf(look: BitmapLook, outline: number | null): GlyphField | null {
+    const font = look.font;
+    const field = font.field;
+
+    if (!field) {
+        return null;
+    }
+
+    const bold = look.bold ? boldDilation(font) : 0;
+    const out = outline === null ? 0 : (outline * font.size) / look.size;
+    const most = Math.max(0, field.range / 2 - 1);
+    let dilate = bold + out;
+
+    if (dilate > most) {
+        warnOnce(
+            "text-field-outline",
+            `text: an outline of ${outline} pixels at size ${look.size} is wider than the range of the field of ${font.name} (${field.range} texels at size ${font.size}): it is made thinner.`,
+        );
+        dilate = most;
+    }
+
+    const channels = field.type === "sdf" || field.type === "psdf" ? 1 : 3;
+    return { channels, range: field.range, dilate };
+}
+
+/**
+ * Draws `text` in a bitmap font from (x, baseline), in the fill of the renderer (or `color`). `outline`: the
+ * width of the outline drawn by this pass (`null`: the fill): a field moves the edges of its glyphs out, a picture is
+ * drawn around in eight directions. The characters without glyphs are drawn with the fallback font, by `text()` (or
+ * `strokeText()` for an outline). `spacing`: pixels after each character.
  */
 export function drawBitmapRun(
     renderer: Renderer,
@@ -251,16 +303,17 @@ export function drawBitmapRun(
     x: number,
     baseline: number,
     spacing: number,
-    copies: readonly number[],
-    outline: boolean,
+    outline: number | null,
     snap: Snap,
 ): void {
     const font = look.font;
     const texel = look.size / font.size;
     const slanted = look.italic;
+    const field = fieldOf(look, outline);
+    const copies = outline === null || field ? IN_PLACE : ringOf(outline);
     let offsets = copies;
 
-    if (look.bold) {
+    if (look.bold && !field) {
         const doubled: number[] = [];
 
         for (let k = 0; k < copies.length; k += 2) {
@@ -272,12 +325,14 @@ export function drawBitmapRun(
         offsets = doubled;
     }
 
-    buffer.reset(look, x, baseline, offsets, slanted ? NO_SNAP : snap);
-    const extra = look.bold ? 1 : 0;
+    // the glyphs of a field are smooth at any scale: they are not put on whole pixels
+    buffer.reset(look, x, baseline, offsets, slanted || field ? NO_SNAP : snap);
+    const extra = look.bold ? boldAdvance(font) : 0;
     font.walk(text, look.size, extra, spacing, look.fallback, buffer);
     buffer.color = null;
+    buffer.field = field;
     renderer.save();
-    renderer.setSmoothing(font.smoothing);
+    renderer.setSmoothing(field ? true : font.smoothing);
 
     if (slanted) {
         renderer.transform(1, 0, -SLANT, 1, SLANT * baseline, 0);
@@ -286,6 +341,8 @@ export function drawBitmapRun(
     if (buffer.count > 0) {
         if (renderer.glyphs) {
             renderer.glyphs(buffer);
+        } else if (field) {
+            drawFields(renderer, buffer, field, fillOf(renderer));
         } else {
             drawImages(renderer, buffer);
         }
@@ -296,7 +353,7 @@ export function drawBitmapRun(
     buffer.missingText.forEach((piece: string, index: number): void => {
         const at = buffer.missingX[index] as number;
 
-        if (outline) {
+        if (outline !== null) {
             renderer.strokeText(piece, at, baseline, false);
         } else {
             renderer.text(piece, at, baseline, false);

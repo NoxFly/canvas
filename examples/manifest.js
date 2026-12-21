@@ -320,6 +320,11 @@ const notions = [
         "Capture",
         "@noxfly/canvas/capture: capture() takes pictures of a generative drawing. P saves a PNG at twice the screen resolution (pixelRatio: 2), S an SVG of the same frame (cap.svg(), every ring a vector path), V a video of 5 seconds (cap.record()). The HUD hides itself in what is captured.",
     ],
+    [
+        "sdf-text",
+        "SDF text",
+        "Text sharp at any zoom: the same word zoomed from ×0.5 to ×12 in a CSS font, in an SDF made at run time by BitmapFont.from(), and in an MSDF of msdf-atlas-gen (DM Mono); then the MSDF with an outline and a shadow made by its field.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */

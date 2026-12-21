@@ -148,8 +148,10 @@ describe("normal() of a shader paint", () => {
         }
 
         const [shapes, paths] = variants as [string, string];
-        // the fill, then the stroke over it, as the colors; none for a shadow
-        expect(shapes).toContain("vec4 surface = (vPaint & 1) != 0 ? paintNormal(0, color.a) : flatNormal(color.a);");
+        // the fill, then the stroke over it, as the colors; flat for a glyph of a distance field; none for a shadow
+        expect(shapes).toContain("vec4 surface;");
+        expect(shapes).toContain("surface = (vPaint & 1) != 0 ? paintNormal(0, color.a) : flatNormal(color.a);");
+        expect(shapes).toContain("surface = flatNormal(color.a);");
         expect(shapes).toContain("surface = edge + surface * (1.0 - stroke.a);");
         expect(shapes).toMatch(/outNormal = vNormal == \d+ \? vec4\(0\.0\) : surface;/);
         expect(shapes).toContain("gShapeLocal = p;");

@@ -338,7 +338,9 @@ void main() {
     // room around the shape for its stroke and its smooth edge (2 pixels), and for the blur of a shadow (3 sigmas)
     mat2 m = mat2(aM0.xy, aM0.zw);
     vec2 pixel = 1.0 / max(vec2(length(aM0.xy), length(aM0.zw)), vec2(1e-6));
-    vec2 pad = kind == 5 ? vec2(0.0) : vec2(strokeWidth * 0.5) + (2.0 + aBlur * 1.5) * pixel;
+    // a mask and a glyph of a field have their margin in their bitmap: the edge of a text, the range of a field
+    bool margined = kind == 5 || kind == 7;
+    vec2 pad = margined ? vec2(0.0) : vec2(strokeWidth * 0.5) + (2.0 + aBlur * 1.5) * pixel;
 
     if (kind == 4) {
         // a picture has a smooth edge too, like in Canvas2D, but one whose edges lie on the edges of the pixels covers
@@ -401,24 +403,31 @@ vec4 sampleWithin(int unit, vec2 uv, vec2 lo, vec2 hi) {
 ${bounded.join("\n")}
     return vec4(0.0);
 }
-#ifdef NOX_NORMALS
 
 ivec2 unitSize(int unit) {
 ${sizes.join("\n")}
     return ivec2(1);
-}
-#endif`;
+}`;
 }
 
 /** A shape painted by a shader with a normal(): the normal of its fill, then of its stroke over it, as the colors. */
+const OWN_SURFACE = `#ifdef NOX_NORMALS
+    vec4 surface;
+#endif
+`;
 const OWN_FILL_NORMAL = `#ifdef NOX_NORMALS
-    vec4 surface = (vPaint & 1) != 0 ? paintNormal(0, color.a) : flatNormal(color.a);
+        surface = (vPaint & 1) != 0 ? paintNormal(0, color.a) : flatNormal(color.a);
 #endif
 `;
 const OWN_STROKE_NORMAL = `
 #ifdef NOX_NORMALS
-        vec4 edge = (vPaint & 2) != 0 ? paintNormal(1, stroke.a) : flatNormal(stroke.a);
-        surface = edge + surface * (1.0 - stroke.a);
+            vec4 edge = (vPaint & 2) != 0 ? paintNormal(1, stroke.a) : flatNormal(stroke.a);
+            surface = edge + surface * (1.0 - stroke.a);
+#endif`;
+/** The glyph of a distance field is flat, even in a program whose shader has a normal(). */
+const OWN_FIELD_NORMAL = `
+#ifdef NOX_NORMALS
+        surface = flatNormal(color.a);
 #endif`;
 
 function instanceFragment(custom: CustomGlsl | null): string {
@@ -489,6 +498,34 @@ float ellipse(vec2 p, vec2 ab) {
     return k0 * (k0 - 1.0) / max(k1, 1e-6);
 }
 
+// the distance range of the field on each unit, in its texels: negative for one channel (red, SDF), positive for the
+// median of three (MSDF)
+uniform float uFieldRange[${TEXTURE_UNITS}];
+
+float median(vec3 c) {
+    return max(min(c.r, c.g), min(max(c.r, c.g), c.b));
+}
+
+// a glyph cut out of a distance field at p: its edge moved out by vSize.z texels, smooth over one pixel of the screen
+// (blurred, for a shadow), painted with the fill. The field ends range / 2 texels from the edge: a blur fades out
+// before it, rather than stopping at the side of the glyph
+vec4 fieldColor(vec2 p, float pixel) {
+    vec2 t = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
+    vec2 lo = min(vP.xy, vP.zw);
+    vec2 hi = max(vP.xy, vP.zw);
+    vec4 texel = sampleWithin(vUnit, mix(vP.xy, vP.zw, t), lo, hi);
+    float range = uFieldRange[vUnit];
+    float width = max(abs(range), 1e-6);
+    float value = range < 0.0 ? texel.r : median(texel.rgb);
+    // texels of the field under one pixel of the screen, and the range in pixels (at least one: no aliasing)
+    float texels = (hi.x - lo.x) * float(unitSize(vUnit).x) / (2.0 * max(vSize.x, 1e-6)) * pixel;
+    float screenRange = max(width / max(texels, 1e-6), 1.0);
+    float d = (value - 0.5 + vSize.z / width) * screenRange;
+    float fade = vBlur > 0.0 ? smoothstep(0.0, 0.25, value) : 1.0;
+    vec4 paint = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
+    return paint * coverage(-d, 1.0) * fade;
+}
+
 void main() {
     vec2 p = vLocal;
     gShapeUv = p / (2.0 * max(vSize.xy, vec2(1e-6))) + 0.5;
@@ -524,30 +561,36 @@ void main() {
         return;
     }
 
-    float d;
-
-    if (vKind == 0) {
-        d = roundRect(p, vSize.xy, vP);
-    } else if (vKind == 6) {
-        // square corners, inside and outside: a stroke with miter joins
-        vec2 q = abs(p) - vSize.xy;
-        d = max(q.x, q.y);
-    } else if (vKind == 1) {
-        d = length(p) - vSize.x;
-    } else if (vKind == 2) {
-        d = ellipse(p, max(vSize.xy, vec2(1e-6)));
+    vec4 color;
+${own ? OWN_SURFACE : ""}
+    if (vKind == 7) {
+        color = fieldColor(p, pixel);${own ? OWN_FIELD_NORMAL : ""}
     } else {
-        d = length(vec2(p.x - clamp(p.x, -vP.x, vP.x), p.y)) - vSize.y;
-    }
+        float d;
 
-    vec4 fill = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
-    vec4 color = fill * coverage(d, pixel);
+        if (vKind == 0) {
+            d = roundRect(p, vSize.xy, vP);
+        } else if (vKind == 6) {
+            // square corners, inside and outside: a stroke with miter joins
+            vec2 q = abs(p) - vSize.xy;
+            d = max(q.x, q.y);
+        } else if (vKind == 1) {
+            d = length(p) - vSize.x;
+        } else if (vKind == 2) {
+            d = ellipse(p, max(vSize.xy, vec2(1e-6)));
+        } else {
+            d = length(vec2(p.x - clamp(p.x, -vP.x, vP.x), p.y)) - vSize.y;
+        }
+
+        vec4 fill = (vPaint & 1) != 0 ? paintColor(0, vFill) : vFill;
+        color = fill * coverage(d, pixel);
 ${own ? OWN_FILL_NORMAL : ""}
-    if (vSize.z > 0.0) {
-        float band = abs(d) - vSize.z * 0.5;
-        vec4 strokeColor = (vPaint & 2) != 0 ? paintColor(1, vStroke) : vStroke;
-        vec4 stroke = strokeColor * coverage(band, pixel);
-        color = stroke + color * (1.0 - stroke.a);${own ? OWN_STROKE_NORMAL : ""}
+        if (vSize.z > 0.0) {
+            float band = abs(d) - vSize.z * 0.5;
+            vec4 strokeColor = (vPaint & 2) != 0 ? paintColor(1, vStroke) : vStroke;
+            vec4 stroke = strokeColor * coverage(band, pixel);
+            color = stroke + color * (1.0 - stroke.a);${own ? OWN_STROKE_NORMAL : ""}
+        }
     }
 
     outColor = color;
@@ -822,6 +865,8 @@ export interface Locations {
     q: WebGLUniformLocation | null;
     /** How the normal map of a textured mesh is read, in the variant of the G-buffer. */
     meshNormal: WebGLUniformLocation | null;
+    /** The distance ranges of the fields on the texture units, in the program of the instances. */
+    fieldRange: WebGLUniformLocation | null;
 }
 
 /** Finds the uniforms of `program`, and points its samplers of paints at their units. The program must be in use. */
@@ -839,5 +884,6 @@ export function locate(gl: WebGL2RenderingContext, program: WebGLProgram): Locat
         p: gl.getUniformLocation(program, "uPaintP"),
         q: gl.getUniformLocation(program, "uPaintQ"),
         meshNormal: gl.getUniformLocation(program, "uMeshNormalKind"),
+        fieldRange: gl.getUniformLocation(program, "uFieldRange"),
     };
 }

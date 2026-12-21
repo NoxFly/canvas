@@ -29,6 +29,11 @@ export const InstanceKind = {
     Mask: 5,
     /** Rectangle with square corners, inside and outside the stroke: a stroke with miter joins. */
     SharpRect: 6,
+    /**
+     * A glyph cut out of a distance field (SDF, MSDF) at its edge, painted with the fill: sharp at any zoom. The
+     * stroke width moves the edge out by that many texels of the field (a bold, an outline); the blur softens it.
+     */
+    Field: 7,
 } as const;
 
 export type InstanceKind = (typeof InstanceKind)[keyof typeof InstanceKind];

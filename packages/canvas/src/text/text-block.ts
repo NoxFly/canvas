@@ -6,13 +6,14 @@
  * @see https://github.com/NoxFly/canvas
  */
 
+import type { Color } from "../core/color/color";
 import { Rect } from "../core/geometry/rect";
 import type { Graphics, TextDrawable } from "../render/graphics";
 import { type Paint, type PaintValue, paintArgs, paintOf, warnOnce } from "../render/paint";
 import type { Renderer } from "../render/renderer";
 import { type FrameRef, SpriteSheet } from "../render/sprite";
 import { BitmapFont } from "./bitmap-font";
-import { type BitmapLook, drawBitmapRun, drawIcons, type IconLook, type Snap, snapper } from "./draw";
+import { type BitmapLook, boldAdvance, drawBitmapRun, drawIcons, type IconLook, type Snap, snapper } from "./draw";
 import {
     graphemes,
     type Layout,
@@ -90,14 +91,30 @@ export interface TextBlockOptions {
     breakWords?: boolean | "hyphen";
     /** `false`: the brackets are text. Default `true`. */
     markup?: boolean;
-    /** Outline of the glyphs, drawn under them, `width` pixels out. */
+    /**
+     * Outline of the glyphs, drawn under them, `width` pixels out. A font of a distance field moves the edges of its
+     * glyphs out: at most half the range of its field.
+     */
     outline?: { color: Paint; width: number } | null;
+    /**
+     * Shadow of the text (its outline included), as `g.shadow()` takes it: blur and offsets in CSS pixels on the
+     * screen, `offsetY` up in a Y-up space. The blur of a font of a distance field stops at the range of its field.
+     */
+    shadow?: TextShadow | null;
     /** The values of a template. */
     values?: TextValues | null;
     /** Locale of the numbers of a template (`"fr-FR"`); default: the browser's. */
     locale?: string;
     /** The sprites of `[icon=name]`: the frames of a sheet by name, or a frame of a sheet for each name. */
     icons?: SpriteSheet | Readonly<Record<string, IconRef>>;
+}
+
+/** The shadow of a text block. */
+export interface TextShadow {
+    color: Color | string;
+    blur?: number;
+    offsetX?: number;
+    offsetY?: number;
 }
 
 /** The size of a block, padding included. */
@@ -245,28 +262,6 @@ function iconOf(icons: TextBlockOptions["icons"], name: string): IconRef | null 
     return icon;
 }
 
-/** The outline of a bitmap font: its glyphs drawn around them, `width` pixels away in eight directions. */
-function ringOf(width: number): number[] {
-    const ring: number[] = [];
-
-    for (const [dx, dy] of [
-        [-1, -1],
-        [0, -1],
-        [1, -1],
-        [-1, 0],
-        [1, 0],
-        [-1, 1],
-        [0, 1],
-        [1, 1],
-    ] as const) {
-        ring.push(dx * width, dy * width);
-    }
-
-    return ring;
-}
-
-const IN_PLACE: readonly number[] = [0, 0];
-
 /**
  * A run in a CSS font, filled or outlined; with `spacing`, character by character, each `spacing` pixels after the
  * one before, as the layout measured it.
@@ -342,7 +337,8 @@ export class TextBlock implements TextDrawable {
         }
 
         const bitmap = style.bitmap as BitmapLook;
-        return bitmap.font.walk(text, bitmap.size, bitmap.bold ? 1 : 0, 0, bitmap.fallback, null);
+        const extra = bitmap.bold ? boldAdvance(bitmap.font) : 0;
+        return bitmap.font.walk(text, bitmap.size, extra, 0, bitmap.fallback, null);
     };
 
     public constructor(content: TextContent, options: TextBlockOptions = {}) {
@@ -473,26 +469,51 @@ export class TextBlock implements TextDrawable {
 
         renderer.setTextAlign("left", "alphabetic");
         const snap = snapper(renderer);
+        const shadow = options.shadow ?? null;
+        const outline = options.outline ?? null;
 
-        if (options.outline) {
+        // the shadow is cast by the first pass only: the outline, which is under the fill, or the fill
+        if (outline) {
             renderer.save();
-            renderer.setStroke(options.outline.color);
-            renderer.setFill(options.outline.color);
-            renderer.setLineWidth(options.outline.width * 2);
+            this.#shadow(g, shadow);
+            renderer.setStroke(outline.color);
+            renderer.setFill(outline.color);
+            renderer.setLineWidth(outline.width * 2);
             renderer.setLineJoin("round");
-            this.#drawRuns(renderer, layout, box, snap, true);
+            this.#drawRuns(renderer, layout, box, snap, outline.width);
             renderer.restore();
         }
 
-        this.#drawRuns(renderer, layout, box, snap, false);
+        if (shadow) {
+            renderer.save();
+
+            if (outline) {
+                renderer.clearShadow();
+            } else {
+                this.#shadow(g, shadow);
+            }
+        }
+
+        this.#drawRuns(renderer, layout, box, snap, null);
+
+        if (shadow) {
+            renderer.restore();
+        }
+
         renderer.restore();
     }
 
-    #drawRuns(renderer: Renderer, layout: Layout, box: Box, snap: Snap, outline: boolean): void {
+    /** Casts the shadow of the block, when it has one: the shadow of `g` stays otherwise. */
+    #shadow(g: Graphics, shadow: TextShadow | null): void {
+        if (shadow) {
+            g.shadow(shadow.color, shadow.blur ?? 0, shadow.offsetX ?? 0, shadow.offsetY ?? 0);
+        }
+    }
+
+    /** The runs of the lines: filled, or outlined `outline` pixels wide. */
+    #drawRuns(renderer: Renderer, layout: Layout, box: Box, snap: Snap, outline: number | null): void {
         const options = this.#options;
         const spacing = options.letterSpacing ?? 0;
-        // a bitmap outline is the glyphs drawn around, in the color of the outline
-        const copies = outline && options.outline ? ringOf(options.outline.width) : IN_PLACE;
         let current = -1;
         // each font setter of a 2D context parses the whole font again: only what changes is set
         let weight = "";
@@ -507,7 +528,7 @@ export class TextBlock implements TextDrawable {
                 const x = snap.x(box.textX + run.x);
 
                 if (style.icon) {
-                    if (!outline) {
+                    if (outline === null) {
                         const count = [...run.text].length;
                         drawIcons(renderer, style.icon, count, x, baseline, spacing, snap);
                     }
@@ -534,9 +555,9 @@ export class TextBlock implements TextDrawable {
                     }
                 }
 
-                if (outline) {
+                if (outline !== null) {
                     if (style.bitmap) {
-                        drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, copies, true, snap);
+                        drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, outline, snap);
                     } else {
                         drawCss(renderer, run.text, style.font, x, baseline, spacing, true, snap);
                     }
@@ -552,7 +573,7 @@ export class TextBlock implements TextDrawable {
                 }
 
                 if (style.bitmap) {
-                    drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, copies, false, snap);
+                    drawBitmapRun(renderer, style.bitmap, run.text, x, baseline, spacing, null, snap);
                 } else {
                     drawCss(renderer, run.text, style.font, x, baseline, spacing, false, snap);
                 }

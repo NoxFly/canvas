@@ -1,10 +1,10 @@
 ---
-description: "Blocks of text that lay themselves out with @noxfly/canvas/text: wrapping, alignments, ellipsis, background and padding, a light markup, templates whose values are filled when they are shown, bitmap fonts and icons in the lines."
+description: "Blocks of text that lay themselves out with @noxfly/canvas/text: wrapping, alignments, ellipsis, background and padding, a light markup, templates whose values are filled when they are shown, bitmap fonts, SDF and MSDF fonts sharp at any zoom with an outline and a shadow, and icons in the lines."
 ---
 
 # Text
 
-`g.text("Hello", x, y)` draws one string, on one line per `\n` (see [Drawing](./drawing.md#text)). `@noxfly/canvas/text` adds **text blocks**: a text that wraps to a width, aligns its lines, cuts what does not fit with an ellipsis, sits on a background, and takes a style per word from a light markup, in a CSS font or a [bitmap font](#bitmap-fonts), with sprites in its lines. A block is laid out once, and again only when it changes: drawing it measures nothing.
+`g.text("Hello", x, y)` draws one string, on one line per `\n` (see [Drawing](./drawing.md#text)). `@noxfly/canvas/text` adds **text blocks**: a text that wraps to a width, aligns its lines, cuts what does not fit with an ellipsis, sits on a background, and takes a style per word from a light markup, in a CSS font, a [bitmap font](#bitmap-fonts) or a [font of distance fields](#sdf-and-msdf-fonts) sharp at any zoom, with sprites in its lines. A block is laid out once, and again only when it changes: drawing it measures nothing.
 
 ```js
 import { createSketch } from "@noxfly/canvas";
@@ -137,6 +137,63 @@ const score = textBlock("[icon=coin] 1 250", { font: pixel, size: 16, icons: ui 
 
 `[icon=name]` (or the segment `{ icon: "name" }`) puts a frame of the `icons` of the block in the line: a `SpriteSheet` whose frames have names (an atlas), or `{ coin: { sheet, frame: 0 } }`. The icon is as high as the size of its text and stands on the baseline, in its own colors; the tags around it set that size. Frames as high as the size of a bitmap font stay sharp with it (8 × 8 icons for an 8-pixel font). An icon the block cannot find is written as it is, with one warning.
 
+## SDF and MSDF fonts
+
+A font of **distance fields** keeps, for each texel of its pages, how far it is from the edge of a glyph, rather than its color. The glyphs are cut out of the field at their edge when they are drawn: sharp at any scale, with an outline, a shadow and a made bold that cost nothing more. There are two of them:
+
+| Font | Made by | Sharp | Corners |
+| --- | --- | --- | --- |
+| **MSDF** (multi-channel) | [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen), once, from a TTF / OTF | from small sizes to ×10 and more | sharp |
+| **SDF** (one channel) | `BitmapFont.from(css)`, at run time, from a CSS font | from about ×0.25 to ×4 of its `size` | round off past that |
+
+```js
+import { BitmapFont, loadFont, textBlock } from "@noxfly/canvas/text";
+
+const mono = await loadFont("fonts/dm-mono-msdf.json"); // and its atlas, fonts/dm-mono-msdf.png
+const serif = BitmapFont.from("Georgia, serif", { size: 48, chars: BitmapFont.ASCII });
+
+const title = textBlock("Level 1", {
+    font: mono,
+    size: 64,
+    color: "#ffd166",
+    outline: { color: "#1d3557", width: 3 },
+    shadow: { color: "#000a", blur: 4, offsetX: 4, offsetY: -4 },
+});
+```
+
+- **WebGL** draws each glyph with one instance in the batch of the shapes (the shader reads the field, the median of its three channels for an MSDF): a block in a field font adds no draw call. **Canvas2D** decodes each glyph on the CPU, in its color, at the scale it has on the screen rounded to a quarter of an octave, and keeps it: a zoom decodes again only when it crosses a step (past 512 pixels, the decoding is scaled up).
+- **Outline**: `outline: { color, width }` moves the edge of the glyphs out, under them, by `width` pixels; it cannot go past half the range of the field (`distanceRange / 2` texels, at the size of the font): a wider one is made thinner, with one warning. Make the atlas with the range your outlines need (`-pxrange`).
+- **Shadow**: `shadow: { color, blur, offsetX, offsetY }` of the block (as `g.shadow()` takes it: CSS pixels on the screen, `offsetY` up in a Y-up space) is cast by the outline when there is one, else by the fill; it works with every font. In WebGL, the blur of a field font fades out at the range of the field.
+- **Bold**: a missing bold variant is made by moving the edges of the glyphs out (and the pen a little further).
+- **Color**: a plain color, as for bitmap fonts (`[color]`, `color`, else the fill of `g`).
+
+### MSDF fonts with msdf-atlas-gen
+
+Download [msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen/releases) and run it on a TTF or OTF file:
+
+```bash
+msdf-atlas-gen -font DMMono-Regular.ttf -type msdf -format png -imageout dm-mono-msdf.png -json dm-mono-msdf.json -size 48 -pxrange 8 -chars "[0x20, 0x7e], [0xa0, 0xff]" -fontname "DM Mono"
+```
+
+- `-size` is the size of the glyphs in the atlas, `-pxrange` the width of the distances in texels: an outline is at most `pxrange / 2 - 1` texels (3 pixels at `size: 48` here). `-chars` lists the characters (here ASCII and Latin-1); a character the atlas lacks is drawn with the CSS `fallback` font.
+- `-type msdf` (or `mtsdf`), `sdf` and `psdf` are read; `-yorigin` up (default) or down, both. The JSON does not name the atlas: `loadFont()` takes the PNG of the same name, or `loadFont(url, { page: "atlas.png" })`. Keep the PNG without a color profile: the distances must reach the shader as they are.
+- The JSON of [msdf-bmfont-xml](https://github.com/soimy/msdf-bmfont-xml) (BMFont JSON with `distanceField`) is read as well. `parseMsdfAtlas(json)` gives the data of the file, for `new BitmapFont(data, [atlas])`.
+
+The examples use DM Mono (SIL Open Font License) made by the command above.
+
+### SDF fonts made at run time
+
+`BitmapFont.from(css, options)` draws each glyph of a CSS font in a small canvas the first time it is drawn, computes its distance field (the exact Euclidean distance to the edge, found from the antialiased pixels of the glyph), and packs it in an atlas of its own (512² at first, doubled as needed). `chars: BitmapFont.ASCII` (95 characters) or `BitmapFont.LATIN1` (191) makes them at once: about 50 ms for ASCII at 48 pixels, twice that for LATIN1, better spent while the game loads. The kerning pairs are measured by the browser, once each. An emoji is drawn with the CSS font, in its colors.
+
+| Option | Default | Role |
+| --- | --- | --- |
+| `size` | 48 | Pixels of the glyphs in the atlas: the field is sharp from about a quarter to four times it |
+| `field` | `"sdf"` | `"none"`: the glyphs as they are, a cache of glyphs drawn like a bitmap font |
+| `radius` | `size / 6` | Texels of distance on each side of the edge: room for an outline |
+| `chars` | none | Made at once rather than when first drawn |
+
+Call it once the CSS font is loaded ([`loadAssets()`](./assets.md)): the glyphs made with a fallback font are made again when the font comes, but the line height and the baseline are measured once.
+
 ## Fonts that load
 
 A font of the page that is not loaded yet is measured with the fallback font: its widths are not kept, the font is asked for, and every block lays itself out again when it comes (`loadingdone`). Load the fonts first ([`loadAssets()`](./assets.md) with a loading screen) to avoid a frame drawn with the fallback font.
@@ -145,4 +202,4 @@ A font of the page that is not loaded yet is measured with the fallback font: it
 
 `g.strokeText(value, x, y)` draws the outline of a string with the stroke paint and the stroke weight, in Canvas2D and WebGL; draw it before the filled text. A block draws its own with `outline: { color, width }`.
 
-Examples: [Text layout](https://noxfly.github.io/canvas/examples/#text-layout), [Bitmap font](https://noxfly.github.io/canvas/examples/#bitmap-font), [Text](https://noxfly.github.io/canvas/examples/#text). The full API is in the [reference](https://noxfly.github.io/canvas/api/).
+Examples: [Text layout](https://noxfly.github.io/canvas/examples/#text-layout), [Bitmap font](https://noxfly.github.io/canvas/examples/#bitmap-font), [SDF text](https://noxfly.github.io/canvas/examples/#sdf-text), [Text](https://noxfly.github.io/canvas/examples/#text). The full API is in the [reference](https://noxfly.github.io/canvas/api/).

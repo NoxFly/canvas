@@ -6,7 +6,7 @@
  * @see https://github.com/NoxFly/canvas
  */
 
-import type { BitmapFontData, BitmapGlyph, BitmapKerning } from "./bitmap-font";
+import type { BitmapFontData, BitmapGlyph, BitmapKerning, FontField } from "./bitmap-font";
 
 type Attributes = Record<string, string>;
 
@@ -117,6 +117,7 @@ function dataOf(
     pages: readonly string[],
     chars: readonly BitmapGlyph[],
     kernings: readonly BitmapKerning[],
+    field: FontField | null = null,
 ): BitmapFontData {
     const lineHeight = numberOf(common, "lineHeight");
     // a negative size means "matching the height of the characters"
@@ -132,7 +133,23 @@ function dataOf(
         pages: [...pages],
         chars,
         kernings,
+        field,
     };
+}
+
+const FIELD_TYPES: readonly string[] = ["sdf", "psdf", "msdf", "mtsdf"];
+
+/** `distanceField` of msdf-bmfont: `{ fieldType: "msdf", distanceRange: 4 }`; null without one. */
+function fieldOf(value: unknown): FontField | null {
+    const field = value as { fieldType?: unknown; distanceRange?: unknown } | null | undefined;
+    const type = String(field?.fieldType ?? "");
+    const range = Number(field?.distanceRange);
+
+    if (!FIELD_TYPES.includes(type) || !(range > 0)) {
+        return null;
+    }
+
+    return { type: type as FontField["type"], range };
 }
 
 /** The JSON format (`msdf-bmfont-xml`, `bmfont2json`): the same fields in objects and arrays. */
@@ -149,13 +166,14 @@ function parseJson(data: Readonly<Record<string, unknown>>): BitmapFontData {
     const kernings = Array.isArray(data.kernings)
         ? (data.kernings as Readonly<Record<string, unknown>>[]).map(kerningOf)
         : [];
-    return dataOf(info, common, pages, chars, kernings);
+    return dataOf(info, common, pages, chars, kernings, fieldOf(data.distanceField));
 }
 
 /**
  * Reads a BMFont file: the text format (`.fnt` of AngelCode BMFont, Hiero), the XML one, or the JSON one (a string
- * or the object already parsed). The pages are file names, relative to the font file: load them and give them to
- * `new BitmapFont(data, pages)`, or let `loadFont()` do it all. The binary format is not read.
+ * or the object already parsed), with its `distanceField` (msdf-bmfont: the pages are SDF or MSDF). The pages are
+ * file names, relative to the font file: load them and give them to `new BitmapFont(data, pages)`, or let
+ * `loadFont()` do it all. The binary format is not read.
  */
 export function parseBmfont(source: string | Readonly<Record<string, unknown>>): BitmapFontData {
     if (typeof source !== "string") {
