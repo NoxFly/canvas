@@ -8,6 +8,7 @@
 
 import { Vec2 } from "../core/geometry/vec2";
 import type { Camera } from "./camera";
+import type { Platform } from "./platform";
 
 /** Pointer data in canvas CSS pixels, with the world point under it. */
 export interface SketchPointerEvent {
@@ -95,6 +96,8 @@ export interface InputEventMap {
     pointerdown: SketchPointerEvent;
     pointerup: SketchPointerEvent;
     pointermove: SketchPointerEvent;
+    /** The pointer left the canvas: where it left it. */
+    pointerleave: SketchPointerEvent;
     /** A press and release without a drag. */
     click: SketchPointerEvent;
     dragstart: SketchDragEvent;
@@ -110,7 +113,8 @@ export interface InputEventMap {
 
 /** What the input needs from its sketch. */
 export interface InputHost {
-    readonly canvas: HTMLCanvasElement;
+    /** The events, the gamepads and the keyboard layout come from it. */
+    readonly platform: Platform;
     /** The main camera, used when no viewport holds the pointer. */
     readonly camera: Camera;
     cameraAt(x: number, y: number): Camera | null;
@@ -274,21 +278,6 @@ function normalizeKey(key: string): string {
     return normalized;
 }
 
-/** Adds an event listener; returns the function that removes it. */
-function listenTo<E extends Event>(
-    target: EventTarget,
-    type: string,
-    handler: (event: E) => void,
-    options?: AddEventListenerOptions,
-): () => void {
-    const listener = handler as EventListener;
-    target.addEventListener(type, listener, options);
-    return (): void => target.removeEventListener(type, listener, options);
-}
-
-/** Keyboard Layout Map API (Chromium): code → character of the user's layout. */
-type LayoutNavigator = Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } };
-
 /**
  * Keyboard, pointers, wheel and gamepads of a sketch.
  *
@@ -347,19 +336,19 @@ export class Input {
         this.#primary = new PointerState(1, "mouse", host);
         this.keys = { down: this.#down, pressed: this.#pressed, released: this.#released };
         void this.#loadLayout();
-
-        const canvas = host.canvas;
-        canvas.style.touchAction = "none";
         this.#bindKeys();
 
-        this.#listen(canvas, "pointerdown", this.#onPointerDown);
-        this.#listen(canvas, "pointermove", this.#onPointerMove);
-        this.#listen(canvas, "pointerup", this.#onPointerUp);
-        this.#listen(canvas, "pointercancel", this.#onPointerUp);
-        this.#listen(canvas, "pointerleave", this.#onPointerLeave);
-        this.#listen(canvas, "wheel", this.#onWheel, { passive: false });
-        this.#listen(canvas, "contextmenu", this.#onContextMenu);
-        this.#listen(window, "blur", this.#onBlur);
+        const platform = host.platform;
+        this.#cleanup.push(
+            platform.listen("pointerdown", this.#onPointerDown),
+            platform.listen("pointermove", this.#onPointerMove),
+            platform.listen("pointerup", this.#onPointerUp),
+            platform.listen("pointercancel", this.#onPointerUp),
+            platform.listen("pointerleave", this.#onPointerLeave),
+            platform.listen("wheel", this.#onWheel),
+            platform.listen("contextmenu", this.#onContextMenu),
+            platform.onBlur(this.#onBlur),
+        );
     }
 
     /**
@@ -508,7 +497,7 @@ export class Input {
 
     /** Reads the gamepads: once per frame, before the update steps. */
     public poll(): void {
-        const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
+        const pads = this.#host.platform.gamepads();
         const count = Math.max(pads.length, this.#gamepads.length);
 
         for (let i = 0; i < count; i++) {
@@ -546,14 +535,14 @@ export class Input {
     // ── handlers ─────────────────────────────────────────────────────────
 
     async #loadLayout(): Promise<void> {
-        const keyboard = typeof navigator !== "undefined" ? (navigator as LayoutNavigator).keyboard : undefined;
-
-        if (!keyboard?.getLayoutMap) {
-            return;
-        }
-
         try {
-            const map = await keyboard.getLayoutMap();
+            const layout = this.#host.platform.keyboardLayout();
+
+            if (!layout) {
+                return;
+            }
+
+            const map = await layout;
 
             for (const [code, key] of map) {
                 if (!this.#layout.has(code) && key.trim() !== "") {
@@ -565,32 +554,10 @@ export class Input {
         }
     }
 
-    #listen<E extends Event>(
-        target: EventTarget,
-        type: string,
-        handler: (event: E) => void,
-        options?: AddEventListenerOptions,
-    ): void {
-        this.#cleanup.push(listenTo(target, type, handler, options));
-    }
-
     /** Listens to the keys of the window, or of the canvas only (`keyboard: "focus"`). */
     #bindKeys(): void {
         this.#unbindKeys?.();
-        const canvas = this.#host.canvas;
-        const focus = this.#options.keyboard === "focus";
-        const keyTarget: EventTarget = focus ? canvas : window;
-
-        if (focus && canvas.tabIndex < 0) {
-            canvas.tabIndex = 0;
-        }
-
-        const offDown = listenTo(keyTarget, "keydown", this.#onKeyDown);
-        const offUp = listenTo(keyTarget, "keyup", this.#onKeyUp);
-        this.#unbindKeys = (): void => {
-            offDown();
-            offUp();
-        };
+        this.#unbindKeys = this.#host.platform.listenKeys(this.#options.keyboard, this.#onKeyDown, this.#onKeyUp);
     }
 
     #emit<K extends keyof InputEventMap>(type: K, event: InputEventMap[K]): void {
@@ -630,7 +597,8 @@ export class Input {
         this.#released.add(code);
     }
 
-    #pointer(e: PointerEvent): PointerState {
+    /** The state of the pointer of `e`, moved to (x, y) on a canvas of `width` × `height` CSS pixels. */
+    #pointer(e: PointerEvent, x: number, y: number, width: number, height: number): PointerState {
         let state = this.#pointers.get(e.pointerId);
 
         if (!state) {
@@ -638,10 +606,9 @@ export class Input {
             this.#pointers.set(e.pointerId, state);
         }
 
-        const rect = this.#host.canvas.getBoundingClientRect();
-        state.x = e.clientX - rect.left;
-        state.y = e.clientY - rect.top;
-        state.over = state.x >= 0 && state.y >= 0 && state.x < rect.width && state.y < rect.height;
+        state.x = x;
+        state.y = y;
+        state.over = x >= 0 && y >= 0 && x < width && y < height;
         state.buttons = e.buttons;
 
         if (e.isPrimary || e.pointerType === "mouse") {
@@ -670,14 +637,14 @@ export class Input {
         return { ...this.#pointerEvent(state, e), startX: state.startX, startY: state.startY, dx, dy };
     }
 
-    readonly #onPointerDown = (e: PointerEvent): void => {
-        const state = this.#pointer(e);
+    readonly #onPointerDown = (e: PointerEvent, x: number, y: number, width: number, height: number): void => {
+        const state = this.#pointer(e, x, y, width, height);
         state.down = true;
         state.dragging = false;
         state.startX = state.x;
         state.startY = state.y;
         state.startTime = e.timeStamp;
-        this.#host.canvas.setPointerCapture?.(e.pointerId);
+        this.#host.platform.capturePointer(e.pointerId);
 
         if (e.pointerType === "mouse") {
             this.#press(`Mouse${e.button}`);
@@ -687,11 +654,11 @@ export class Input {
         this.#startPinch(e);
     };
 
-    readonly #onPointerMove = (e: PointerEvent): void => {
+    readonly #onPointerMove = (e: PointerEvent, x: number, y: number, width: number, height: number): void => {
         const state = this.#pointers.get(e.pointerId);
         const px = state?.x ?? 0;
         const py = state?.y ?? 0;
-        const current = this.#pointer(e);
+        const current = this.#pointer(e, x, y, width, height);
         this.#emit("pointermove", this.#pointerEvent(current, e));
         this.#movePinch(current, e);
 
@@ -718,8 +685,8 @@ export class Input {
         this.#emit("drag", this.#dragEvent(current, e, dx, dy));
     };
 
-    readonly #onPointerUp = (e: PointerEvent): void => {
-        const state = this.#pointer(e);
+    readonly #onPointerUp = (e: PointerEvent, x: number, y: number, width: number, height: number): void => {
+        const state = this.#pointer(e, x, y, width, height);
         const wasDown = state.down;
         state.down = false;
         const pinch = this.#pinch;
@@ -769,7 +736,7 @@ export class Input {
         this.#startPinch(e);
     };
 
-    readonly #onPointerLeave = (e: PointerEvent): void => {
+    readonly #onPointerLeave = (e: PointerEvent, x: number, y: number): void => {
         const state = this.#pointers.get(e.pointerId);
 
         if (state) {
@@ -779,23 +746,27 @@ export class Input {
         if (state && !state.down && e.pointerType !== "mouse") {
             this.#pointers.delete(e.pointerId);
         }
+
+        if (this.#listeners.get("pointerleave")?.size) {
+            const left = new PointerState(e.pointerId, e.pointerType, this.#host);
+            left.x = x;
+            left.y = y;
+            this.#emit("pointerleave", this.#pointerEvent(left, e));
+        }
     };
 
-    readonly #onWheel = (e: WheelEvent): void => {
+    readonly #onWheel = (e: WheelEvent, x: number, y: number, _width: number, height: number): void => {
         if (this.#listeners.get("wheel")?.size) {
             e.preventDefault();
         }
 
-        const rect = this.#host.canvas.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
         // deltaMode: 0 pixels, 1 lines, 2 pages (one page = the canvas height)
         let scale = 1;
 
         if (e.deltaMode === 1) {
             scale = DELTA_LINE;
         } else if (e.deltaMode === 2) {
-            scale = rect.height;
+            scale = height;
         }
 
         const camera = this.#host.cameraAt(x, y) ?? this.#host.camera;

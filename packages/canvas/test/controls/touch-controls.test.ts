@@ -15,7 +15,7 @@ import {
     vector,
     WASD,
 } from "../../src/controls/index";
-import { Camera, Input } from "../../src/index";
+import { Camera, domPlatform, Input } from "../../src/index";
 import type { Sketch } from "../../src/sketch/sketch";
 import { createGraphics, record } from "../helpers/env";
 
@@ -63,7 +63,7 @@ beforeEach(() => {
     canvas.getBoundingClientRect = (): DOMRect => ({ left: 0, top: 0, width: 400, height: 200 }) as DOMRect;
     canvas.setPointerCapture = (): void => {};
     const camera = new Camera().setScreen(400, 200, true, "center");
-    input = new Input({ canvas, camera, cameraAt: () => camera });
+    input = new Input({ platform: domPlatform({ canvas }), camera, cameraAt: () => camera });
     sketch = { canvas, input, camera, width: 400, height: 200, yUp: true } as unknown as Sketch;
     actions = actionMap({ move: vector(WASD), jump: ["Space"], fire: ["f"] });
 });
@@ -130,7 +130,7 @@ describe("touchControls", () => {
         finger("pointerup", 1, 330, 110);
 
         input.destroy();
-        input = new Input({ canvas, camera: sketch.camera, cameraAt: () => sketch.camera });
+        input = new Input({ platform: domPlatform({ canvas }), camera: sketch.camera, cameraAt: () => sketch.camera });
         sketch = { ...sketch, input } as unknown as Sketch;
         const hidden = install();
         finger("pointerdown", 1, 330, 110, "mouse");

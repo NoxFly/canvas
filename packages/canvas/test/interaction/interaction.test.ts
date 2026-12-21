@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Camera, Input, type SketchPointerEvent } from "../../src/index";
+import { Camera, domPlatform, Input, type SketchPointerEvent } from "../../src/index";
 import { type InteractionEvent, type InteractionEventType, interaction } from "../../src/interaction/index";
 import { createScene } from "../../src/scene/index";
 import type { Sketch } from "../../src/sketch/sketch";
@@ -46,7 +46,17 @@ function click(x: number, y: number): void {
 
 function install(world: World): ReturnType<typeof interaction> {
     const ix = interaction(world);
-    sketch = { canvas, input, camera } as unknown as Sketch;
+    sketch = {
+        canvas,
+        input,
+        camera,
+        get cursor(): string {
+            return canvas.style.cursor;
+        },
+        set cursor(cursor: string) {
+            canvas.style.cursor = cursor;
+        },
+    } as unknown as Sketch;
     ix.install(sketch);
     return ix;
 }
@@ -57,7 +67,7 @@ beforeEach(() => {
     canvas.getBoundingClientRect = (): DOMRect => ({ left: 10, top: 20, width: 200, height: 100 }) as DOMRect;
     canvas.setPointerCapture = (): void => {};
     camera = new Camera().setScreen(200, 100, true, "center");
-    input = new Input({ canvas, camera, cameraAt: () => camera });
+    input = new Input({ platform: domPlatform({ canvas }), camera, cameraAt: () => camera });
 });
 
 afterEach(() => {

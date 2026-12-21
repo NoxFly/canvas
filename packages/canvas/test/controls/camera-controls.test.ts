@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type CameraControlsOptions, cameraControls } from "../../src/controls/index";
-import { Camera, Input, Rect } from "../../src/index";
+import { Camera, domPlatform, Input, Rect } from "../../src/index";
 import type { Sketch } from "../../src/sketch/sketch";
 
 let canvas: HTMLCanvasElement;
@@ -80,7 +80,7 @@ beforeEach(() => {
     canvas.getBoundingClientRect = (): DOMRect => ({ left: 10, top: 20, width: 200, height: 100 }) as DOMRect;
     canvas.setPointerCapture = (): void => {};
     camera = new Camera().setScreen(200, 100, true, "center");
-    input = new Input({ canvas, camera, cameraAt: () => camera });
+    input = new Input({ platform: domPlatform({ canvas }), camera, cameraAt: () => camera });
     sketch = { canvas, input, camera, cameras: [camera], yUp: true } as unknown as Sketch;
 });
 

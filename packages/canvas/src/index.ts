@@ -209,6 +209,8 @@ export type {
     SwipeDirection,
 } from "./sketch/input";
 export { GamepadState, Input, PointerState } from "./sketch/input";
+export type { DomPlatformOptions, Platform, PlatformEventMap, PlatformHandler } from "./sketch/platform";
+export { domPlatform } from "./sketch/platform";
 export type { Plugin } from "./sketch/plugin";
 export type { Simulation, SimulationFile, SimulationOption, SimulationSettings } from "./sketch/simulation";
 export type { SketchOptions, SketchPhase, WorldOrigin } from "./sketch/sketch";

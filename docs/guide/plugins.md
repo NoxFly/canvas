@@ -110,6 +110,7 @@ Things to know:
 - `afterFrame` is the place to **read the finished image**: a WebGL canvas without `preserveDrawingBuffer` is still readable in the same task (`canvas.toBlob()`, `drawImage(canvas)`), and empty later. The [capture plugin](./capture.md) takes its pictures there.
 - A throw in a hook follows the sketch's [error policy](./sketch.md#errors), with the phase `"plugin"`.
 - `install` runs as soon as the plugin is added, possibly before `setup`: use it for listeners, and return the function that removes them.
+- Go through the sketch, not the canvas element: `sketch.input.on(...)` for the events (`pointerleave` when the pointer leaves the canvas), `sketch.cursor = "grab"` for the CSS cursor (`""` for the default one; read it in `install` to put it back in `dispose`). The page is reached through the [platform](./sketch.md#platform) of the sketch only.
 
 ```js
 function pausePlugin() {
