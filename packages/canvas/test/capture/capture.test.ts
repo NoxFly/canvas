@@ -11,7 +11,7 @@ import { type Capture, capture, download } from "../../src/capture/index";
 import { createSketch, type Graphics, Random, type Sketch, type SketchOptions } from "../../src/index";
 import { createWorld } from "../../src/world/index";
 import { ctxLog, fakeCtx } from "../helpers/env";
-import { decodeGif } from "../helpers/gif-decoder";
+import { type DecodedFrame, decodeGif } from "../helpers/gif-decoder";
 
 /** requestAnimationFrame stepped by hand. */
 const callbacks = new Map<number, FrameRequestCallback>();
@@ -423,6 +423,9 @@ describe("capture: GIF and frames", () => {
     }
 
     it("steps the sketch itself for an exact GIF, then goes on without a time jump", async () => {
+        // the frames drawn in one display frame stop after a budget of real time: on the clock of the test, it
+        // does not run out, and the three frames are drawn in one display frame however loaded the machine is
+        vi.spyOn(performance, "now").mockImplementation(() => now);
         const { sketch, cap } = await counting();
         frame();
         const before = sketch.stepCount;
@@ -444,6 +447,26 @@ describe("capture: GIF and frames", () => {
         frame();
         frame();
         expect(sketch.stepCount).toBe(before + 7);
+    });
+
+    it("gives the same exact GIF on a slow machine, one frame per display frame", async () => {
+        // each read of the clock is 20 ms later: the budget of a display frame runs out after one frame
+        let clock = now;
+
+        vi.spyOn(performance, "now").mockImplementation((): number => {
+            clock = Math.max(clock + 20, now);
+            return clock;
+        });
+
+        const { sketch, cap } = await counting();
+        frame();
+        const before = sketch.stepCount;
+        const gif = cap.record({ format: "gif", frames: 3, fps: 30, width: 20 });
+        events.length = 0;
+        await until(gif);
+        expect(events).toEqual(["hidden", "hud", "hidden", "hud", "hidden", "hud"]);
+        const decoded = decodeGif(new Uint8Array(await (await gif.result).arrayBuffer()));
+        expect(decoded.frames.map((f: DecodedFrame) => f.pixels[0])).toEqual([before + 2, before + 4, before + 6]);
     });
 
     it("gives the same file for the same seed", async () => {
