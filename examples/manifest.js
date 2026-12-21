@@ -355,6 +355,11 @@ const notions = [
         "Flow field (navigation)",
         "@noxfly/canvas/pathfinding: flowField(grid, [target]) gives every cell of a NavGrid the way to the target, found once for all: its heat map (the cost to the target), its arrows, and dots that read flow.sample(). The target goes from one corner to the other by itself.",
     ],
+    [
+        "physics-sleep",
+        "Physics: sleep",
+        "Five heaps at rest fall asleep, each its own island (stats.islands): out of the solver, the sleeping bodies fade. A heavy ball every 3 s wakes the heap it hits and only that one, which falls asleep again; a click wakes an island (entity.wake()). R to start again.",
+    ],
 ];
 
 /** Complete examples: small programs that combine several notions. */
@@ -432,7 +437,7 @@ const complete = [
     [
         "particles-bench",
         "Particles benchmark",
-        "1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays. Up / Down, mouse, G.",
+        "1000 to 50000 colliding balls: grid broadphase and impulse solver on typed arrays; the balls at rest fall asleep and dim. Up / Down, mouse, G, S.",
     ],
     [
         "sprites",
@@ -457,7 +462,7 @@ const complete = [
     [
         "galton-board",
         "Galton board",
-        "Balls through rows of pegs pile up along the binomial law; bin sensors count them. Space, R.",
+        "Balls through rows of pegs pile up along the binomial law; bin sensors count them, the balls at rest fall asleep (dimmed). Space, R.",
     ],
     [
         "render-texture-island",

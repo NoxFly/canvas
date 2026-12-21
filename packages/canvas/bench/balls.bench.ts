@@ -16,11 +16,12 @@ import { measure } from "./measure";
 
 const DT = 1 / 60;
 
-/** 2 000 balls fallen in a box: broadphase, resting contacts, warm starting. */
+/** 2 000 balls fallen in a box: broadphase, resting contacts, warm starting (awake: `sleep.bench.ts` measures them asleep). */
 test("balls", async ({ bench }) => {
     const world = createWorld({ capacity: 4096 });
     const random = new Random(7);
-    createPhysics(world, { gravity: { x: 0, y: -980 }, bounds: { x: -400, y: -300, width: 800, height: 600 } });
+    const bounds = { x: -400, y: -300, width: 800, height: 600 };
+    createPhysics(world, { gravity: { x: 0, y: -980 }, bounds, sleep: false });
 
     for (let i = 0; i < 2000; i++) {
         const x = random.float(-390, 390);

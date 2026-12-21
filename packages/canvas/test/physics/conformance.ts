@@ -47,17 +47,20 @@ function box10x10(): { type: "box"; width: number; height: number } {
     return { type: "box", width: 10, height: 10 };
 }
 
-/** Copies the moving state of every entity: what a game saves next to the engine snapshot. */
+/** Copies the moving state of every entity (sleep included): what a game saves next to the engine snapshot. */
 function saveMotion(world: World): Float64Array[] {
     const t = world.fields(Transform);
     const v = world.fields(Velocity);
-    return [t.x, t.y, t.rotation, v.x, v.y, v.angular].map((column: ArrayLike<number>) => Float64Array.from(column));
+    const b = world.fields(Body);
+    const columns = [t.x, t.y, t.rotation, v.x, v.y, v.angular, b.sleeping];
+    return columns.map((column: ArrayLike<number>) => Float64Array.from(column));
 }
 
 function loadMotion(world: World, saved: Float64Array[]): void {
     const t = world.fields(Transform);
     const v = world.fields(Velocity);
-    const columns = [t.x, t.y, t.rotation, v.x, v.y, v.angular];
+    const b = world.fields(Body);
+    const columns = [t.x, t.y, t.rotation, v.x, v.y, v.angular, b.sleeping];
 
     columns.forEach((column: { set(values: ArrayLike<number>): void }, i: number) => {
         column.set(saved[i] as Float64Array);
@@ -310,7 +313,8 @@ export function conformance(name: string, create: EngineFactory): void {
             const floor = world.spawn({ body: { type: "static", restitution: 0 }, collider: box10x10() });
             const resting = world.spawn({
                 y: 7,
-                body: { restitution: 0, impulseThreshold: Number.POSITIVE_INFINITY },
+                // awake: a sleeping pair passes nothing
+                body: { restitution: 0, impulseThreshold: Number.POSITIVE_INFINITY, canSleep: false },
                 collider: { type: "circle", radius: 2 },
             });
             const hits: number[] = [];
@@ -371,6 +375,48 @@ export function conformance(name: string, create: EngineFactory): void {
         });
 
         const features = create(createWorld()).features;
+
+        it.runIf(features.sleeping)(
+            "puts a body at rest to sleep, wakes it by a write or wake(), never with canSleep 0",
+            () => {
+                const world = createWorld();
+                const engine = create(world, { gravity: { x: 0, y: -500 } });
+                box(world, 0, 0, 200, 10);
+                const resting = ball(world, -40, 9, 4);
+                const restless = world.spawn({
+                    x: 40,
+                    y: 9,
+                    body: { type: "dynamic", canSleep: false },
+                    collider: { type: "circle", radius: 4 },
+                });
+                steps(world, 240);
+                expect(resting.sleeping).toBe(true);
+                expect(restless.sleeping).toBe(false);
+                expect(engine.stats.sleeping).toBe(1);
+                expect([resting.vx, resting.vy]).toEqual([0, 0]);
+                // a velocity written by the game wakes it
+                resting.vy = 30;
+                steps(world, 1);
+                expect(resting.sleeping).toBe(false);
+                steps(world, 240);
+                expect(resting.sleeping).toBe(true);
+                engine.wake(resting);
+                expect(resting.sleeping).toBe(false);
+                engine.sleep(resting);
+                expect(resting.sleeping).toBe(true);
+            },
+        );
+
+        it.runIf(!features.sleeping)("never puts a body to sleep without features.sleeping", () => {
+            const world = createWorld();
+            const engine = create(world, { gravity: { x: 0, y: -500 } });
+            box(world, 0, 0, 200, 10);
+            const resting = ball(world, 0, 9, 4);
+            steps(world, 240);
+            engine.sleep(resting);
+            expect(resting.sleeping).toBe(false);
+            expect(engine.stats.sleeping).toBe(0);
+        });
 
         it.runIf(features.oneWay)("lets a body through a OneWay segment from below, and holds it from above", () => {
             const world = createWorld();

@@ -545,6 +545,24 @@ export class Entity {
         return this;
     }
 
+    /** Asleep: at rest with its island, out of the solver until something wakes it (`Body.sleeping`). */
+    public get sleeping(): boolean {
+        return this.#read(Body, "sleeping", 0) === 1;
+    }
+
+    /** Wakes the body up, and its island with it at the next step. */
+    public wake(): this {
+        const physics = this.world.physics;
+
+        if (physics) {
+            physics.wake(this);
+        } else {
+            this.#body().sleeping[this.index] = 0;
+        }
+
+        return this;
+    }
+
     /**
      * Adds a force (mass × units per second²) for the next step. At a `point` of the world away from the center of
      * mass, it also turns the body.

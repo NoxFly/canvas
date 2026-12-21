@@ -9,16 +9,18 @@
 // Galton board: balls fall through rows of pegs, going left or right at each one, and pile up
 // in bins. Each bin gets a number of balls close to the binomial law (the curve): with many
 // rows it is a bell. Pegs, walls and floor are static bodies; each bin holds a sensor whose
-// onCollisionStart counts the balls coming in, once each. Space: drop faster · R: start again.
+// onCollisionStart counts the balls coming in, once each. The balls at rest in the bins fall asleep (dimmed):
+// out of the solver, a full board costs little. Space: drop faster · R: start again.
 import { createSketch, random } from "@noxfly/canvas";
 import { createPhysics } from "@noxfly/canvas/physics";
-import { createWorld } from "@noxfly/canvas/world";
+import { Body, createWorld, Shape } from "@noxfly/canvas/world";
 
 const ROWS = 10;
 const BINS = ROWS + 1;
 
 const world = createWorld();
-createPhysics(world, { gravity: { x: 0, y: -2025 } });
+const physics = createPhysics(world, { gravity: { x: 0, y: -2025 } });
+const balls = world.query([Body, Shape]);
 
 let geo;
 let counts;
@@ -136,6 +138,19 @@ function dropBall() {
     });
 }
 
+// the balls asleep dim, eased toward their state
+world.addSystem(dt => {
+    const sleeping = world.fields(Body).sleeping;
+    const alpha = world.fields(Shape).alpha;
+    const ease = Math.min(1, dt * 5);
+
+    for (let i = 0; i < balls.count; i++) {
+        const e = balls.entities[i];
+        const target = sleeping[e] === 1 ? 0.45 : 1;
+        alpha[e] += (target - alpha[e]) * ease;
+    }
+});
+
 // the binomial law, scaled to the height of the piles: the bins should follow it
 world.addDrawSystem(g => {
     const total = counts.reduce((a, b) => a + b, 0);
@@ -193,8 +208,10 @@ createSketch({
     drawHud(g, s) {
         const total = counts.reduce((a, b) => a + b, 0);
         g.noStroke().fill("#e6edf3").textSize(15).textAlign("left", "top");
-        g.text(`${total} / ${geo.capacity} balls · ${ROWS} rows`, 12, 12);
-        g.fill("#8b98a8").textSize(13).text("space: drop faster · R: start again · red: binomial law", 12, 34);
+        g.text(`${total} / ${geo.capacity} balls · ${ROWS} rows · ${physics.stats.sleeping} asleep`, 12, 12);
+        g.fill("#8b98a8")
+            .textSize(13)
+            .text("space: drop faster · R: start again · red: binomial law · dim: asleep", 12, 34);
 
         // counts under the bins
         const camera = s.camera;

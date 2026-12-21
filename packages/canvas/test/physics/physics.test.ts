@@ -595,6 +595,7 @@ describe("debug", () => {
         expect(world.debugInfo()).toEqual([
             "world: 2 entities",
             `physics: 1 contacts · ${physics.stats.time.toFixed(2)} ms`,
+            "sleep: 0 asleep · 1 islands",
         ]);
         (fakeCtx as Record<string, unknown>).globalAlpha = 1;
         const g = createGraphics();
