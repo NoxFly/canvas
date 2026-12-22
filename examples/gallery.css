@@ -1,0 +1,260 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+:root {
+    --bg: #111;
+    --panel: #181818;
+    --border: #2a2a2a;
+    --text: #ddd;
+    --muted: #888;
+    --accent: #4fc3f7;
+    color-scheme: dark;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font:
+        14px / 1.4 system-ui,
+        sans-serif;
+}
+
+body {
+    display: flex;
+}
+
+#sidebar {
+    display: flex;
+    flex-direction: column;
+    width: 260px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+}
+
+#sidebar header {
+    padding: 16px 16px 8px;
+}
+
+#sidebar h1 {
+    margin: 0;
+    font-size: 18px;
+}
+
+#sidebar header p {
+    margin: 0;
+    color: var(--muted);
+}
+
+#filter {
+    margin: 8px 16px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text);
+}
+
+#menu {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 16px;
+}
+
+#menu h3 {
+    margin: 16px 16px 4px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+#menu a {
+    display: block;
+    padding: 3px 16px 3px 24px;
+    color: var(--text);
+    text-decoration: none;
+}
+
+#menu a:hover {
+    color: var(--accent);
+}
+
+#menu a.selected {
+    color: var(--accent);
+    background: #4fc3f71a;
+}
+
+#menu a.hidden,
+#menu h3.hidden {
+    display: none;
+}
+
+main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+#info {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+#info > div {
+    flex: 1;
+    min-width: 0;
+}
+
+#title {
+    margin: 0;
+    font-size: 16px;
+}
+
+#description {
+    margin: 0;
+    color: var(--muted);
+}
+
+#source {
+    color: var(--accent);
+}
+
+#renderer {
+    display: flex;
+}
+
+#renderer button {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+#renderer button:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+#renderer button:last-child {
+    margin-left: -1px;
+    border-radius: 0 4px 4px 0;
+}
+
+#renderer button[aria-pressed="true"] {
+    position: relative;
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+#code-toggle,
+#code-copy {
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+#code-toggle:hover,
+#code-copy:hover {
+    border-color: var(--accent);
+}
+
+#code-toggle[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+#stage {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+#viewer {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: #000;
+}
+
+#code {
+    display: flex;
+    flex-direction: column;
+    width: min(48%, 760px);
+    flex-shrink: 0;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+}
+
+#code[hidden] {
+    display: none;
+}
+
+#code header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-family: ui-monospace, Consolas, monospace;
+}
+
+#code pre {
+    flex: 1;
+    margin: 0;
+    padding: 12px 16px;
+    overflow: auto;
+    font:
+        13px / 1.5 ui-monospace,
+        Consolas,
+        monospace;
+    tab-size: 4;
+}
+
+/* syntax colors */
+.tok-comment {
+    color: #6a9955;
+}
+
+.tok-string {
+    color: #ce9178;
+}
+
+.tok-number {
+    color: #b5cea8;
+}
+
+.tok-keyword {
+    color: #c586c0;
+}
+
+.tok-call {
+    color: #dcdcaa;
+}
+
+.tok-const {
+    color: #4fc1ff;
+}

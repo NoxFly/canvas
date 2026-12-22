@@ -1,0 +1,8 @@
+packages:
+  - packages/*
+  - apps/*
+  - examples
+  - docs
+
+allowBuilds:
+  esbuild: true

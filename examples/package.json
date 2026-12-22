@@ -1,0 +1,17 @@
+{
+    "name": "examples",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "visual": "node visual-test.mjs"
+    },
+    "dependencies": {
+        "@noxfly/canvas": "workspace:*"
+    },
+    "devDependencies": {
+        "playwright-core": "^1.66.0",
+        "vite": "^8.4.2"
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "name": "docs",
+    "private": true,
+    "type": "module",
+    "license": "AGPL-3.0-or-later",
+    "scripts": {
+        "dev": "vitepress dev",
+        "build": "vitepress build",
+        "preview": "vitepress preview",
+        "api": "typedoc"
+    },
+    "devDependencies": {
+        "typedoc": "^0.28.20",
+        "typescript": "~6.0.3",
+        "vitepress": "^1.6.4"
+    }
+}

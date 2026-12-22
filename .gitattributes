@@ -1,0 +1,2 @@
+# Check out text files with LF everywhere: Biome and the snapshots expect LF
+* text=auto eol=lf

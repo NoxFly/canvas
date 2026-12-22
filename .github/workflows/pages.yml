@@ -1,0 +1,64 @@
+name: Pages
+
+# The site of noxfly.github.io/canvas: the VitePress documentation at the root,
+# the TypeDoc reference in api/ and the examples gallery in examples/.
+on:
+  push:
+    branches: [v2]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # VitePress reads the git history for the "last updated" dates
+          fetch-depth: 0
+
+      # pnpm version comes from the "packageManager" field of package.json
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm docs:build
+      - run: pnpm docs:api
+      - run: pnpm --filter examples build
+
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp -r docs/.vitepress/dist/. _site/
+          cp -r docs/.vitepress/dist-api _site/api
+          cp -r examples/dist _site/examples
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

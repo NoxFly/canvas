@@ -1,0 +1,162 @@
+{
+    "name": "@noxfly/canvas",
+    "version": "2.0.0",
+    "description": "Lightweight 2D canvas library for TypeScript: a simple API over the native canvas, an automatic optimized animation loop, and a WebGL2 renderer (shaders, post-processing, 2D lighting) one line away.",
+    "type": "module",
+    "license": "AGPL-3.0-or-later",
+    "author": "NoxFly",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/NoxFly/canvas.git",
+        "directory": "packages/canvas"
+    },
+    "bugs": {
+        "url": "https://github.com/NoxFly/canvas/issues"
+    },
+    "homepage": "https://github.com/NoxFly/canvas#readme",
+    "keywords": [
+        "canvas",
+        "2d",
+        "typescript",
+        "drawing",
+        "animation",
+        "p5",
+        "p5js",
+        "creative-coding",
+        "generative-art",
+        "game",
+        "game-loop",
+        "simulation",
+        "webgl",
+        "webgl2",
+        "shaders",
+        "post-processing",
+        "lighting",
+        "ecs",
+        "physics",
+        "noise",
+        "particles"
+    ],
+    "sideEffects": [
+        "./src/global.ts",
+        "./src/global-webgl.ts",
+        "./src/core/geometry/swizzle.ts",
+        "./src/core/geometry/vec.ts",
+        "./dist/canvas.iife.js",
+        "./dist/canvas.iife.min.js",
+        "./dist/canvas.webgl.iife.js",
+        "./dist/canvas.webgl.iife.min.js"
+    ],
+    "files": [
+        "dist",
+        "AGENTS.md",
+        "README.md"
+    ],
+    "main": "./dist/index.js",
+    "module": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "unpkg": "./dist/canvas.iife.min.js",
+    "jsdelivr": "./dist/canvas.iife.min.js",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        },
+        "./world": {
+            "types": "./dist/world.d.ts",
+            "import": "./dist/world.js"
+        },
+        "./webgl": {
+            "types": "./dist/webgl.d.ts",
+            "import": "./dist/webgl.js"
+        },
+        "./assets": {
+            "types": "./dist/assets.d.ts",
+            "import": "./dist/assets.js"
+        },
+        "./tilemap": {
+            "types": "./dist/tilemap.d.ts",
+            "import": "./dist/tilemap.js"
+        },
+        "./scene": {
+            "types": "./dist/scene.d.ts",
+            "import": "./dist/scene.js"
+        },
+        "./interaction": {
+            "types": "./dist/interaction.d.ts",
+            "import": "./dist/interaction.js"
+        },
+        "./controls": {
+            "types": "./dist/controls.d.ts",
+            "import": "./dist/controls.js"
+        },
+        "./physics": {
+            "types": "./dist/physics.d.ts",
+            "import": "./dist/physics.js"
+        },
+        "./shaders": {
+            "types": "./dist/shaders.d.ts",
+            "import": "./dist/shaders.js"
+        },
+        "./save": {
+            "types": "./dist/save.d.ts",
+            "import": "./dist/save.js"
+        },
+        "./particles": {
+            "types": "./dist/particles.d.ts",
+            "import": "./dist/particles.js"
+        },
+        "./text": {
+            "types": "./dist/text.d.ts",
+            "import": "./dist/text.js"
+        },
+        "./pathfinding": {
+            "types": "./dist/pathfinding.d.ts",
+            "import": "./dist/pathfinding.js"
+        },
+        "./tween": {
+            "types": "./dist/tween.d.ts",
+            "import": "./dist/tween.js"
+        },
+        "./steering": {
+            "types": "./dist/steering.d.ts",
+            "import": "./dist/steering.js"
+        },
+        "./capture": {
+            "types": "./dist/capture.d.ts",
+            "import": "./dist/capture.js"
+        },
+        "./character": {
+            "types": "./dist/character.d.ts",
+            "import": "./dist/character.js"
+        },
+        "./filters": {
+            "types": "./dist/filters.d.ts",
+            "import": "./dist/filters.js"
+        },
+        "./worker": {
+            "types": "./dist/worker.d.ts",
+            "import": "./dist/worker.js"
+        },
+        "./vite": {
+            "types": "./dist/vite.d.ts",
+            "import": "./dist/vite.js"
+        },
+        "./vehicle": {
+            "types": "./dist/vehicle.d.ts",
+            "import": "./dist/vehicle.js"
+        },
+        "./global": "./dist/canvas.iife.js",
+        "./global.min": "./dist/canvas.iife.min.js",
+        "./global.webgl": "./dist/canvas.webgl.iife.js",
+        "./global.webgl.min": "./dist/canvas.webgl.iife.min.js",
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "build": "tsdown",
+        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+    },
+    "devDependencies": {
+        "tsdown": "^0.23.10"
+    }
+}

@@ -1,0 +1,1 @@
+A text file comes back as a string. Anything the browser can fetch can be a manifest entry: a level written by hand, a shader, a dialogue script.

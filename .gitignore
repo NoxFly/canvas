@@ -1,3 +1,10 @@
 node_modules
 package-lock.json
+dist/
+coverage/
+*.tsbuildinfo
 tmp/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/.vitepress/dist-api/
+packages/canvas/bench/results/

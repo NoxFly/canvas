@@ -1,0 +1,81 @@
+{
+    "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+    "vcs": {
+        "enabled": true,
+        "clientKind": "git",
+        "useIgnoreFile": true
+    },
+    "files": {
+        // the v1 builds at the root are not linted (they are removed from the v2 branch)
+        "includes": [
+            "packages/**",
+            "examples/**",
+            "scripts/**",
+            "docs/**",
+            "*.ts",
+            "*.json",
+            "*.jsonc",
+            ".github/**",
+            "!**/dist",
+            "!docs/.vitepress/cache",
+            "!**/*.md"
+        ]
+    },
+    "formatter": {
+        "enabled": true,
+        "indentStyle": "space",
+        "indentWidth": 4,
+        "lineWidth": 120,
+        "lineEnding": "lf"
+    },
+    "javascript": {
+        "formatter": {
+            "quoteStyle": "double",
+            "semicolons": "always",
+            "trailingCommas": "all",
+            "arrowParentheses": "asNeeded",
+            "operatorLinebreak": "before"
+        }
+    },
+    "linter": {
+        "enabled": true,
+        "rules": {
+            "preset": "recommended",
+            "style": {
+                "useBlockStatements": "error",
+                "useConsistentMemberAccessibility": { "level": "error", "options": { "accessibility": "explicit" } },
+                "useConsistentTypeDefinitions": { "level": "error", "options": { "style": "interface" } },
+                "noNestedTernary": "error",
+                "noNonNullAssertion": "error",
+                "useFilenamingConvention": "error"
+            },
+            "nursery": {
+                "useExplicitType": "error"
+            }
+        }
+    },
+    "assist": {
+        "enabled": true,
+        "actions": {
+            "source": {
+                "organizeImports": "on"
+            }
+        }
+    },
+    "overrides": [
+        {
+            // YAML: 2 spaces, as in the .editorconfig
+            "includes": ["**/*.yml", "**/*.yaml"],
+            "formatter": { "indentWidth": 2 }
+        },
+        {
+            // Vue: Biome reads the <script> only, so what the template uses looks unused
+            "includes": ["**/*.vue"],
+            "linter": {
+                "rules": {
+                    "correctness": { "noUnusedVariables": "off", "noUnusedImports": "off" }
+                }
+            }
+        }
+    ]
+}

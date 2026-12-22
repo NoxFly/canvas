@@ -1,0 +1,33 @@
+{
+    "name": "canvas-monorepo",
+    "private": true,
+    "type": "module",
+    "license": "AGPL-3.0-or-later",
+    "packageManager": "pnpm@12.29.0",
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "build": "pnpm -r --filter ./packages/* build",
+        "typecheck": "pnpm -r typecheck",
+        "test": "vitest run",
+        "lint": "biome check && node scripts/check-blank-lines.mjs && node scripts/check-headers.mjs",
+        "format": "node scripts/check-headers.mjs --fix && node scripts/check-blank-lines.mjs --fix && biome check --write",
+        "dev": "pnpm --filter examples dev",
+        "docs:dev": "pnpm --filter docs dev",
+        "docs:build": "pnpm --filter docs build",
+        "docs:preview": "pnpm --filter docs preview",
+        "docs:api": "pnpm --filter docs api",
+        "bench": "vitest bench --run --reporter verbose",
+        "bench:baseline": "vitest bench --run --reporter verbose"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "^2.6.11",
+        "@types/node": "^26.6.12",
+        "happy-dom": "^21.0.4",
+        "oxc-parser": "^0.162.0",
+        "rolldown": "^1.5.0",
+        "typescript": "^7.0.2",
+        "vitest": "^5.1.2"
+    }
+}

@@ -1,0 +1,186 @@
+/**
+ * @copyright Copyright (C) 2019 NoxFly
+ * @license AGPL-3.0-or-later, see LICENSE.txt
+ * @author NoxFly
+ * @package NoxFly/canvas
+ * @see https://github.com/NoxFly/canvas
+ */
+
+/* The settings of the open paint, over the right of the canvas, the tabs, and the banner of Canvas2D. */
+#panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 340px;
+    box-sizing: border-box;
+    padding: 16px 18px;
+    overflow-y: auto;
+    background: rgb(16 21 31 / 94%);
+    border-left: 1px solid #263042;
+    color: #d6e0ec;
+    font:
+        13px / 1.4 system-ui,
+        sans-serif;
+}
+
+#panel[hidden],
+#looks[hidden],
+#banner[hidden] {
+    display: none;
+}
+
+/* Paints or effects: at the top, in the middle of the canvas. */
+#tabs {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    display: flex;
+    transform: translateX(-50%);
+    border: 1px solid #3a4558;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#tabs button {
+    padding: 6px 14px;
+    border: 0;
+    background: rgb(16 21 31 / 90%);
+    color: #aebdd0;
+    font:
+        13px system-ui,
+        sans-serif;
+    cursor: pointer;
+}
+
+#tabs button.on {
+    background: #2c3a52;
+    color: #fff;
+}
+
+#panel h2 {
+    margin: 14px 0 4px;
+    font:
+        600 18px ui-monospace,
+        monospace;
+    color: #fff;
+}
+
+#hint {
+    margin: 0 0 12px;
+    color: #8b98a8;
+}
+
+#controls label {
+    display: grid;
+    grid-template-columns: 96px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+}
+
+#controls span {
+    font-family: ui-monospace, monospace;
+    color: #aebdd0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#controls input[type="range"],
+#controls select {
+    width: 100%;
+}
+
+#controls input[type="color"] {
+    width: 48px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #3a4558;
+    background: none;
+}
+
+#controls output {
+    font-family: ui-monospace, monospace;
+    text-align: right;
+    color: #8b98a8;
+}
+
+#panel pre {
+    margin: 14px 0 8px;
+    padding: 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: #0a0e15;
+    border: 1px solid #263042;
+    border-radius: 6px;
+    font:
+        12px / 1.5 ui-monospace,
+        monospace;
+    color: #f0c05a;
+}
+
+#panel button {
+    padding: 6px 12px;
+    border: 1px solid #3a4558;
+    border-radius: 6px;
+    background: #1c2433;
+    color: #e6edf3;
+    font: inherit;
+    cursor: pointer;
+}
+
+#panel button:hover {
+    background: #263042;
+}
+
+#banner {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    max-width: 440px;
+    margin: 0;
+    padding: 8px 14px;
+    border-radius: 6px;
+    background: #3a2a10;
+    border: 1px solid #8a6420;
+    color: #ffd98a;
+    font:
+        13px system-ui,
+        sans-serif;
+}
+
+/* The effects, one button each: the open one is lit. */
+#looks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+#panel #looks button {
+    padding: 4px 10px;
+    color: #aebdd0;
+    font-family: ui-monospace, monospace;
+}
+
+#panel #looks button.on {
+    background: #2c3a52;
+    color: #fff;
+}
+
+/* A phone: the panel at the bottom, under the view; the tabs under the title. */
+@media (max-width: 699px) {
+    #panel {
+        top: auto;
+        left: 0;
+        width: auto;
+        height: 46vh;
+        border-left: 0;
+        border-top: 1px solid #263042;
+    }
+
+    #tabs {
+        top: 62px;
+    }
+}
