@@ -49,8 +49,8 @@ pnpm --filter examples visual   # visual test in Chrome, see below
 The CI publishes to npm ([release.yml](.github/workflows/release.yml), npm Trusted Publishing): set `version` in [packages/canvas/package.json](packages/canvas/package.json), merge, then push the matching tag from the released branch:
 
 ```sh
-git tag v2.0.0-alpha.0
-git push origin v2.0.0-alpha.0
+git tag v2.0.0
+git push origin v2.0.0
 ```
 
 The tag must match the version, or nothing is published. A prerelease (`2.0.0-alpha.1`) goes to the `next` dist-tag, a stable version to `latest`.

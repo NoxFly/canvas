@@ -26,8 +26,8 @@ Without a bundler, load the global build from jsDelivr with a classic `<script>`
 <script src="https://cdn.jsdelivr.net/npm/@noxfly/canvas@2/dist/canvas.iife.min.js"></script>
 ```
 
-::: warning
-v2 is not released yet: this URL works once 2.0.0 is published on npm. Until then, `@1` on jsDelivr serves v1, whose API differs (see [Migrating from v1](./migrating-from-v1.md)).
+::: tip
+`@1` on jsDelivr still serves v1, whose API differs (see [Migrating from v1](./migrating-from-v1.md)).
 :::
 
 The main entry points:

@@ -1,6 +1,6 @@
 # @noxfly/canvas
 
-[![CI](https://github.com/NoxFly/canvas/actions/workflows/ci.yml/badge.svg?branch=v2)](https://github.com/NoxFly/canvas/actions/workflows/ci.yml)
+[![CI](https://github.com/NoxFly/canvas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NoxFly/canvas/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@noxfly/canvas.svg)](https://www.npmjs.com/package/@noxfly/canvas)
 [![npm downloads](https://img.shields.io/npm/dt/@noxfly/canvas.svg?maxAge=3600)](https://www.npmjs.com/package/@noxfly/canvas)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE.txt)
@@ -11,7 +11,7 @@ A lightweight 2D canvas library in TypeScript, for simulations, generative art a
 **[Documentation](https://noxfly.github.io/canvas/)** · **[Examples](https://noxfly.github.io/canvas/examples/)** · **[API reference](https://noxfly.github.io/canvas/api/)** · **[Cheat sheet](docs/guide/cheatsheet.md)** · **[Compared with p5.js, PixiJS…](docs/guide/comparison.md)**
 
 > [!NOTE]
-> **v2 is in progress** on the `v2` branch: a TypeScript rewrite, with breaking changes. Until it is released, use **v1**: tag [`v1.7.0`](https://github.com/NoxFly/canvas/tree/v1.7.0), and `@1` on jsDelivr. The [migration guide](docs/guide/migrating-from-v1.md) lists what changed.
+> **v2** is a TypeScript rewrite, with breaking changes from v1. v1 is frozen at the tag [`v1.7.0`](https://github.com/NoxFly/canvas/tree/v1.7.0) and stays served by jsDelivr as `@1`. The [migration guide](docs/guide/migrating-from-v1.md) lists what changed.
 
 ## Features
 
@@ -27,7 +27,7 @@ A lightweight 2D canvas library in TypeScript, for simulations, generative art a
 npm install @noxfly/canvas
 ```
 
-Or, without a bundler, the global build from a CDN (available once 2.0.0 is published):
+Or, without a bundler, the global build from a CDN:
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/@noxfly/canvas@2/dist/canvas.iife.min.js"></script>
