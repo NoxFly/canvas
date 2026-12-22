@@ -1,7 +1,8 @@
 name: Release
 
-# Pushing a tag vX.Y.Z publishes packages/canvas to npm. A prerelease (2.0.0-alpha.1) goes to the
-# "next" dist-tag, so `npm install @noxfly/canvas` keeps the latest stable version.
+# Pushing a tag vX.Y.Z publishes packages/canvas to npm, then creates the GitHub release of the tag. A
+# prerelease (2.0.0-alpha.1) goes to the "next" dist-tag and is marked as a prerelease, so
+# `npm install @noxfly/canvas` keeps the latest stable version.
 # Authentication: npm Trusted Publishing (OIDC), no token; npm signs the provenance.
 on:
   push:
@@ -12,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 jobs:
@@ -46,8 +47,10 @@ jobs:
 
           if [[ "$version" == *-* ]]; then
             echo "dist-tag=next" >> "$GITHUB_OUTPUT"
+            echo "release-flag=--prerelease" >> "$GITHUB_OUTPUT"
           else
             echo "dist-tag=latest" >> "$GITHUB_OUTPUT"
+            echo "release-flag=--latest" >> "$GITHUB_OUTPUT"
           fi
 
       - run: pnpm install --frozen-lockfile
@@ -59,3 +62,9 @@ jobs:
       - name: Publish
         working-directory: packages/canvas
         run: npm publish --access public --tag "${{ steps.version.outputs.dist-tag }}"
+
+      # Notes come from the pull requests merged since the previous release. The tag exists already.
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" ${{ steps.version.outputs.release-flag }}

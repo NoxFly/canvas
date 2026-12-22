@@ -195,7 +195,7 @@ export default defineConfig({
         sidebar: SIDEBAR,
         socialLinks: [{ icon: "github", link: REPOSITORY_URL }],
         editLink: {
-            pattern: `${REPOSITORY_URL}/edit/v2/docs/:path`,
+            pattern: `${REPOSITORY_URL}/edit/main/docs/:path`,
         },
         search: { provider: "local" },
         footer: {

@@ -6,7 +6,7 @@
         "useIgnoreFile": true
     },
     "files": {
-        // the v1 builds at the root are not linted (they are removed from the v2 branch)
+        // the v1 builds at the root are not linted (they are removed in v2)
         "includes": [
             "packages/**",
             "examples/**",
