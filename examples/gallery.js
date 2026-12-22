@@ -10,7 +10,7 @@
 // The selection lives in the URL hash (#slug), so a link opens a given example.
 import { categories, examples } from "./manifest.js";
 
-const SOURCE_URL = "https://github.com/NoxFly/canvas/blob/v2/examples";
+const SOURCE_URL = "https://github.com/NoxFly/canvas/blob/main/examples";
 
 const menu = document.getElementById("menu");
 const filter = document.getElementById("filter");

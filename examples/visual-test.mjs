@@ -18,7 +18,7 @@
 // - `VISUAL_ONLY=a,b`: only these parity scenes, and no example.
 // - `VISUAL_EXAMPLES`: `all` (default), `changed` (the examples the branch touches since `VISUAL_BASE`,
 //   plus the witnesses below; all of them when a file they share changed), or a list (`maze,notions/shapes`).
-// - `VISUAL_BASE`: the git ref `changed` compares to (default `origin/v2`).
+// - `VISUAL_BASE`: the git ref `changed` compares to (default `origin/main`).
 // - `VISUAL_JOBS`: examples open at once (default: the CPU count, from 2 to 6).
 // - `VISUAL_TIMEOUT`: milliseconds an example or a scene gets before it fails (default 60000).
 // - `VISUAL_KEEP=1`: writes the images of every scene, not only of those that fail.
@@ -131,7 +131,7 @@ function selectExamples() {
         return { ids, reason: `VISUAL_EXAMPLES=${mode}` };
     }
 
-    const base = process.env.VISUAL_BASE ?? "origin/v2";
+    const base = process.env.VISUAL_BASE ?? "origin/main";
     let files;
 
     try {

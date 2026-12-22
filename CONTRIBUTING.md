@@ -24,13 +24,13 @@ pnpm --filter examples visual   # visual test in Chrome, see below
 
 ### Visual test
 
-[examples/visual-test.mjs](examples/visual-test.mjs) draws every scene of [examples/visual/scenes.js](examples/visual/scenes.js) with Canvas2D and with WebGL2 and compares the pixels (the images of a scene that fails go to `tmp/visual/`), checks that a lost WebGL2 context comes back, then opens the examples on WebGL2, several at once (alone for those listed in `SOLO`, which wait a lot on the GPU), and fails on an error, a shader that does not compile or what the renderer does not draw yet. The CI runs it on every pull request (the examples it touches, plus a few witnesses) and on every push to `main` and `v2` (all the examples).
+[examples/visual-test.mjs](examples/visual-test.mjs) draws every scene of [examples/visual/scenes.js](examples/visual/scenes.js) with Canvas2D and with WebGL2 and compares the pixels (the images of a scene that fails go to `tmp/visual/`), checks that a lost WebGL2 context comes back, then opens the examples on WebGL2, several at once (alone for those listed in `SOLO`, which wait a lot on the GPU), and fails on an error, a shader that does not compile or what the renderer does not draw yet. The CI runs it on every pull request (the examples it touches, plus a few witnesses) and on every push to `main` (all the examples).
 
 | Variable | Effect |
 | --- | --- |
 | `VISUAL_ONLY=a,b` | only these scenes, and no example |
 | `VISUAL_EXAMPLES` | `all` (default); `changed`: the examples changed since `VISUAL_BASE`, committed or not, plus the witnesses listed in the script (all of them when a file the examples share changed); or a list such as `maze,notions/shapes` |
-| `VISUAL_BASE` | the git ref `changed` compares to (default `origin/v2`) |
+| `VISUAL_BASE` | the git ref `changed` compares to (default `origin/main`) |
 | `VISUAL_JOBS` | examples open at once (default: the CPU count, from 2 to 6) |
 | `VISUAL_TIMEOUT` | milliseconds a scene or an example gets before it fails (default 60000) |
 | `VISUAL_KEEP=1` | writes the images of every scene, not only of those that fail |
@@ -53,7 +53,7 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
-The tag must match the version, or nothing is published. A prerelease (`2.0.0-alpha.1`) goes to the `next` dist-tag, a stable version to `latest`.
+The tag must match the version, or nothing is published. A prerelease (`2.0.0-alpha.1`) goes to the `next` dist-tag, a stable version to `latest`. The workflow then creates the GitHub release of the tag, with generated notes (marked as a prerelease for a prerelease).
 
 ## Code style
 
